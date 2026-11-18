@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
+# Slow or unsteady connections: wait longer for each download and retry instead of failing.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    # Slow or unsteady connections: wait longer for each download and retry instead of failing.
     PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /srv
 
