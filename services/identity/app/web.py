@@ -17,6 +17,19 @@ from .security import hash_secret, new_token, same
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
+
+def _asset_version() -> str:
+    """Changes whenever a style or script file changes, so browsers never keep an old copy."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for path in sorted((Path(__file__).parent / "static").glob("*")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version()
+
 CSRF_COOKIE = "nezal_csrf"
 SESSION_COOKIE = "nezal_session"
 PENDING_COOKIE = "nezal_pending"
@@ -31,6 +44,7 @@ def render(request: Request, name: str, status_code: int = 200, **context) -> HT
         languages=i18n.LANGUAGES,
         csrf=request.state.csrf,
         path=request.url.path,
+        v=ASSET_VERSION,
     )
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 

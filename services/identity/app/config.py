@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     invitation_days: int = 3
     # Where "Request access" messages go (Mailpit locally).
     sales_email: str = "sales@nezal.localhost"
+    # Time zone for greetings and "today" in the admin area.
+    admin_timezone: str = "Africa/Kigali"
 
     # Product addresses are <application>.<business>.<base_domain>, e.g. pos.kasha.nezal.com
     base_domain: str = "localhost"

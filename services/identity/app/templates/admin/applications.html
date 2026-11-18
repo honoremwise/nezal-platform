@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}Applications & prices{% endblock %}
 {% block main %}
-<h1>Applications &amp; prices</h1>
+<div class="page-head"><div><h1>Applications &amp; prices</h1><p class="crumbs">Nezal platform <span>/</span> Applications &amp; prices</p></div></div>
 <p class="lead">Applications switched on here, and their public plans, appear on the public <a href="/applications">Applications and prices</a> page.</p>
 {% if notice %}<div class="alert ok" role="status">{{ {"saved": "Saved.", "plan_saved": "Price plan saved.", "plan_deleted": "Price plan deleted."}[notice] }}</div>{% endif %}
 {% for app in applications %}

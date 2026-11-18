@@ -44,7 +44,50 @@ def _admin(request: Request, db: Session) -> UserSession:
 
 
 def _page(request: Request, db: Session, name: str, status_code: int = 200, **context):
-    return render(request, f"admin/{name}", status_code, admin=context.pop("admin"), **context)
+    admin = context.pop("admin")
+    waiting = db.scalar(select(func.count()).select_from(AccessRequest).where(AccessRequest.status == "new"))
+    initials = "".join(part[0] for part in admin.full_name.split()[:2]).upper() or "N"
+    return render(request, f"admin/{name}", status_code, admin=admin, waiting=waiting, initials=initials, **context)
+
+
+ACTIVITY = {
+    "company.create": "Company {target} was created",
+    "company.suspend": "Company {target} was suspended",
+    "company.restore": "Company {target} was restored",
+    "subscription.save": "Applications changed for {target}",
+    "invitation.send": "Invitation sent for {target}",
+    "plan.save": "Prices updated for {target}",
+    "plan.delete": "A price plan was removed from {target}",
+    "application.save": "Application {target} was updated",
+    "request.status": "Access request from {target} was updated",
+    "admin.make": "{target} became a super admin",
+}
+
+
+def _local_now():
+    from zoneinfo import ZoneInfo
+
+    return utcnow().astimezone(ZoneInfo(get_settings().admin_timezone))
+
+
+def _monthly_revenue(orgs) -> dict[str, int]:
+    """Paid subscriptions only, priced by the plan for the business's number of people; yearly plans / 12."""
+    totals: dict[str, int] = {}
+    for org in orgs:
+        if org.status != "active":
+            continue
+        people = max(len(org.members), 1)
+        for sub_ in org.subscriptions:
+            plan = sub_.price_plan
+            if sub_.status != "active" or not sub_.is_current() or plan is None:
+                continue
+            amount = plan.price_for(people)
+            if amount is None:
+                continue
+            if plan.period == "year":
+                amount = round(amount / 12)
+            totals[plan.currency] = totals.get(plan.currency, 0) + amount
+    return totals
 
 
 def _end_of_day(value: str) -> datetime | None:
@@ -58,16 +101,89 @@ def _end_of_day(value: str) -> datetime | None:
 @router.get("")
 def dashboard(request: Request, db: Session = Depends(get_db)):
     session = _admin(request, db)
-    new_requests = db.scalars(
-        select(AccessRequest).where(AccessRequest.status == "new").order_by(AccessRequest.created_at.desc()).limit(10)
-    ).all()
+    now = utcnow()
+    local = _local_now()
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    greeting = "Good morning" if local.hour < 12 else "Good afternoon" if local.hour < 17 else "Good evening"
+
+    orgs = db.scalars(select(Organization).order_by(Organization.created_at.desc())).all()
+    live = [s for o in orgs if o.status == "active" for s in o.subscriptions if s.is_current(now)]
+    applications = db.scalars(select(Application).order_by(Application.name)).all()
+    by_app = []
+    for app in applications:
+        count = sum(1 for s in live if s.application_code == app.code)
+        if count or app.available:
+            by_app.append({"name": app.name, "count": count, "share": round(100 * count / len(live)) if live else 0})
+    quiet = [a.name.replace("Nezal ", "") for a in applications if not a.available and not any(
+        s.application_code == a.code for s in live)]
+
+    trials = sorted(
+        (s for s in live if s.status == "trial" and s.ends_at is not None), key=lambda s: s.ends_at
+    )[:5]
+    newest = orgs[0] if orgs else None
+    newest_info = None
+    if newest is not None:
+        current = [s for s in newest.subscriptions if s.is_current(now)]
+        trial_ends = [s.ends_at for s in current if s.status == "trial" and s.ends_at]
+        newest_info = {
+            "org": newest,
+            "apps": [s.application_code for s in current],
+            "people": len(newest.members),
+            "trial_days": max((min(trial_ends) - now).days, 0) if trial_ends else None,
+        }
+
+    activity = []
+    for row in db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(6)):
+        activity.append({"text": ACTIVITY.get(row.action, row.action + " · {target}").format(target=row.target),
+                         "when": row.created_at, "kind": row.action.split(".")[0]})
+
     counts = {
-        "companies": db.scalar(select(func.count()).select_from(Organization)),
-        "suspended": db.scalar(select(func.count()).select_from(Organization).where(Organization.status == "suspended")),
         "requests": db.scalar(select(func.count()).select_from(AccessRequest).where(AccessRequest.status == "new")),
+        "requests_today": db.scalar(select(func.count()).select_from(AccessRequest).where(AccessRequest.created_at >= midnight)),
+        "companies": len(orgs),
+        "suspended": sum(1 for o in orgs if o.status == "suspended"),
+        "live": len(live),
+        "trials": sum(1 for s in live if s.status == "trial"),
         "people": db.scalar(select(func.count()).select_from(User)),
     }
-    return _page(request, db, "dashboard.html", admin=session.user, requests=new_requests, counts=counts)
+    revenue = _monthly_revenue(orgs)
+    new_requests = db.scalars(
+        select(AccessRequest).where(AccessRequest.status == "new").order_by(AccessRequest.created_at.desc()).limit(5)
+    ).all()
+    return _page(
+        request, db, "dashboard.html", admin=session.user, counts=counts, greeting=greeting, today=local,
+        first_name=session.user.full_name.split()[0] if session.user.full_name else "", requests=new_requests,
+        revenue=revenue, by_app=by_app, quiet=quiet, trials=trials, newest=newest_info, activity=activity, now=now,
+        tz=local.tzinfo,
+    )
+
+
+@router.get("/people")
+def people_page(request: Request, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    people = db.scalars(select(User).order_by(User.created_at.desc()).limit(500)).all()
+    return _page(request, db, "people.html", admin=session.user, people=people)
+
+
+@router.get("/search")
+def search_page(request: Request, q: str = "", db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    term = q.strip()
+    results = {"companies": [], "people": [], "requests": []}
+    if len(term) >= 2:
+        like = f"%{term.lower()}%"
+        results["companies"] = db.scalars(
+            select(Organization).where(func.lower(Organization.name).like(like) | Organization.slug.like(like)).limit(20)
+        ).all()
+        results["people"] = db.scalars(
+            select(User).where(func.lower(User.full_name).like(like) | User.email.like(like)).limit(20)
+        ).all()
+        results["requests"] = db.scalars(
+            select(AccessRequest).where(
+                func.lower(AccessRequest.business_name).like(like) | AccessRequest.email.like(like)
+            ).order_by(AccessRequest.created_at.desc()).limit(20)
+        ).all()
+    return _page(request, db, "search.html", admin=session.user, q=term, results=results)
 
 
 @router.get("/requests")

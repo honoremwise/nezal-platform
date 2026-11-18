@@ -1,0 +1,20 @@
+{% extends "admin/base.html" %}
+{% block title %}People{% endblock %}
+{% block main %}
+<div class="page-head"><div><h1>People</h1><p class="crumbs">Nezal platform <span>/</span> People</p></div></div>
+<section class="card-panel">
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Name</th><th>Email</th><th>Businesses</th><th>Since</th></tr></thead>
+    <tbody>
+    {% for p in people %}
+    <tr>
+      <td><strong>{{ p.full_name }}</strong>{% if p.is_platform_admin %} <span class="pill active">super admin</span>{% endif %}{% if not p.is_active %} <span class="pill suspended">disabled</span>{% endif %}</td>
+      <td>{{ p.email }}{% if not p.email_verified_at %} <small class="muted">(not verified)</small>{% endif %}</td>
+      <td>{% for m in p.memberships %}<a href="/admin/companies/{{ m.organization_id }}">{{ m.organization.name }}</a> <small class="muted">{{ m.role }}</small>{% if not loop.last %}<br>{% endif %}{% else %}<small class="muted">–</small>{% endfor %}</td>
+      <td>{{ p.created_at.strftime("%d %b %Y") }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

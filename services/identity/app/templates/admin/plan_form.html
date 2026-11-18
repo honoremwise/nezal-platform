@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}Price plan{% endblock %}
 {% block main %}
-<h1>{{ "Edit" if plan else "New" }} price plan · {{ app.name }}</h1>
+<div class="page-head"><div><h1>{{ "Edit" if plan else "New" }} price plan</h1><p class="crumbs">Applications &amp; prices <span>/</span> {{ app.name }}</p></div></div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
 <form method="post" action="/admin/plans" class="panel form-panel">
   <input type="hidden" name="csrf" value="{{ csrf }}">

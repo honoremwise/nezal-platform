@@ -6,7 +6,7 @@
 <title>{% block title %}{% endblock %} · Nezal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
-<link rel="stylesheet" href="/static/nezal.css">
+<link rel="stylesheet" href="/static/nezal.css?v={{ v }}">
 </head>
 <body>
 <div class="page">
@@ -30,6 +30,6 @@
   <a href="#">{{ t("common.help") }}</a>
 </footer>
 </div>
-<script src="/static/nezal.js" defer></script>
+<script src="/static/nezal.js?v={{ v }}" defer></script>
 </body>
 </html>

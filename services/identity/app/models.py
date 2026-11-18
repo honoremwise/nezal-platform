@@ -99,6 +99,7 @@ class Organization(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
+    members: Mapped[list["Membership"]] = relationship(viewonly=True)
 
     def can_use(self, application_code: str, now: datetime | None = None) -> bool:
         if self.status != "active":

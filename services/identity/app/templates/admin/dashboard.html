@@ -1,15 +1,95 @@
 {% extends "admin/base.html" %}
+{% from "admin/_icons.html" import icon %}
 {% block title %}Dashboard{% endblock %}
 {% block main %}
-<h1>Dashboard</h1>
-<div class="stats">
-  <a class="stat" href="/admin/requests"><strong>{{ counts.requests }}</strong><span>new access requests</span></a>
-  <a class="stat" href="/admin/companies"><strong>{{ counts.companies }}</strong><span>companies</span></a>
-  <a class="stat" href="/admin/companies"><strong>{{ counts.suspended }}</strong><span>suspended</span></a>
-  <div class="stat"><strong>{{ counts.people }}</strong><span>people with an account</span></div>
+<div class="page-head">
+  <div><h1>Dashboard</h1><p class="crumbs">Nezal platform <span>/</span> Dashboard</p></div>
+  <a href="/admin/companies/new" class="btn primary-btn">{{ icon("plus", "#fff") }} Add a company</a>
 </div>
-<section class="panel">
-  <div class="panel-head"><h2>New access requests</h2><a href="/admin/companies/new" class="btn small">Add a company</a></div>
-  {% if requests %}{% include "admin/_requests_table.html" %}{% else %}<p class="hint">No new requests.</p>{% endif %}
+
+<section class="hero">
+  <div class="hero-hello">
+    <div class="hello">
+      <span class="hello-icon">{{ icon("sun", "#34D399", 30) }}</span>
+      <div>
+        <h2>{{ greeting }}{% if first_name %}, {{ first_name }}{% endif %}</h2>
+        <p><strong>{{ today.strftime("%a %d %b %Y") }}</strong> ·
+          {% if counts.requests == 1 %}1 access request is waiting for you{% elif counts.requests %}{{ counts.requests }} access requests are waiting for you{% else %}No access requests waiting{% endif %}</p>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <a href="/admin/requests" class="btn primary-btn">Review requests</a>
+      <a href="/admin/companies/new" class="btn ghost-btn">Add a company</a>
+      <a href="/admin/applications" class="btn ghost-btn">Edit prices</a>
+    </div>
+  </div>
+  <div class="kpis">
+    <a class="kpi" href="/admin/requests"><div class="kpi-top"><span class="kpi-icon pink">{{ icon("inbox", "#C4135A", 20) }}</span><span class="trend pink-text">+{{ counts.requests_today }} today</span></div><strong>{{ counts.requests }}</strong><span>New access requests</span></a>
+    <a class="kpi" href="/admin/companies"><div class="kpi-top"><span class="kpi-icon indigo">{{ icon("building", "#3B4BB0", 20) }}</span><span class="trend {{ 'pink-text' if counts.suspended else 'green-text' }}">{{ counts.suspended }} suspended</span></div><strong>{{ counts.companies }}</strong><span>Companies</span></a>
+    <a class="kpi" href="/admin/companies"><div class="kpi-top"><span class="kpi-icon green">{{ icon("grid", "#0B7A5C", 20) }}</span><span class="trend indigo-text">{{ counts.trials }} on trial</span></div><strong>{{ counts.live }}</strong><span>Live subscriptions</span></a>
+    <a class="kpi" href="/admin/applications"><div class="kpi-top"><span class="kpi-icon amber">{{ icon("money", "#B54708", 20) }}</span><span class="trend muted">paid only</span></div>
+      <strong>{% if revenue %}{% for cur, amount in revenue.items() %}{{ "{:,}".format(amount) }} <small>{{ cur }}</small>{% if not loop.last %} · {% endif %}{% endfor %}{% else %}0 <small>RWF</small>{% endif %}</strong><span>Monthly revenue</span></a>
+  </div>
 </section>
+
+<div class="three">
+  {% if newest %}
+  <section class="feature">
+    <span class="feature-tag">Newest company</span>
+    <h3><a href="/admin/companies/{{ newest.org.id }}">{{ newest.org.name }}</a></h3>
+    <p>{{ newest.org.slug }} · {{ newest.org.business_type }} · {{ newest.org.country }}{% if newest.org.status != "active" %} · suspended{% endif %}</p>
+    <div class="feature-chips">{% for code in newest.apps %}<span>{{ code }}.{{ newest.org.slug }}.nezal.com</span>{% else %}<span>No applications</span>{% endfor %}</div>
+    <div class="feature-stats">
+      <div><strong>{{ newest.apps | length }}</strong><span>Applications</span></div>
+      <div><strong>{{ newest.people }}</strong><span>People</span></div>
+      <div><strong>{{ newest.trial_days if newest.trial_days is not none else "–" }}</strong><span>Trial days left</span></div>
+    </div>
+  </section>
+  {% else %}
+  <section class="feature"><span class="feature-tag">Newest company</span><h3>No companies yet</h3><p>Set one up from an access request, or add it yourself.</p><div class="feature-stats"></div></section>
+  {% endif %}
+
+  <section class="card-panel">
+    <div><span class="eyebrow">Adoption</span><h3>Subscriptions by application</h3></div>
+    <div class="big-row"><div><strong class="big">{{ counts.live }}</strong><span class="muted">Live subscriptions</span></div><span class="chip green-chip">{{ counts.companies }} {{ "company" if counts.companies == 1 else "companies" }}</span></div>
+    {% for row in by_app %}
+    <div class="bar-row">
+      <div class="bar-label"><span>{{ row.name }}</span><span class="muted">{{ row.count }} · {{ row.share }}%</span></div>
+      <div class="bar"><div class="bar-fill c{{ loop.index0 % 4 }}" style="width: {{ row.share }}%"></div></div>
+    </div>
+    {% endfor %}
+    {% if quiet %}<p class="muted small">{{ quiet | join(" · ") }}: not offered yet</p>{% endif %}
+  </section>
+
+  <section class="card-panel">
+    <div><span class="eyebrow">Follow up</span><h3>Trials ending soon</h3></div>
+    {% for s in trials %}
+    {% set days = (s.ends_at - now).days %}
+    <a class="list-item" href="/admin/companies/{{ s.organization.id }}">
+      <span class="initials-box">{{ s.organization.name[:2] | upper }}</span>
+      <span class="list-text"><strong>{{ s.organization.name }}</strong><small>{{ s.application.name }} · ends {{ s.ends_at.astimezone(tz).strftime("%d %b %Y") }}</small></span>
+      <span class="chip {{ 'pink-chip' if days < 7 else 'amber-chip' }}">{{ days }} {{ "day" if days == 1 else "days" }}</span>
+    </a>
+    {% else %}
+    <p class="muted">No trials with an end date.</p>
+    {% endfor %}
+    <a href="/admin/companies" class="more">See all companies →</a>
+  </section>
+</div>
+
+<div class="two">
+  <section class="card-panel">
+    <div class="panel-head"><div><span class="eyebrow">Inbox</span><h3>New access requests</h3></div><a href="/admin/requests" class="more">View all</a></div>
+    {% if requests %}{% include "admin/_requests_table.html" %}{% else %}<p class="muted">Nothing waiting. New requests from the public form land here.</p>{% endif %}
+  </section>
+  <section class="card-panel">
+    <div><span class="eyebrow">Audit</span><h3>Recent activity</h3></div>
+    {% for a in activity %}
+    <div class="timeline"><span class="tl-dot {{ a.kind }}"></span><span class="list-text"><span>{{ a.text }}</span><small>{{ a.when.astimezone(tz).strftime("%d %b, %H:%M") }}</small></span></div>
+    {% else %}
+    <p class="muted">Nothing yet.</p>
+    {% endfor %}
+    <a href="/admin/audit" class="more">Open the audit log →</a>
+  </section>
+</div>
 {% endblock %}

@@ -1,3 +1,4 @@
+{% from "admin/_icons.html" import icon %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -5,29 +6,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} · Nezal admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
-<link rel="stylesheet" href="/static/nezal.css">
-<link rel="stylesheet" href="/static/admin.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/nezal.css?v={{ v }}">
+<link rel="stylesheet" href="/static/admin.css?v={{ v }}">
 </head>
-<body>
+<body class="admin-body">
+{% macro nav(href, label, name, active, badge=0) -%}
+<a href="{{ href }}" class="nav-item" {% if active %}aria-current="page"{% endif %}>
+  <span class="nav-icon">{{ icon(name) }}</span><span class="nav-label">{{ label }}</span>
+  {% if badge %}<span class="nav-badge" aria-label="{{ badge }} new">{{ badge }}</span>{% endif %}
+</a>
+{%- endmacro %}
 <div class="admin">
-  <nav class="admin-nav" aria-label="Admin">
-    {% with small=True %}{% include "_brand.html" %}{% endwith %}
-    <span class="admin-badge">Super admin</span>
-    <a href="/admin" {% if path == "/admin" %}aria-current="page"{% endif %}>Dashboard</a>
-    <a href="/admin/requests" {% if path.startswith("/admin/requests") %}aria-current="page"{% endif %}>Access requests</a>
-    <a href="/admin/companies" {% if path.startswith("/admin/companies") %}aria-current="page"{% endif %}>Companies</a>
-    <a href="/admin/applications" {% if path.startswith("/admin/applications") or path.startswith("/admin/plans") %}aria-current="page"{% endif %}>Applications &amp; prices</a>
-    <a href="/admin/audit" {% if path.startswith("/admin/audit") %}aria-current="page"{% endif %}>Audit log</a>
-    <div class="admin-me">
-      <span>{{ admin.full_name }}</span>
-      <a href="/home">My account</a>
-      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn link-btn">Sign out</button></form>
+  <aside class="admin-nav" aria-label="Admin">
+    <div class="nav-brand">{% with small=True %}{% include "_brand.html" %}{% endwith %}</div>
+    <div class="workspace">
+      <span class="workspace-icon">{{ icon("shield", "#0B7A5C", 20) }}</span>
+      <span><strong>Nezal platform</strong><small>Super admin</small></span>
     </div>
-  </nav>
-  <main class="admin-main">
-    {% block main %}{% endblock %}
-  </main>
+    <p class="nav-group">Main</p>
+    {{ nav("/admin", "Dashboard", "dashboard", path == "/admin") }}
+    <p class="nav-group">Customers</p>
+    {{ nav("/admin/requests", "Access requests", "inbox", path.startswith("/admin/requests"), waiting) }}
+    {{ nav("/admin/companies", "Companies", "building", path.startswith("/admin/companies")) }}
+    {{ nav("/admin/people", "People", "people", path.startswith("/admin/people")) }}
+    <p class="nav-group">Products</p>
+    {{ nav("/admin/applications", "Applications & prices", "apps", path.startswith("/admin/applications") or path.startswith("/admin/plans")) }}
+    <p class="nav-group">Security</p>
+    {{ nav("/admin/audit", "Audit log", "clock", path.startswith("/admin/audit")) }}
+    <div class="me-card">
+      <span class="avatar">{{ initials }}</span>
+      <span class="me-text"><strong>{{ admin.full_name }}</strong><small>Super admin</small></span>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="icon-button" aria-label="Sign out" title="Sign out">{{ icon("out", "#475467", 18) }}</button></form>
+    </div>
+  </aside>
+  <div class="admin-content">
+    <header class="admin-top">
+      <form class="search" action="/admin/search" method="get" role="search">
+        {{ icon("search", "#667085", 18) }}
+        <input type="search" name="q" value="{{ q or '' }}" placeholder="Search companies, people, requests…" aria-label="Search">
+      </form>
+      <div class="top-actions">
+        <a href="/home" class="top-chip">{{ icon("home", "#344054", 16) }} My account</a>
+        <a href="/admin/requests" class="icon-button" aria-label="{{ waiting }} new access requests">{{ icon("bell", "#344054", 18) }}{% if waiting %}<span class="dot-badge">{{ waiting }}</span>{% endif %}</a>
+        <span class="avatar" title="{{ admin.full_name }}">{{ initials }}</span>
+      </div>
+    </header>
+    <main class="admin-main">
+      {% block main %}{% endblock %}
+    </main>
+  </div>
 </div>
 </body>
 </html>

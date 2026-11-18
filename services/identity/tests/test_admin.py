@@ -215,3 +215,23 @@ def test_people_get_a_nezal_page_and_programs_get_json_for_missing_pages(client,
     missing = client.get("/no-such-page", headers={"accept": "text/html"})
     assert missing.status_code == 404 and "Page not found" in missing.text
     assert client.get("/no-such-page", headers={"accept": "application/json"}).json() == {"detail": "Not Found"}
+
+
+def test_dashboard_people_and_search(client, db):
+    admin_signed_in(client, db)
+    create_company(client)
+
+    page = client.get("/admin")
+    assert page.status_code == 200
+    assert "Kasha Rwanda" in page.text  # newest company card
+    assert "pos.kasha.nezal.com" in page.text
+    assert "Company kasha was created" in page.text
+
+    people = client.get("/admin/people")
+    assert people.status_code == 200
+    assert "boss@nezal.rw" in people.text
+
+    found = client.get("/admin/search", params={"q": "kasha"})
+    assert found.status_code == 200
+    assert "Kasha Rwanda" in found.text
+    assert client.get("/admin/search", params={"q": "zzz-nothing"}).status_code == 200

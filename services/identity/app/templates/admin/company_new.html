@@ -2,7 +2,7 @@
 {% block title %}Add a company{% endblock %}
 {% macro err(name) %}{% if errors.get(name) %}<p class="field-error">{{ errors[name] }}</p>{% endif %}{% endmacro %}
 {% block main %}
-<h1>Add a company</h1>
+<div class="page-head"><div><h1>Add a company</h1><p class="crumbs">Nezal platform <span>/</span> Add a company</p></div></div>
 <p class="lead">The owner gets an email to choose a password. The company can use the applications you tick right away.</p>
 <form method="post" action="/admin/companies" class="panel form-panel" novalidate>
   <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -1,18 +1,17 @@
 <div class="table-wrap"><table class="data">
-  <thead><tr><th>Received</th><th>Business</th><th>Person</th><th>Applications</th><th>People</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>Business</th><th>Person</th><th>Applications</th><th>People</th><th>Status</th><th></th></tr></thead>
   <tbody>
   {% for r in requests %}
   <tr>
-    <td>{{ r.created_at.strftime("%d %b %Y %H:%M") }}</td>
-    <td><strong>{{ r.business_name }}</strong><br><span class="hint">{{ r.business_type }} · {{ r.country }}</span></td>
-    <td>{{ r.full_name }}<br><span class="hint">{{ r.email }}{% if r.phone %} · {{ r.phone }}{% endif %}</span>{% if r.message %}<br><span class="hint">“{{ r.message }}”</span>{% endif %}</td>
-    <td>{{ r.applications.replace(",", ", ") }}</td>
+    <td><strong>{{ r.business_name }}</strong><br><small class="muted">{{ r.business_type }} · {{ r.country }} · {{ r.created_at.strftime("%d %b, %H:%M") }}</small></td>
+    <td>{{ r.full_name }}<br><small class="muted">{{ r.email }}{% if r.phone %} · {{ r.phone }}{% endif %}</small>{% if r.message %}<br><small class="muted">“{{ r.message }}”</small>{% endif %}</td>
+    <td>{% for code in r.applications.split(",") %}<span class="tag">{{ code | upper }}</span> {% endfor %}</td>
     <td>{{ r.users or "–" }}</td>
     <td><span class="pill {{ r.status }}">{{ r.status.replace("_", " ") }}</span></td>
     <td class="actions">
       {% if r.status == "new" %}
       <a href="/admin/companies/new?request={{ r.id }}" class="btn small">Set up</a>
-      <form method="post" action="/admin/requests/{{ r.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="declined"><button type="submit" class="btn link-btn">Decline</button></form>
+      <form method="post" action="/admin/requests/{{ r.id }}/status"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="status" value="declined"><button type="submit" class="btn small ghost-btn">Decline</button></form>
       {% endif %}
     </td>
   </tr>

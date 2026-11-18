@@ -1,7 +1,7 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ org.name }}{% endblock %}
 {% block main %}
-<div class="panel-head">
+<div class="page-head">
   <div><h1>{{ org.name }}</h1><p class="hint"><code>{{ org.slug }}</code> · {{ org.business_type }} · {{ org.country }} · since {{ org.created_at.strftime("%d %b %Y") }}</p></div>
   <form method="post" action="/admin/companies/{{ org.id }}/status">
     <input type="hidden" name="csrf" value="{{ csrf }}">
