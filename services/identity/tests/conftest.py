@@ -1,13 +1,39 @@
 import os
 import re
 
-os.environ.setdefault("IDENTITY_DATABASE_URL", "sqlite+pysqlite:///:memory:")
+from sqlalchemy.engine import make_url
+
+# Tests run on PostgreSQL, like production, in their own database. Every table is
+# dropped after each test, so refuse any database whose name doesn't end in "_test".
+TEST_DATABASE_URL = os.environ.get(
+    "IDENTITY_TEST_DATABASE_URL", "postgresql+psycopg://identity:identity@localhost:5432/identity_test"
+)
+if not (make_url(TEST_DATABASE_URL).database or "").endswith("_test"):
+    raise RuntimeError("IDENTITY_TEST_DATABASE_URL must name a database ending in _test")
+os.environ["IDENTITY_DATABASE_URL"] = TEST_DATABASE_URL
+
+
+def _create_test_database(url: str) -> None:
+    """Create the test database on first use, through the server's default database."""
+    from sqlalchemy import create_engine, text
+
+    target = make_url(url)
+    server = create_engine(target.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with server.connect() as conn:
+        exists = conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": target.database})
+        if not exists:
+            conn.execute(text(f'CREATE DATABASE "{target.database}"'))
+    server.dispose()
+
+
+_create_test_database(TEST_DATABASE_URL)
 os.environ.setdefault("IDENTITY_MAIL_BACKEND", "memory")
 os.environ.setdefault("IDENTITY_SECRET_KEY", "test-secret-key-not-for-production")
 os.environ.setdefault("IDENTITY_SIGNING_KEY_PATH", os.path.join(__import__("tempfile").mkdtemp(), "signing-key.pem"))
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.orm import close_all_sessions  # noqa: E402
 
 from app import mailer  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
@@ -21,9 +47,11 @@ PASSWORD = "correct horse battery"
 
 @pytest.fixture(autouse=True)
 def fresh_db():
+    Base.metadata.drop_all(engine)  # in case an earlier run stopped half way
     Base.metadata.create_all(engine)
     mailer.OUTBOX.clear()
     yield
+    close_all_sessions()  # an open session would block dropping the tables
     Base.metadata.drop_all(engine)
 
 

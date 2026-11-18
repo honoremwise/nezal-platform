@@ -77,4 +77,4 @@ Product clients and their allowed return addresses are listed in `services/ident
 
 Rules: passwords at least 12 characters (Argon2); 5 wrong passwords lock the account for 15 minutes; codes expire after 10 minutes and allow 5 tries; reset links work once within 30 minutes and sign the person out everywhere; every form is protected against cross-site requests.
 
-Tests: `cd services/identity && pip install -r requirements-dev.txt && pytest`. CI also checks that the database migration matches the models on PostgreSQL.
+Tests run on PostgreSQL, in a separate `identity_test` database (your real data is never touched): `docker compose run --rm identity-tests`. CI runs the same tests on PostgreSQL and checks that the database migration matches the models.

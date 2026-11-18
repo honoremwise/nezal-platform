@@ -14,6 +14,18 @@ defaults:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: identity_test
+          POSTGRES_USER: identity
+          POSTGRES_PASSWORD: identity
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U identity" --health-interval 5s --health-retries 10
+    env:
+      IDENTITY_TEST_DATABASE_URL: postgresql+psycopg://identity:identity@localhost:5432/identity_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
