@@ -7,7 +7,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-RUN useradd --create-home --uid 10001 identity
+RUN useradd --create-home --uid 10001 identity && mkdir /data && chown identity /data
 USER identity
 
 EXPOSE 8000

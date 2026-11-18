@@ -87,9 +87,66 @@ class Organization(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(160))
+    # Short name used in addresses: pos.<slug>.nezal.com
+    slug: Mapped[str] = mapped_column(String(32), unique=True)
     business_type: Mapped[str] = mapped_column(String(20))
     country: Mapped[str] = mapped_column(String(2))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
+
+    def can_use(self, application_code: str, now: datetime | None = None) -> bool:
+        return any(s.application_code == application_code and s.is_current(now) for s in self.subscriptions)
+
+    def current_applications(self, now: datetime | None = None) -> list[str]:
+        return sorted(s.application_code for s in self.subscriptions if s.is_current(now))
+
+
+class Application(Base):
+    """A Nezal application a business can subscribe to (pos, hr, ...)."""
+
+    __tablename__ = "applications"
+
+    code: Mapped[str] = mapped_column(String(30), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    available: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+SUBSCRIPTION_STATUSES = ("trial", "active", "past_due", "cancelled")
+
+
+class Subscription(Base):
+    """One business paying for (or trying) one application."""
+
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "application_code", name="uq_subscriptions_org_app"),
+        CheckConstraint(
+            "status IN ('trial', 'active', 'past_due', 'cancelled')", name="status_known"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    application_code: Mapped[str] = mapped_column(ForeignKey("applications.code"))
+    status: Mapped[str] = mapped_column(String(20))
+    plan: Mapped[str] = mapped_column(String(30), default="standard")
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # End of the trial or of the paid period; empty = open-ended.
+    ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    organization: Mapped[Organization] = relationship(back_populates="subscriptions")
+    application: Mapped[Application] = relationship()
+
+    def is_current(self, now: datetime | None = None) -> bool:
+        now = now or utcnow()
+        # past_due keeps working during the grace period up to ends_at; cancelled never does.
+        if self.status not in ("trial", "active", "past_due"):
+            return False
+        return self.ends_at is None or self.ends_at > now
 
 
 class Membership(Base):
@@ -155,3 +212,32 @@ class UserSession(Base):
 
     user: Mapped[User] = relationship()
     organization: Mapped[Organization | None] = relationship()
+
+
+class OAuthClient(Base):
+    """A product web app that signs people in through this service (OpenID Connect)."""
+
+    __tablename__ = "oauth_clients"
+
+    client_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    application_code: Mapped[str] = mapped_column(ForeignKey("applications.code"))
+    # e.g. "{scheme}://pos.{org}.{domain}/auth/callback"
+    redirect_uri_template: Mapped[str] = mapped_column(String(255))
+
+
+class AuthorizationCode(Base):
+    """Short-lived, single-use code handed to a product after sign-in; only its hash is stored."""
+
+    __tablename__ = "authorization_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    client_id: Mapped[str] = mapped_column(ForeignKey("oauth_clients.client_id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    redirect_uri: Mapped[str] = mapped_column(String(500))
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    nonce: Mapped[str | None] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

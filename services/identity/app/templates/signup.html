@@ -28,6 +28,11 @@
       <input id="business_name" name="business_name" type="text" autocomplete="organization" value="{{ form.business_name or '' }}" required>
       {{ error_for("business_name") }}
     </div>
+    <div class="field">
+      <label for="slug">{{ t("field.slug") }}</label>
+      <input id="slug" name="slug" type="text" autocomplete="off" spellcheck="false" placeholder="kasha" value="{{ form.slug or '' }}" pattern="[a-z0-9-]{3,32}" aria-describedby="slug-hint">
+      {% if errors and errors.get("slug") %}{{ error_for("slug") }}{% else %}<p class="hint" id="slug-hint">{{ t("signup.slug_hint", domain=base_domain) }}</p>{% endif %}
+    </div>
     <div class="grid2">
       <div class="field">
         <label for="business_type">{{ t("field.business_type") }}</label>
@@ -54,6 +59,15 @@
       <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
       {% if errors and errors.get("password") %}{{ error_for("password") }}{% else %}<p class="hint">{{ t("signup.password_hint", min=min_length) }}</p>{% endif %}
     </div>
+    <fieldset class="field" style="border:0;margin:0;padding:0">
+      <legend>{{ t("signup.apps") }}</legend>
+      <div class="apps-pick">
+        {% for app in applications %}
+        <label class="check"><input type="checkbox" name="apps" value="{{ app.code }}" {% if app.code in (form.apps or []) %}checked{% endif %}>{{ app.name }}</label>
+        {% endfor %}
+      </div>
+      {% if errors and errors.get("apps") %}{{ error_for("apps") }}{% else %}<p class="hint">{{ t("signup.apps_hint", days=trial_days) }}</p>{% endif %}
+    </fieldset>
     <label class="check"><input type="checkbox" name="terms" required><span>{{ t("signup.terms") }}</span></label>
     {{ error_for("terms") }}
     <button type="submit" class="btn">{{ t("signup.submit") }}</button>

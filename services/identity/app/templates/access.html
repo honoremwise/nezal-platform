@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t(problem + ".title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t(problem + ".title") }}</h1>
+      <p class="lead">{{ t(problem + ".text", org=org or "", app=t("app." + (app or "unknown"))) }}</p>
+    </div>
+  </div>
+  <a href="/home" class="btn">{{ t("access.home") }}</a>
+</div>
+{% endblock %}

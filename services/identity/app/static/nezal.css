@@ -83,3 +83,5 @@ input:focus, select:focus { outline: 2px solid var(--navy); outline-offset: 1px;
 footer { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; padding: 20px 32px; font-size: 13px; color: var(--faint); }
 footer a { color: var(--muted); }
 .inline-form { display: inline; }
+.apps-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+a.org { text-decoration: none; }

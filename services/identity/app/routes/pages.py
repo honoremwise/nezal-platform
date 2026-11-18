@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import i18n, mailer
+from .. import catalog, i18n, mailer
 from ..config import get_settings
 from ..db import get_db
 from ..models import (
@@ -17,11 +17,13 @@ from ..models import (
     Membership,
     Organization,
     PasswordReset,
+    Subscription,
     User,
     UserSession,
     utcnow,
 )
 from ..security import hash_password, hash_secret, new_code, new_token, same, sign, unsign, verify_password
+from .oidc import app_url
 from ..web import (
     PENDING_COOKIE,
     SESSION_COOKIE,
@@ -72,34 +74,41 @@ def _issue_code(db: Session, user: User, remember: bool) -> LoginChallenge:
     return challenge
 
 
-def _to_verify(challenge: LoginChallenge, notice: str | None = None):
+def _to_verify(challenge: LoginChallenge, notice: str | None = None, next_url: str | None = None):
     response = redirect("/verify" + (f"?notice={notice}" if notice else ""))
     set_cookie(
         response,
         PENDING_COOKIE,
-        sign("pending", {"cid": str(challenge.id)}),
+        sign("pending", {"cid": str(challenge.id), "next": next_url or ""}),
         max_age=get_settings().code_minutes * 60,
     )
     return response
 
 
-def _pending_challenge(request: Request, db: Session) -> LoginChallenge | None:
+def _pending(request: Request, db: Session) -> tuple[LoginChallenge | None, str | None]:
     data = unsign("pending", request.cookies.get(PENDING_COOKIE), get_settings().code_minutes * 60)
     if not data:
-        return None
+        return None, None
     try:
         challenge = db.get(LoginChallenge, uuid.UUID(data["cid"]))
     except (KeyError, ValueError):
-        return None
+        return None, None
     if challenge is None or challenge.used_at is not None or challenge.expires_at <= utcnow():
-        return None
-    return challenge
+        return None, None
+    return challenge, data.get("next") or None
 
 
-def _finish_sign_in(db: Session, request: Request, user: User, remember: bool):
+def _pending_challenge(request: Request, db: Session) -> LoginChallenge | None:
+    return _pending(request, db)[0]
+
+
+def _finish_sign_in(db: Session, request: Request, user: User, remember: bool, next_url: str | None = None):
     memberships = user.memberships
     organization_id = memberships[0].organization_id if len(memberships) == 1 else None
     target = "/choose-organization" if len(memberships) > 1 else "/home"
+    if next_url:
+        # Back to the product that sent the person here (a path on this site only).
+        target = safe_next(next_url, target)
     response = redirect(target)
     start_session(db, response, user.id, organization_id, remember, request.headers.get("user-agent"))
     response.delete_cookie(PENDING_COOKIE, path="/")
@@ -128,9 +137,10 @@ def choose_language(code: str, next: str | None = None):
 
 @router.get("/login")
 def login_page(request: Request, db: Session = Depends(get_db)):
+    next_url = safe_next(request.query_params.get("next"), "")
     if current_session(request, db):
-        return redirect("/home")
-    return render(request, "login.html", notice=_notice(request))
+        return redirect(next_url or "/home")
+    return render(request, "login.html", notice=_notice(request), next_url=next_url)
 
 
 @router.post("/login")
@@ -140,16 +150,18 @@ def login(
     email: str = Form(""),
     password: str = Form(""),
     remember: str | None = Form(None),
+    next: str = Form(""),
     csrf: str = Form(""),
 ):
     check_csrf(request, csrf)
     settings = get_settings()
+    next_url = safe_next(next, "")
     email = _normal_email(email)
     now = utcnow()
     user = db.scalar(select(User).where(User.email == email)) if email else None
 
     if user and user.locked_until and user.locked_until > now:
-        return render(request, "login.html", 429, error="login.locked", email=email,
+        return render(request, "login.html", 429, error="login.locked", email=email, next_url=next_url,
                       error_args={"minutes": settings.lock_minutes})
 
     ok = verify_password(user.password_hash if user else None, password)
@@ -160,7 +172,7 @@ def login(
                 user.locked_until = now + timedelta(minutes=settings.lock_minutes)
                 user.failed_logins = 0
             db.commit()
-        return render(request, "login.html", 400, error="login.wrong", email=email)
+        return render(request, "login.html", 400, error="login.wrong", email=email, next_url=next_url)
 
     user.failed_logins = 0
     user.locked_until = None
@@ -168,16 +180,34 @@ def login(
 
     trusted = unsign("trusted", request.cookies.get(TRUSTED_COOKIE), settings.trusted_device_days * 86400)
     if trusted and trusted.get("uid") == str(user.id) and user.email_verified_at:
-        return _finish_sign_in(db, request, user, remember=bool(remember))
+        return _finish_sign_in(db, request, user, remember=bool(remember), next_url=next_url)
 
-    return _to_verify(_issue_code(db, user, remember=bool(remember)))
+    return _to_verify(_issue_code(db, user, remember=bool(remember)), next_url=next_url)
+
+
+def _signup_context(db: Session) -> dict:
+    settings = get_settings()
+    return {
+        "countries": settings.countries,
+        "business_types": BUSINESS_TYPES,
+        "min_length": settings.min_password_length,
+        "applications": catalog.available_applications(db),
+        "base_domain": settings.base_domain,
+        "trial_days": settings.trial_days,
+    }
 
 
 @router.get("/signup")
-def signup_page(request: Request):
-    settings = get_settings()
-    return render(request, "signup.html", form={}, countries=settings.countries, business_types=BUSINESS_TYPES,
-                  min_length=settings.min_password_length)
+def signup_page(request: Request, db: Session = Depends(get_db)):
+    return render(request, "signup.html", form={"apps": ["pos"]}, **_signup_context(db))
+
+
+def _free_slug(db: Session, wanted: str) -> str:
+    slug, n = wanted, 2
+    while db.scalar(select(Organization.id).where(Organization.slug == slug)):
+        slug = f"{wanted[:28]}-{n}"
+        n += 1
+    return slug
 
 
 @router.post("/signup")
@@ -188,9 +218,11 @@ def signup(
     phone: str = Form(""),
     business_name: str = Form(""),
     business_type: str = Form(""),
+    slug: str = Form(""),
     country: str = Form(""),
     email: str = Form(""),
     password: str = Form(""),
+    apps: list[str] = Form([]),
     terms: str | None = Form(None),
     csrf: str = Form(""),
 ):
@@ -203,8 +235,19 @@ def signup(
         "business_type": business_type,
         "country": country,
         "email": _normal_email(email),
+        "slug": slug.strip().lower(),
+        "apps": apps,
     }
     errors: dict[str, str] = {}
+    available = {a.code for a in catalog.available_applications(db)}
+    chosen_apps = [a for a in dict.fromkeys(apps) if a in available]
+    if not chosen_apps:
+        errors["apps"] = "signup.error.apps"
+    if form["slug"]:
+        if not catalog.valid_slug(form["slug"]):
+            errors["slug"] = "signup.error.slug"
+        elif db.scalar(select(Organization.id).where(Organization.slug == form["slug"])):
+            errors["slug"] = "signup.error.slug_taken"
     if not form["full_name"]:
         errors["full_name"] = "signup.error.required"
     if not form["business_name"]:
@@ -231,9 +274,7 @@ def signup(
             400,
             form=form,
             errors=errors,
-            countries=settings.countries,
-            business_types=BUSINESS_TYPES,
-            min_length=settings.min_password_length,
+            **_signup_context(db),
         )
 
     user = User(
@@ -243,10 +284,18 @@ def signup(
         password_hash=hash_password(password),
         locale=i18n.pick_language(request),
     )
-    organization = Organization(name=form["business_name"], business_type=business_type, country=country)
+    organization = Organization(
+        name=form["business_name"],
+        slug=form["slug"] or _free_slug(db, catalog.slugify(form["business_name"])),
+        business_type=business_type,
+        country=country,
+    )
     db.add_all([user, organization])
     db.flush()
     db.add(Membership(user_id=user.id, organization_id=organization.id, role="owner"))
+    trial_ends = utcnow() + timedelta(days=settings.trial_days)
+    for code in chosen_apps:
+        db.add(Subscription(organization_id=organization.id, application_code=code, status="trial", ends_at=trial_ends))
     db.commit()
     db.refresh(user)
     return _to_verify(_issue_code(db, user, remember=False))
@@ -271,7 +320,7 @@ def verify(
 ):
     check_csrf(request, csrf)
     settings = get_settings()
-    challenge = _pending_challenge(request, db)
+    challenge, next_url = _pending(request, db)
     if challenge is None:
         return redirect("/login?notice=expired")
     user = db.get(User, challenge.user_id)
@@ -292,7 +341,7 @@ def verify(
     if user.email_verified_at is None:
         user.email_verified_at = now
     db.commit()
-    response = _finish_sign_in(db, request, user, remember=challenge.remember)
+    response = _finish_sign_in(db, request, user, remember=challenge.remember, next_url=next_url)
     if trust == "on":
         set_cookie(
             response,
@@ -306,7 +355,7 @@ def verify(
 @router.post("/verify/resend")
 def resend_code(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
     check_csrf(request, csrf)
-    challenge = _pending_challenge(request, db)
+    challenge, next_url = _pending(request, db)
     if challenge is None:
         return redirect("/login?notice=expired")
     user = db.get(User, challenge.user_id)
@@ -316,7 +365,7 @@ def resend_code(request: Request, db: Session = Depends(get_db), csrf: str = For
                       error_args={"seconds": wait})
     challenge.used_at = utcnow()
     db.commit()
-    return _to_verify(_issue_code(db, user, remember=challenge.remember), notice="resent")
+    return _to_verify(_issue_code(db, user, remember=challenge.remember), notice="resent", next_url=next_url)
 
 
 @router.get("/forgot-password")
@@ -444,8 +493,16 @@ def home(request: Request, db: Session = Depends(get_db)):
     membership = next(
         (m for m in session.user.memberships if m.organization_id == session.organization_id), None
     )
+    tiles = []
+    if membership is not None:
+        org = membership.organization
+        for sub_ in sorted(org.subscriptions, key=lambda x: x.application_code):
+            if sub_.is_current():
+                tiles.append({"code": sub_.application_code, "name": sub_.application.name,
+                              "url": app_url(sub_.application_code, org.slug), "status": sub_.status,
+                              "ends_at": sub_.ends_at})
     return render(request, "home.html", user=session.user, membership=membership,
-                  many=len(session.user.memberships) > 1)
+                  many=len(session.user.memberships) > 1, tiles=tiles)
 
 
 @router.post("/logout")

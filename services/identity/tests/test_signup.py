@@ -16,6 +16,8 @@ def signup_data(client, **overrides):
         "email": "Aline@Umucyo.rw",
         "password": "a long enough phrase",
         "terms": "on",
+        "apps": ["pos"],
+        "slug": "",
         "csrf": csrf_of(client, "/signup"),
     }
     data.update(overrides)
@@ -79,3 +81,41 @@ def test_forms_without_the_csrf_value_are_refused(client, db):
     data["csrf"] = "forged"
     assert client.post("/signup", data=data).status_code == 403
     assert db.scalar(select(User)) is None
+
+
+def test_signup_gives_a_short_name_and_a_trial_of_the_chosen_applications(client, db):
+    from app.models import Subscription
+
+    client.post("/signup", data=signup_data(client, apps=["pos", "hr"]), follow_redirects=False)
+    org = db.scalar(select(Organization))
+    assert org.slug == "umucyo-pharmacy-ltd"
+    subs = {s.application_code: s for s in db.scalars(select(Subscription))}
+    assert set(subs) == {"pos", "hr"}
+    assert all(s.status == "trial" and s.ends_at is not None for s in subs.values())
+
+
+def test_signup_short_name_rules(client, db):
+    bad = client.post("/signup", data=signup_data(client, slug="Admin"), follow_redirects=False)
+    assert bad.status_code == 400 and "lower-case letters" in bad.text
+    reserved = client.post("/signup", data=signup_data(client, slug="admin"), follow_redirects=False)
+    assert reserved.status_code == 400
+    ok = client.post("/signup", data=signup_data(client, slug="kasha"), follow_redirects=False)
+    assert ok.status_code == 303
+    taken = client.post(
+        "/signup", data=signup_data(client, slug="kasha", email="other@kasha.rw"), follow_redirects=False
+    )
+    assert taken.status_code == 400 and "already uses this short name" in taken.text
+
+
+def test_signup_needs_an_application_and_refuses_unavailable_ones(client, db):
+    response = client.post("/signup", data=signup_data(client, apps=["banking"]), follow_redirects=False)
+    assert response.status_code == 400 and "Choose at least one application" in response.text
+    assert db.scalar(select(Organization)) is None
+
+
+def test_two_businesses_with_the_same_name_get_different_short_names(client, db):
+    client.post("/signup", data=signup_data(client), follow_redirects=False)
+    client.cookies.clear()
+    client.post("/signup", data=signup_data(client, email="second@umucyo.rw"), follow_redirects=False)
+    slugs = sorted(o.slug for o in db.scalars(select(Organization)))
+    assert slugs == ["umucyo-pharmacy-ltd", "umucyo-pharmacy-ltd-2"]

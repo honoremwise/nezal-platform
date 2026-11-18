@@ -11,7 +11,21 @@
       </p>
     </div>
   </div>
-  <div class="alert info">{{ t("home.products_soon") }}</div>
+  {% if tiles %}
+  <div class="orgs">
+    {% for tile in tiles %}
+    <a class="org" href="{{ tile.url }}">
+      <span class="initials" aria-hidden="true">{{ tile.code[:2] | upper }}</span>
+      <span class="who">
+        <strong>{{ tile.name }}</strong>
+        <span>{{ tile.url.split("://")[1] }}{% if tile.status == "trial" and tile.ends_at %} · {{ t("home.trial_until", date=tile.ends_at.strftime("%d %b %Y")) }}{% endif %}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="alert info">{{ t("home.no_apps") }}</div>
+  {% endif %}
   {% if many %}<a href="/choose-organization" class="btn">{{ t("home.switch") }}</a>{% endif %}
   <form method="post" action="/logout">
     <input type="hidden" name="csrf" value="{{ csrf }}">

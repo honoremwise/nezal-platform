@@ -4,6 +4,7 @@ import re
 os.environ.setdefault("IDENTITY_DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault("IDENTITY_MAIL_BACKEND", "memory")
 os.environ.setdefault("IDENTITY_SECRET_KEY", "test-secret-key-not-for-production")
+os.environ.setdefault("IDENTITY_SIGNING_KEY_PATH", os.path.join(__import__("tempfile").mkdtemp(), "signing-key.pem"))
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -11,7 +12,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import mailer  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base, Membership, Organization, User  # noqa: E402
+from app.catalog import slugify  # noqa: E402
+from app.models import Base, Membership, Organization, Subscription, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 
 PASSWORD = "correct horse battery"
@@ -50,7 +52,7 @@ def last_code() -> str:
     return re.search(r"\b(\d{6})\b", body).group(1)
 
 
-def make_user(db, email="aline@umucyo.rw", orgs=("Umucyo Pharmacy",), verified=True) -> User:
+def make_user(db, email="aline@umucyo.rw", orgs=("Umucyo Pharmacy",), verified=True, apps=("pos",)) -> User:
     from app.models import utcnow
 
     user = User(
@@ -62,10 +64,12 @@ def make_user(db, email="aline@umucyo.rw", orgs=("Umucyo Pharmacy",), verified=T
     db.add(user)
     db.flush()
     for name in orgs:
-        org = Organization(name=name, business_type="pharmacy", country="RW")
+        org = Organization(name=name, slug=slugify(name), business_type="pharmacy", country="RW")
         db.add(org)
         db.flush()
         db.add(Membership(user_id=user.id, organization_id=org.id, role="owner"))
+        for code in apps:
+            db.add(Subscription(organization_id=org.id, application_code=code, status="active"))
     db.commit()
     return user
 

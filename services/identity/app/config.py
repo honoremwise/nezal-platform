@@ -36,6 +36,16 @@ class Settings(BaseSettings):
 
     # Business choices offered at sign-up
     countries: list[str] = ["RW"]
+    trial_days: int = 30
+
+    # Product addresses are <application>.<business>.<base_domain>, e.g. pos.kasha.nezal.com
+    base_domain: str = "localhost"
+    public_scheme: str = "http"
+
+    # Product sign-in (OpenID Connect)
+    signing_key_path: str = "/data/signing-key.pem"
+    access_token_minutes: int = 15
+    authorization_code_seconds: int = 60
 
 
 @lru_cache
