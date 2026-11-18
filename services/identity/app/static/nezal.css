@@ -99,4 +99,4 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); bord
 .plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .prices { width: 100%; border-collapse: collapse; font-size: 14px; }
 .prices th { text-align: left; font-weight: 400; color: var(--muted); padding: 4px 0; }
-.prices td { text-align: right; padding: 4px 0; }
+.prices td { text-align: right; padding: 4px 0 4px 12px; white-space: nowrap; }

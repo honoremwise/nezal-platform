@@ -18,7 +18,7 @@
       {% if public_plans %}
         {% for plan in public_plans %}
         <div class="plan">
-          <div class="plan-head"><strong>{{ plan.name }}</strong><span class="hint">{{ t("apps.model." + plan.model) }}</span></div>
+          <div class="plan-head"><strong>{{ plan.name }}</strong><span class="hint">{{ t("apps.model." + plan.model) }} · {{ t("apps.per_" + plan.period) }}</span></div>
           <table class="prices">
             {% for tier in plan.tiers %}
             <tr>
@@ -27,7 +27,7 @@
                 {% elif tier.max_users %}{{ t("apps.users_range", min=tier.min_users, max=tier.max_users) }}
                 {% else %}{{ t("apps.users_from", min=tier.min_users) }}{% endif %}
               </th>
-              <td><strong>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}</strong> <span class="hint">{% if plan.model == "per_user_range" %}{{ t("apps.per_user") }} {% endif %}{{ t("apps.per_" + plan.period) }}</span></td>
+              <td><strong>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}</strong>{% if plan.model == "per_user_range" %} <span class="hint">{{ t("apps.per_user") }}</span>{% endif %}</td>
             </tr>
             {% endfor %}
           </table>
