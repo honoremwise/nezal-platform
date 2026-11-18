@@ -5,15 +5,19 @@ in addition to the org_id filter every query adds.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
+    Numeric,
     String,
     TypeDecorator,
     UniqueConstraint,
@@ -30,11 +34,16 @@ NAMING = {
 }
 
 # Tables that hold one business's data, protected by row-level security.
-TENANT_TABLES = ("businesses", "branches", "categories", "products")
+TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements")
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
 VAT_CLASSES = ("A", "B", "C", "D")
 UNITS = ("piece", "box", "pack", "bottle", "kg", "g", "l", "ml", "m", "service")
+# Counted, never split: quantities in these units are whole numbers.
+WHOLE_UNITS = ("piece", "box", "pack", "bottle", "service")
+STOCK_KINDS = ("receive", "adjust", "transfer", "count")
+ADJUST_REASONS = ("damaged", "expired", "lost", "found", "correction", "other")
+QUANTITY = Numeric(14, 3)
 
 
 def utcnow() -> datetime:
@@ -123,3 +132,70 @@ class Product(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     category: Mapped[Category | None] = relationship()
+
+
+class Lot(Base):
+    """A batch of one product, with its expiry date (only for products that track batches)."""
+
+    __tablename__ = "lots"
+    __table_args__ = (UniqueConstraint("org_id", "product_id", "code", name="uq_lots_org_product_code"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(60))
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class StockOperation(Base):
+    """One stock action by one person: receiving, an adjustment, a transfer or a count.
+
+    Its id is chosen by the screen before sending, so sending it twice records it once.
+    """
+
+    __tablename__ = "stock_operations"
+    __table_args__ = (
+        CheckConstraint("kind IN ('receive', 'adjust', 'transfer', 'count')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    to_branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id"))
+    reason: Mapped[str | None] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the Nezal user
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    movements: Mapped[list["StockMovement"]] = relationship(back_populates="operation", order_by="StockMovement.position")
+    branch: Mapped[Branch] = relationship(foreign_keys=[branch_id])
+    to_branch: Mapped[Branch | None] = relationship(foreign_keys=[to_branch_id])
+
+
+class StockMovement(Base):
+    """One line of the stock history: + comes in, - goes out. Lines are never changed or deleted;
+    quantities on hand are the sum of the lines."""
+
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        CheckConstraint("quantity <> 0", name="quantity_not_zero"),
+        Index("ix_stock_movements_balance", "branch_id", "product_id", "lot_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    operation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stock_operations.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    lot_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("lots.id"))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    operation: Mapped[StockOperation] = relationship(back_populates="movements")
+    branch: Mapped[Branch] = relationship()
+    product: Mapped[Product] = relationship()
+    lot: Mapped[Lot | None] = relationship()

@@ -27,6 +27,52 @@ export interface Product {
 }
 
 export type ProductInput = Omit<Product, 'id' | 'category'>;
+
+export interface Batch { id: string; code: string; expires_on: string | null; quantity: string }
+
+export interface StockRow {
+  product_id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  tracks_lots: boolean;
+  is_active: boolean;
+  quantity: string;
+  batches: Batch[];
+  next_expiry: string | null;
+}
+
+export interface Movement {
+  id: string;
+  operation_id: string;
+  at: string;
+  kind: 'receive' | 'adjust' | 'count' | 'transfer_out' | 'transfer_in';
+  reason: string | null;
+  note: string | null;
+  user_name: string;
+  branch: string;
+  product: string;
+  sku: string;
+  unit: string;
+  lot: string | null;
+  expires_on: string | null;
+  quantity: string;
+}
+
+export interface ReceiveLine { product_id: string; quantity: string; lot_code?: string | null; expires_on?: string | null }
+export interface TransferLine { product_id: string; quantity: string; lot_id?: string | null }
+
+/** A new id for a stock action, made once when its form opens: sending twice records it once. */
+export function newId(): string {
+  if (typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 export type BranchInput = Omit<Branch, 'id'>;
 
 /** The error code the API sends back (e.g. "sku_taken"), or "invalid" / "unknown". */
@@ -97,5 +143,33 @@ export class Api {
   }
   updateProduct(id: string, data: ProductInput): Observable<Product> {
     return this.http.patch<Product>(`/api/products/${id}`, data);
+  }
+
+  stock(filter: { branch_id?: string; q?: string }): Observable<StockRow[]> {
+    let params = new HttpParams();
+    if (filter.branch_id) params = params.set('branch_id', filter.branch_id);
+    if (filter.q) params = params.set('q', filter.q);
+    return this.http.get<StockRow[]>('/api/stock', { params });
+  }
+  history(filter: { branch_id?: string; product_id?: string }): Observable<Movement[]> {
+    let params = new HttpParams();
+    if (filter.branch_id) params = params.set('branch_id', filter.branch_id);
+    if (filter.product_id) params = params.set('product_id', filter.product_id);
+    return this.http.get<Movement[]>('/api/stock/history', { params });
+  }
+  receive(data: { id: string; branch_id: string; lines: ReceiveLine[]; note?: string }): Observable<unknown> {
+    return this.http.post('/api/stock/receive', data);
+  }
+  adjust(data: { id: string; branch_id: string; product_id: string; lot_id: string | null; quantity: string;
+                 reason: string; note?: string }): Observable<unknown> {
+    return this.http.post('/api/stock/adjust', data);
+  }
+  transfer(data: { id: string; from_branch_id: string; to_branch_id: string; lines: TransferLine[];
+                   note?: string }): Observable<unknown> {
+    return this.http.post('/api/stock/transfer', data);
+  }
+  count(data: { id: string; branch_id: string; product_id: string; lot_id: string | null; counted: string;
+                note?: string }): Observable<unknown> {
+    return this.http.post('/api/stock/count', data);
   }
 }

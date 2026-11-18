@@ -29,6 +29,12 @@ import { Session } from './core/session';
         <a routerLink="/categories" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3Z"/></svg></span>{{ i18n.t('nav.categories') }}
         </a>
+        <a routerLink="/stock" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9h18v12H3Z"/><path d="M7 9V5h10v4M9 14h6"/></svg></span>{{ i18n.t('nav.stock') }}
+        </a>
+        <a routerLink="/stock/history" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></span>{{ i18n.t('nav.history') }}
+        </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
         <a routerLink="/branches" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}

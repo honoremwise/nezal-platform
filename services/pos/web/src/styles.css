@@ -90,3 +90,19 @@ table.data tr:last-child td { border-bottom: 0; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
 .pill.off { background: var(--danger-soft); color: var(--danger); }
 .tag { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: #FEF6E7; color: #B54708; }
+
+/* Stock */
+.alert.ok { background: var(--green-soft); color: var(--green); }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 500; color: var(--text); max-width: 520px; }
+table.lines td { vertical-align: middle; }
+table.lines select, table.lines input { width: 100%; min-width: 120px; }
+.batch { display: inline-block; margin: 2px 6px 2px 0; padding: 3px 8px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #EEF1F6; color: var(--navy); white-space: nowrap; }
+.batch.soon { background: #FEF6E7; color: #B54708; }
+.batch.expired { background: var(--danger-soft); color: var(--danger); }
+.zero { color: var(--muted); }
+.plus { color: var(--green); }
+.minus { color: var(--danger); }
+.nowrap { white-space: nowrap; }
+.kind { font-weight: 600; }
+.kind[data-kind="receive"], .kind[data-kind="transfer_in"] { color: var(--green); }
+.kind[data-kind="transfer_out"] { color: #3B4BB0; }
