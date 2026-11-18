@@ -1,0 +1,33 @@
+{% extends "admin/base.html" %}
+{% block title %}Invoices{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div><h1>Invoices</h1><p class="crumbs">Nezal platform <span>/</span> Invoices</p></div>
+  <form method="post" action="/admin/billing/run">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="btn ghost-btn">Run billing now</button>
+  </form>
+</div>
+{% if notice == "run" %}<div class="alert ok" role="status">Billing ran: {{ done.issued }} invoice(s) sent, {{ done.overdue }} overdue reminder(s), {{ done.locked }} company(ies) locked.</div>{% endif %}
+<p class="lead">Invoices go out a few days before payment is due and run by themselves every hour. Confirm payments here when the money arrives.</p>
+<nav class="tabs" aria-label="Show">
+  {% for key, label in views.items() %}<a href="/admin/invoices?show={{ key }}" {% if key == show %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<section class="card-panel">
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Number</th><th>Company</th><th>Period</th><th>Due</th><th>Total</th><th>State</th></tr></thead>
+    <tbody>
+    {% for i in invoices %}
+    <tr>
+      <td><a href="/admin/invoices/{{ i.id }}">{{ i.number }}</a></td>
+      <td><a href="/admin/companies/{{ i.organization_id }}">{{ i.organization.name }}</a></td>
+      <td>{{ show_date(i.period_start) }} – {{ show_date(i.period_end) }}</td>
+      <td>{{ show_date(i.due_at) }}{% if i.status == "open" and i.due_at <= now and not i.organization.locked_at %}<br><small class="muted">locks {{ show_date(i.lock_at(grace)) }}</small>{% endif %}</td>
+      <td>{{ money(i.total, i.currency) }}</td>
+      <td>{% include "admin/_invoice_state.html" %}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="hint">No invoices here.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

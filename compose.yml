@@ -25,12 +25,31 @@ services:
       IDENTITY_SMTP_HOST: mailpit
       IDENTITY_SMTP_PORT: "1025"
       IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      IDENTITY_PAYMENT_INSTRUCTIONS: ${IDENTITY_PAYMENT_INSTRUCTIONS:-For payment details, reply to this email or write to sales@nezal.localhost.}
     volumes:
       # The key that signs product tokens; kept across restarts.
       - identity-keys:/data
     depends_on:
       identity-db:
         condition: service_healthy
+
+  # Billing for the identity service: issues invoices, sends reminders and locks unpaid
+  # companies, once an hour. Same image and settings as identity.
+  identity-billing:
+    build: ./services/identity
+    environment:
+      IDENTITY_DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
+      IDENTITY_SECRET_KEY: ${IDENTITY_SECRET_KEY}
+      IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      IDENTITY_SMTP_HOST: mailpit
+      IDENTITY_SMTP_PORT: "1025"
+      IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      IDENTITY_PAYMENT_INSTRUCTIONS: ${IDENTITY_PAYMENT_INSTRUCTIONS:-For payment details, reply to this email or write to sales@nezal.localhost.}
+    # If the database is not ready yet (first start), try again a minute later.
+    command: ["sh", "-c", "while true; do if python -m app.cli run-billing; then sleep 3600; else sleep 60; fi; done"]
+    depends_on:
+      identity:
+        condition: service_started
 
   identity-db:
     image: postgres:17

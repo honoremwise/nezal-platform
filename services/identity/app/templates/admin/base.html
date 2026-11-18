@@ -30,6 +30,7 @@
     {{ nav("/admin/requests", "Access requests", "inbox", path.startswith("/admin/requests"), waiting) }}
     {{ nav("/admin/companies", "Companies", "building", path.startswith("/admin/companies")) }}
     {{ nav("/admin/people", "People", "people", path.startswith("/admin/people")) }}
+    {{ nav("/admin/invoices", "Invoices", "money", path.startswith("/admin/invoices"), overdue) }}
     <p class="nav-group">Products</p>
     {{ nav("/admin/applications", "Applications & prices", "apps", path.startswith("/admin/applications") or path.startswith("/admin/plans")) }}
     <p class="nav-group">Security</p>

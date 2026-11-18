@@ -1,14 +1,14 @@
 """The Nezal super admin area: access requests, companies, their applications, prices and the audit log."""
 
 import uuid
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import catalog
+from .. import billing, catalog
 from ..config import get_settings
 from ..db import get_db
 from ..models import (
@@ -19,6 +19,7 @@ from ..models import (
     Application,
     AuditLog,
     Invitation,
+    Invoice,
     Membership,
     Organization,
     PricePlan,
@@ -46,8 +47,13 @@ def _admin(request: Request, db: Session) -> UserSession:
 def _page(request: Request, db: Session, name: str, status_code: int = 200, **context):
     admin = context.pop("admin")
     waiting = db.scalar(select(func.count()).select_from(AccessRequest).where(AccessRequest.status == "new"))
+    overdue = db.scalar(
+        select(func.count()).select_from(Invoice).where(Invoice.status == "open", Invoice.due_at <= utcnow())
+    )
     initials = "".join(part[0] for part in admin.full_name.split()[:2]).upper() or "N"
-    return render(request, f"admin/{name}", status_code, admin=admin, waiting=waiting, initials=initials, **context)
+    return render(request, f"admin/{name}", status_code, admin=admin, waiting=waiting, overdue=overdue,
+                  initials=initials, show_date=billing.show_date, money=billing.money,
+                  local_date=billing.local_date, **context)
 
 
 ACTIVITY = {
@@ -58,6 +64,12 @@ ACTIVITY = {
     "invitation.send": "Invitation sent for {target}",
     "plan.save": "Prices updated for {target}",
     "plan.delete": "A price plan was removed from {target}",
+    "invoice.issue": "Invoice sent to {target}",
+    "invoice.overdue": "Invoice overdue for {target}",
+    "invoice.paid": "Payment confirmed for {target}",
+    "invoice.void": "An invoice was cancelled for {target}",
+    "company.lock": "Company {target} was locked for an unpaid invoice",
+    "billing.due": "Payment due date changed for {target}",
     "application.save": "Application {target} was updated",
     "request.status": "Access request from {target} was updated",
     "admin.make": "{target} became a super admin",
@@ -91,9 +103,10 @@ def _monthly_revenue(orgs) -> dict[str, int]:
 
 
 def _end_of_day(value: str) -> datetime | None:
+    """A date from a form, as the end of that day in Nezal's time zone."""
     if not value:
         return None
-    return datetime.combine(date.fromisoformat(value), time(23, 59, 59), tzinfo=timezone.utc)
+    return billing.end_of_day(date.fromisoformat(value))
 
 
 # ---------- dashboard and requests ----------
@@ -117,14 +130,21 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     quiet = [a.name.replace("Nezal ", "") for a in applications if not a.available and not any(
         s.application_code == a.code for s in live)]
 
-    trials = sorted(
-        (s for s in live if s.status == "trial" and s.ends_at is not None), key=lambda s: s.ends_at
-    )[:5]
+    # Trials end when the company's first payment is due (or on an application's own end date).
+    trial_rows = []
+    for org in orgs:
+        on_trial = [s for s in live if s.organization_id == org.id and s.status == "trial"]
+        ends = min((s.ends_at or org.billing_due_at for s in on_trial if s.ends_at or org.billing_due_at), default=None)
+        if on_trial and ends is not None:
+            trial_rows.append({"organization": org, "ends_at": ends,
+                               "application": {"name": ", ".join(s.application.name for s in on_trial)}})
+    trials = sorted(trial_rows, key=lambda row: row["ends_at"])[:5]
     newest = orgs[0] if orgs else None
     newest_info = None
     if newest is not None:
         current = [s for s in newest.subscriptions if s.is_current(now)]
-        trial_ends = [s.ends_at for s in current if s.status == "trial" and s.ends_at]
+        trial_ends = [s.ends_at or newest.billing_due_at for s in current
+                      if s.status == "trial" and (s.ends_at or newest.billing_due_at)]
         newest_info = {
             "org": newest,
             "apps": [s.application_code for s in current],
@@ -308,8 +328,14 @@ async def create_company(request: Request, db: Session = Depends(get_db)):
     org = Organization(name=form["name"], slug=form["slug"], business_type=form["business_type"], country=form["country"])
     db.add(org)
     db.flush()
+    # Billing decides access from here on: the first payment is due when the trial (or first month) ends.
+    if ends_at is None:
+        today = billing.local_date(utcnow())
+        ends_at = (billing.end_of_day(today + timedelta(days=settings.trial_days)) if form["status"] == "trial"
+                   else billing.add_month(billing.end_of_day(today)))
+    org.billing_due_at = ends_at
     for code in apps:
-        db.add(Subscription(organization_id=org.id, application_code=code, status=form["status"], ends_at=ends_at))
+        db.add(Subscription(organization_id=org.id, application_code=code, status=form["status"]))
     invite(db, org, form["owner_email"], form["owner_name"], "owner", session.user, locale=form["locale"] or "en")
     if form["request_id"]:
         try:
@@ -342,11 +368,109 @@ def company_page(request: Request, company_id: uuid.UUID, db: Session = Depends(
     history = db.scalars(
         select(AuditLog).where(AuditLog.target == org.slug).order_by(AuditLog.created_at.desc()).limit(30)
     ).all()
+    invoices = db.scalars(
+        select(Invoice).where(Invoice.organization_id == org.id).order_by(Invoice.period_start.desc(), Invoice.number)
+    ).all()
     return _page(
         request, db, "company.html", admin=session.user, org=org, members=members, invitations=invitations,
         plans=plans, history=history, notice=request.query_params.get("notice"), now=utcnow(),
+        invoices=invoices, charges=billing.charges_for(db, org), settings=get_settings(),
         **_company_form_context(db),
     )
+
+
+@router.post("/companies/{company_id}/billing")
+def company_billing(
+    request: Request, company_id: uuid.UUID, db: Session = Depends(get_db), due_on: str = Form(""),
+    csrf: str = Form(""),
+):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    org = _company(db, company_id)
+    try:
+        org.billing_due_at = _end_of_day(due_on)
+    except ValueError:
+        raise HTTPException(status_code=400)
+    audit(db, session.user, "billing.due", org.slug, due_on=due_on or None)
+    db.commit()
+    return redirect(f"/admin/companies/{org.id}?notice=billing")
+
+
+# ---------- invoices ----------
+
+INVOICE_VIEWS = {"open": "Open", "overdue": "Overdue", "paid": "Paid", "all": "All"}
+
+
+@router.get("/invoices")
+def invoices_page(request: Request, show: str = "open", db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    show = show if show in INVOICE_VIEWS else "open"
+    query = select(Invoice).order_by(Invoice.due_at.desc(), Invoice.number.desc()).limit(300)
+    if show == "open":
+        query = query.where(Invoice.status == "open")
+    elif show == "overdue":
+        query = query.where(Invoice.status == "open", Invoice.due_at <= utcnow())
+    elif show == "paid":
+        query = query.where(Invoice.status == "paid")
+    return _page(request, db, "invoices.html", admin=session.user, invoices=db.scalars(query).all(), show=show,
+                 views=INVOICE_VIEWS, now=utcnow(), grace=get_settings().grace_days,
+                 notice=request.query_params.get("notice"), done=request.query_params)
+
+
+def _invoice(db: Session, invoice_id: uuid.UUID) -> Invoice:
+    invoice = db.get(Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404)
+    return invoice
+
+
+@router.get("/invoices/{invoice_id}")
+def invoice_page(request: Request, invoice_id: uuid.UUID, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    invoice = _invoice(db, invoice_id)
+    confirmed_by = db.get(User, invoice.confirmed_by_id) if invoice.confirmed_by_id else None
+    return _page(request, db, "invoice.html", admin=session.user, invoice=invoice, now=utcnow(),
+                 grace=get_settings().grace_days, today=billing.local_date(utcnow()).isoformat(),
+                 confirmed_by=confirmed_by, notice=request.query_params.get("notice"))
+
+
+@router.post("/invoices/{invoice_id}/paid")
+def invoice_paid(
+    request: Request, invoice_id: uuid.UUID, db: Session = Depends(get_db), reference: str = Form(""),
+    paid_on: str = Form(""), csrf: str = Form(""),
+):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    invoice = _invoice(db, invoice_id)
+    if invoice.status != "open":
+        raise HTTPException(status_code=400, detail="Only an open invoice can be marked as paid.")
+    try:
+        day = date.fromisoformat(paid_on) if paid_on else None
+    except ValueError:
+        raise HTTPException(status_code=400)
+    billing.mark_paid(db, invoice, session.user, reference, day)
+    db.commit()
+    return redirect(f"/admin/invoices/{invoice.id}?notice=paid")
+
+
+@router.post("/invoices/{invoice_id}/void")
+def invoice_void(request: Request, invoice_id: uuid.UUID, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    invoice = _invoice(db, invoice_id)
+    if invoice.status != "open":
+        raise HTTPException(status_code=400, detail="Only an open invoice can be cancelled.")
+    billing.void_invoice(db, invoice, session.user)
+    db.commit()
+    return redirect(f"/admin/invoices/{invoice.id}?notice=void")
+
+
+@router.post("/billing/run")
+def billing_run(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    _admin(request, db)
+    done = billing.run_billing(db)
+    return redirect(f"/admin/invoices?notice=run&issued={done['issued']}&overdue={done['overdue']}&locked={done['locked']}")
 
 
 @router.post("/companies/{company_id}/subscriptions")

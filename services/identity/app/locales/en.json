@@ -150,5 +150,18 @@
   "access.suspended.title": "Business suspended",
   "access.suspended.text": "{org} is suspended for now. Its owner can contact Nezal to restore it.",
   "access.not_found.title": "Page not found",
-  "access.not_found.text": "This page does not exist, or you do not have access to it."
+  "access.not_found.text": "This page does not exist, or you do not have access to it.",
+  "email.invoice.subject": "Nezal invoice {number}: {total} due on {due}",
+  "email.invoice.body": "Hello {name},\n\nHere is the invoice for {org}, for {start} to {end}.\n\n{lines}\n\nTotal: {total}\nDue on: {due}\n\nIf payment is not confirmed by the due date, you still have {grace} days of grace. After {lock}, access to {org}'s applications is paused until payment is confirmed.\n\n{pay}\n\nYour account: {link}\n\nNezal",
+  "email.overdue.subject": "Payment overdue: Nezal invoice {number}",
+  "email.overdue.body": "Hello {name},\n\nInvoice {number} for {org} ({total}) was due on {due}, and we have not received payment yet.\n\nYour applications keep working until {lock}. After that, access is paused until payment is confirmed.\n\n{pay}\n\nIf you have already paid, reply with your payment reference.\n\nNezal",
+  "email.locked.subject": "Access paused for {org}",
+  "email.locked.body": "Hello {name},\n\nInvoice {number} ({total}), due on {due}, is still unpaid, so access to {org}'s applications is now paused.\n\nYour data is safe. Access comes back as soon as payment is confirmed.\n\n{pay}\n\nNezal",
+  "email.paid.subject": "Payment received: Nezal invoice {number}",
+  "email.paid.body": "Hello {name},\n\nThank you. We have received {total} for invoice {number} ({org}).\n\nYour next payment is due on {next}.\n\nYour account: {link}\n\nNezal",
+  "home.invoice_due": "Invoice {number} for {total} is due on {due}.",
+  "home.invoice_overdue": "Invoice {number} for {total} was due on {due}. Access will be paused on {lock} unless payment is confirmed.",
+  "home.locked": "Access to this business's applications is paused because an invoice is unpaid. It comes back as soon as payment is confirmed.",
+  "access.locked.title": "Access paused",
+  "access.locked.text": "{org} has an unpaid invoice, so its applications are paused. Access comes back as soon as payment is confirmed."
 }

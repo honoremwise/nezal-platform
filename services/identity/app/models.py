@@ -96,18 +96,28 @@ class Organization(Base):
     country: Mapped[str] = mapped_column(String(2))
     # Suspended: nobody can open its applications until a super admin restores it.
     status: Mapped[str] = mapped_column(String(20), default="active")
+    # Billing: the next payment is due at this time (end of the trial or of the paid month).
+    # Empty = not billed automatically.
+    billing_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Set when an invoice stays unpaid past the grace period; cleared when payment is confirmed.
+    locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
     members: Mapped[list["Membership"]] = relationship(viewonly=True)
 
+    @property
+    def is_open(self) -> bool:
+        """Its people may use its applications: not suspended and not locked for an unpaid invoice."""
+        return self.status == "active" and self.locked_at is None
+
     def can_use(self, application_code: str, now: datetime | None = None) -> bool:
-        if self.status != "active":
+        if not self.is_open:
             return False
         return any(s.application_code == application_code and s.is_current(now) for s in self.subscriptions)
 
     def current_applications(self, now: datetime | None = None) -> list[str]:
-        if self.status != "active":
+        if not self.is_open:
             return []
         return sorted(s.application_code for s in self.subscriptions if s.is_current(now))
 
@@ -380,3 +390,58 @@ class AuditLog(Base):
     target: Mapped[str] = mapped_column(String(120))
     details: Mapped[str | None] = mapped_column(String(2000))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class Invoice(Base):
+    """One company's bill for one month, covering all its applications (one per currency)."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'paid', 'void')", name="status_known"),
+        CheckConstraint("total >= 0", name="total_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    number: Mapped[str] = mapped_column(String(20), unique=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    # The month it pays for; payment is due at the start of it.
+    period_start: Mapped[datetime] = mapped_column(UTCDateTime)
+    period_end: Mapped[datetime] = mapped_column(UTCDateTime)
+    due_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    currency: Mapped[str] = mapped_column(String(3))
+    total: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(10), default="open")
+    issued_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    overdue_notice_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    paid_reference: Mapped[str | None] = mapped_column(String(120))
+    confirmed_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    organization: Mapped[Organization] = relationship()
+    lines: Mapped[list["InvoiceLine"]] = relationship(
+        back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceLine.position"
+    )
+
+    def lock_at(self, grace_days: int) -> datetime:
+        from datetime import timedelta
+
+        return self.due_at + timedelta(days=grace_days)
+
+
+class InvoiceLine(Base):
+    """One application on an invoice."""
+
+    __tablename__ = "invoice_lines"
+    __table_args__ = (CheckConstraint("amount >= 0", name="amount_not_negative"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    application_code: Mapped[str] = mapped_column(String(30))
+    description: Mapped[str] = mapped_column(String(200))
+    users: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    invoice: Mapped[Invoice] = relationship(back_populates="lines")

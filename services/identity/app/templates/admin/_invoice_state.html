@@ -1,0 +1,5 @@
+{%- if i.status == "paid" -%}<span class="pill active">paid {{ show_date(i.paid_at) }}</span>
+{%- elif i.status == "void" -%}<span class="pill cancelled">cancelled</span>
+{%- elif i.organization.locked_at and i.due_at <= now -%}<span class="pill suspended">overdue · locked</span>
+{%- elif i.due_at <= now -%}<span class="pill past_due">overdue</span>
+{%- else -%}<span class="pill trial">open</span>{%- endif -%}

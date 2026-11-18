@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app import mailer
+from app import billing, mailer
 from app.models import AccessRequest, AuditLog, Invitation, Membership, Organization, PricePlan, Subscription, User
 
 from .conftest import PASSWORD, admin_signed_in, csrf_of, enter_code, link_token, make_user, sign_in
@@ -44,7 +44,9 @@ def test_super_admin_creates_a_company_and_the_owner_is_invited(client, db):
     assert org.status == "active"
     subs = {s.application_code: s for s in org.subscriptions}
     assert set(subs) == {"pos", "hr"} and all(s.status == "trial" for s in subs.values())
-    assert subs["pos"].ends_at.date().isoformat() == "2030-01-31"
+    # The trial's end is the company's first payment date; billing decides access from there.
+    assert all(s.ends_at is None for s in subs.values())
+    assert billing.local_date(org.billing_due_at).isoformat() == "2030-01-31"
     assert db.scalar(select(Membership)) is None  # nobody joins until the invitation is accepted
     assert mailer.OUTBOX[-1]["To"] == "aline@kasha.rw"
     assert db.scalar(select(AuditLog).where(AuditLog.action == "company.create")).target == "kasha"

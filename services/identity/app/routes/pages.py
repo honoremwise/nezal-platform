@@ -7,10 +7,11 @@ from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import i18n, mailer
+from .. import billing, i18n, mailer
 from ..config import get_settings
 from ..db import get_db
 from ..models import (
+    Invoice,
     LoginChallenge,
     PasswordReset,
     User,
@@ -380,15 +381,29 @@ def home(request: Request, db: Session = Depends(get_db)):
     )
     tiles = []
     suspended = membership is not None and membership.organization.status != "active"
-    if membership is not None and not suspended:
+    locked = membership is not None and not suspended and membership.organization.locked_at is not None
+    bill = None
+    if membership is not None and not suspended and not locked:
         org = membership.organization
         for sub_ in sorted(org.subscriptions, key=lambda x: x.application_code):
             if sub_.is_current():
                 tiles.append({"code": sub_.application_code, "name": sub_.application.name,
                               "url": app_url(sub_.application_code, org.slug), "status": sub_.status,
-                              "ends_at": sub_.ends_at})
+                              "ends_on": billing.show_date(sub_.ends_at or org.billing_due_at)})
+    if membership is not None and membership.role in ("owner", "admin") and not suspended:
+        # Owners and administrators see their open invoice; everyone sees a lock.
+        invoice = db.scalar(
+            select(Invoice).where(Invoice.organization_id == membership.organization_id, Invoice.status == "open")
+            .order_by(Invoice.due_at)
+        )
+        if invoice is not None:
+            bill = {"number": invoice.number, "total": billing.money(invoice.total, invoice.currency),
+                    "due": billing.show_date(invoice.due_at),
+                    "lock": billing.show_date(invoice.lock_at(get_settings().grace_days)),
+                    "overdue": invoice.due_at <= utcnow()}
     return render(request, "home.html", user=session.user, membership=membership,
-                  many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended)
+                  many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended, locked=locked,
+                  bill=bill)
 
 
 @router.post("/logout")

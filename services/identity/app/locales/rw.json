@@ -150,5 +150,18 @@
   "access.suspended.title": "Ubucuruzi bwahagaritswe",
   "access.suspended.text": "{org} yahagaritswe by'agateganyo. Nyirabwo ashobora kuvugisha Nezal kugira ngo bwongere gukora.",
   "access.not_found.title": "Paji ntibonetse",
-  "access.not_found.text": "Iyi paji ntibaho, cyangwa nta burenganzira ufite bwo kuyifungura."
+  "access.not_found.text": "Iyi paji ntibaho, cyangwa nta burenganzira ufite bwo kuyifungura.",
+  "email.invoice.subject": "Fagitire ya Nezal {number}: {total} igomba kwishyurwa ku wa {due}",
+  "email.invoice.body": "Muraho {name},\n\nDore fagitire ya {org}, kuva ku wa {start} kugeza ku wa {end}.\n\n{lines}\n\nIgiteranyo: {total}\nItariki ntarengwa yo kwishyura: {due}\n\nNiba ubwishyu butemejwe kuri iyo tariki, muba mufite indi minsi {grace} y'inyongera. Nyuma ya {lock}, porogaramu za {org} zirahagarikwa kugeza ubwishyu bwemejwe.\n\n{pay}\n\nKonti yanyu: {link}\n\nNezal",
+  "email.overdue.subject": "Ubwishyu bwatinze: fagitire ya Nezal {number}",
+  "email.overdue.body": "Muraho {name},\n\nFagitire {number} ya {org} ({total}) yagombaga kwishyurwa ku wa {due}, kandi ntiturabona ubwishyu.\n\nPorogaramu zanyu zirakomeza gukora kugeza ku wa {lock}. Nyuma yaho, zirahagarikwa kugeza ubwishyu bwemejwe.\n\n{pay}\n\nNiba mwamaze kwishyura, musubize mutwoherereza nimero y'ubwishyu.\n\nNezal",
+  "email.locked.subject": "Porogaramu za {org} zahagaritswe",
+  "email.locked.body": "Muraho {name},\n\nFagitire {number} ({total}), yagombaga kwishyurwa ku wa {due}, ntiriishyurwa, bityo porogaramu za {org} zahagaritswe.\n\nAmakuru yanyu abitswe neza. Zirongera gukora ubwishyu bukimara kwemezwa.\n\n{pay}\n\nNezal",
+  "email.paid.subject": "Ubwishyu bwakiriwe: fagitire ya Nezal {number}",
+  "email.paid.body": "Muraho {name},\n\nMurakoze. Twakiriye {total} kuri fagitire {number} ({org}).\n\nUbwishyu bukurikira ni ku wa {next}.\n\nKonti yanyu: {link}\n\nNezal",
+  "home.invoice_due": "Fagitire {number} ya {total} igomba kwishyurwa ku wa {due}.",
+  "home.invoice_overdue": "Fagitire {number} ya {total} yagombaga kwishyurwa ku wa {due}. Porogaramu zirahagarikwa ku wa {lock} niba ubwishyu butemejwe.",
+  "home.locked": "Porogaramu z'iki kigo zahagaritswe kubera fagitire itarishyurwa. Zirongera gukora ubwishyu bukimara kwemezwa.",
+  "access.locked.title": "Byahagaritswe",
+  "access.locked.text": "{org} ifite fagitire itarishyurwa, bityo porogaramu zayo zahagaritswe. Zirongera gukora ubwishyu bukimara kwemezwa."
 }

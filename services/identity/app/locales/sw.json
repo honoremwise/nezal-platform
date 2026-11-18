@@ -150,5 +150,18 @@
   "access.suspended.title": "Biashara imesimamishwa",
   "access.suspended.text": "{org} imesimamishwa kwa sasa. Mmiliki wake anaweza kuwasiliana na Nezal ili irejeshwe.",
   "access.not_found.title": "Ukurasa haukupatikana",
-  "access.not_found.text": "Ukurasa huu haupo, au huna ruhusa ya kuufikia."
+  "access.not_found.text": "Ukurasa huu haupo, au huna ruhusa ya kuufikia.",
+  "email.invoice.subject": "Ankara ya Nezal {number}: {total} inapaswa kulipwa tarehe {due}",
+  "email.invoice.body": "Habari {name},\n\nHii ni ankara ya {org}, kuanzia {start} hadi {end}.\n\n{lines}\n\nJumla: {total}\nTarehe ya mwisho ya kulipa: {due}\n\nIkiwa malipo hayajathibitishwa kufikia tarehe hiyo, bado una siku {grace} za ziada. Baada ya {lock}, programu za {org} zinasimamishwa hadi malipo yathibitishwe.\n\n{pay}\n\nAkaunti yako: {link}\n\nNezal",
+  "email.overdue.subject": "Malipo yamechelewa: ankara ya Nezal {number}",
+  "email.overdue.body": "Habari {name},\n\nAnkara {number} ya {org} ({total}) ilipaswa kulipwa tarehe {due}, na bado hatujapokea malipo.\n\nProgramu zako zinaendelea kufanya kazi hadi {lock}. Baada ya hapo, zinasimamishwa hadi malipo yathibitishwe.\n\n{pay}\n\nIkiwa tayari umelipa, jibu kwa kumbukumbu ya malipo.\n\nNezal",
+  "email.locked.subject": "Programu za {org} zimesimamishwa",
+  "email.locked.body": "Habari {name},\n\nAnkara {number} ({total}), iliyopaswa kulipwa tarehe {due}, bado haijalipwa, kwa hiyo programu za {org} zimesimamishwa.\n\nTaarifa zako ziko salama. Programu zinarudi mara tu malipo yanapothibitishwa.\n\n{pay}\n\nNezal",
+  "email.paid.subject": "Malipo yamepokelewa: ankara ya Nezal {number}",
+  "email.paid.body": "Habari {name},\n\nAsante. Tumepokea {total} kwa ankara {number} ({org}).\n\nMalipo yanayofuata ni tarehe {next}.\n\nAkaunti yako: {link}\n\nNezal",
+  "home.invoice_due": "Ankara {number} ya {total} inapaswa kulipwa tarehe {due}.",
+  "home.invoice_overdue": "Ankara {number} ya {total} ilipaswa kulipwa tarehe {due}. Programu zitasimamishwa tarehe {lock} ikiwa malipo hayajathibitishwa.",
+  "home.locked": "Programu za biashara hii zimesimamishwa kwa sababu ankara haijalipwa. Zinarudi mara tu malipo yanapothibitishwa.",
+  "access.locked.title": "Zimesimamishwa",
+  "access.locked.text": "{org} ina ankara ambayo haijalipwa, kwa hiyo programu zake zimesimamishwa. Zinarudi mara tu malipo yanapothibitishwa."
 }

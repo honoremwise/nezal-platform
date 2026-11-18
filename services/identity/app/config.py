@@ -40,8 +40,15 @@ class Settings(BaseSettings):
     invitation_days: int = 3
     # Where "Request access" messages go (Mailpit locally).
     sales_email: str = "sales@nezal.localhost"
-    # Time zone for greetings and "today" in the admin area.
+    # Time zone for greetings, "today" and due dates (a due date ends at midnight here).
     admin_timezone: str = "Africa/Kigali"
+
+    # Billing: the invoice is emailed this many days before payment is due; after the due date
+    # the company keeps access for the grace period, then it is locked until payment is confirmed.
+    invoice_days_before: int = 5
+    grace_days: int = 5
+    # Shown in invoice emails. Set the real payment details (mobile money, bank) in .env.
+    payment_instructions: str = "For payment details, reply to this email or write to sales@nezal.localhost."
 
     # Product addresses are <application>.<business>.<base_domain>, e.g. pos.kasha.nezal.com
     base_domain: str = "localhost"

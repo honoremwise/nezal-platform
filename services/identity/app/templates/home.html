@@ -12,6 +12,12 @@
     </div>
   </div>
   {% if suspended %}<div class="alert error" role="alert">{{ t("home.suspended") }}</div>{% endif %}
+  {% if locked %}<div class="alert error" role="alert">{{ t("home.locked") }}</div>{% endif %}
+  {% if bill and not locked %}
+  <div class="alert {{ 'error' if bill.overdue else 'info' }}" role="status">
+    {% if bill.overdue %}{{ t("home.invoice_overdue", number=bill.number, total=bill.total, due=bill.due, lock=bill.lock) }}{% else %}{{ t("home.invoice_due", number=bill.number, total=bill.total, due=bill.due) }}{% endif %}
+  </div>
+  {% endif %}
   {% if user.is_platform_admin %}<a href="/admin" class="btn secondary">{{ t("home.admin") }}</a>{% endif %}
   {% if tiles %}
   <div class="orgs">
@@ -20,12 +26,12 @@
       <span class="initials" aria-hidden="true">{{ tile.code[:2] | upper }}</span>
       <span class="who">
         <strong>{{ tile.name }}</strong>
-        <span>{{ tile.url.split("://")[1] }}{% if tile.status == "trial" and tile.ends_at %} · {{ t("home.trial_until", date=tile.ends_at.strftime("%d %b %Y")) }}{% endif %}</span>
+        <span>{{ tile.url.split("://")[1] }}{% if tile.status == "trial" and tile.ends_on %} · {{ t("home.trial_until", date=tile.ends_on) }}{% endif %}</span>
       </span>
     </a>
     {% endfor %}
   </div>
-  {% elif not suspended and not user.is_platform_admin %}
+  {% elif not suspended and not locked and not user.is_platform_admin %}
   <div class="alert info">{{ t("home.no_apps") }}</div>
   {% endif %}
   {% if many %}<a href="/choose-organization" class="btn">{{ t("home.switch") }}</a>{% endif %}

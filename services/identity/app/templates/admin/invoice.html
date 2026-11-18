@@ -1,0 +1,43 @@
+{% extends "admin/base.html" %}
+{% block title %}Invoice {{ invoice.number }}{% endblock %}
+{% block main %}
+{% set i = invoice %}
+<div class="page-head">
+  <div><h1>Invoice {{ i.number }}</h1><p class="crumbs"><a href="/admin/invoices">Invoices</a> <span>/</span> <a href="/admin/companies/{{ i.organization_id }}">{{ i.organization.name }}</a></p></div>
+  <div>{% include "admin/_invoice_state.html" %}</div>
+</div>
+{% if notice %}<div class="alert ok" role="status">{{ {"paid": "Payment confirmed. The company is unlocked and its next payment is due " ~ show_date(i.organization.billing_due_at) ~ ". A receipt was emailed.", "void": "Invoice cancelled. If payment is still due, the next billing run sends a corrected one."}[notice] }}</div>{% endif %}
+<section class="card-panel">
+  <div class="three">
+    <div><span class="eyebrow">Period</span><p>{{ show_date(i.period_start) }} – {{ show_date(i.period_end) }}</p></div>
+    <div><span class="eyebrow">Due</span><p>{{ show_date(i.due_at) }}{% if i.status == "open" %} · locks {{ show_date(i.lock_at(grace)) }} if unpaid{% endif %}</p></div>
+    <div><span class="eyebrow">Sent</span><p>{{ show_date(i.issued_at) }}</p></div>
+  </div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Application</th><th>Users</th><th>Amount</th></tr></thead>
+    <tbody>
+    {% for line in i.lines %}<tr><td>{{ line.description }}</td><td>{{ line.users }}</td><td>{{ money(line.amount, i.currency) }}</td></tr>{% endfor %}
+    <tr><td><strong>Total</strong></td><td></td><td><strong>{{ money(i.total, i.currency) }}</strong></td></tr>
+    </tbody>
+  </table></div>
+  {% if i.status == "paid" %}
+  <p class="hint">Paid on {{ show_date(i.paid_at) }}{% if i.paid_reference %} · reference <code>{{ i.paid_reference }}</code>{% endif %}{% if confirmed_by %} · confirmed by {{ confirmed_by.full_name }}{% endif %}.</p>
+  {% endif %}
+</section>
+{% if i.status == "open" %}
+<section class="card-panel form-panel">
+  <h3>Confirm the payment</h3>
+  <p class="hint">Do this once the money has arrived. The company is unlocked straight away, trials become paid, and the next payment is due {{ show_date(i.period_end) }}.</p>
+  <form method="post" action="/admin/invoices/{{ i.id }}/paid" class="inline-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field grow"><label for="reference">Payment reference</label><input id="reference" name="reference" type="text" maxlength="120" placeholder="MoMo or bank reference"></div>
+    <div class="field"><label for="paid_on">Paid on</label><input id="paid_on" name="paid_on" type="date" value="{{ today }}" max="{{ today }}"></div>
+    <button type="submit" class="btn small">Mark as paid</button>
+  </form>
+</section>
+<form method="post" action="/admin/invoices/{{ i.id }}/void" class="danger-zone">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="btn small danger">Cancel this invoice</button>
+</form>
+{% endif %}
+{% endblock %}

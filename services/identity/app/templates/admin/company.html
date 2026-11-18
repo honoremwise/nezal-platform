@@ -12,7 +12,7 @@
     {% endif %}
   </form>
 </div>
-{% if notice %}<div class="alert ok" role="status">{{ {"created": "Company created. The owner's invitation is on its way.", "saved": "Saved.", "invited": "Invitation sent.", "suspended": "Suspended: nobody can open its applications.", "active": "Restored."}[notice] }}</div>{% endif %}
+{% if notice %}<div class="alert ok" role="status">{{ {"created": "Company created. The owner's invitation is on its way.", "saved": "Saved.", "invited": "Invitation sent.", "suspended": "Suspended: nobody can open its applications.", "active": "Restored.", "billing": "Payment due date saved."}[notice] }}</div>{% endif %}
 
 <section class="panel">
   <h2>Applications</h2>
@@ -24,7 +24,7 @@
       <td>{{ s.application.name }}</td>
       <td><span class="pill {{ s.status if s.is_current(now) else 'ended' }}">{{ s.status }}{% if not s.is_current(now) %} · ended{% endif %}</span></td>
       <td>{{ s.price_plan.name if s.price_plan else "–" }}</td>
-      <td>{{ s.ends_at.strftime("%d %b %Y") if s.ends_at else "open" }}</td>
+      <td>{{ show_date(s.ends_at) if s.ends_at else "with billing" }}</td>
       <td><code>{{ s.application_code }}.{{ org.slug }}.{{ base_domain }}</code></td>
     </tr>
     {% else %}
@@ -40,7 +40,42 @@
     <div class="field"><label for="ends_at">Until</label><input id="ends_at" name="ends_at" type="date"></div>
     <button type="submit" class="btn small">Add or update</button>
   </form>
-  <p class="hint">Choosing an application the company already has updates it. "Cancelled" switches it off; "past due" keeps it working until the date.</p>
+  <p class="hint">Choosing an application the company already has updates it. "Cancelled" switches it off. Leave "Until" empty: billing decides access. Set it only to end one application on a date.</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Billing</h2>
+    {% if org.locked_at %}<span class="chip pink-chip">Locked since {{ show_date(org.locked_at) }}: unpaid invoice</span>
+    {% elif org.billing_due_at %}<span class="chip green-chip">Next payment due {{ show_date(org.billing_due_at) }}</span>
+    {% else %}<span class="chip amber-chip">Not billed automatically</span>{% endif %}
+  </div>
+  <p class="hint">The invoice is emailed {{ settings.invoice_days_before }} days before the due date. If it is still unpaid {{ settings.grace_days }} days after it, the company is locked until you confirm the payment.</p>
+  {% if charges %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Next invoice will charge</th><th>Amount</th></tr></thead>
+    <tbody>
+    {% for c in charges %}<tr><td>{{ c.description }}</td><td>{{ money(c.amount, c.currency) }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">Nothing to invoice: none of its applications has a price plan.</p>{% endif %}
+  <form method="post" action="/admin/companies/{{ org.id }}/billing" class="inline-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="due_on">Next payment due on</label><input id="due_on" name="due_on" type="date" value="{{ local_date(org.billing_due_at).isoformat() if org.billing_due_at else '' }}"></div>
+    <button type="submit" class="btn small">Save date</button>
+  </form>
+  <p class="hint">Leave the date empty to stop automatic invoices for this company.</p>
+  <h3>Invoices</h3>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Number</th><th>Period</th><th>Due</th><th>Total</th><th>State</th></tr></thead>
+    <tbody>
+    {% for i in invoices %}
+    <tr><td><a href="/admin/invoices/{{ i.id }}">{{ i.number }}</a></td><td>{{ show_date(i.period_start) }} – {{ show_date(i.period_end) }}</td>
+      <td>{{ show_date(i.due_at) }}</td><td>{{ money(i.total, i.currency) }}</td>
+      <td>{% include "admin/_invoice_state.html" %}</td></tr>
+    {% else %}<tr><td colspan="5" class="hint">No invoices yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
 </section>
 
 <section class="panel">
