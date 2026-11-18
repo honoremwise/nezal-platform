@@ -1,12 +1,13 @@
 import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, BasketIn, Branch, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
+import { forkJoin } from 'rxjs';
+import { Api, BasketIn, Branch, Customer, Held, Pack, PayMethod, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
-interface Item { product: Product; quantity: number; prescription_number: string; prescriber: string }
-interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; reference: string }
+interface Item { product: Product; pack: Pack | null; quantity: number; prescription_number: string; prescriber: string }
+interface Pay { method: PayMethod; amount: number | null; reference: string }
 
 @Component({
   selector: 'pos-sell',
@@ -20,6 +21,7 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
           @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
         </select>
         @if (shift()) {
+          <button type="button" class="btn ghost" (click)="toggleHeld()">{{ i18n.t('held.list', { n: held().length }) }}</button>
           <button type="button" class="btn ghost" (click)="closing.set(!closing())">{{ i18n.t('sell.close_shift') }}</button>
         }
       </div>
@@ -56,6 +58,25 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
         </section>
       }
 
+      @if (showHeld()) {
+        <section class="panel">
+          <h2>{{ i18n.t('held.title') }}</h2>
+          @if (items.length) { <p class="muted small">{{ i18n.t('held.finish_first') }}</p> }
+          <ul class="plain-list">
+            @for (h of held(); track h.id) {
+              <li class="row">
+                <span class="grow"><strong>{{ h.label || i18n.t('held.no_label') }}</strong>
+                  <small class="muted"> · {{ i18n.t('held.items', { n: h.items }) }} · {{ money(h.total) }} · {{ h.user_name }} · {{ clock(h.created_at) }}</small></span>
+                <button type="button" class="btn small" [disabled]="items.length > 0" (click)="resume(h)">{{ i18n.t('held.resume') }}</button>
+                <button type="button" class="btn ghost small" (click)="discard(h)">{{ i18n.t('common.delete') }}</button>
+              </li>
+            } @empty {
+              <li class="muted">{{ i18n.t('held.empty') }}</li>
+            }
+          </ul>
+        </section>
+      }
+
       @if (done(); as d) {
         <section class="panel done">
           <h2>{{ i18n.t('sell.done', { number: d.number }) }}</h2>
@@ -78,6 +99,9 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
                       <br><small class="muted"><code>{{ p.sku }}</code>@if (shelfOf(p); as shelf) { · 📍 {{ shelf }} }</small></span>
                     <strong>{{ money(p.prices.gross) }}</strong>
                   </button>
+                  @for (k of activePacks(p); track k.id) {
+                    <button type="button" class="pack-pick" (click)="add(p, k)">+ {{ k.name }} · {{ money(k.gross) }}</button>
+                  }
                 </li>
               } @empty {
                 @if (q.trim()) { <li class="muted">{{ i18n.t('products.none_found') }}</li> }
@@ -87,11 +111,11 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
 
           <section class="panel basket">
             <h2>{{ i18n.t('sell.basket') }}</h2>
-            @for (it of items; track it.product.id; let i = $index) {
+            @for (it of items; track $index; let i = $index) {
               <div class="bline">
                 <div class="grow">
-                  <strong>{{ it.product.name }}</strong>
-                  <small class="muted">{{ money(lineOf(i)?.unit_price ?? it.product.prices.gross) }} × {{ it.quantity }}
+                  <strong>{{ it.product.name }}</strong>@if (it.pack) { <span class="tag plain">{{ it.pack.name }}</span> }
+                  <small class="muted">{{ money(lineOf(i)?.unit_price ?? (it.pack ? it.pack.gross : it.product.prices.gross)) }} × {{ it.quantity }}
                     @if (lineOf(i); as l) { @if (l.discount) { · <span class="plus">−{{ money(l.discount) }}</span> } }
                     @if (lineOf(i)?.shelf) { · 📍 {{ lineOf(i)?.shelf }} }</small>
                   @if (it.product.needs_prescription) {
@@ -118,10 +142,38 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
                 <input class="grow" [(ngModel)]="couponCode" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.coupon')" maxlength="30" (keydown.enter)="requote()">
                 <button type="button" class="btn ghost small" (click)="requote()">{{ i18n.t('sell.apply') }}</button>
               </div>
-              <div class="row">
-                <input class="grow" [(ngModel)]="customerName" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.customer_name')" maxlength="120">
-                <input class="grow" [(ngModel)]="customerPhone" [ngModelOptions]="{ standalone: true }" (change)="requote()" [placeholder]="i18n.t('sell.customer_phone')" maxlength="32">
-              </div>
+              @if (customer(); as cu) {
+                <div class="row customer-chip">
+                  <span class="grow"><strong>{{ cu.name }}</strong>@if (cu.phone) { · {{ cu.phone }} }
+                    <br><small class="muted">{{ i18n.t('sell.customer_owes', { owes: money(cu.balance) }) }}@if (cu.credit_limit) { · {{ i18n.t('sell.customer_available', { available: money(cu.available) }) }} }</small></span>
+                  <button type="button" class="btn ghost small" (click)="setCustomer(null)" [attr.aria-label]="i18n.t('common.cancel')">×</button>
+                </div>
+              } @else {
+                <div class="row">
+                  <input class="grow" type="search" [(ngModel)]="customerQ" [ngModelOptions]="{ standalone: true }" (ngModelChange)="findCustomer()" [placeholder]="i18n.t('sell.find_customer')" maxlength="60">
+                  <button type="button" class="btn ghost small" (click)="newCustomer = !newCustomer">+ {{ i18n.t('customers.new') }}</button>
+                </div>
+                @if (customerResults().length) {
+                  <ul class="results">
+                    @for (c of customerResults(); track c.id) {
+                      <li><button type="button" (click)="setCustomer(c)"><span class="grow"><strong>{{ c.name }}</strong> <small class="muted">{{ c.phone || '' }}</small></span>
+                        @if (c.balance) { <small [class.minus]="c.balance > 0">{{ money(c.balance) }}</small> }</button></li>
+                    }
+                  </ul>
+                }
+                @if (newCustomer) {
+                  <div class="row">
+                    <input class="grow" [(ngModel)]="customerName" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.customer_name')" maxlength="120">
+                    <input class="grow" [(ngModel)]="customerPhone" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.customer_phone')" maxlength="32">
+                    <button type="button" class="btn small" (click)="saveCustomer()">{{ i18n.t('common.save') }}</button>
+                  </div>
+                } @else {
+                  <div class="row">
+                    <input class="grow" [(ngModel)]="customerName" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.customer_name')" maxlength="120">
+                    <input class="grow" [(ngModel)]="customerPhone" [ngModelOptions]="{ standalone: true }" (change)="requote()" [placeholder]="i18n.t('sell.customer_phone')" maxlength="32">
+                  </div>
+                }
+              }
               <label class="check"><input type="checkbox" [(ngModel)]="delivery" [ngModelOptions]="{ standalone: true }" (ngModelChange)="requote()">{{ i18n.t('sell.delivery') }}</label>
               @if (delivery) {
                 <div class="row">
@@ -145,9 +197,10 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
                       <option value="cash">{{ i18n.t('pay.cash') }}</option>
                       <option value="momo">{{ i18n.t('pay.momo') }}</option>
                       <option value="card">{{ i18n.t('pay.card') }}</option>
+                      @if (customer()?.credit_limit) { <option value="account">{{ i18n.t('pay.account') }}</option> }
                     </select>
                     <input type="number" min="0" step="1" [(ngModel)]="p.amount" [ngModelOptions]="{ standalone: true }">
-                    @if (p.method !== 'cash') {
+                    @if (p.method === 'momo' || p.method === 'card') {
                       <input class="grow" [(ngModel)]="p.reference" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.reference')" maxlength="60">
                     }
                     @if (pays.length > 1) { <button type="button" class="btn ghost small" (click)="pays.splice(i, 1)">×</button> }
@@ -159,6 +212,7 @@ interface Pay { method: 'cash' | 'momo' | 'card'; amount: number | null; referen
                   <span>{{ i18n.t('sell.change') }}: <strong>{{ money(changeDue()) }}</strong></span>
                 </div>
                 <button type="button" class="btn pay-btn" [disabled]="busy()" (click)="complete()">{{ i18n.t('sell.complete', { total: money(qt.total) }) }}</button>
+                <button type="button" class="btn ghost" [disabled]="busy()" (click)="hold()">{{ i18n.t('held.hold') }}</button>
               }
             }
           </section>
@@ -183,6 +237,13 @@ export class Sell implements OnInit {
   readonly error = signal('');
   readonly busy = signal(false);
   readonly total = computed(() => this.quote()?.total ?? 0);
+  readonly customer = signal<Customer | null>(null);
+  readonly customerResults = signal<Customer[]>([]);
+  readonly held = signal<Held[]>([]);
+  readonly showHeld = signal(false);
+  customerQ = '';
+  newCustomer = false;
+  private customerTimer: ReturnType<typeof setTimeout> | undefined;
 
   branchId = '';
   openingFloat = 0;
@@ -223,6 +284,111 @@ export class Sell implements OnInit {
       this.shift.set(s);
       this.focus();
     });
+    this.loadHeld();
+  }
+
+  loadHeld(): void {
+    if (this.branchId) this.api.held(this.branchId).subscribe((rows) => this.held.set(rows));
+  }
+
+  toggleHeld(): void {
+    this.showHeld.set(!this.showHeld());
+    if (this.showHeld()) this.loadHeld();
+  }
+
+  activePacks(p: Product): Pack[] {
+    return (p.packs ?? []).filter((k) => k.is_active);
+  }
+
+  findCustomer(): void {
+    clearTimeout(this.customerTimer);
+    this.customerTimer = setTimeout(() => {
+      const q = this.customerQ.trim();
+      if (q.length < 2) {
+        this.customerResults.set([]);
+        return;
+      }
+      this.api.customers({ q }).subscribe((rows) => this.customerResults.set(rows.filter((c) => c.is_active).slice(0, 8)));
+    }, 200);
+  }
+
+  setCustomer(c: Customer | null): void {
+    this.customer.set(c);
+    this.customerQ = '';
+    this.customerResults.set([]);
+    this.newCustomer = false;
+    if (!c) {
+      this.pays = this.pays.filter((p) => p.method !== 'account');
+      if (this.pays.length === 0) this.pays = [{ method: 'cash', amount: this.total(), reference: '' }];
+    }
+    this.requote();
+  }
+
+  /** A new customer added at the till (owners and administrators give credit limits later). */
+  saveCustomer(): void {
+    const name = this.customerName.trim();
+    if (!name) return;
+    this.api.createCustomer({ name, phone: this.customerPhone.trim() || null, tin: null, address: null, credit_limit: 0,
+                              note: null, is_active: true }).subscribe({
+      next: (c) => {
+        this.customerName = '';
+        this.customerPhone = '';
+        this.setCustomer(c);
+      },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  hold(): void {
+    const c = this.customer();
+    const label = c?.name ?? (this.customerName.trim() || null);
+    this.busy.set(true);
+    this.api.hold({ ...this.body(), label }).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.newSale();
+        this.loadHeld();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.fail(err);
+      },
+    });
+  }
+
+  resume(h: Held): void {
+    this.api.resume(h.id).subscribe({
+      next: (r) => {
+        const b = r.basket;
+        forkJoin(b.lines.map((l) => this.api.product(l.product_id))).subscribe((products) => {
+          this.items = b.lines.map((l, i) => ({
+            product: products[i], pack: products[i].packs.find((k) => k.id === l.pack_id) ?? null,
+            quantity: Number(l.quantity), prescription_number: l.prescription_number ?? '', prescriber: l.prescriber ?? '',
+          }));
+          this.couponCode = b.coupon_code ?? '';
+          this.customerName = b.customer_name ?? '';
+          this.customerPhone = b.customer_phone ?? '';
+          this.delivery = !!(b.delivery_fee || b.delivery_address);
+          this.deliveryFee = b.delivery_fee || null;
+          this.deliveryAddress = b.delivery_address ?? '';
+          this.showHeld.set(false);
+          this.loadHeld();
+          if (b.customer_id) {
+            this.api.customer(b.customer_id).subscribe((c) => this.setCustomer(c));
+          } else {
+            this.requote();
+          }
+        });
+      },
+      error: (err) => {
+        this.fail(err);
+        this.loadHeld();
+      },
+    });
+  }
+
+  discard(h: Held): void {
+    this.api.discardHeld(h.id).subscribe(() => this.loadHeld());
   }
 
   openShift(): void {
@@ -271,6 +437,14 @@ export class Sell implements OnInit {
   addFirst(): void {
     const q = this.q.trim();
     if (!q) return;
+    // A scanned barcode: the product's own, or a pack's ("Crate of 12").
+    this.api.scan(q, this.branchId).subscribe({
+      next: (found) => this.add(found.product, found.pack),
+      error: () => this.addBySearch(q),
+    });
+  }
+
+  private addBySearch(q: string): void {
     this.api.products({ q }).subscribe((rows) => {
       const active = rows.filter((p) => p.is_active);
       const exact = active.find((p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase());
@@ -283,12 +457,12 @@ export class Sell implements OnInit {
     });
   }
 
-  add(p: Product): void {
-    const same = this.items.find((it) => it.product.id === p.id);
+  add(p: Product, pack: Pack | null = null): void {
+    const same = this.items.find((it) => it.product.id === p.id && (it.pack?.id ?? null) === (pack?.id ?? null));
     if (same) {
       same.quantity = Number(same.quantity) + 1;
     } else {
-      this.items.push({ product: p, quantity: 1, prescription_number: '', prescriber: '' });
+      this.items.push({ product: p, pack, quantity: 1, prescription_number: '', prescriber: '' });
     }
     this.q = '';
     this.results.set([]);
@@ -318,10 +492,11 @@ export class Sell implements OnInit {
     return {
       branch_id: this.branchId,
       lines: this.items.filter((it) => Number(it.quantity) > 0).map((it) => ({
-        product_id: it.product.id, quantity: String(it.quantity),
+        product_id: it.product.id, quantity: String(it.quantity), pack_id: it.pack?.id ?? null,
         prescription_number: it.prescription_number.trim() || null, prescriber: it.prescriber.trim() || null,
       })),
       coupon_code: this.couponCode.trim() || null,
+      customer_id: this.customer()?.id ?? null,
       customer_name: this.customerName.trim() || null,
       customer_phone: this.customerPhone.trim() || null,
       delivery_fee: this.delivery ? Math.round(Number(this.deliveryFee) || 0) : 0,
@@ -382,6 +557,10 @@ export class Sell implements OnInit {
     this.couponCode = '';
     this.customerName = '';
     this.customerPhone = '';
+    this.customer.set(null);
+    this.customerQ = '';
+    this.customerResults.set([]);
+    this.newCustomer = false;
     this.delivery = false;
     this.deliveryFee = null;
     this.deliveryAddress = '';

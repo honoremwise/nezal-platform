@@ -33,9 +33,48 @@ export interface Product {
   is_active: boolean;
   reorder_level: string | null;
   shelves: { branch_id: string; branch: string; shelf: string }[];
+  packs: Pack[];
 }
 
-export type ProductInput = Omit<Product, 'id' | 'category' | 'prices' | 'shelves'>;
+export type ProductInput = Omit<Product, 'id' | 'category' | 'prices' | 'shelves' | 'packs'>;
+
+/** Another way to sell or buy a product, e.g. "Crate of 12" = 12 bottles. */
+export interface Pack {
+  id: string; name: string; size: string; barcode: string | null; price: number | null; gross: number; is_active: boolean;
+}
+export interface PackInput { name: string; size: string; barcode: string | null; price: number | null; is_active: boolean }
+
+export interface ScheduledPrice {
+  id: string; branch_id: string | null; branch: string | null; price: number; gross: number; starts_on: string;
+  started: boolean; user_name: string;
+}
+export interface Prices {
+  today: string; now: { branch_id: string; branch: string; price: number; gross: number }[]; prices: ScheduledPrice[];
+}
+
+export interface Customer {
+  id: string; name: string; phone: string | null; tin: string | null; address: string | null; credit_limit: number;
+  note: string | null; is_active: boolean; balance: number; available: number;
+}
+export type CustomerInput = Pick<Customer, 'name' | 'phone' | 'tin' | 'address' | 'credit_limit' | 'note' | 'is_active'>;
+export interface Statement extends Customer {
+  entries: { kind: 'sale' | 'payment' | 'refund'; id: string; number: string | null; at: string; amount: number;
+             by: string; method: string | null; balance: number }[];
+}
+
+export interface Held { id: string; branch_id: string; label: string | null; user_name: string; total: number; items: number; created_at: string }
+
+export interface Dashboard {
+  today: { day: string; receipts: number; sales: number; refunds: number; net: number };
+  yesterday: { receipts: number; sales: number; refunds: number; net: number };
+  month: { receipts: number; sales: number; refunds: number; net: number; profit: number; profit_complete: boolean };
+  series: { day: string; sales: number }[];
+  top_products: { product_id: string; name: string; unit: string; quantity: string; sales: number }[];
+  payments_today: Record<string, number>;
+  open_shifts: { user_name: string; branch: string; opened_at: string; receipts: number; sales: number }[];
+  pending_returns: number; waiting_deliveries: number; held_baskets: number; low_stock: number;
+  debtors: { customers: number; total: number };
+}
 
 const VAT_RATES: Record<string, number> = { A: 0, B: 18, C: 0, D: 0 };
 
@@ -69,24 +108,25 @@ export interface StockRow {
 export interface Shift {
   id: string; branch_id: string; branch: string; user_name: string; opening_float: number;
   opened_at: string; closed_at: string | null; sales: number; total: number;
-  payments: Record<string, number>; expected_cash: number; counted_cash: number | null;
+  payments: Record<string, number>; expected_cash: number; counted_cash: number | null; debt_cash?: number;
   difference: number | null; note: string | null;
 }
 
 export interface BasketLineIn {
-  product_id: string; quantity: string; prescription_number?: string | null; prescriber?: string | null;
+  product_id: string; quantity: string; pack_id?: string | null; prescription_number?: string | null; prescriber?: string | null;
 }
 export interface BasketIn {
-  branch_id: string; lines: BasketLineIn[]; coupon_code?: string | null; customer_name?: string | null;
+  branch_id: string; lines: BasketLineIn[]; coupon_code?: string | null; customer_id?: string | null; customer_name?: string | null;
   customer_phone?: string | null; delivery_fee?: number; delivery_address?: string | null;
 }
-export interface PaymentIn { method: 'cash' | 'momo' | 'card'; amount: number; reference?: string | null }
+export type PayMethod = 'cash' | 'momo' | 'card' | 'account';
+export interface PaymentIn { method: PayMethod; amount: number; reference?: string | null }
 
 export interface QuoteLine {
   product_id: string; name: string; sku: string; unit: string; quantity: string; unit_price: number; gross: number;
   discount: number; total: number; vat: number; vat_class: string; needs_prescription?: boolean;
   tracks_lots?: boolean; shelf?: string | null; prescription_number?: string | null; prescriber?: string | null;
-  vat_rate?: number;
+  vat_rate?: number; pack_id?: string | null; pack_name?: string | null; base_quantity?: string; packs?: string | null;
 }
 export interface Quote {
   lines: QuoteLine[]; discounts: { name: string; code: string | null; amount: number }[];
@@ -94,7 +134,7 @@ export interface Quote {
 }
 export interface Sale extends Quote {
   id: string; number: string; branch_id: string; branch: string; user_name: string; created_at: string;
-  customer_name: string | null; customer_phone: string | null; delivery_address: string | null;
+  customer_id: string | null; customer_name: string | null; customer_phone: string | null; delivery_address: string | null;
   paid: number; change: number; note: string | null;
   payments: { method: string; amount: number; reference: string | null }[];
   business?: BusinessProfile;
@@ -182,6 +222,7 @@ export type OrderStatus = 'draft' | 'ordered' | 'partly_received' | 'received' |
 export interface OrderLine {
   id: string; product_id: string; product: string; sku: string; unit: string; tracks_lots: boolean;
   quantity: string; unit_cost: number; received: string; remaining: string; amount: number;
+  pack_id: string | null; pack_name: string | null; pack_size: string | null; pack_cost: number | null; packs: string | null;
 }
 
 export interface PurchaseOrder {
@@ -195,7 +236,7 @@ export interface PurchaseOrder {
 
 export interface OrderInput {
   supplier_id: string; branch_id: string; expected_on: string | null; note: string | null;
-  lines: { product_id: string; quantity: string; unit_cost: number }[];
+  lines: { product_id: string; quantity: string; unit_cost: number; pack_id?: string | null }[];
 }
 
 /** A new id for a stock action, made once when its form opens: sending twice records it once. */
@@ -315,6 +356,69 @@ export class Api {
     return this.http.post(`/api/purchases/${id}/receive`, data);
   }
 
+  product(id: string): Observable<Product> {
+    return this.http.get<Product>(`/api/products/${id}`);
+  }
+  createPack(productId: string, data: PackInput): Observable<Pack> {
+    return this.http.post<Pack>(`/api/products/${productId}/packs`, data);
+  }
+  updatePack(productId: string, packId: string, data: PackInput): Observable<Pack> {
+    return this.http.patch<Pack>(`/api/products/${productId}/packs/${packId}`, data);
+  }
+  scan(code: string, branchId: string): Observable<{ product: Product; pack: Pack | null; gross: number }> {
+    return this.http.get<{ product: Product; pack: Pack | null; gross: number }>('/api/scan', { params: { code, branch_id: branchId } });
+  }
+  prices(productId: string): Observable<Prices> {
+    return this.http.get<Prices>(`/api/products/${productId}/prices`);
+  }
+  addPrice(productId: string, data: { branch_id: string | null; price: number; starts_on: string }): Observable<ScheduledPrice> {
+    return this.http.post<ScheduledPrice>(`/api/products/${productId}/prices`, data);
+  }
+  removePrice(productId: string, priceId: string): Observable<void> {
+    return this.http.delete<void>(`/api/products/${productId}/prices/${priceId}`);
+  }
+
+  customers(filter: { q?: string; owing?: boolean }): Observable<Customer[]> {
+    let params = new HttpParams();
+    if (filter.q) params = params.set('q', filter.q);
+    if (filter.owing) params = params.set('owing', 'true');
+    return this.http.get<Customer[]>('/api/customers', { params });
+  }
+  customerSummary(): Observable<{ customers_owing: number; total_owed: number }> {
+    return this.http.get<{ customers_owing: number; total_owed: number }>('/api/customers/summary');
+  }
+  customer(id: string): Observable<Statement> {
+    return this.http.get<Statement>(`/api/customers/${id}`);
+  }
+  createCustomer(data: CustomerInput): Observable<Customer> {
+    return this.http.post<Customer>('/api/customers', data);
+  }
+  updateCustomer(id: string, data: CustomerInput): Observable<Customer> {
+    return this.http.patch<Customer>(`/api/customers/${id}`, data);
+  }
+  payCustomer(id: string, data: { id: string; branch_id: string; method: string; amount: number; reference?: string | null;
+                                  note?: string | null }): Observable<{ balance: number }> {
+    return this.http.post<{ balance: number }>(`/api/customers/${id}/payments`, data);
+  }
+
+  held(branchId: string): Observable<Held[]> {
+    return this.http.get<Held[]>('/api/held', { params: { branch_id: branchId } });
+  }
+  hold(data: BasketIn & { label: string | null }): Observable<Held> {
+    return this.http.post<Held>('/api/held', data);
+  }
+  resume(id: string): Observable<Held & { basket: BasketIn }> {
+    return this.http.post<Held & { basket: BasketIn }>(`/api/held/${id}/resume`, {});
+  }
+  discardHeld(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/held/${id}`);
+  }
+
+  dashboard(branchId: string): Observable<Dashboard> {
+    const params = branchId ? new HttpParams().set('branch_id', branchId) : undefined;
+    return this.http.get<Dashboard>('/api/dashboard', { params });
+  }
+
   setShelves(productId: string, shelves: Record<string, string>): Observable<Product> {
     return this.http.put<Product>(`/api/products/${productId}/shelves`, { shelves });
   }
@@ -334,8 +438,9 @@ export class Api {
   sell(data: BasketIn & { id: string; payments: PaymentIn[]; note?: string | null }): Observable<Sale> {
     return this.http.post<Sale>('/api/sales', data);
   }
-  sales(filter: { branch_id?: string; day?: string }): Observable<SaleRow[]> {
+  sales(filter: { branch_id?: string; day?: string; customer_id?: string }): Observable<SaleRow[]> {
     let params = new HttpParams();
+    if (filter.customer_id) params = params.set('customer_id', filter.customer_id);
     if (filter.branch_id) params = params.set('branch_id', filter.branch_id);
     if (filter.day) params = params.set('day', filter.day);
     return this.http.get<SaleRow[]>('/api/sales', { params });

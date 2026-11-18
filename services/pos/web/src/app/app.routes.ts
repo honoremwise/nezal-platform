@@ -18,6 +18,8 @@ import { Deliveries } from './pages/deliveries';
 import { Returns } from './pages/returns';
 import { Settings } from './pages/settings';
 import { ImportProducts } from './pages/import';
+import { ProductExtras } from './pages/product-extras';
+import { CustomerPage, Customers } from './pages/customers';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -29,6 +31,9 @@ export const routes: Routes = [
   { path: 'deliveries', component: Deliveries },
   { path: 'products', component: Products },
   { path: 'products/import', component: ImportProducts, canActivate: [managersOnly] },
+  { path: 'products/:id', component: ProductExtras, canActivate: [managersOnly] },
+  { path: 'customers', component: Customers },
+  { path: 'customers/:id', component: CustomerPage },
   { path: 'returns', component: Returns },
   { path: 'settings', component: Settings, canActivate: [managersOnly] },
   { path: 'categories', component: Categories, canActivate: [managersOnly] },

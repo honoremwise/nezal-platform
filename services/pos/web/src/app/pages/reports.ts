@@ -13,7 +13,8 @@ const COLUMNS: Record<Kind, { key: string; money?: boolean; num?: boolean }[]> =
           { key: 'subtotal', money: true }, { key: 'discount', money: true }, { key: 'delivery', money: true },
           { key: 'total', money: true }, { key: 'vat', money: true }, { key: 'net', money: true }],
   payments: [{ key: 'method' }, { key: 'payments', num: true }, { key: 'received', money: true },
-             { key: 'change', money: true }, { key: 'net', money: true }],
+             { key: 'change', money: true }, { key: 'refunds', money: true }, { key: 'debt_payments', money: true },
+             { key: 'net', money: true }],
   products: [{ key: 'product' }, { key: 'sku' }, { key: 'quantity', num: true }, { key: 'sales', money: true },
              { key: 'vat', money: true }, { key: 'net', money: true }, { key: 'cost', money: true }, { key: 'profit', money: true }],
 };

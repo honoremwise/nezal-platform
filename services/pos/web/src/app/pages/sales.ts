@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api, Branch, SaleRow } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
@@ -23,6 +23,7 @@ function todayIso(): string {
           @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
         </select>
         <input type="date" [(ngModel)]="day" (ngModelChange)="reload()">
+        @if (customerId) { <button type="button" class="btn ghost small" (click)="customerId = ''; reload()">{{ i18n.t('sales.one_customer') }} ×</button> }
         <span class="grow"></span>
         <strong>{{ rows().length }} · {{ i18n.money(sum(), session.currency()) }}</strong>
       </div>
@@ -56,18 +57,22 @@ export class Sales implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   private api = inject(Api);
+  private route = inject(ActivatedRoute);
   readonly branches = signal<Branch[]>([]);
   readonly rows = signal<SaleRow[]>([]);
   branchId = '';
   day = todayIso();
+  customerId = '';
 
   ngOnInit(): void {
+    this.customerId = this.route.snapshot.queryParamMap.get('customer') ?? '';
+    if (this.customerId) this.day = '';
     this.api.branches().subscribe((rows) => this.branches.set(rows));
     this.reload();
   }
 
   reload(): void {
-    this.api.sales({ branch_id: this.branchId || undefined, day: this.day || undefined })
+    this.api.sales({ branch_id: this.branchId || undefined, day: this.day || undefined, customer_id: this.customerId || undefined })
       .subscribe((rows) => this.rows.set(rows));
   }
 

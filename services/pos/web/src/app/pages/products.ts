@@ -117,12 +117,14 @@ function blank(): ProductInput {
                 <td><strong>{{ p.name }}</strong>@if (p.needs_prescription) { <span class="tag rx">Rx</span> }@if (p.tracks_lots) { <span class="tag">LOT</span> }<br><small class="muted">{{ p.barcode || '' }}</small></td>
                 <td><code>{{ p.sku }}</code>@for (sh of p.shelves; track sh.branch_id) { <br><small class="muted">📍 {{ sh.branch }}: {{ sh.shelf }}</small> }</td>
                 <td>{{ p.category || '–' }}</td>
-                <td class="num">{{ i18n.money(p.prices.gross, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}@if (!p.price_includes_vat) { · {{ i18n.t('products.vat_added') }} }</small></td>
+                <td class="num">{{ i18n.money(p.prices.gross, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}@if (!p.price_includes_vat) { · {{ i18n.t('products.vat_added') }} }</small>
+                  @for (k of p.packs; track k.id) { @if (k.is_active) { <br><small class="muted">{{ k.name }}: {{ i18n.money(k.gross, session.currency()) }}</small> } }</td>
                 <td>{{ p.vat_class }}</td>
                 <td><span class="pill" [class.off]="!p.is_active">{{ i18n.t(p.is_active ? 'common.active' : 'common.inactive') }}</span></td>
                 <td class="end">
                   @if (session.canManage()) {
                     <button type="button" class="btn ghost small" (click)="start(p)">{{ i18n.t('common.edit') }}</button>
+                    <a class="btn ghost small" [routerLink]="['/products', p.id]">{{ i18n.t('packs.link') }}</a>
                   }
                 </td>
               </tr>
@@ -191,7 +193,7 @@ export class Products implements OnInit {
     this.error.set('');
     this.badField.set(undefined);
     if (product) {
-      const { id, category, prices, shelves, ...input } = product;
+      const { id, category, prices, shelves, packs, ...input } = product;
       this.form = { ...input, barcode: input.barcode ?? '' };
       this.shelfFor = Object.fromEntries(shelves.map((sh) => [sh.branch_id, sh.shelf]));
       this.reorder = input.reorder_level === null ? null : Number(input.reorder_level);

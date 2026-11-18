@@ -5,7 +5,7 @@ import { Api, Branch, OrderInput, Product, PurchaseOrder, Supplier, newId, probl
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
-interface EditLine { product_id: string; quantity: number | null; unit_cost: number | null }
+interface EditLine { product_id: string; quantity: number | null; unit_cost: number | null; pack_id: string | null }
 interface ReceiveLine { line_id: string; quantity: number | null; lot_code: string; expires_on: string }
 
 @Component({
@@ -68,12 +68,18 @@ interface ReceiveLine { line_id: string; quantity: number | null; lot_code: stri
             @for (l of lines; track $index) {
               <tr>
                 <td>
-                  <select [(ngModel)]="l.product_id" [ngModelOptions]="{ standalone: true }">
+                  <select [(ngModel)]="l.product_id" [ngModelOptions]="{ standalone: true }" (ngModelChange)="l.pack_id = null">
                     <option value="">–</option>
                     @for (p of activeProducts(); track p.id) {
                       <option [value]="p.id">{{ p.name }} ({{ p.sku }})</option>
                     }
                   </select>
+                  @if (packsOf(l.product_id).length) {
+                    <select [(ngModel)]="l.pack_id" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="i18n.t('packs.buy_by')">
+                      <option [ngValue]="null">{{ i18n.t('packs.by_unit', { unit: unitOf(l.product_id) }) }}</option>
+                      @for (k of packsOf(l.product_id); track k.id) { <option [ngValue]="k.id">{{ k.name }} (× {{ k.size }})</option> }
+                    </select>
+                  }
                 </td>
                 <td><input type="number" min="0" step="any" [(ngModel)]="l.quantity" [ngModelOptions]="{ standalone: true }"></td>
                 <td><input type="number" min="0" step="1" [(ngModel)]="l.unit_cost" [ngModelOptions]="{ standalone: true }"></td>
@@ -113,7 +119,8 @@ interface ReceiveLine { line_id: string; quantity: number | null; lot_code: stri
               @for (l of o.lines ?? []; track l.id) {
                 <tr>
                   <td><strong>{{ l.product }}</strong><br><small class="muted"><code>{{ l.sku }}</code></small></td>
-                  <td class="num">{{ l.quantity }} <small class="muted">{{ i18n.t('unit.' + l.unit) }}</small></td>
+                  <td class="num">{{ l.quantity }} <small class="muted">{{ i18n.t('unit.' + l.unit) }}</small>
+                    @if (l.packs) { <br><small class="muted">{{ l.packs }} × {{ l.pack_name }} · {{ i18n.money(l.pack_cost ?? 0, session.currency()) }}</small> }</td>
                   <td class="num" [class.plus]="l.remaining === '0'">{{ l.received }}</td>
                   <td class="num">{{ i18n.money(l.unit_cost, session.currency()) }}</td>
                   <td class="num">{{ i18n.money(l.amount, session.currency()) }}</td>
@@ -228,11 +235,20 @@ export class PurchaseOrderPage implements OnInit {
   }
 
   newLine(): EditLine {
-    return { product_id: '', quantity: null, unit_cost: null };
+    return { product_id: '', quantity: null, unit_cost: null, pack_id: null };
   }
 
   load(id: string): void {
     this.api.order(id).subscribe((o) => this.show(o));
+  }
+
+  packsOf(productId: string) {
+    return this.products().find((p) => p.id === productId)?.packs.filter((k) => k.is_active) ?? [];
+  }
+
+  unitOf(productId: string): string {
+    const unit = this.products().find((p) => p.id === productId)?.unit ?? 'piece';
+    return this.i18n.t('unit.' + unit);
   }
 
   private show(o: PurchaseOrder): void {
@@ -241,7 +257,9 @@ export class PurchaseOrderPage implements OnInit {
     this.branchId = o.branch_id;
     this.expectedOn = o.expected_on ?? '';
     this.note = o.note ?? '';
-    this.lines = (o.lines ?? []).map((l) => ({ product_id: l.product_id, quantity: Number(l.quantity), unit_cost: l.unit_cost }));
+    this.lines = (o.lines ?? []).map((l) => l.pack_id
+      ? { product_id: l.product_id, quantity: Number(l.packs), unit_cost: l.pack_cost, pack_id: l.pack_id }
+      : { product_id: l.product_id, quantity: Number(l.quantity), unit_cost: l.unit_cost, pack_id: null });
     if (this.lines.length === 0) this.lines = [this.newLine()];
     this.receiving = (o.lines ?? []).map((l) => ({ line_id: l.id, quantity: Number(l.remaining), lot_code: '', expires_on: '' }));
     this.receiveNote = '';
@@ -265,7 +283,8 @@ export class PurchaseOrderPage implements OnInit {
       supplier_id: this.supplierId, branch_id: this.branchId, expected_on: this.expectedOn || null,
       note: this.note.trim() || null,
       lines: this.lines.filter((l) => l.product_id && l.quantity)
-        .map((l) => ({ product_id: l.product_id, quantity: String(l.quantity), unit_cost: Math.round(Number(l.unit_cost) || 0) })),
+        .map((l) => ({ product_id: l.product_id, quantity: String(l.quantity), unit_cost: Math.round(Number(l.unit_cost) || 0),
+                       pack_id: l.pack_id })),
     };
     if (!data.supplier_id || data.lines.length === 0) {
       this.error.set(this.i18n.t('error.invalid'));

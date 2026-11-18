@@ -28,12 +28,12 @@ import { Session } from '../core/session';
           <span>{{ s.branch }}</span>
           <span>{{ i18n.t('receipt.number') }} {{ s.number }} · {{ when(s.created_at) }}</span>
           <span>{{ i18n.t('sales.cashier') }}: {{ s.user_name }}</span>
-          @if (s.customer_name || s.customer_phone) { <span>{{ i18n.t('sales.customer') }}: {{ s.customer_name }} {{ s.customer_phone }}</span> }
+          @if (s.customer_name || s.customer_phone) { <span>{{ i18n.t('sales.customer') }}: @if (s.customer_id) { <a class="no-print-link" [routerLink]="['/customers', s.customer_id]">{{ s.customer_name }}</a> } @else { {{ s.customer_name }} } {{ s.customer_phone }}</span> }
         </header>
         <table>
           @for (l of s.lines; track $index) {
             <tr><td colspan="2">{{ l.name }}@if (l.vat_class !== 'B') { <small> ({{ l.vat_class }})</small> }</td></tr>
-            <tr><td class="dim">{{ l.quantity }} × {{ m(l.unit_price) }}</td><td class="r">{{ m(l.gross) }}</td></tr>
+            <tr><td class="dim">@if (l.packs) { {{ l.packs }} {{ l.pack_name }} } @else { {{ l.quantity }} } × {{ m(l.unit_price) }}</td><td class="r">{{ m(l.gross) }}</td></tr>
             @if (l.discount) { <tr><td class="dim">{{ i18n.t('receipt.discount') }}</td><td class="r">−{{ m(l.discount) }}</td></tr> }
             @if (l.prescription_number) { <tr><td colspan="2" class="dim">Rx {{ l.prescription_number }} {{ l.prescriber }}</td></tr> }
           }
@@ -72,9 +72,9 @@ import { Session } from '../core/session';
           <div class="grid">
             <label>{{ i18n.t('returns.reason') }}<input [(ngModel)]="reason" maxlength="200" [placeholder]="i18n.t('returns.reason_example')"></label>
             <label>{{ i18n.t('returns.refund_by') }}
-              <select [(ngModel)]="method"><option value="cash">{{ i18n.t('pay.cash') }}</option><option value="momo">{{ i18n.t('pay.momo') }}</option><option value="card">{{ i18n.t('pay.card') }}</option></select>
+              <select [(ngModel)]="method"><option value="cash">{{ i18n.t('pay.cash') }}</option><option value="momo">{{ i18n.t('pay.momo') }}</option><option value="card">{{ i18n.t('pay.card') }}</option>@if (s.customer_id) { <option value="account">{{ i18n.t('pay.account') }}</option> }</select>
             </label>
-            @if (method !== 'cash') { <label>{{ i18n.t('sell.reference') }}<input [(ngModel)]="reference" maxlength="60"></label> }
+            @if (method === 'momo' || method === 'card') { <label>{{ i18n.t('sell.reference') }}<input [(ngModel)]="reference" maxlength="60"></label> }
             <label class="check"><input type="checkbox" [(ngModel)]="restock"><span>{{ i18n.t('returns.restock') }}<small class="muted">{{ i18n.t('returns.restock_hint') }}</small></span></label>
           </div>
           <div class="row">

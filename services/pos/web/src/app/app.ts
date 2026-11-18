@@ -29,6 +29,9 @@ import { Session } from './core/session';
         <a routerLink="/sales" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.sales') }}
         </a>
+        <a routerLink="/customers" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span>{{ i18n.t('nav.customers') }}
+        </a>
         <a routerLink="/returns" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></span>{{ i18n.t('nav.returns') }}
         </a>
