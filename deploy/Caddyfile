@@ -1,0 +1,23 @@
+# One domain, a subdomain per product. Locally NEZAL_DOMAIN=localhost, so
+# account.localhost, pos.localhost ... all point at this machine.
+{
+	auto_https off
+}
+
+# Single sign-on (Keycloak): login pages and the account console.
+http://account.{$NEZAL_DOMAIN} {
+	reverse_proxy identity:8080
+}
+
+# RabbitMQ management screen. Local only; never published in production.
+http://mq.{$NEZAL_DOMAIN} {
+	reverse_proxy broker:15672
+}
+
+# Products are added here as they arrive, for example:
+# http://pos.{$NEZAL_DOMAIN} {
+# 	reverse_proxy pos-web:80
+# 	handle_path /api/* {
+# 		reverse_proxy pos-api:8000
+# 	}
+# }
