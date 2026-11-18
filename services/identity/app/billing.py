@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta
 from itertools import groupby
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.orm import Session
 
 from . import i18n, mailer
@@ -114,7 +114,7 @@ def recipients(db: Session, org: Organization) -> list[tuple[str, str, str]]:
     if owners:
         return [tuple(row) for row in owners]
     invited = db.execute(
-        select(Invitation.email, Invitation.full_name, Invitation.locale)
+        select(Invitation.email, Invitation.full_name, literal("en"))
         .where(Invitation.organization_id == org.id, Invitation.role == "owner", Invitation.revoked_at.is_(None))
         .order_by(Invitation.created_at.desc())
         .limit(1)
