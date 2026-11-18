@@ -22,6 +22,7 @@ from ..models import (
     Business,
     CreditNote,
     CreditNoteLine,
+    RecipeLine,
     Sale,
     SaleLine,
     Shift,
@@ -106,7 +107,8 @@ def _approve(db: Session, person: Person, cn: CreditNote) -> None:
             op.movements.append(StockMovement(org_id=person.org_id, branch_id=cn.branch_id, product_id=line.product_id,
                                               lot_id=m.lot_id, quantity=part, position=len(op.movements)))
             left -= part
-        if left > 0:
+        if left > 0 and not db.scalar(select(RecipeLine.id).where(RecipeLine.product_id == line.product_id).limit(1)):
+            # (a dish's ingredients are not put back)
             op.movements.append(StockMovement(org_id=person.org_id, branch_id=cn.branch_id, product_id=line.product_id,
                                               lot_id=None, quantity=left, position=len(op.movements)))
     db.add(op)
@@ -137,6 +139,8 @@ def create_return(data: ReturnIn, response: Response, person: Person = Depends(c
     if not data.reason.strip():
         raise problem(422, "reason_required", "reason")
     sale = _get_sale(db, person, data.sale_id)
+    if sale.insurer_id is not None:
+        raise problem(409, "insured_sale")  # the insurer's share is settled through the claim, not a refund
     if data.refund_method == "account" and sale.customer_id is None:
         raise problem(422, "customer_required", "refund_method")
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"returns:{sale.id}"})

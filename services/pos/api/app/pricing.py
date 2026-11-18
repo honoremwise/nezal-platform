@@ -65,10 +65,15 @@ class Line:
     taxed: bool = True  # False when the business is not VAT registered
     pack: ProductPack | None = None
     price: int | None = None  # the price in force at the branch (None: the product's price)
+    coverage: int = 0  # percent an insurer pays of this line (pharmacies)
 
     def __post_init__(self):
         self.unit_price = unit_gross(self.product, self.price, self.pack)
         self.gross = whole(self.quantity * self.unit_price)
+
+    @property
+    def insurer_share(self) -> int:
+        return whole(Decimal(self.total) * self.coverage / 100) if self.coverage else 0
 
     @property
     def base_quantity(self) -> Decimal:
@@ -120,6 +125,10 @@ class Basket:
     @property
     def total(self) -> int:
         return self.subtotal - self.discount + self.delivery_fee
+
+    @property
+    def insurer_share(self) -> int:
+        return sum(line.insurer_share for line in self.lines)
 
 
 # ---------- coupons ----------

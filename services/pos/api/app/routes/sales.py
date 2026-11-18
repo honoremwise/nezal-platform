@@ -21,6 +21,8 @@ from ..models import (
     Business,
     CreditNote,
     CustomerPayment,
+    Insurer,
+    InsurerProduct,
     Product,
     ProductPack,
     ProductShelf,
@@ -33,10 +35,11 @@ from ..models import (
     Shift,
     StockMovement,
     StockOperation,
+    RecipeLine,
     utcnow,
 )
-from ..pricing import TIMEZONE, Basket, Line, PricingProblem, price_basket, price_in_force
-from ..stock import StockProblem, allocate, check_quantity, lock
+from ..pricing import TIMEZONE, Basket, Line, PricingProblem, price_basket, price_in_force, whole
+from ..stock import StockProblem, Take, allocate, check_quantity, lock, on_hand
 from .api import _clean, problem, tenant_db
 from .stock import _branch, _product, _stock_problem
 from .customers import balance, get_customer, lock_customer, phone_digits
@@ -154,6 +157,10 @@ class BasketIn(BaseModel):
     customer_phone: str | None = Field(default=None, max_length=32)
     delivery_fee: Money = 0
     delivery_address: str | None = Field(default=None, max_length=200)
+    # Pharmacies: the patient's insurer and membership.
+    insurer_id: uuid.UUID | None = None
+    member_number: str | None = Field(default=None, max_length=40)
+    member_name: str | None = Field(default=None, max_length=120)
 
 
 class PaymentIn(BaseModel):
@@ -164,7 +171,7 @@ class PaymentIn(BaseModel):
 
 class SaleIn(BasketIn):
     id: uuid.UUID  # made by the till: a sale sent twice is recorded once
-    payments: list[PaymentIn] = Field(min_length=1, max_length=5)
+    payments: list[PaymentIn] = Field(default_factory=list, max_length=5)  # none when an insurer pays it all
     note: str | None = Field(default=None, max_length=300)
 
 
@@ -197,6 +204,18 @@ def _build(db: Session, person: Person, data: BasketIn, for_sale: bool) -> tuple
             raise problem(409, "customer_inactive", "customer_id")
         phone = phone or customer.phone
     taxed = _vat_registered(db, person)
+    insurer, terms = None, {}
+    if data.insurer_id is not None:
+        insurer = db.scalar(select(Insurer).where(Insurer.id == data.insurer_id, Insurer.org_id == person.org_id))
+        if insurer is None:
+            raise problem(404, "not_found", "insurer_id")
+        if not insurer.is_active:
+            raise problem(409, "insurer_inactive", "insurer_id")
+        if for_sale and not (data.member_number or "").strip():
+            raise problem(422, "member_number_required", "member_number")
+        terms = {t.product_id: t for t in db.scalars(select(InsurerProduct).where(
+            InsurerProduct.insurer_id == insurer.id,
+            InsurerProduct.product_id.in_([item.product_id for item in data.lines])))}
     lines = []
     for i, item in enumerate(data.lines):
         product = _product(db, person, item.product_id)
@@ -211,8 +230,17 @@ def _build(db: Session, person: Person, data: BasketIn, for_sale: bool) -> tuple
             raise _stock_problem(err, f"lines.{i}.")
         if for_sale and product.needs_prescription and not (item.prescription_number or "").strip():
             raise problem(422, "prescription_required", f"lines.{i}.prescription_number")
-        lines.append(Line(product=product, quantity=item.quantity, taxed=taxed, pack=pack,
-                          price=price_in_force(db, product, data.branch_id)))
+        price, coverage = price_in_force(db, product, data.branch_id), 0
+        if insurer is not None:
+            t = terms.get(product.id)
+            if t is not None and t.tariff is not None:
+                price = t.tariff  # the insurer's agreed price
+            if t is not None and t.coverage is not None:
+                coverage = t.coverage
+            elif t is not None or not insurer.listed_only:
+                coverage = insurer.coverage
+        lines.append(Line(product=product, quantity=item.quantity, taxed=taxed, pack=pack, price=price,
+                          coverage=coverage))
     try:
         basket = price_basket(db, person.org_id, lines, data.coupon_code, phone, data.delivery_fee)
     except PricingProblem as err:
@@ -237,8 +265,9 @@ def _basket_out(basket: Basket, shelves: dict) -> dict:
             "base_quantity": format(l.base_quantity.normalize(), "f"),
             "discount": l.discount, "total": l.total, "vat": l.vat, "vat_class": l.product.vat_class,
             "needs_prescription": l.product.needs_prescription, "tracks_lots": l.product.tracks_lots,
-            "shelf": shelves.get(l.product.id),
+            "shelf": shelves.get(l.product.id), "coverage": l.coverage, "insurer_share": l.insurer_share,
         } for l in basket.lines],
+        "insurer_share": basket.insurer_share, "patient_share": basket.total - basket.insurer_share,
         "discounts": [{"name": a.coupon.name, "code": a.coupon.code, "amount": a.amount} for a in basket.applied],
         "subtotal": basket.subtotal, "discount": basket.discount, "delivery_fee": basket.delivery_fee,
         "vat": basket.vat, "total": basket.total,
@@ -280,32 +309,65 @@ def _sale(sale: Sale, db: Session | None = None) -> dict:
             "packs": format((l.quantity / l.pack_size).normalize(), "f") if l.pack_size else None,
             "discount": l.discount, "total": l.total, "vat": l.vat, "vat_class": l.vat_class, "vat_rate": l.vat_rate,
             "prescription_number": l.prescription_number, "prescriber": l.prescriber,
+            "coverage": l.coverage, "insurer_share": l.insurer_share,
         } for l in sale.lines],
+        "insurer_id": str(sale.insurer_id) if sale.insurer_id else None,
+        "insurer": sale_insurer_name(db, sale) if db is not None else None,
+        "member_number": sale.member_number, "member_name": sale.member_name,
+        "insurer_share": sale.insurer_share, "patient_share": sale.total - sale.insurer_share,
+        "bill_id": str(sale.bill_id) if sale.bill_id else None,
         "payments": [{"method": p.method, "amount": p.amount, "reference": p.reference} for p in sale.payments],
         "discounts": [{"name": d.name, "code": d.code, "amount": d.amount} for d in sale.discounts],
     }
 
 
-@router.post("/sales", status_code=201)
-def make_sale(data: SaleIn, response: Response, person: Person = Depends(current_person),
-              db: Session = Depends(tenant_db)):
-    existing = db.scalar(select(Sale).where(Sale.id == data.id, Sale.org_id == person.org_id))
-    if existing is not None:
-        response.status_code = 200
-        return _sale(existing, db)
+def sale_insurer_name(db: Session, sale: Sale) -> str | None:
+    return db.scalar(select(Insurer.name).where(Insurer.id == sale.insurer_id)) if sale.insurer_id else None
+
+
+def _recipes(db: Session, product_ids) -> dict:
+    """Dishes and their ingredients: selling a dish takes the ingredients out of stock."""
+    found: dict = {}
+    for r in db.scalars(select(RecipeLine).where(RecipeLine.product_id.in_(list(product_ids)))):
+        found.setdefault(r.product_id, []).append(r)
+    return found
+
+
+def _take_ingredient(db: Session, product: Product, branch_id: uuid.UUID, quantity: Decimal) -> list[Take]:
+    """Ingredients are used even if the stock records are behind (the kitchen cannot stop
+    serving); what is missing goes below zero until the next count."""
+    available = sum((q for q in on_hand(db, branch_id, product.id).values() if q > 0), Decimal(0))
+    takes, got = [], Decimal(0)
+    if available > 0:
+        try:
+            takes, got = allocate(db, product, branch_id, min(available, quantity)), min(available, quantity)
+        except StockProblem:
+            takes, got = [], Decimal(0)
+    if quantity > got:
+        takes.append(Take(None, quantity - got))
+    return takes
+
+
+def record_sale(db: Session, person: Person, data: SaleIn, bill_id: uuid.UUID | None = None) -> Sale:
+    """Checks, prices and records a sale and takes its goods out of stock (not committed)."""
     shift = _open_shift(db, person, data.branch_id)
     if shift is None:
         raise problem(409, "no_open_shift")
 
-    # Hold the stock of every product in the basket (fixed order: no two tills wait on each other).
-    for product_id in sorted({line.product_id for line in data.lines}, key=str):
+    # Hold the stock of every product (or a dish's ingredients) in the basket, in a fixed order:
+    # no two tills wait on each other.
+    recipes = _recipes(db, {line.product_id for line in data.lines})
+    stocked = {line.product_id for line in data.lines if line.product_id not in recipes}
+    stocked |= {r.ingredient_id for rows in recipes.values() for r in rows}
+    for product_id in sorted(stocked, key=str):
         lock(db, data.branch_id, product_id)
     basket, items = _build(db, person, data, for_sale=True)
 
     if data.delivery_fee and not (data.delivery_address or "").strip():
         raise problem(422, "address_required", "delivery_address")
 
-    paid = sum(p.amount for p in data.payments)
+    insurer_share = basket.insurer_share
+    paid = sum(p.amount for p in data.payments) + insurer_share
     if paid < basket.total:
         raise problem(422, "not_enough_paid", "payments")
     change = paid - basket.total
@@ -330,6 +392,10 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
         customer_name=_clean(data.customer_name) or (customer.name if customer else None),
         customer_phone=_phone(data.customer_phone) or (customer.phone if customer else None),
         delivery_fee=data.delivery_fee, delivery_address=_clean(data.delivery_address),
+        insurer_id=data.insurer_id if insurer_share or data.insurer_id else None,
+        member_number=_clean(data.member_number) if data.insurer_id else None,
+        member_name=_clean(data.member_name) if data.insurer_id else None,
+        insurer_share=insurer_share, bill_id=bill_id,
         subtotal=basket.subtotal, discount=basket.discount, vat=basket.vat, total=basket.total,
         paid=paid, change=change, note=_clean(data.note),
     )
@@ -340,12 +406,16 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
             pack_id=line.pack.id if line.pack else None, pack_name=line.pack.name if line.pack else None,
             pack_size=line.pack.size if line.pack else None,
             vat_class=line.product.vat_class, vat_rate=line.vat_rate, gross=line.gross, discount=line.discount,
-            total=line.total, vat=line.vat, unit_cost=_last_cost(db, person, line.product.id),
+            total=line.total, vat=line.vat, unit_cost=_unit_cost(db, person, line.product.id, recipes),
+            coverage=line.coverage, insurer_share=line.insurer_share,
             prescription_number=_clean(item.prescription_number), prescriber=_clean(item.prescriber),
         ))
     for p in data.payments:
         sale.payments.append(SalePayment(org_id=person.org_id, method=p.method, amount=p.amount,
                                          reference=_clean(p.reference)))
+    if insurer_share:
+        sale.payments.append(SalePayment(org_id=person.org_id, method="insurance", amount=insurer_share,
+                                         reference=_clean(data.member_number)))
     for a in basket.applied:
         sale.discounts.append(SaleDiscount(org_id=person.org_id, coupon_id=a.coupon.id, name=a.coupon.name,
                                            code=a.coupon.code, amount=a.amount))
@@ -361,6 +431,14 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
                         sale_id=sale.id, user_id=person.user_id, user_name=sale.user_name)
     db.add(op)
     for i, (line, item) in enumerate(zip(basket.lines, items)):
+        if line.product.id in recipes:  # a dish: its ingredients leave the stock
+            for r in recipes[line.product.id]:
+                for take in _take_ingredient(db, r.ingredient, data.branch_id, line.base_quantity * r.quantity):
+                    op.movements.append(StockMovement(
+                        org_id=person.org_id, branch_id=data.branch_id, product_id=r.ingredient_id,
+                        lot_id=take.lot_id, quantity=-take.quantity, position=len(op.movements)))
+            db.flush()
+            continue
         try:
             takes = allocate(db, line.product, data.branch_id, line.base_quantity, item.lot_id)
         except StockProblem as err:
@@ -371,6 +449,30 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
         db.flush()
     if (data.delivery_address or "").strip():
         start_delivery(db, person, sale)
+    return sale
+
+
+def _unit_cost(db: Session, person: Person, product_id: uuid.UUID, recipes: dict) -> int | None:
+    """Last purchase cost; for a dish, the cost of its ingredients."""
+    if product_id not in recipes:
+        return _last_cost(db, person, product_id)
+    total = Decimal(0)
+    for r in recipes[product_id]:
+        cost = _last_cost(db, person, r.ingredient_id)
+        if cost is None:
+            return None
+        total += r.quantity * cost
+    return whole(total)
+
+
+@router.post("/sales", status_code=201)
+def make_sale(data: SaleIn, response: Response, person: Person = Depends(current_person),
+              db: Session = Depends(tenant_db)):
+    existing = db.scalar(select(Sale).where(Sale.id == data.id, Sale.org_id == person.org_id))
+    if existing is not None:
+        response.status_code = 200
+        return _sale(existing, db)
+    sale = record_sale(db, person, data)
     db.commit()
     db.refresh(sale)
     return _sale(sale, db)

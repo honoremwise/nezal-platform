@@ -19,7 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import WHOLE_UNITS, Branch, Product, ProductPack, ProductPrice
+from ..models import WHOLE_UNITS, Branch, Business, Product, ProductPack, ProductPrice
+from ..pricing import whole
 from ..pricing import price_in_force, today, unit_gross
 from ..stock import show
 from .api import _clean, _get_branch, _get_product, problem, tenant_db
@@ -123,6 +124,9 @@ def scan(code: str = Query(min_length=1, max_length=64), branch_id: uuid.UUID | 
     product = db.scalar(select(Product).where(Product.org_id == person.org_id, Product.barcode == code))
     pack = None
     if product is None:
+        weighed = _scale_item(db, person, code, branch_id)
+        if weighed is not None:
+            return weighed
         pack = db.scalar(select(ProductPack).where(ProductPack.org_id == person.org_id, ProductPack.barcode == code))
         if pack is None:
             raise problem(404, "not_found", "code")
@@ -196,3 +200,68 @@ def remove_price(product_id: uuid.UUID, price_id: uuid.UUID, person: Person = De
         raise problem(409, "price_started")
     db.delete(row)
     db.commit()
+
+
+# ---------- supermarkets: scale barcodes and shelf labels ----------
+
+def ean13_ok(code: str) -> bool:
+    if len(code) != 13 or not code.isdigit():
+        return False
+    total = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(code[:12]))
+    return (10 - total % 10) % 10 == int(code[12])
+
+
+def _scale_item(db: Session, person: Person, code: str, branch_id: uuid.UUID | None) -> dict | None:
+    """A label printed by the scale: 2-digit flag, 5-digit PLU, 5-digit weight (grams) or price, check digit."""
+    from .api import _product
+
+    business = db.get(Business, person.org_id)
+    if business is None or not business.scale_enabled or not ean13_ok(code) or not code.startswith(business.scale_prefix):
+        return None
+    product = db.scalar(select(Product).where(Product.org_id == person.org_id, Product.plu == code[2:7]))
+    if product is None:
+        return None
+    value = int(code[7:12])
+    price = price_in_force(db, product, branch_id) if branch_id else None
+    unit_price = unit_gross(product, price)
+    if business.scale_mode == "price":
+        if unit_price <= 0:
+            return None
+        quantity = (Decimal(value) / unit_price).quantize(Decimal("0.001"))
+    elif product.unit == "kg":
+        quantity = Decimal(value) / 1000
+    elif product.unit == "g":
+        quantity = Decimal(value)
+    else:
+        return None  # a weight for something not sold by weight
+    if quantity <= 0:
+        return None
+    return {"product": _product(product), "pack": None, "gross": unit_price, "quantity": show(quantity),
+            "weighed": True, "label_price": value if business.scale_mode == "price" else whole(quantity * unit_price)}
+
+
+@router.get("/labels")
+def labels(branch_id: uuid.UUID, product_ids: str = "", category_id: uuid.UUID | None = None,
+           person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Shelf labels: name, price in force at the branch, price per kg or litre, barcode."""
+    _get_branch(db, person, branch_id)
+    query = select(Product).where(Product.org_id == person.org_id, Product.is_active.is_(True))
+    ids = [uuid.UUID(x) for x in product_ids.split(",") if x.strip()][:500] if product_ids else []
+    if ids:
+        query = query.where(Product.id.in_(ids))
+    elif category_id is not None:
+        query = query.where(Product.category_id == category_id)
+    else:
+        raise problem(422, "choose_products")
+    out = []
+    for p in db.scalars(query.order_by(Product.name).limit(500)):
+        price = price_in_force(db, p, branch_id)
+        gross = unit_gross(p, price)
+        per = None
+        if p.unit in ("g", "ml"):
+            per = {"unit": "kg" if p.unit == "g" else "l", "price": gross * 1000}
+        out.append({"product_id": str(p.id), "name": p.name, "sku": p.sku, "barcode": p.barcode, "plu": p.plu,
+                    "unit": p.unit, "gross": gross, "per": per, "vat_class": p.vat_class,
+                    "packs": [{"name": k.name, "gross": unit_gross(p, price, k), "barcode": k.barcode}
+                              for k in p.packs if k.is_active]})
+    return out

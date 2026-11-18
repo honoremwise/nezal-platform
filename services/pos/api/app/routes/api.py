@@ -46,7 +46,10 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
     return {
         "user": {"id": str(person.user_id), "name": person.name, "email": person.email, "locale": person.locale},
         "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug,
-                     "currency": business.currency if business else "RWF"},
+                     "currency": business.currency if business else "RWF",
+                     "modules": {"insurance": bool(business and business.insurance_enabled),
+                                 "restaurant": bool(business and business.restaurant_enabled),
+                                 "scale": bool(business and business.scale_enabled)}},
         "role": person.role,
         "can_manage": person.can_manage,
         "expires": person.expires,
@@ -219,6 +222,8 @@ class ProductIn(BaseModel):
     needs_prescription: bool = False
     tracks_lots: bool = False
     reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=3)
+    plu: str | None = Field(default=None, pattern=r"^[0-9]{1,5}$")  # weighed items: the scale's PLU
+    kitchen: bool = False  # restaurants: orders go to the kitchen
     is_active: bool = True
 
     @field_validator("sku", "name")
@@ -253,6 +258,7 @@ def _product(p: Product) -> dict:
         "vat_class": p.vat_class, "needs_prescription": p.needs_prescription,
         "tracks_lots": p.tracks_lots, "is_active": p.is_active,
         "reorder_level": format(p.reorder_level.normalize(), "f") if p.reorder_level is not None else None,
+        "plu": p.plu, "kitchen": p.kitchen,
         "shelves": sorted(({"branch_id": str(s.branch_id), "branch": s.branch.name, "shelf": s.shelf}
                            for s in p.shelves), key=lambda s: s["branch"]),
         "packs": [{"id": str(k.id), "name": k.name, "size": format(k.size.normalize(), "f"), "barcode": k.barcode,
@@ -280,6 +286,8 @@ def _check_product(db: Session, person: Person, data: ProductIn, exclude: uuid.U
     if barcode and (taken(Product.barcode, barcode) or db.scalar(
             select(ProductPack.id).where(ProductPack.org_id == person.org_id, ProductPack.barcode == barcode))):
         raise problem(409, "barcode_taken", "barcode")
+    if data.plu and taken(Product.plu, data.plu.zfill(5)):
+        raise problem(409, "plu_taken", "plu")
     if data.category_id is not None:
         _get_category(db, person, data.category_id)  # 404 if it is not this business's
 
@@ -314,7 +322,7 @@ def list_products(
 @router.post("/products", status_code=201)
 def create_product(data: ProductIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     _check_product(db, person, data)
-    product = Product(org_id=person.org_id, **{**data.model_dump(), "barcode": _clean(data.barcode)})
+    product = Product(org_id=person.org_id, **{**data.model_dump(), "barcode": _clean(data.barcode), "plu": data.plu.zfill(5) if data.plu else None})
     db.add(product)
     _save(db, product)
     db.refresh(product)
@@ -331,7 +339,7 @@ def update_product(product_id: uuid.UUID, data: ProductIn, person: Person = Depe
                    db: Session = Depends(tenant_db)):
     product = _get_product(db, person, product_id)
     _check_product(db, person, data, exclude=product.id)
-    for key, value in {**data.model_dump(), "barcode": _clean(data.barcode)}.items():
+    for key, value in {**data.model_dump(), "barcode": _clean(data.barcode), "plu": data.plu.zfill(5) if data.plu else None}.items():
         setattr(product, key, value)
     _save(db, product)
     db.refresh(product)

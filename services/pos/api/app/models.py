@@ -40,9 +40,11 @@ TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "st
                  "suppliers", "purchase_orders", "purchase_order_lines", "shifts", "sales", "sale_lines",
                  "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves",
                  "riders", "deliveries", "delivery_events", "credit_notes", "credit_note_lines",
-                 "customers", "customer_payments", "product_packs", "product_prices", "held_baskets")
+                 "customers", "customer_payments", "product_packs", "product_prices", "held_baskets",
+                 "insurers", "insurer_products", "insurance_claims", "claim_sales",
+                 "dining_tables", "bills", "bill_items", "kitchen_tickets", "recipe_lines")
 DELIVERY_STATUSES = ("waiting", "on_the_way", "delivered", "failed")
-PAYMENT_METHODS = ("cash", "momo", "card", "account")  # account: the customer pays later
+PAYMENT_METHODS = ("cash", "momo", "card", "account", "insurance")  # account: the customer pays later
 COUPON_KINDS = ("percent", "amount", "buy_get")
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
@@ -98,6 +100,13 @@ class Business(Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     receipt_header: Mapped[str | None] = mapped_column(String(300))
     receipt_footer: Mapped[str | None] = mapped_column(String(300))
+    # Business-type modules, switched on in Business details.
+    insurance_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    restaurant_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    scale_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Scale barcodes (EAN-13): 2-digit flag starting with this prefix, 5-digit PLU, 5-digit value, check digit.
+    scale_prefix: Mapped[str] = mapped_column(String(2), default="2", server_default="2")
+    scale_mode: Mapped[str] = mapped_column(String(6), default="weight", server_default="weight")  # weight (g) or price
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -135,6 +144,7 @@ class Product(Base):
     __table_args__ = (
         UniqueConstraint("org_id", "sku", name="uq_products_org_sku"),
         UniqueConstraint("org_id", "barcode", name="uq_products_org_barcode"),
+        UniqueConstraint("org_id", "plu", name="uq_products_org_plu"),
         CheckConstraint("price >= 0", name="price_not_negative"),
         CheckConstraint("vat_class IN ('A', 'B', 'C', 'D')", name="vat_class_known"),
     )
@@ -157,6 +167,10 @@ class Product(Base):
     tracks_lots: Mapped[bool] = mapped_column(Boolean, default=False)
     # "Running low" when a branch has this much or less (empty = no alert).
     reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
+    # Weighed items: the scale's PLU number (5 digits) printed in its barcodes.
+    plu: Mapped[str | None] = mapped_column(String(5))
+    # Restaurants: orders for it go to the kitchen.
+    kitchen: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -415,6 +429,13 @@ class Sale(Base):
     customer_phone: Mapped[str | None] = mapped_column(String(32), index=True)
     delivery_fee: Mapped[int] = mapped_column(Integer, default=0)
     delivery_address: Mapped[str | None] = mapped_column(String(200))
+    # Pharmacies: the insurer pays insurer_share, the patient the rest.
+    insurer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("insurers.id"), index=True)
+    member_number: Mapped[str | None] = mapped_column(String(40))
+    member_name: Mapped[str | None] = mapped_column(String(120))
+    insurer_share: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Restaurants: the bill this sale paid (all or part of it).
+    bill_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bills.id"), index=True)
     subtotal: Mapped[int] = mapped_column(Integer)  # lines before discounts
     discount: Mapped[int] = mapped_column(Integer, default=0)
     vat: Mapped[int] = mapped_column(Integer, default=0)
@@ -462,12 +483,14 @@ class SaleLine(Base):
     unit_cost: Mapped[int | None] = mapped_column(Integer)  # last purchase cost, for profit
     prescription_number: Mapped[str | None] = mapped_column(String(60))
     prescriber: Mapped[str | None] = mapped_column(String(120))
+    coverage: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # percent the insurer pays
+    insurer_share: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class SalePayment(Base):
     __tablename__ = "sale_payments"
     __table_args__ = (
-        CheckConstraint("method IN ('cash', 'momo', 'card', 'account')", name="method_known"),
+        CheckConstraint("method IN ('cash', 'momo', 'card', 'account', 'insurance')", name="method_known"),
         CheckConstraint("amount > 0", name="amount_positive"),
     )
 
@@ -729,3 +752,193 @@ class HeldBasket(Base):
     total: Mapped[int] = mapped_column(Integer, default=0)
     items: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+# ---------- pharmacies: insurance ----------
+
+class Insurer(Base):
+    """RSSB, MMI, a private insurer... It pays `coverage` percent of covered medicines."""
+
+    __tablename__ = "insurers"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_insurers_org_name"),
+        CheckConstraint("coverage >= 0 AND coverage <= 100", name="coverage_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    coverage: Mapped[int] = mapped_column(Integer, default=85)  # percent, for every product unless set per product
+    # Only the products listed for it are covered (True), or every product unless excluded (False).
+    listed_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    tin: Mapped[str | None] = mapped_column(String(20))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class InsurerProduct(Base):
+    """An insurer's terms for one product: its own coverage (0 = not covered) and agreed price."""
+
+    __tablename__ = "insurer_products"
+    __table_args__ = (
+        UniqueConstraint("insurer_id", "product_id", name="uq_insurer_products_insurer_product"),
+        CheckConstraint("coverage IS NULL OR (coverage >= 0 AND coverage <= 100)", name="coverage_range"),
+        CheckConstraint("tariff IS NULL OR tariff >= 0", name="tariff_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    insurer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insurers.id", ondelete="CASCADE"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    coverage: Mapped[int | None] = mapped_column(Integer)  # empty: the insurer's own percent
+    tariff: Mapped[int | None] = mapped_column(Integer)  # the insurer's price, entered like the product's price
+
+
+class InsuranceClaim(Base):
+    """Insured sales sent to an insurer for payment: draft -> sent -> paid."""
+
+    __tablename__ = "insurance_claims"
+    __table_args__ = (
+        UniqueConstraint("org_id", "seq", name="uq_insurance_claims_org_seq"),
+        CheckConstraint("status IN ('draft', 'sent', 'paid')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    insurer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insurers.id"), index=True)
+    period_from: Mapped[date] = mapped_column(Date)
+    period_to: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(8), default="draft")
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    paid_amount: Mapped[int | None] = mapped_column(Integer)
+    paid_reference: Mapped[str | None] = mapped_column(String(60))
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    insurer: Mapped[Insurer] = relationship()
+
+    @property
+    def number(self) -> str:
+        return f"CL-{self.seq:05d}"
+
+
+class ClaimSale(Base):
+    __tablename__ = "claim_sales"
+    __table_args__ = (UniqueConstraint("sale_id", name="uq_claim_sales_sale_id"),)  # a sale is claimed once
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    claim_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("insurance_claims.id", ondelete="CASCADE"), index=True)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id"))
+    amount: Mapped[int] = mapped_column(Integer)
+
+    sale: Mapped[Sale] = relationship()
+
+
+# ---------- restaurants ----------
+
+class DiningTable(Base):
+    __tablename__ = "dining_tables"
+    __table_args__ = (UniqueConstraint("branch_id", "name", name="uq_dining_tables_branch_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(40))
+    seats: Mapped[int] = mapped_column(Integer, default=4)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Bill(Base):
+    """An open bill (a table's or a take-away's): items are added, sent to the kitchen, then paid,
+    all at once or split into several receipts."""
+
+    __tablename__ = "bills"
+    __table_args__ = (CheckConstraint("status IN ('open', 'closed', 'cancelled')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"), index=True)
+    table_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("dining_tables.id"))
+    label: Mapped[str | None] = mapped_column(String(80))
+    guests: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="open", index=True)
+    opened_by_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    opened_by_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    table: Mapped[DiningTable | None] = relationship()
+    items: Mapped[list["BillItem"]] = relationship(order_by="BillItem.created_at", cascade="all")
+
+
+class BillItem(Base):
+    __tablename__ = "bill_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("paid_quantity >= 0 AND paid_quantity <= quantity", name="paid_within_quantity"),
+        CheckConstraint("status IN ('new', 'sent', 'void')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    bill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    pack_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_packs.id"))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)  # in packs when pack_id is set
+    paid_quantity: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
+    note: Mapped[str | None] = mapped_column(String(120))  # "no onions"
+    status: Mapped[str] = mapped_column(String(6), default="new")
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("kitchen_tickets.id"))
+    void_reason: Mapped[str | None] = mapped_column(String(120))
+    added_by_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    product: Mapped[Product] = relationship()
+    pack: Mapped[ProductPack | None] = relationship()
+
+
+class KitchenTicket(Base):
+    """What the kitchen must prepare for one bill, in the order it was sent: new -> ready -> done."""
+
+    __tablename__ = "kitchen_tickets"
+    __table_args__ = (
+        UniqueConstraint("org_id", "seq", name="uq_kitchen_tickets_org_seq"),
+        CheckConstraint("status IN ('new', 'ready', 'done')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    bill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"), index=True)
+    status: Mapped[str] = mapped_column(String(6), default="new", index=True)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    ready_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    bill: Mapped[Bill] = relationship()
+    items: Mapped[list[BillItem]] = relationship(viewonly=True)
+
+
+class RecipeLine(Base):
+    """One ingredient of a dish: selling the dish takes these out of stock instead of the dish."""
+
+    __tablename__ = "recipe_lines"
+    __table_args__ = (
+        UniqueConstraint("product_id", "ingredient_id", name="uq_recipe_lines_product_ingredient"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)  # of the ingredient's unit, per one dish
+
+    ingredient: Mapped[Product] = relationship(foreign_keys=[ingredient_id])
