@@ -97,7 +97,18 @@ export interface Sale extends Quote {
   paid: number; change: number; note: string | null;
   payments: { method: string; amount: number; reference: string | null }[];
   business?: { name: string; currency: string };
+  delivery?: Delivery | null;
 }
+export type DeliveryStatus = 'waiting' | 'on_the_way' | 'delivered' | 'failed';
+export interface Rider { id: string; name: string; phone: string | null; is_active: boolean }
+export interface Delivery {
+  id: string; sale_id: string; number: string; status: DeliveryStatus; branch: string;
+  customer_name: string | null; customer_phone: string | null; address: string | null; fee: number; total: number;
+  note: string | null; rider_id: string | null; rider: string | null; rider_phone: string | null;
+  created_at: string; out_at: string | null; done_at: string | null; items: number;
+  events?: { status: DeliveryStatus; rider: string | null; note: string | null; user_name: string; at: string }[];
+}
+
 export interface SaleRow {
   id: string; number: string; branch: string; user_name: string; created_at: string; customer_name: string | null;
   total: number; discount: number; delivery_fee: number; methods: string[];
@@ -303,6 +314,22 @@ export class Api {
   }
   sale(id: string): Observable<Sale> {
     return this.http.get<Sale>(`/api/sales/${id}`);
+  }
+
+  riders(): Observable<Rider[]> {
+    return this.http.get<Rider[]>('/api/riders');
+  }
+  createRider(data: Omit<Rider, 'id'>): Observable<Rider> {
+    return this.http.post<Rider>('/api/riders', data);
+  }
+  updateRider(id: string, data: Omit<Rider, 'id'>): Observable<Rider> {
+    return this.http.patch<Rider>(`/api/riders/${id}`, data);
+  }
+  deliveries(status: string): Observable<Delivery[]> {
+    return this.http.get<Delivery[]>('/api/deliveries', { params: { status } });
+  }
+  updateDelivery(id: string, data: { status?: DeliveryStatus; rider_id?: string; note?: string }): Observable<Delivery> {
+    return this.http.post<Delivery>(`/api/deliveries/${id}`, data);
   }
 
   coupons(): Observable<Coupon[]> {

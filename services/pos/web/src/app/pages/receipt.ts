@@ -41,6 +41,7 @@ import { I18n } from '../core/i18n';
           @if (s.change) { <tr><td>{{ i18n.t('sell.change') }}</td><td class="r">{{ m(s.change) }}</td></tr> }
         </table>
         @if (s.delivery_address) { <p>{{ i18n.t('sell.delivery_address') }}: {{ s.delivery_address }}</p> }
+        @if (s.delivery; as dv) { <p class="no-print"><span class="status" [attr.data-status]="dv.status">{{ i18n.t('delivery.' + dv.status) }}</span>@if (dv.rider) { · {{ dv.rider }} } · <a routerLink="/deliveries">{{ i18n.t('nav.deliveries') }}</a></p> }
         <footer>{{ i18n.t('receipt.thanks') }}</footer>
       </article>
     }

@@ -35,6 +35,8 @@ from ..pricing import TIMEZONE, Basket, Line, PricingProblem, price_basket
 from ..stock import StockProblem, allocate, check_quantity, lock
 from .api import _clean, problem, tenant_db
 from .stock import _branch, _product, _stock_problem
+from .deliveries import delivery_out, start_delivery
+from ..models import Delivery
 
 router = APIRouter(prefix="/api")
 
@@ -222,8 +224,10 @@ def _last_cost(db: Session, person: Person, product_id: uuid.UUID) -> int | None
     )
 
 
-def _sale(sale: Sale) -> dict:
+def _sale(sale: Sale, db: Session | None = None) -> dict:
+    delivery = db.scalar(select(Delivery).where(Delivery.sale_id == sale.id)) if db is not None else None
     return {
+        "delivery": delivery_out(delivery, full=False) if delivery else None,
         "id": str(sale.id), "number": sale.number, "branch_id": str(sale.branch_id), "branch": sale.branch.name,
         "user_name": sale.user_name, "created_at": sale.created_at.isoformat(),
         "customer_name": sale.customer_name, "customer_phone": sale.customer_phone,
@@ -247,7 +251,7 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
     existing = db.scalar(select(Sale).where(Sale.id == data.id, Sale.org_id == person.org_id))
     if existing is not None:
         response.status_code = 200
-        return _sale(existing)
+        return _sale(existing, db)
     shift = _open_shift(db, person, data.branch_id)
     if shift is None:
         raise problem(409, "no_open_shift")
@@ -256,6 +260,9 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
     for product_id in sorted({line.product_id for line in data.lines}, key=str):
         lock(db, data.branch_id, product_id)
     basket, items = _build(db, person, data, for_sale=True)
+
+    if data.delivery_fee and not (data.delivery_address or "").strip():
+        raise problem(422, "address_required", "delivery_address")
 
     paid = sum(p.amount for p in data.payments)
     if paid < basket.total:
@@ -308,9 +315,11 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
             op.movements.append(StockMovement(org_id=person.org_id, branch_id=data.branch_id, product_id=line.product.id,
                                               lot_id=take.lot_id, quantity=-take.quantity, position=len(op.movements)))
         db.flush()
+    if (data.delivery_address or "").strip():
+        start_delivery(db, person, sale)
     db.commit()
     db.refresh(sale)
-    return _sale(sale)
+    return _sale(sale, db)
 
 
 @router.get("/sales")
@@ -339,4 +348,4 @@ def get_sale(sale_id: uuid.UUID, person: Person = Depends(current_person), db: S
     if sale is None:
         raise problem(404, "not_found")
     business = db.execute(text("SELECT name, currency FROM businesses WHERE id = :id"), {"id": person.org_id}).one()
-    return {**_sale(sale), "business": {"name": business[0], "currency": business[1]}}
+    return {**_sale(sale, db), "business": {"name": business[0], "currency": business[1]}}

@@ -37,7 +37,9 @@ NAMING = {
 # Tables that hold one business's data, protected by row-level security.
 TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements",
                  "suppliers", "purchase_orders", "purchase_order_lines", "shifts", "sales", "sale_lines",
-                 "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves")
+                 "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves",
+                 "riders", "deliveries", "delivery_events")
+DELIVERY_STATUSES = ("waiting", "on_the_way", "delivered", "failed")
 PAYMENT_METHODS = ("cash", "momo", "card")
 COUPON_KINDS = ("percent", "amount", "buy_get")
 
@@ -476,3 +478,59 @@ class ProductShelf(Base):
     shelf: Mapped[str] = mapped_column(String(60))
 
     branch: Mapped[Branch] = relationship()
+
+
+class Rider(Base):
+    """Someone who takes deliveries to customers (no Nezal account needed)."""
+
+    __tablename__ = "riders"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_riders_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Delivery(Base):
+    """Taking one sale to the customer: waiting -> on the way -> delivered (or failed, then retried)."""
+
+    __tablename__ = "deliveries"
+    __table_args__ = (
+        UniqueConstraint("sale_id", name="uq_deliveries_sale_id"),
+        CheckConstraint("status IN ('waiting', 'on_the_way', 'delivered', 'failed')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"))
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="waiting", index=True)
+    rider_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("riders.id"))
+    address: Mapped[str | None] = mapped_column(String(200))
+    note: Mapped[str | None] = mapped_column(String(300))  # e.g. why it failed
+    out_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    sale: Mapped[Sale] = relationship()
+    rider: Mapped[Rider | None] = relationship()
+    events: Mapped[list["DeliveryEvent"]] = relationship(order_by="DeliveryEvent.created_at")
+
+
+class DeliveryEvent(Base):
+    """Each step of a delivery, with who did it. Never changed."""
+
+    __tablename__ = "delivery_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    delivery_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("deliveries.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12))
+    rider_name: Mapped[str | None] = mapped_column(String(120))
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

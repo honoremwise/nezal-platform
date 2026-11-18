@@ -19,6 +19,7 @@
   </div>
   {% endif %}
   {% if user.is_platform_admin %}<a href="/admin" class="btn secondary">{{ t("home.admin") }}</a>{% endif %}
+  {% if membership and membership.role in ("owner", "admin") and not suspended %}<a href="/team" class="btn secondary">{{ t("home.team") }}</a>{% endif %}
   {% if tiles %}
   <div class="orgs">
     {% for tile in tiles %}

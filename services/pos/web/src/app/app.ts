@@ -29,6 +29,9 @@ import { Session } from './core/session';
         <a routerLink="/sales" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.sales') }}
         </a>
+        <a routerLink="/deliveries" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h3l3-7h4l2 7M12 10l-2-4H7"/></svg></span>{{ i18n.t('nav.deliveries') }}
+        </a>
         <a routerLink="/reports" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
         </a>
@@ -55,6 +58,11 @@ import { Session } from './core/session';
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M1 7h13v10H1Z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>{{ i18n.t('nav.suppliers') }}
         </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
+        @if (session.canManage()) {
+          <a [href]="accountUrl('/team')">
+            <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.6c1.6.8 2.7 2.6 3 5.4"/></svg></span>{{ i18n.t('nav.team') }}
+          </a>
+        }
         <a routerLink="/branches" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}
         </a>
@@ -100,9 +108,9 @@ export class App implements OnInit {
     return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'N';
   }
 
-  /** pos.kasha.localhost -> http://account.localhost */
-  accountUrl(): string {
+  /** pos.kasha.localhost -> http://account.localhost/home (or another page of the Nezal account) */
+  accountUrl(page = '/home'): string {
     const parts = window.location.hostname.split('.');
-    return `${window.location.protocol}//account.${parts.slice(2).join('.')}/home`;
+    return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
   }
 }

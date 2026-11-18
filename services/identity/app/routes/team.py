@@ -1,0 +1,147 @@
+"""/team: a business's owners and administrators manage who can use its applications.
+
+Rules:
+- owners and administrators invite cashiers (staff); only owners invite or name administrators
+  and owners, and only owners change roles;
+- administrators remove staff; owners remove anyone except the last owner; nobody removes themselves;
+- removing someone ends their sessions for this business (their product sessions end within
+  the 15-minute token lifetime, and sign-in is refused from then on).
+"""
+
+import uuid
+
+from email_validator import EmailNotValidError, validate_email
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import i18n
+from ..db import get_db
+from ..models import ROLES, Invitation, Membership, User, UserSession, utcnow
+from ..services import audit, invite
+from ..web import check_csrf, current_session, redirect, render
+
+router = APIRouter(prefix="/team")
+NOTICES = {"invited", "role", "removed", "revoked"}
+
+
+def _manager(request: Request, db: Session) -> tuple:
+    session = current_session(request, db)
+    if session is None:
+        raise HTTPException(status_code=303, headers={"Location": "/login?next=/team"})
+    membership = db.scalar(select(Membership).where(Membership.user_id == session.user_id,
+                                                    Membership.organization_id == session.organization_id))
+    if membership is None or membership.role not in ("owner", "admin"):
+        raise HTTPException(status_code=404)
+    return session, membership
+
+
+def _owners(db: Session, organization_id: uuid.UUID) -> int:
+    return db.scalar(select(func.count()).select_from(Membership).where(
+        Membership.organization_id == organization_id, Membership.role == "owner"))
+
+
+def _page(request: Request, db: Session, me: Membership, status_code: int = 200, error: str | None = None, **form):
+    members = db.scalars(select(Membership).where(Membership.organization_id == me.organization_id)
+                         .order_by(Membership.created_at)).all()
+    now = utcnow()
+    invitations = db.scalars(select(Invitation).where(
+        Invitation.organization_id == me.organization_id, Invitation.accepted_at.is_(None),
+        Invitation.revoked_at.is_(None), Invitation.expires_at > now).order_by(Invitation.created_at.desc())).all()
+    notice = request.query_params.get("notice")
+    return render(request, "team.html", status_code, me=me, org=me.organization, members=members,
+                  invitations=invitations, notice=notice if notice in NOTICES else None, error=error,
+                  owners=_owners(db, me.organization_id), form=form)
+
+
+@router.get("")
+def team_page(request: Request, db: Session = Depends(get_db)):
+    _, me = _manager(request, db)
+    return _page(request, db, me)
+
+
+@router.post("/invite")
+def team_invite(request: Request, db: Session = Depends(get_db), full_name: str = Form(""), email: str = Form(""),
+                role: str = Form("member"), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    form = {"full_name": full_name.strip()[:120], "email": email.strip(), "role": role}
+    if role not in ROLES:
+        role = "member"
+    if role != "member" and me.role != "owner":
+        return _page(request, db, me, 403, "team.error.owners_only", **form)
+    if not form["full_name"]:
+        return _page(request, db, me, 400, "team.error.name", **form)
+    try:
+        address = validate_email(form["email"], check_deliverability=False).normalized.lower()
+    except EmailNotValidError:
+        return _page(request, db, me, 400, "team.error.email", **form)
+    already = db.scalar(select(Membership).join(User, User.id == Membership.user_id).where(
+        Membership.organization_id == me.organization_id, func.lower(User.email) == address))
+    if already is not None:
+        return _page(request, db, me, 409, "team.error.member", **form)
+    invite(db, me.organization, address, form["full_name"], role, session.user, locale=i18n.pick_language(request))
+    audit(db, session.user, "team.invite", me.organization.slug, email=address, role=role)
+    db.commit()
+    return redirect("/team?notice=invited")
+
+
+def _target(db: Session, me: Membership, membership_id: uuid.UUID) -> Membership:
+    target = db.scalar(select(Membership).where(Membership.id == membership_id,
+                                                Membership.organization_id == me.organization_id))
+    if target is None:
+        raise HTTPException(status_code=404)
+    return target
+
+
+@router.post("/{membership_id}/role")
+def team_role(request: Request, membership_id: uuid.UUID, db: Session = Depends(get_db), role: str = Form(""),
+              csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    target = _target(db, me, membership_id)
+    if me.role != "owner" or role not in ROLES:
+        return _page(request, db, me, 403, "team.error.owners_only")
+    if target.role == "owner" and role != "owner" and _owners(db, me.organization_id) <= 1:
+        return _page(request, db, me, 409, "team.error.last_owner")
+    target.role = role
+    audit(db, session.user, "team.role", me.organization.slug, email=target.user.email, role=role)
+    db.commit()
+    return redirect("/team?notice=role")
+
+
+@router.post("/{membership_id}/remove")
+def team_remove(request: Request, membership_id: uuid.UUID, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    target = _target(db, me, membership_id)
+    if target.id == me.id:
+        return _page(request, db, me, 409, "team.error.self")
+    if me.role != "owner" and target.role != "member":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    if target.role == "owner" and _owners(db, me.organization_id) <= 1:
+        return _page(request, db, me, 409, "team.error.last_owner")
+    for other in db.scalars(select(UserSession).where(UserSession.user_id == target.user_id,
+                                                      UserSession.organization_id == me.organization_id,
+                                                      UserSession.revoked_at.is_(None))):
+        other.revoked_at = utcnow()
+    audit(db, session.user, "team.remove", me.organization.slug, email=target.user.email, role=target.role)
+    db.delete(target)
+    db.commit()
+    return redirect("/team?notice=removed")
+
+
+@router.post("/invitations/{invitation_id}/revoke")
+def team_revoke(request: Request, invitation_id: uuid.UUID, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id,
+                                                    Invitation.organization_id == me.organization_id))
+    if invitation is None:
+        raise HTTPException(status_code=404)
+    if me.role != "owner" and invitation.role != "member":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    invitation.revoked_at = utcnow()
+    audit(db, session.user, "team.revoke", me.organization.slug, email=invitation.email)
+    db.commit()
+    return redirect("/team?notice=revoked")

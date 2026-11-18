@@ -13,6 +13,7 @@ import { Sales } from './pages/sales';
 import { Receipt } from './pages/receipt';
 import { Coupons } from './pages/coupons';
 import { Reports } from './pages/reports';
+import { Deliveries } from './pages/deliveries';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -21,6 +22,7 @@ export const routes: Routes = [
   { path: 'receipt/:id', component: Receipt },
   { path: 'coupons', component: Coupons },
   { path: 'reports', component: Reports },
+  { path: 'deliveries', component: Deliveries },
   { path: 'products', component: Products },
   { path: 'categories', component: Categories },
   { path: 'stock', component: Stock },

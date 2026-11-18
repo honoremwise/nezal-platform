@@ -100,3 +100,19 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); bord
 .prices { width: 100%; border-collapse: collapse; font-size: 14px; }
 .prices th { text-align: left; font-weight: 400; color: var(--muted); padding: 4px 0; }
 .prices td { text-align: right; padding: 4px 0 4px 12px; white-space: nowrap; }
+
+/* Team page */
+.team { max-width: 880px; }
+.team h2 { margin: 0; font-size: 18px; }
+.wide-card { max-width: none; padding: 28px; gap: 16px; }
+.team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end; }
+.team-form .btn { width: auto; padding: 0 20px; }
+.roles-help { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.table-scroll { overflow-x: auto; }
+.team-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.team-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--faint); padding: 8px; border-bottom: 1px solid var(--line); }
+.team-table td { padding: 10px 8px; border-bottom: 1px solid #EEF0F4; vertical-align: middle; }
+.team-table .end { text-align: right; }
+.team-table select { height: 36px; }
+form.inline { display: inline-flex; flex-direction: row; gap: 6px; margin: 0; }
+.btn.link-btn.danger-link { color: var(--danger); }

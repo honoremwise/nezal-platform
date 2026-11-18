@@ -205,3 +205,33 @@ def test_reports(till, kasha):
     assert "Soda 50 cl" in csv.text
     staff = client_for(kasha, role="member")
     assert staff.get("/api/reports/daily").json()["detail"]["code"] == "managers_only"
+
+
+def test_delivery_tracking(kasha, till):
+    c = till["c"]
+    assert sell(till, (till["soda"], 1), delivery_fee=1000).json()["detail"]["code"] == "address_required"
+    sale = sell(till, (till["soda"], 2), delivery_fee=1000, delivery_address="KG 11 Ave", customer_name="Aline",
+                customer_phone="0788123456").json()
+    assert sale["delivery"]["status"] == "waiting"
+    d = c.get("/api/deliveries").json()[0]
+    assert d["number"] == sale["number"] and d["address"] == "KG 11 Ave" and d["fee"] == 1000
+
+    # A rider is needed before it leaves.
+    assert c.post(f"/api/deliveries/{d['id']}", json={"status": "on_the_way"}).json()["detail"]["code"] == "rider_required"
+    rider = c.post("/api/riders", json={"name": "Jean Moto", "phone": "0788999000"}).json()
+    out = c.post(f"/api/deliveries/{d['id']}", json={"rider_id": rider["id"], "status": "on_the_way"}).json()
+    assert out["status"] == "on_the_way" and out["rider"] == "Jean Moto" and out["out_at"]
+
+    # Failing needs a reason; then it can be tried again and delivered.
+    assert c.post(f"/api/deliveries/{d['id']}", json={"status": "failed"}).json()["detail"]["code"] == "reason_required"
+    c.post(f"/api/deliveries/{d['id']}", json={"status": "failed", "note": "Customer not answering"})
+    c.post(f"/api/deliveries/{d['id']}", json={"status": "waiting"})
+    c.post(f"/api/deliveries/{d['id']}", json={"status": "on_the_way"})
+    cashier = client_for(kasha, role="member")  # cashiers can update deliveries
+    done = cashier.post(f"/api/deliveries/{d['id']}", json={"status": "delivered"}).json()
+    assert done["status"] == "delivered" and [e["status"] for e in done["events"]] == [
+        "waiting", "on_the_way", "failed", "waiting", "on_the_way", "delivered"]
+    assert cashier.post(f"/api/deliveries/{d['id']}", json={"status": "waiting"}).json()["detail"]["code"] == "bad_step"
+    assert c.get("/api/deliveries").json() == []  # nothing open
+    assert c.get(f"/api/sales/{sale['id']}").json()["delivery"]["status"] == "delivered"
+    assert cashier.post("/api/riders", json={"name": "X"}).json()["detail"]["code"] == "managers_only"

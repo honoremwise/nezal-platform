@@ -173,3 +173,16 @@ tfoot td { border-top: 2px solid var(--line); }
   .receipt { border: 0; max-width: 72mm; padding: 0; }
   @page { margin: 4mm; }
 }
+
+/* Deliveries */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.dcard { gap: 10px; }
+.dcard p { margin: 0; }
+.dcard .addr { font-weight: 600; }
+.dcard[data-status="failed"] { border-color: #F5C2C0; }
+.status[data-status="waiting"] { background: #FEF6E7; color: #B54708; }
+.status[data-status="on_the_way"] { background: #EEF0FD; color: #3B3FB0; }
+.status[data-status="delivered"] { background: var(--green-soft); color: var(--green); }
+.status[data-status="failed"] { background: var(--danger-soft); color: var(--danger); }
+.btn.ok { background: var(--green); }
+.btn.danger-solid { background: var(--danger); }
