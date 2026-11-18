@@ -152,7 +152,7 @@
   "access.not_found.title": "Ukurasa haukupatikana",
   "access.not_found.text": "Ukurasa huu haupo, au huna ruhusa ya kuufikia.",
   "email.invoice.subject": "Ankara ya Nezal {number}: {total} inapaswa kulipwa tarehe {due}",
-  "email.invoice.body": "Habari {name},\n\nHii ni ankara ya {org}, kuanzia {start} hadi {end}.\n\n{lines}\n\nJumla: {total}\nTarehe ya mwisho ya kulipa: {due}\n\nIkiwa malipo hayajathibitishwa kufikia tarehe hiyo, bado una siku {grace} za ziada. Baada ya {lock}, programu za {org} zinasimamishwa hadi malipo yathibitishwe.\n\n{pay}\n\nAkaunti yako: {link}\n\nNezal",
+  "email.invoice.body": "Habari {name},\n\nHii ni ankara ya {org}, kuanzia {start} hadi {end}.\n\nAnkara {number}\n{lines}\n\nJumla: {total}\nTarehe ya mwisho ya kulipa: {due}\n\nIkiwa malipo hayajathibitishwa kufikia tarehe hiyo, bado una siku {grace} za ziada. Baada ya {lock}, programu za {org} zinasimamishwa hadi malipo yathibitishwe.\n\n{pay}\n\nAkaunti yako: {link}\n\nNezal",
   "email.overdue.subject": "Malipo yamechelewa: ankara ya Nezal {number}",
   "email.overdue.body": "Habari {name},\n\nAnkara {number} ya {org} ({total}) ilipaswa kulipwa tarehe {due}, na bado hatujapokea malipo.\n\nProgramu zako zinaendelea kufanya kazi hadi {lock}. Baada ya hapo, zinasimamishwa hadi malipo yathibitishwe.\n\n{pay}\n\nIkiwa tayari umelipa, jibu kwa kumbukumbu ya malipo.\n\nNezal",
   "email.locked.subject": "Programu za {org} zimesimamishwa",

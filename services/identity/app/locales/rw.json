@@ -152,7 +152,7 @@
   "access.not_found.title": "Paji ntibonetse",
   "access.not_found.text": "Iyi paji ntibaho, cyangwa nta burenganzira ufite bwo kuyifungura.",
   "email.invoice.subject": "Fagitire ya Nezal {number}: {total} igomba kwishyurwa ku wa {due}",
-  "email.invoice.body": "Muraho {name},\n\nDore fagitire ya {org}, kuva ku wa {start} kugeza ku wa {end}.\n\n{lines}\n\nIgiteranyo: {total}\nItariki ntarengwa yo kwishyura: {due}\n\nNiba ubwishyu butemejwe kuri iyo tariki, muba mufite indi minsi {grace} y'inyongera. Nyuma ya {lock}, porogaramu za {org} zirahagarikwa kugeza ubwishyu bwemejwe.\n\n{pay}\n\nKonti yanyu: {link}\n\nNezal",
+  "email.invoice.body": "Muraho {name},\n\nDore fagitire ya {org}, kuva ku wa {start} kugeza ku wa {end}.\n\nFagitire {number}\n{lines}\n\nIgiteranyo: {total}\nItariki ntarengwa yo kwishyura: {due}\n\nNiba ubwishyu butemejwe kuri iyo tariki, muba mufite indi minsi {grace} y'inyongera. Nyuma ya {lock}, porogaramu za {org} zirahagarikwa kugeza ubwishyu bwemejwe.\n\n{pay}\n\nKonti yanyu: {link}\n\nNezal",
   "email.overdue.subject": "Ubwishyu bwatinze: fagitire ya Nezal {number}",
   "email.overdue.body": "Muraho {name},\n\nFagitire {number} ya {org} ({total}) yagombaga kwishyurwa ku wa {due}, kandi ntiturabona ubwishyu.\n\nPorogaramu zanyu zirakomeza gukora kugeza ku wa {lock}. Nyuma yaho, zirahagarikwa kugeza ubwishyu bwemejwe.\n\n{pay}\n\nNiba mwamaze kwishyura, musubize mutwoherereza nimero y'ubwishyu.\n\nNezal",
   "email.locked.subject": "Porogaramu za {org} zahagaritswe",

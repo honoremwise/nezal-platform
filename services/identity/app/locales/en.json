@@ -152,7 +152,7 @@
   "access.not_found.title": "Page not found",
   "access.not_found.text": "This page does not exist, or you do not have access to it.",
   "email.invoice.subject": "Nezal invoice {number}: {total} due on {due}",
-  "email.invoice.body": "Hello {name},\n\nHere is the invoice for {org}, for {start} to {end}.\n\n{lines}\n\nTotal: {total}\nDue on: {due}\n\nIf payment is not confirmed by the due date, you still have {grace} days of grace. After {lock}, access to {org}'s applications is paused until payment is confirmed.\n\n{pay}\n\nYour account: {link}\n\nNezal",
+  "email.invoice.body": "Hello {name},\n\nHere is the invoice for {org}, for {start} to {end}.\n\nInvoice {number}\n{lines}\n\nTotal: {total}\nDue on: {due}\n\nIf payment is not confirmed by the due date, you still have {grace} days of grace. After {lock}, access to {org}'s applications is paused until payment is confirmed.\n\n{pay}\n\nYour account: {link}\n\nNezal",
   "email.overdue.subject": "Payment overdue: Nezal invoice {number}",
   "email.overdue.body": "Hello {name},\n\nInvoice {number} for {org} ({total}) was due on {due}, and we have not received payment yet.\n\nYour applications keep working until {lock}. After that, access is paused until payment is confirmed.\n\n{pay}\n\nIf you have already paid, reply with your payment reference.\n\nNezal",
   "email.locked.subject": "Access paused for {org}",
