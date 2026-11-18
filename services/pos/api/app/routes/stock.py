@@ -186,6 +186,29 @@ def _stock_problem(err: StockProblem, prefix: str = ""):
 
 # ---------- receive (also used for opening stock) ----------
 
+def receive_line(db: Session, person: Person, op: StockOperation, product: Product, quantity: Decimal,
+                 lot_code: str | None, expires_on: date | None, field: str = "") -> None:
+    """Add one received line to op: checks the quantity, finds or creates the batch."""
+    try:
+        check_quantity(product, quantity)
+    except StockProblem as err:
+        raise _stock_problem(err, field)
+    lot_id = None
+    if product.tracks_lots:
+        code = (lot_code or "").strip()
+        if not code:
+            raise problem(422, "lot_required", f"{field}lot_code")
+        lot = db.scalar(select(Lot).where(Lot.org_id == person.org_id, Lot.product_id == product.id, Lot.code == code))
+        if lot is None:
+            lot = Lot(org_id=person.org_id, product_id=product.id, code=code, expires_on=expires_on)
+            db.add(lot)
+            db.flush()
+        elif lot.expires_on is None and expires_on is not None:
+            lot.expires_on = expires_on
+        lot_id = lot.id
+    _add(op, person, op.branch_id, product.id, lot_id, quantity)
+
+
 class ReceiveLine(BaseModel):
     product_id: uuid.UUID
     quantity: Quantity
@@ -208,25 +231,7 @@ def receive(data: ReceiveIn, response: Response, person: Person = Depends(manage
     op = _start(person, data.id, "receive", data.branch_id, note=(data.note or "").strip() or None)
     for i, line in enumerate(data.lines):
         product = _product(db, person, line.product_id)
-        try:
-            check_quantity(product, line.quantity)
-        except StockProblem as err:
-            raise _stock_problem(err, f"lines.{i}.")
-        lot_id = None
-        if product.tracks_lots:
-            code = (line.lot_code or "").strip()
-            if not code:
-                raise problem(422, "lot_required", f"lines.{i}.lot_code")
-            lot = db.scalar(select(Lot).where(Lot.org_id == person.org_id, Lot.product_id == product.id,
-                                              Lot.code == code))
-            if lot is None:
-                lot = Lot(org_id=person.org_id, product_id=product.id, code=code, expires_on=line.expires_on)
-                db.add(lot)
-                db.flush()
-            elif lot.expires_on is None and line.expires_on is not None:
-                lot.expires_on = line.expires_on
-            lot_id = lot.id
-        _add(op, person, data.branch_id, product.id, lot_id, line.quantity)
+        receive_line(db, person, op, product, line.quantity, line.lot_code, line.expires_on, f"lines.{i}.")
     response.status_code = 201
     return _finish(db, op)
 

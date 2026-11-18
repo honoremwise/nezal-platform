@@ -106,3 +106,18 @@ table.lines select, table.lines input { width: 100%; min-width: 120px; }
 .kind { font-weight: 600; }
 .kind[data-kind="receive"], .kind[data-kind="transfer_in"] { color: var(--green); }
 .kind[data-kind="transfer_out"] { color: #3B4BB0; }
+
+/* Purchases */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: 500 13px Inter, sans-serif; color: var(--text); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.status { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #EEF1F6; color: var(--navy); }
+.status[data-status="ordered"] { background: #EEF0FD; color: #3B3FB0; }
+.status[data-status="partly_received"] { background: #FEF6E7; color: #B54708; }
+.status[data-status="received"] { background: var(--green-soft); color: var(--green); }
+.status[data-status="cancelled"] { background: var(--danger-soft); color: var(--danger); }
+.facts > div { display: flex; flex-direction: column; gap: 2px; }
+.facts .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.delivery { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.delivery ul { margin: 6px 0 0; padding-left: 18px; }
+a.btn { display: inline-flex; align-items: center; color: #fff; }

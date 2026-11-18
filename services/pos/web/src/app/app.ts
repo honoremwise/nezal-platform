@@ -35,6 +35,13 @@ import { Session } from './core/session';
         <a routerLink="/stock/history" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></span>{{ i18n.t('nav.history') }}
         </a>
+        <p class="group">{{ i18n.t('nav.group.buy') }}</p>
+        <a routerLink="/purchases" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12Z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg></span>{{ i18n.t('nav.purchases') }}
+        </a>
+        <a routerLink="/suppliers" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M1 7h13v10H1Z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>{{ i18n.t('nav.suppliers') }}
+        </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
         <a routerLink="/branches" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}

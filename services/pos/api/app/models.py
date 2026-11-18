@@ -34,7 +34,8 @@ NAMING = {
 }
 
 # Tables that hold one business's data, protected by row-level security.
-TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements")
+TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements",
+                 "suppliers", "purchase_orders", "purchase_order_lines")
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
 VAT_CLASSES = ("A", "B", "C", "D")
@@ -43,6 +44,7 @@ UNITS = ("piece", "box", "pack", "bottle", "kg", "g", "l", "ml", "m", "service")
 WHOLE_UNITS = ("piece", "box", "pack", "bottle", "service")
 STOCK_KINDS = ("receive", "adjust", "transfer", "count")
 ADJUST_REASONS = ("damaged", "expired", "lost", "found", "correction", "other")
+PO_STATUSES = ("draft", "ordered", "partly_received", "received", "cancelled")
 QUANTITY = Numeric(14, 3)
 
 
@@ -166,6 +168,8 @@ class StockOperation(Base):
     to_branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id"))
     reason: Mapped[str | None] = mapped_column(String(30))
     note: Mapped[str | None] = mapped_column(String(300))
+    # Set when goods are received against a purchase order.
+    purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the Nezal user
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -199,3 +203,75 @@ class StockMovement(Base):
     branch: Mapped[Branch] = relationship()
     product: Mapped[Product] = relationship()
     lot: Mapped[Lot | None] = relationship()
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_suppliers_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(254))
+    tin: Mapped[str | None] = mapped_column(String(20))  # tax number (TIN in Rwanda)
+    address: Mapped[str | None] = mapped_column(String(200))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class PurchaseOrder(Base):
+    """An order to a supplier, delivered to one branch. Draft -> ordered -> partly received -> received."""
+
+    __tablename__ = "purchase_orders"
+    __table_args__ = (
+        UniqueConstraint("org_id", "seq", name="uq_purchase_orders_org_seq"),
+        CheckConstraint(
+            "status IN ('draft', 'ordered', 'partly_received', 'received', 'cancelled')", name="status_known"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)  # PO-00001, PO-00002... per business
+    supplier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("suppliers.id"))
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    expected_on: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_name: Mapped[str] = mapped_column(String(120))
+    ordered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    supplier: Mapped[Supplier] = relationship()
+    branch: Mapped[Branch] = relationship()
+    lines: Mapped[list["PurchaseOrderLine"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="PurchaseOrderLine.position"
+    )
+
+    @property
+    def number(self) -> str:
+        return f"PO-{self.seq:05d}"
+
+
+class PurchaseOrderLine(Base):
+    __tablename__ = "purchase_order_lines"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_cost >= 0", name="unit_cost_not_negative"),
+        CheckConstraint("received >= 0 AND received <= quantity", name="received_within_ordered"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("purchase_orders.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
+    unit_cost: Mapped[int] = mapped_column(Integer, default=0)  # whole amounts, the business's currency
+    received: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
+
+    order: Mapped[PurchaseOrder] = relationship(back_populates="lines")
+    product: Mapped[Product] = relationship()
