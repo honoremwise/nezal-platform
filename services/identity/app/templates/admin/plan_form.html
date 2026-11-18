@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
-{% block title %}Price plan{% endblock %}
+{% block title %}Price plan<script src="/static/admin.js?v={{ v }}" defer></script>
+{% endblock %}
 {% block main %}
 <div class="page-head"><div><h1>{{ "Edit" if plan else "New" }} price plan</h1><p class="crumbs">Applications &amp; prices <span>/</span> {{ app.name }}</p></div></div>
 {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
@@ -18,16 +19,17 @@
     <div class="field"><label for="currency">Currency</label><input id="currency" name="currency" type="text" value="{{ form.currency }}" maxlength="3"></div>
     <div class="field"><label for="period">Billed every</label><select id="period" name="period"><option value="month" {% if form.period == "month" %}selected{% endif %}>Month</option><option value="year" {% if form.period == "year" %}selected{% endif %}>Year</option></select></div>
   </div>
-  <fieldset class="field" style="border:0;margin:0;padding:0">
+  <fieldset class="field price-rows" style="border:0;margin:0;padding:0">
     <legend>Prices</legend>
-    <p class="hint">One price per business: fill in the first amount only. By number of users: ranges start at 1 and follow each other (1–5, 6–20, 21+); leave the last "to" empty for "or more".</p>
+    <p class="hint" data-mode="per_business">One price for the whole business, whatever its number of users.</p>
+    <p class="hint" data-mode="per_user_range">Fill in where each range ends; the next one starts right after. Leave the last "To users" empty for "or more".</p>
     <table class="data tiers">
-      <thead><tr><th>From users</th><th>To users</th><th>Amount</th></tr></thead>
+      <thead><tr><th class="range">From users</th><th class="range">To users</th><th>Amount</th></tr></thead>
       <tbody>
       {% for row in rows %}
       <tr>
-        <td><input aria-label="From users, line {{ loop.index }}" name="min_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.min }}"></td>
-        <td><input aria-label="To users, line {{ loop.index }}" name="max_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.max }}"></td>
+        <td class="range"><input aria-label="From users, line {{ loop.index }}" name="min_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.min }}"></td>
+        <td class="range"><input aria-label="To users, line {{ loop.index }}" name="max_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.max }}"></td>
         <td><input aria-label="Amount, line {{ loop.index }}" name="amount_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.amount }}"></td>
       </tr>
       {% endfor %}
@@ -43,4 +45,5 @@
 {% if plan %}
 <form method="post" action="/admin/plans/{{ plan.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Delete this plan</button></form>
 {% endif %}
+<script src="/static/admin.js?v={{ v }}" defer></script>
 {% endblock %}
