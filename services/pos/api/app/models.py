@@ -24,6 +24,7 @@ from sqlalchemy import (
     Uuid,
 )
 from sqlalchemy import true, false
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -38,9 +39,10 @@ NAMING = {
 TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements",
                  "suppliers", "purchase_orders", "purchase_order_lines", "shifts", "sales", "sale_lines",
                  "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves",
-                 "riders", "deliveries", "delivery_events", "credit_notes", "credit_note_lines")
+                 "riders", "deliveries", "delivery_events", "credit_notes", "credit_note_lines",
+                 "customers", "customer_payments", "product_packs", "product_prices", "held_baskets")
 DELIVERY_STATUSES = ("waiting", "on_the_way", "delivered", "failed")
-PAYMENT_METHODS = ("cash", "momo", "card")
+PAYMENT_METHODS = ("cash", "momo", "card", "account")  # account: the customer pays later
 COUPON_KINDS = ("percent", "amount", "buy_get")
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
@@ -161,20 +163,25 @@ class Product(Base):
 
     category: Mapped[Category | None] = relationship()
     shelves: Mapped[list["ProductShelf"]] = relationship(viewonly=True)
+    packs: Mapped[list["ProductPack"]] = relationship(viewonly=True, order_by="ProductPack.size")
 
-    def prices(self) -> dict[str, int]:
-        """What the customer pays, the VAT in it, and what the business keeps (whole amounts)."""
+    def prices(self, price: int | None = None) -> dict[str, int]:
+        """What the customer pays, the VAT in it, and what the business keeps (whole amounts).
+
+        `price` replaces the product's own price (a branch price, or a pack's price), entered the
+        same way: VAT included or not, as the product says."""
         rate = Decimal(VAT_RATES.get(self.vat_class, 0))
+        price = self.price if price is None else price
 
         def whole(value: Decimal) -> int:  # money rounds half up, never to even
             return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
         if self.price_includes_vat:
-            gross = self.price
+            gross = price
             vat = whole(gross * rate / (100 + rate))
             return {"gross": gross, "vat": vat, "net": gross - vat}
-        vat = whole(self.price * rate / 100)
-        return {"gross": self.price + vat, "vat": vat, "net": self.price}
+        vat = whole(price * rate / 100)
+        return {"gross": price + vat, "vat": vat, "net": price}
 
 
 class Lot(Base):
@@ -317,6 +324,11 @@ class PurchaseOrderLine(Base):
     quantity: Mapped[Decimal] = mapped_column(QUANTITY)
     unit_cost: Mapped[int] = mapped_column(Integer, default=0)  # whole amounts, the business's currency
     received: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
+    # Ordered by the pack: quantity and received stay in the product's own unit.
+    pack_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_packs.id"))
+    pack_name: Mapped[str | None] = mapped_column(String(60))
+    pack_size: Mapped[Decimal | None] = mapped_column(QUANTITY)
+    pack_cost: Mapped[int | None] = mapped_column(Integer)
 
     order: Mapped[PurchaseOrder] = relationship(back_populates="lines")
     product: Mapped[Product] = relationship()
@@ -398,6 +410,7 @@ class Sale(Base):
     shift_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shifts.id"), index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     user_name: Mapped[str] = mapped_column(String(120))
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id"), index=True)
     customer_name: Mapped[str | None] = mapped_column(String(120))
     customer_phone: Mapped[str | None] = mapped_column(String(32), index=True)
     delivery_fee: Mapped[int] = mapped_column(Integer, default=0)
@@ -434,8 +447,12 @@ class SaleLine(Base):
     name: Mapped[str] = mapped_column(String(160))
     sku: Mapped[str] = mapped_column(String(40))
     unit: Mapped[str] = mapped_column(String(20))
-    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
-    unit_price: Mapped[int] = mapped_column(Integer)  # what the customer pays per unit, VAT included
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)  # always in the product's own unit (stock, returns, reports)
+    # Sold by the pack (e.g. "Box of 10", 10 units): quantity is packs x pack_size.
+    pack_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_packs.id"))
+    pack_name: Mapped[str | None] = mapped_column(String(60))
+    pack_size: Mapped[Decimal | None] = mapped_column(QUANTITY)
+    unit_price: Mapped[int] = mapped_column(Integer)  # what the customer pays per unit sold (or per pack), VAT included
     vat_class: Mapped[str] = mapped_column(String(1))
     vat_rate: Mapped[int] = mapped_column(Integer)
     gross: Mapped[int] = mapped_column(Integer)  # quantity x unit price
@@ -450,7 +467,7 @@ class SaleLine(Base):
 class SalePayment(Base):
     __tablename__ = "sale_payments"
     __table_args__ = (
-        CheckConstraint("method IN ('cash', 'momo', 'card')", name="method_known"),
+        CheckConstraint("method IN ('cash', 'momo', 'card', 'account')", name="method_known"),
         CheckConstraint("amount > 0", name="amount_positive"),
     )
 
@@ -557,7 +574,7 @@ class CreditNote(Base):
     __table_args__ = (
         UniqueConstraint("org_id", "seq", name="uq_credit_notes_org_seq"),
         CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="status_known"),
-        CheckConstraint("refund_method IN ('cash', 'momo', 'card', 'credit')", name="refund_method_known"),
+        CheckConstraint("refund_method IN ('cash', 'momo', 'card', 'account')", name="refund_method_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)  # made by the screen
@@ -605,3 +622,110 @@ class CreditNoteLine(Base):
     amount: Mapped[int] = mapped_column(Integer)  # refunded, VAT included
     vat: Mapped[int] = mapped_column(Integer)
     unit_cost: Mapped[int | None] = mapped_column(Integer)
+
+
+class Customer(Base):
+    """A regular customer. With a credit limit above zero they can buy on account and pay later."""
+
+    __tablename__ = "customers"
+    __table_args__ = (
+        UniqueConstraint("org_id", "phone", name="uq_customers_org_phone"),
+        CheckConstraint("credit_limit >= 0", name="credit_limit_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    tin: Mapped[str | None] = mapped_column(String(20))
+    address: Mapped[str | None] = mapped_column(String(200))
+    credit_limit: Mapped[int] = mapped_column(Integer, default=0)  # 0: cannot buy on account
+    note: Mapped[str | None] = mapped_column(String(300))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class CustomerPayment(Base):
+    """Money a customer pays towards what they owe. Never changed."""
+
+    __tablename__ = "customer_payments"
+    __table_args__ = (
+        CheckConstraint("method IN ('cash', 'momo', 'card')", name="method_known"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)  # made by the screen
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    shift_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("shifts.id"), index=True)  # cash goes in a drawer
+    method: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[int] = mapped_column(Integer)
+    reference: Mapped[str | None] = mapped_column(String(60))
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+    branch: Mapped[Branch] = relationship()
+
+
+class ProductPack(Base):
+    """Another way to sell or buy a product, e.g. "Box of 10" = 10 pieces, with its own barcode
+    and (optionally) its own price."""
+
+    __tablename__ = "product_packs"
+    __table_args__ = (
+        UniqueConstraint("org_id", "barcode", name="uq_product_packs_org_barcode"),
+        CheckConstraint("size > 0", name="size_positive"),
+        CheckConstraint("price IS NULL OR price >= 0", name="price_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    size: Mapped[Decimal] = mapped_column(QUANTITY)  # how many of the product's unit are in one pack
+    barcode: Mapped[str | None] = mapped_column(String(64))
+    # Entered like the product's price (VAT included or not); empty = size x the unit price.
+    price: Mapped[int | None] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ProductPrice(Base):
+    """A price from a date: at one branch, or at every branch (branch_id empty).
+
+    The price in force is the one with the latest start date on or before today; on the same
+    date, a branch's own price wins over the all-branches one. None in force: the product's price."""
+
+    __tablename__ = "product_prices"
+    __table_args__ = (CheckConstraint("price >= 0", name="price_not_negative"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"))
+    price: Mapped[int] = mapped_column(Integer)  # entered like the product's price
+    starts_on: Mapped[date] = mapped_column(Date)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    branch: Mapped[Branch | None] = relationship()
+
+
+class HeldBasket(Base):
+    """A basket put aside at the till (the customer went to fetch money), to finish later."""
+
+    __tablename__ = "held_baskets"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_name: Mapped[str] = mapped_column(String(120))
+    label: Mapped[str | None] = mapped_column(String(120))
+    basket: Mapped[dict] = mapped_column(JSONB)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    items: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

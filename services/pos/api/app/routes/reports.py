@@ -107,7 +107,10 @@ def payments(
     branch_id: uuid.UUID | None = None, format: str = "json",
     person: Person = Depends(manager), db: Session = Depends(tenant_db),
 ):
-    """Money in by payment method; cash is shown after change given back, to match the drawer."""
+    """Money in by payment method; cash is shown after change given back, to match the drawer.
+    "account" is what was sold on account; debt payments are what customers paid towards it."""
+    from .customers import payments_between
+
     start, end, since, until = _range(start, end)
     query = _sales_filter(
         select(SalePayment.method, func.count(SalePayment.id), func.sum(SalePayment.amount))
@@ -121,14 +124,16 @@ def payments(
         refund_query = refund_query.where(CreditNote.branch_id == branch_id)
     refunds = {m: int(v) for m, v in db.execute(refund_query.group_by(CreditNote.refund_method))}
     found = {method: (count, int(amount)) for method, count, amount in db.execute(query)}
+    collected = payments_between(db, person, since, until, branch_id)
     rows = []
-    for method in sorted(set(found) | set(refunds)):
+    for method in sorted(set(found) | set(refunds) | set(collected)):
         count, amount = found.get(method, (0, 0))
         given_back = int(change) if method == "cash" else 0
         refunded = refunds.get(method, 0)
-        rows.append({"method": method, "payments": count, "received": amount, "change": given_back,
-                     "refunds": refunded, "net": amount - given_back - refunded})
-    keys = ["method", "payments", "received", "change", "refunds", "net"]
+        debt_count, debt = collected.get(method, (0, 0))
+        rows.append({"method": method, "payments": count + debt_count, "received": amount, "change": given_back,
+                     "refunds": refunded, "debt_payments": debt, "net": amount - given_back - refunded + debt})
+    keys = ["method", "payments", "received", "change", "refunds", "debt_payments", "net"]
     totals = {k: sum(r[k] for r in rows) for k in keys[1:]}
     if format == "csv":
         return _csv("payments", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL"] + [totals[k] for k in keys[1:]]])

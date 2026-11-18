@@ -10,10 +10,10 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .models import VAT_RATES, Coupon, Product, Sale, SaleDiscount
+from .models import VAT_RATES, Coupon, Product, ProductPack, ProductPrice, Sale, SaleDiscount
 
 TIMEZONE = ZoneInfo("Africa/Kigali")
 
@@ -33,18 +33,47 @@ class PricingProblem(Exception):
         self.field = field
 
 
+def price_in_force(db: Session, product: Product, branch_id: uuid.UUID | None, on: date | None = None) -> int:
+    """The product's price today at this branch (entered like the product's price)."""
+    on = on or today()
+    query = select(ProductPrice.price).where(ProductPrice.product_id == product.id, ProductPrice.starts_on <= on)
+    if branch_id is None:
+        query = query.where(ProductPrice.branch_id.is_(None))
+    else:
+        query = query.where(or_(ProductPrice.branch_id == branch_id, ProductPrice.branch_id.is_(None)))
+    # Latest date first; on the same date the branch's own price before the all-branches one.
+    found = db.scalar(query.order_by(ProductPrice.starts_on.desc(), ProductPrice.branch_id.is_(None),
+                                     ProductPrice.created_at.desc()).limit(1))
+    return product.price if found is None else found
+
+
+def unit_gross(product: Product, price: int | None = None, pack: ProductPack | None = None) -> int:
+    """What the customer pays for one unit sold (or one pack), VAT included."""
+    price = product.price if price is None else price
+    if pack is not None:
+        price = pack.price if pack.price is not None else whole(Decimal(price) * pack.size)
+    return product.prices(price)["gross"]
+
+
 @dataclass
 class Line:
     product: Product
-    quantity: Decimal
+    quantity: Decimal  # in the unit sold: the product's unit, or packs when `pack` is set
     unit_price: int = 0
     gross: int = 0
     discount: int = 0
     taxed: bool = True  # False when the business is not VAT registered
+    pack: ProductPack | None = None
+    price: int | None = None  # the price in force at the branch (None: the product's price)
 
     def __post_init__(self):
-        self.unit_price = self.product.prices()["gross"]
+        self.unit_price = unit_gross(self.product, self.price, self.pack)
         self.gross = whole(self.quantity * self.unit_price)
+
+    @property
+    def base_quantity(self) -> Decimal:
+        """In the product's own unit (what leaves the stock)."""
+        return self.quantity * (self.pack.size if self.pack is not None else 1)
 
     @property
     def left(self) -> int:

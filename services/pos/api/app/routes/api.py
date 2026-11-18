@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
 from ..db import session_for
-from ..models import UNITS, VAT_CLASSES, Branch, Business, Category, Product, ProductShelf
+from ..models import UNITS, VAT_CLASSES, Branch, Business, Category, Product, ProductPack, ProductShelf
+from ..pricing import unit_gross
 
 router = APIRouter(prefix="/api")
 
@@ -254,6 +255,8 @@ def _product(p: Product) -> dict:
         "reorder_level": format(p.reorder_level.normalize(), "f") if p.reorder_level is not None else None,
         "shelves": sorted(({"branch_id": str(s.branch_id), "branch": s.branch.name, "shelf": s.shelf}
                            for s in p.shelves), key=lambda s: s["branch"]),
+        "packs": [{"id": str(k.id), "name": k.name, "size": format(k.size.normalize(), "f"), "barcode": k.barcode,
+                   "price": k.price, "gross": unit_gross(p, None, k), "is_active": k.is_active} for k in p.packs],
     }
 
 
@@ -273,7 +276,9 @@ def _check_product(db: Session, person: Person, data: ProductIn, exclude: uuid.U
 
     if taken(Product.sku, data.sku):
         raise problem(409, "sku_taken", "sku")
-    if _clean(data.barcode) and taken(Product.barcode, _clean(data.barcode)):
+    barcode = _clean(data.barcode)
+    if barcode and (taken(Product.barcode, barcode) or db.scalar(
+            select(ProductPack.id).where(ProductPack.org_id == person.org_id, ProductPack.barcode == barcode))):
         raise problem(409, "barcode_taken", "barcode")
     if data.category_id is not None:
         _get_category(db, person, data.category_id)  # 404 if it is not this business's

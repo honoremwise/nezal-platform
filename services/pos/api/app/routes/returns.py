@@ -123,7 +123,7 @@ class ReturnIn(BaseModel):
     lines: list[ReturnLineIn] = Field(min_length=1, max_length=200)
     reason: str = Field(min_length=1, max_length=200)
     restock: bool = True
-    refund_method: Literal["cash", "momo", "card"] = "cash"
+    refund_method: Literal["cash", "momo", "card", "account"] = "cash"  # account: off what the customer owes
     refund_reference: str | None = Field(default=None, max_length=60)
 
 
@@ -137,6 +137,8 @@ def create_return(data: ReturnIn, response: Response, person: Person = Depends(c
     if not data.reason.strip():
         raise problem(422, "reason_required", "reason")
     sale = _get_sale(db, person, data.sale_id)
+    if data.refund_method == "account" and sale.customer_id is None:
+        raise problem(422, "customer_required", "refund_method")
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"returns:{sale.id}"})
     lines = {l.id: l for l in sale.lines}
     back = _returned(db, sale.id)

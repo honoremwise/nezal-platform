@@ -16,7 +16,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Product, PurchaseOrder, PurchaseOrderLine, StockOperation, Supplier, utcnow
+from ..models import Product, ProductPack, PurchaseOrder, PurchaseOrderLine, StockOperation, Supplier, utcnow
+from ..pricing import whole
 from ..stock import StockProblem, check_quantity, show
 from .api import _clean, problem, tenant_db
 from .stock import _already_done, _branch, _finish, _operation, _product, _stock_problem, _start, receive_line
@@ -109,8 +110,15 @@ def update_supplier(supplier_id: uuid.UUID, data: SupplierIn, person: Person = D
 
 class OrderLineIn(BaseModel):
     product_id: uuid.UUID
-    quantity: Quantity
-    unit_cost: int = Field(default=0, ge=0, le=1_000_000_000)
+    quantity: Quantity  # in packs when pack_id is given
+    unit_cost: int = Field(default=0, ge=0, le=1_000_000_000)  # per pack when pack_id is given
+    pack_id: uuid.UUID | None = None
+
+
+def _amount(line: PurchaseOrderLine) -> Decimal:
+    if line.pack_size and line.pack_cost is not None:
+        return (line.quantity / line.pack_size) * line.pack_cost
+    return line.quantity * line.unit_cost
 
 
 class OrderIn(BaseModel):
@@ -122,7 +130,7 @@ class OrderIn(BaseModel):
 
 
 def _order(po: PurchaseOrder, full: bool = True) -> dict:
-    total = sum((line.quantity * line.unit_cost for line in po.lines), Decimal(0))
+    total = sum((_amount(line) for line in po.lines), Decimal(0))
     ordered = sum((line.quantity for line in po.lines), Decimal(0))
     received = sum((line.received for line in po.lines), Decimal(0))
     data = {
@@ -131,7 +139,7 @@ def _order(po: PurchaseOrder, full: bool = True) -> dict:
         "branch_id": str(po.branch_id), "branch": po.branch.name,
         "expected_on": po.expected_on, "note": po.note, "user_name": po.user_name,
         "created_at": po.created_at.isoformat(), "ordered_at": po.ordered_at.isoformat() if po.ordered_at else None,
-        "total": int(total.to_integral_value()), "lines_count": len(po.lines),
+        "total": whole(total), "lines_count": len(po.lines),
         "ordered_quantity": show(ordered), "received_quantity": show(received),
     }
     if full:
@@ -140,7 +148,10 @@ def _order(po: PurchaseOrder, full: bool = True) -> dict:
             "sku": line.product.sku, "unit": line.product.unit, "tracks_lots": line.product.tracks_lots,
             "quantity": show(line.quantity), "unit_cost": line.unit_cost,
             "received": show(line.received), "remaining": show(line.quantity - line.received),
-            "amount": int((line.quantity * line.unit_cost).to_integral_value()),
+            "amount": whole(_amount(line)),
+            "pack_id": str(line.pack_id) if line.pack_id else None, "pack_name": line.pack_name,
+            "pack_size": show(line.pack_size) if line.pack_size else None, "pack_cost": line.pack_cost,
+            "packs": show(line.quantity / line.pack_size) if line.pack_size else None,
         } for line in po.lines]
     return data
 
@@ -165,12 +176,26 @@ def _fill(db: Session, person: Person, order: PurchaseOrder, data: OrderIn) -> N
     lines = []
     for i, line in enumerate(data.lines):
         product = _product(db, person, line.product_id)
+        pack = None
+        if line.pack_id is not None:
+            pack = db.scalar(select(ProductPack).where(ProductPack.id == line.pack_id, ProductPack.org_id == person.org_id,
+                                                       ProductPack.product_id == product.id))
+            if pack is None:
+                raise problem(404, "not_found", f"lines.{i}.pack_id")
+            if line.quantity != line.quantity.to_integral_value():
+                raise problem(422, "whole_numbers_only", f"lines.{i}.quantity")
+        quantity = line.quantity * (pack.size if pack else 1)
         try:
-            check_quantity(product, line.quantity)
+            check_quantity(product, quantity)
         except StockProblem as err:
             raise _stock_problem(err, f"lines.{i}.")
-        lines.append(PurchaseOrderLine(org_id=person.org_id, product_id=product.id, quantity=line.quantity,
-                                       unit_cost=line.unit_cost, received=Decimal(0), position=i))
+        # Kept in the product's own unit; the cost per unit is the pack's cost shared out.
+        lines.append(PurchaseOrderLine(
+            org_id=person.org_id, product_id=product.id, quantity=quantity,
+            unit_cost=whole(Decimal(line.unit_cost) / pack.size) if pack else line.unit_cost,
+            received=Decimal(0), position=i, pack_id=pack.id if pack else None,
+            pack_name=pack.name if pack else None, pack_size=pack.size if pack else None,
+            pack_cost=line.unit_cost if pack else None))
     order.lines.clear()
     db.flush()
     order.lines.extend(lines)
