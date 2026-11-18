@@ -32,6 +32,7 @@ def invite(
     role: str,
     invited_by: User | None,
     locale: str = "en",
+    applications: str = "",
 ) -> Invitation:
     """Create an invitation and email its link. Earlier open invitations for the same person are revoked."""
     settings = get_settings()
@@ -52,6 +53,7 @@ def invite(
         email=email,
         full_name=full_name,
         role=role,
+        applications=applications,
         invited_by_id=invited_by.id if invited_by else None,
         expires_at=now + timedelta(days=settings.invitation_days),
     )

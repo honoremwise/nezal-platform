@@ -221,7 +221,8 @@ def accept_invite(
         )
     )
     if already is None:
-        db.add(Membership(user_id=user.id, organization_id=invitation.organization_id, role=invitation.role))
+        db.add(Membership(user_id=user.id, organization_id=invitation.organization_id, role=invitation.role,
+                          applications=invitation.applications))
     invitation.accepted_at = now
     if existing is not None:
         session = current_session(request, db)

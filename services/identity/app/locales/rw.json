@@ -189,5 +189,10 @@
   "team.error.member": "Uyu muntu asanzwe ari mu itsinda.",
   "team.error.last_owner": "Ikigo kigomba kugira nibura nyiracyo umwe.",
   "team.error.self": "Ntushobora kwikuramo.",
-  "home.team": "Itsinda"
+  "home.team": "Itsinda",
+  "team.applications": "Porogaramu",
+  "team.applications_hint": "Babona kandi bagafungura izi gusa. Ba nyir'ikigo bafungura porogaramu zose.",
+  "team.all_applications": "Porogaramu zose",
+  "team.notice.applications": "Porogaramu zabitswe.",
+  "team.error.no_application": "Hitamo nibura porogaramu imwe."
 }

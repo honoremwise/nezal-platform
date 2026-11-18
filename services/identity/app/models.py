@@ -188,9 +188,18 @@ class Membership(Base):
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[str] = mapped_column(String(20))
+    # Applications this person may open, e.g. "pos,hr". Owners can open every application.
+    applications: Mapped[str] = mapped_column(String(300), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="memberships")
+
+    @property
+    def application_codes(self) -> set[str]:
+        return {code for code in self.applications.split(",") if code}
+
+    def allows(self, application_code: str) -> bool:
+        return self.role == "owner" or application_code in self.application_codes
     organization: Mapped[Organization] = relationship()
 
 
@@ -349,6 +358,7 @@ class Invitation(Base):
     email: Mapped[str] = mapped_column(String(254))
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(20))
+    applications: Mapped[str] = mapped_column(String(300), default="", server_default="")  # given on joining
     invited_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

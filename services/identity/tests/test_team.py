@@ -8,8 +8,8 @@ from app.models import Invitation, Membership, User
 from .conftest import PASSWORD, csrf_of, enter_code, link_token, make_user, sign_in
 
 
-def signed_in_as(client, db, email, role="owner", org="Umucyo Pharmacy"):
-    user = make_user(db, email=email, orgs=(org,))
+def signed_in_as(client, db, email, role="owner", org="Umucyo Pharmacy", apps=("pos",)):
+    user = make_user(db, email=email, orgs=(org,), apps=apps)
     membership = db.scalar(select(Membership).where(Membership.user_id == user.id))
     membership.role = role
     db.commit()
@@ -23,7 +23,7 @@ def test_owner_invites_a_cashier_who_joins(client, db):
     assert "Team" in client.get("/home").text
     form = csrf_of(client, "/team")
     sent = client.post("/team/invite", data={"csrf": form, "full_name": "Eric Cashier", "email": "Eric@Umucyo.rw",
-                                             "role": "member"}, follow_redirects=False)
+                                             "role": "member", "applications": ["pos"]}, follow_redirects=False)
     assert sent.status_code == 303
     invitation = db.scalar(select(Invitation).where(Invitation.email == "eric@umucyo.rw"))
     assert invitation.role == "member" and mailer.OUTBOX[-1]["To"] == "eric@umucyo.rw"
@@ -36,8 +36,10 @@ def test_owner_invites_a_cashier_who_joins(client, db):
                                  "confirm": PASSWORD, "csrf": form})
     eric = db.scalar(select(User).where(User.email == "eric@umucyo.rw"))
     assert db.scalar(select(Membership).where(Membership.user_id == eric.id)).role == "member"
+    # A cashier with one application goes straight into it; ?stay=1 shows the account page.
+    assert "pos.umucyo-pharmacy." in client.get("/home", follow_redirects=False).headers["location"]
     # A cashier does not see or open the team page.
-    assert "/team" not in client.get("/home").text
+    assert "/team" not in client.get("/home?stay=1").text
     assert client.get("/team").status_code == 404
 
 
@@ -68,3 +70,41 @@ def test_owner_changes_roles_but_keeps_one_owner(client, db):
     assert target.role == "admin"
     assert client.post(f"/team/{target.id}/remove", data={"csrf": form}, follow_redirects=False).status_code == 303
     assert db.scalar(select(Membership).where(Membership.user_id == staff.id)) is None
+
+
+def test_people_see_and_open_only_the_applications_they_were_given(client, db):
+    from urllib.parse import urlencode
+
+    me = signed_in_as(client, db, "owner@umucyo.rw", apps=("pos", "hr"))
+    form = csrf_of(client, "/team")
+    none = client.post("/team/invite", data={"csrf": form, "full_name": "Eric", "email": "eric@umucyo.rw", "role": "member"})
+    assert none.status_code == 400 and "at least one application" in none.text
+    client.post("/team/invite", data={"csrf": form, "full_name": "Eric", "email": "eric@umucyo.rw", "role": "member",
+                                      "applications": ["pos", "banking"]})  # not a business application: ignored
+    assert db.scalar(select(Invitation).where(Invitation.email == "eric@umucyo.rw")).applications == "pos"
+
+    staff = make_user(db, email="clerk@umucyo.rw", orgs=())
+    db.add(Membership(user_id=staff.id, organization_id=me.organization_id, role="member", applications="hr"))
+    db.commit()
+    target = db.scalar(select(Membership).where(Membership.user_id == staff.id))
+    saved = client.post(f"/team/{target.id}/applications", data={"csrf": form, "applications": ["pos", "hr"]},
+                        follow_redirects=False)
+    assert saved.status_code == 303
+    db.expire_all()
+    assert target.applications == "hr,pos"
+    client.post(f"/team/{target.id}/applications", data={"csrf": form, "applications": ["pos"]})
+    db.expire_all()
+    assert target.applications == "pos"
+
+    # The cashier signs in: POS only. HR is not shown, and signing in to it is refused.
+    client.cookies.clear()
+    sign_in(client, email="clerk@umucyo.rw")
+    enter_code(client)
+    page = client.get("/home?stay=1").text
+    assert "Nezal POS" in page and "Nezal HR" not in page
+    params = {"client_id": "hr-web", "redirect_uri": "http://hr.umucyo-pharmacy.localhost/auth/callback",
+              "response_type": "code", "scope": "openid", "state": "s", "code_challenge": "x" * 43,
+              "code_challenge_method": "S256"}
+    assert client.get("/authorize?" + urlencode(params), follow_redirects=False).status_code == 403
+    pos = {**params, "client_id": "pos-web", "redirect_uri": "http://pos.umucyo-pharmacy.localhost/auth/callback"}
+    assert client.get("/authorize?" + urlencode(pos), follow_redirects=False).status_code in (302, 303)

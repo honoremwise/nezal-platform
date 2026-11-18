@@ -138,7 +138,7 @@ export class App implements OnInit {
   }
 
   /** pos.kasha.localhost -> http://account.localhost/home (or another page of the Nezal account) */
-  accountUrl(page = '/home'): string {
+  accountUrl(page = '/home?stay=1'): string {
     const parts = window.location.hostname.split('.');
     return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
   }

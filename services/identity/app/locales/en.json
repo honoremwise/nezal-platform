@@ -189,5 +189,10 @@
   "team.error.member": "This person is already in the team.",
   "team.error.last_owner": "A business needs at least one owner.",
   "team.error.self": "You cannot remove yourself.",
-  "home.team": "Team"
+  "home.team": "Team",
+  "team.applications": "Applications",
+  "team.applications_hint": "They see and open only these. Owners open every application.",
+  "team.all_applications": "All applications",
+  "team.notice.applications": "Applications saved.",
+  "team.error.no_application": "Choose at least one application."
 }

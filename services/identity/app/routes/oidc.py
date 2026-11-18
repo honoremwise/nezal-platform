@@ -125,6 +125,17 @@ def authorize(
             org=organization.name,
             app=client.application_code,
         )
+    if not membership.allows(client.application_code):
+        # Said the same way as an application the business does not have: people without
+        # access are not told which applications their business uses.
+        return render(
+            request,
+            "access.html",
+            403,
+            problem="access.not_subscribed",
+            org=organization.name,
+            app=client.application_code,
+        )
 
     code = new_token()
     db.add(
@@ -176,7 +187,8 @@ def token(
     membership = db.scalar(
         select(Membership).where(Membership.user_id == user.id, Membership.organization_id == organization.id)
     )
-    if not user.is_active or membership is None or not organization.can_use(client.application_code):
+    if (not user.is_active or membership is None or not organization.can_use(client.application_code)
+            or not membership.allows(client.application_code)):
         return _token_error("invalid_grant")
 
     access, lifetime = tokens.access_token(

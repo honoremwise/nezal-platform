@@ -386,7 +386,8 @@ def home(request: Request, db: Session = Depends(get_db)):
     if membership is not None and not suspended and not locked:
         org = membership.organization
         for sub_ in sorted(org.subscriptions, key=lambda x: x.application_code):
-            if sub_.is_current():
+            # Only the applications this person was given: the others are not shown at all.
+            if sub_.is_current() and membership.allows(sub_.application_code):
                 tiles.append({"code": sub_.application_code, "name": sub_.application.name,
                               "url": app_url(sub_.application_code, org.slug), "status": sub_.status,
                               "ends_on": billing.show_date(sub_.ends_at or org.billing_due_at)})
@@ -401,6 +402,10 @@ def home(request: Request, db: Session = Depends(get_db)):
                     "due": billing.show_date(invoice.due_at),
                     "lock": billing.show_date(invoice.lock_at(get_settings().grace_days)),
                     "overdue": invoice.due_at <= utcnow()}
+    # Staff with a single application go straight into it (?stay=1 shows this page).
+    if (membership is not None and membership.role == "member" and len(tiles) == 1 and bill is None
+            and not request.query_params.get("stay")):
+        return redirect(tiles[0]["url"])
     return render(request, "home.html", user=session.user, membership=membership,
                   many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended, locked=locked,
                   bill=bill)

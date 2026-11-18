@@ -189,5 +189,10 @@
   "team.error.member": "Cette personne fait déjà partie de l'équipe.",
   "team.error.last_owner": "Une entreprise doit avoir au moins un propriétaire.",
   "team.error.self": "Vous ne pouvez pas vous retirer vous-même.",
-  "home.team": "Équipe"
+  "home.team": "Équipe",
+  "team.applications": "Applications",
+  "team.applications_hint": "Ils ne voient et n'ouvrent que celles-ci. Les propriétaires ouvrent toutes les applications.",
+  "team.all_applications": "Toutes les applications",
+  "team.notice.applications": "Applications enregistrées.",
+  "team.error.no_application": "Choisissez au moins une application."
 }

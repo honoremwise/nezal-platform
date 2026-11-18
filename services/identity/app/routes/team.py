@@ -5,12 +5,17 @@ Rules:
   and owners, and only owners change roles;
 - administrators remove staff; owners remove anyone except the last owner; nobody removes themselves;
 - removing someone ends their sessions for this business (their product sessions end within
-  the 15-minute token lifetime, and sign-in is refused from then on).
+  the 15-minute token lifetime, and sign-in is refused from then on);
+- administrators and staff open only the applications they were given (owners open all); the
+  others are not shown to them, and signing in to them is refused. Administrators set them
+  for staff, owners for everyone.
 """
 
 import uuid
 
 from email_validator import EmailNotValidError, validate_email
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,7 +27,18 @@ from ..services import audit, invite
 from ..web import check_csrf, current_session, redirect, render
 
 router = APIRouter(prefix="/team")
-NOTICES = {"invited", "role", "removed", "revoked"}
+NOTICES = {"invited", "role", "removed", "revoked", "applications"}
+
+
+def _applications(org) -> list[dict]:
+    """The applications this business has now, to give to people."""
+    return [{"code": s.application_code, "name": s.application.name}
+            for s in sorted(org.subscriptions, key=lambda x: x.application_code) if s.is_current()]
+
+
+def _chosen(org, codes: list[str]) -> str:
+    known = {a["code"] for a in _applications(org)}
+    return ",".join(sorted({c for c in codes if c in known}))
 
 
 def _manager(request: Request, db: Session) -> tuple:
@@ -51,7 +67,7 @@ def _page(request: Request, db: Session, me: Membership, status_code: int = 200,
     notice = request.query_params.get("notice")
     return render(request, "team.html", status_code, me=me, org=me.organization, members=members,
                   invitations=invitations, notice=notice if notice in NOTICES else None, error=error,
-                  owners=_owners(db, me.organization_id), form=form)
+                  owners=_owners(db, me.organization_id), form=form, applications=_applications(me.organization))
 
 
 @router.get("")
@@ -62,16 +78,20 @@ def team_page(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/invite")
 def team_invite(request: Request, db: Session = Depends(get_db), full_name: str = Form(""), email: str = Form(""),
-                role: str = Form("member"), csrf: str = Form("")):
+                role: str = Form("member"), csrf: str = Form(""),
+                applications: Annotated[list[str], Form()] = []):
     check_csrf(request, csrf)
     session, me = _manager(request, db)
-    form = {"full_name": full_name.strip()[:120], "email": email.strip(), "role": role}
+    form = {"full_name": full_name.strip()[:120], "email": email.strip(), "role": role, "applications": applications}
     if role not in ROLES:
         role = "member"
     if role != "member" and me.role != "owner":
         return _page(request, db, me, 403, "team.error.owners_only", **form)
     if not form["full_name"]:
         return _page(request, db, me, 400, "team.error.name", **form)
+    chosen = "" if role == "owner" else _chosen(me.organization, applications)
+    if role != "owner" and not chosen:
+        return _page(request, db, me, 400, "team.error.no_application", **form)
     try:
         address = validate_email(form["email"], check_deliverability=False).normalized.lower()
     except EmailNotValidError:
@@ -80,8 +100,9 @@ def team_invite(request: Request, db: Session = Depends(get_db), full_name: str 
         Membership.organization_id == me.organization_id, func.lower(User.email) == address))
     if already is not None:
         return _page(request, db, me, 409, "team.error.member", **form)
-    invite(db, me.organization, address, form["full_name"], role, session.user, locale=i18n.pick_language(request))
-    audit(db, session.user, "team.invite", me.organization.slug, email=address, role=role)
+    invite(db, me.organization, address, form["full_name"], role, session.user, locale=i18n.pick_language(request),
+           applications=chosen)
+    audit(db, session.user, "team.invite", me.organization.slug, email=address, role=role, applications=chosen)
     db.commit()
     return redirect("/team?notice=invited")
 
@@ -108,6 +129,27 @@ def team_role(request: Request, membership_id: uuid.UUID, db: Session = Depends(
     audit(db, session.user, "team.role", me.organization.slug, email=target.user.email, role=role)
     db.commit()
     return redirect("/team?notice=role")
+
+
+@router.post("/{membership_id}/applications")
+def team_applications(request: Request, membership_id: uuid.UUID, db: Session = Depends(get_db),
+                      csrf: str = Form(""), applications: Annotated[list[str], Form()] = []):
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    target = _target(db, me, membership_id)
+    if target.role == "owner":
+        return redirect("/team")  # owners open every application
+    if me.role != "owner" and target.role != "member":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    chosen = _chosen(me.organization, applications)
+    if not chosen:
+        return _page(request, db, me, 400, "team.error.no_application")
+    if chosen != target.applications:
+        target.applications = chosen
+        audit(db, session.user, "team.applications", me.organization.slug, email=target.user.email,
+              applications=chosen)
+        db.commit()
+    return redirect("/team?notice=applications")
 
 
 @router.post("/{membership_id}/remove")

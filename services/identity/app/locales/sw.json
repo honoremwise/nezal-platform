@@ -189,5 +189,10 @@
   "team.error.member": "Mtu huyu tayari yuko kwenye timu.",
   "team.error.last_owner": "Biashara inahitaji angalau mmiliki mmoja.",
   "team.error.self": "Huwezi kujiondoa mwenyewe.",
-  "home.team": "Timu"
+  "home.team": "Timu",
+  "team.applications": "Programu",
+  "team.applications_hint": "Wanaona na kufungua hizi tu. Wamiliki hufungua programu zote.",
+  "team.all_applications": "Programu zote",
+  "team.notice.applications": "Programu zimehifadhiwa.",
+  "team.error.no_application": "Chagua angalau programu moja."
 }
