@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Business choices offered at sign-up
     countries: list[str] = ["RW"]
     trial_days: int = 30
+    invitation_days: int = 3
+    # Where "Request access" messages go (Mailpit locally).
+    sales_email: str = "sales@nezal.localhost"
 
     # Product addresses are <application>.<business>.<base_domain>, e.g. pos.kasha.nezal.com
     base_domain: str = "localhost"

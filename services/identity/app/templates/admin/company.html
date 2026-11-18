@@ -1,0 +1,78 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ org.name }}{% endblock %}
+{% block main %}
+<div class="panel-head">
+  <div><h1>{{ org.name }}</h1><p class="hint"><code>{{ org.slug }}</code> · {{ org.business_type }} · {{ org.country }} · since {{ org.created_at.strftime("%d %b %Y") }}</p></div>
+  <form method="post" action="/admin/companies/{{ org.id }}/status">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if org.status == "active" %}
+    <input type="hidden" name="status" value="suspended"><button type="submit" class="btn small danger">Suspend</button>
+    {% else %}
+    <span class="pill suspended">suspended</span> <input type="hidden" name="status" value="active"><button type="submit" class="btn small">Restore</button>
+    {% endif %}
+  </form>
+</div>
+{% if notice %}<div class="alert ok" role="status">{{ {"created": "Company created. The owner's invitation is on its way.", "saved": "Saved.", "invited": "Invitation sent.", "suspended": "Suspended: nobody can open its applications.", "active": "Restored."}[notice] }}</div>{% endif %}
+
+<section class="panel">
+  <h2>Applications</h2>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Application</th><th>Status</th><th>Plan</th><th>Until</th><th>Address</th></tr></thead>
+    <tbody>
+    {% for s in org.subscriptions %}
+    <tr>
+      <td>{{ s.application.name }}</td>
+      <td><span class="pill {{ s.status if s.is_current(now) else 'ended' }}">{{ s.status }}{% if not s.is_current(now) %} · ended{% endif %}</span></td>
+      <td>{{ s.price_plan.name if s.price_plan else "–" }}</td>
+      <td>{{ s.ends_at.strftime("%d %b %Y") if s.ends_at else "open" }}</td>
+      <td><code>{{ s.application_code }}.{{ org.slug }}.{{ base_domain }}</code></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="hint">No applications yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/companies/{{ org.id }}/subscriptions" class="inline-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="application_code">Application</label><select id="application_code" name="application_code">{% for app in applications %}<option value="{{ app.code }}">{{ app.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="sub_status">Status</label><select id="sub_status" name="status">{% for st in statuses %}<option value="{{ st }}">{{ st.replace("_", " ") }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="price_plan_id">Price plan</label><select id="price_plan_id" name="price_plan_id"><option value="">–</option>{% for p in plans %}<option value="{{ p.id }}">{{ p.application_code }} · {{ p.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="ends_at">Until</label><input id="ends_at" name="ends_at" type="date"></div>
+    <button type="submit" class="btn small">Add or update</button>
+  </form>
+  <p class="hint">Choosing an application the company already has updates it. "Cancelled" switches it off; "past due" keeps it working until the date.</p>
+</section>
+
+<section class="panel">
+  <h2>People</h2>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
+    <tbody>
+    {% for m in members %}<tr><td>{{ m.user.full_name }}</td><td>{{ m.user.email }}</td><td>{{ m.role }}</td></tr>
+    {% else %}<tr><td colspan="3" class="hint">Nobody has accepted an invitation yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <h3>Invitations</h3>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Sent</th><th>To</th><th>Role</th><th>State</th></tr></thead>
+    <tbody>
+    {% for i in invitations %}
+    <tr><td>{{ i.created_at.strftime("%d %b %Y %H:%M") }}</td><td>{{ i.full_name }} · {{ i.email }}</td><td>{{ i.role }}</td>
+      <td>{% if i.accepted_at %}accepted{% elif i.revoked_at %}replaced{% elif i.expires_at <= now %}expired{% else %}waiting{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="hint">No invitations.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/companies/{{ org.id }}/invite" class="inline-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="inv_name">Full name</label><input id="inv_name" name="full_name" type="text" required></div>
+    <div class="field"><label for="inv_email">Email</label><input id="inv_email" name="email" type="email" required></div>
+    <div class="field"><label for="inv_role">Role</label><select id="inv_role" name="role"><option value="owner">Owner</option><option value="admin">Administrator</option><option value="member">Staff</option></select></div>
+    <button type="submit" class="btn small">Send invitation</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>History</h2>
+  {% for h in history %}<p class="hint">{{ h.created_at.strftime("%d %b %Y %H:%M") }} · {{ h.action }}{% if h.details %} · {{ h.details }}{% endif %}</p>{% else %}<p class="hint">Nothing yet.</p>{% endfor %}
+</section>
+{% endblock %}

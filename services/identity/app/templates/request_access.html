@@ -1,17 +1,19 @@
 {% extends "base.html" %}
-{% block title %}{{ t("signup.title") }}{% endblock %}
+{% block title %}{{ t("request.title") }}{% endblock %}
 {% block main %}
-{% macro error_for(name) %}{% if errors and errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ t(errors[name], min=min_length) }}</p>{% endif %}{% endmacro %}
+{% macro error_for(name) %}{% if errors and errors.get(name) %}<p class="field-error">{{ t(errors[name]) }}</p>{% endif %}{% endmacro %}
 <div class="card wide">
   <div class="head">
     {% with small=False %}{% include "_brand.html" %}{% endwith %}
     <div>
-      <h1>{{ t("signup.title") }}</h1>
-      <p class="lead">{{ t("signup.lead") }}</p>
+      <h1>{{ t("request.sent_title") if sent else t("request.title") }}</h1>
+      <p class="lead">{{ t("request.sent_text") if sent else t("request.lead") }}</p>
     </div>
   </div>
-  <form method="post" action="/signup" novalidate>
+  {% if not sent %}
+  <form method="post" action="/request-access" novalidate>
     <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="trap" aria-hidden="true"><label for="website">Website</label><input id="website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
     <div class="grid2">
       <div class="field">
         <label for="full_name">{{ t("field.full_name") }}</label>
@@ -24,14 +26,14 @@
       </div>
     </div>
     <div class="field">
+      <label for="email">{{ t("field.work_email") }}</label>
+      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@business.rw" value="{{ form.email or '' }}" required>
+      {{ error_for("email") }}
+    </div>
+    <div class="field">
       <label for="business_name">{{ t("field.business_name") }}</label>
       <input id="business_name" name="business_name" type="text" autocomplete="organization" value="{{ form.business_name or '' }}" required>
       {{ error_for("business_name") }}
-    </div>
-    <div class="field">
-      <label for="slug">{{ t("field.slug") }}</label>
-      <input id="slug" name="slug" type="text" autocomplete="off" spellcheck="false" placeholder="kasha" value="{{ form.slug or '' }}" pattern="[a-z0-9-]{3,32}" aria-describedby="slug-hint">
-      {% if errors and errors.get("slug") %}{{ error_for("slug") }}{% else %}<p class="hint" id="slug-hint">{{ t("signup.slug_hint", domain=base_domain) }}</p>{% endif %}
     </div>
     <div class="grid2">
       <div class="field">
@@ -39,39 +41,36 @@
         <select id="business_type" name="business_type">
           {% for bt in business_types %}<option value="{{ bt }}" {% if form.business_type == bt %}selected{% endif %}>{{ t("business_type." + bt) }}</option>{% endfor %}
         </select>
-        {{ error_for("business_type") }}
       </div>
       <div class="field">
         <label for="country">{{ t("field.country") }}</label>
         <select id="country" name="country">
           {% for c in countries %}<option value="{{ c }}" {% if form.country == c %}selected{% endif %}>{{ t("country." + c) }}</option>{% endfor %}
         </select>
-        {{ error_for("country") }}
       </div>
     </div>
-    <div class="field">
-      <label for="email">{{ t("field.work_email") }}</label>
-      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@business.rw" value="{{ form.email or '' }}" required>
-      {{ error_for("email") }}
-    </div>
-    <div class="field">
-      <label for="password">{{ t("field.password") }}</label>
-      <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
-      {% if errors and errors.get("password") %}{{ error_for("password") }}{% else %}<p class="hint">{{ t("signup.password_hint", min=min_length) }}</p>{% endif %}
-    </div>
     <fieldset class="field" style="border:0;margin:0;padding:0">
-      <legend>{{ t("signup.apps") }}</legend>
+      <legend>{{ t("request.apps") }}</legend>
       <div class="apps-pick">
         {% for app in applications %}
         <label class="check"><input type="checkbox" name="apps" value="{{ app.code }}" {% if app.code in (form.apps or []) %}checked{% endif %}>{{ app.name }}</label>
         {% endfor %}
       </div>
-      {% if errors and errors.get("apps") %}{{ error_for("apps") }}{% else %}<p class="hint">{{ t("signup.apps_hint", days=trial_days) }}</p>{% endif %}
+      {{ error_for("apps") }}
     </fieldset>
-    <label class="check"><input type="checkbox" name="terms" required><span>{{ t("signup.terms") }}</span></label>
-    {{ error_for("terms") }}
-    <button type="submit" class="btn">{{ t("signup.submit") }}</button>
+    <div class="field">
+      <label for="users">{{ t("field.users") }}</label>
+      <input id="users" name="users" type="text" inputmode="numeric" value="{{ form.users or '' }}" style="max-width: 160px">
+      {{ error_for("users") }}
+    </div>
+    <div class="field">
+      <label for="message">{{ t("field.message") }}</label>
+      <textarea id="message" name="message" rows="3" maxlength="1000">{{ form.message or '' }}</textarea>
+    </div>
+    <button type="submit" class="btn">{{ t("request.submit") }}</button>
   </form>
-  <p class="foot-text">{{ t("signup.have_account") }} <a href="/login">{{ t("signup.sign_in") }}</a></p>
+  <p class="foot-text"><a href="/applications">{{ t("login.see_apps") }}</a></p>
+  {% endif %}
+  <a href="/login" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>{{ t("common.back_to_sign_in") }}</a>
 </div>
 {% endblock %}

@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% block title %}Companies{% endblock %}
+{% block main %}
+<div class="panel-head"><h1>Companies</h1><a href="/admin/companies/new" class="btn small">Add a company</a></div>
+<section class="panel">
+  {% if companies %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Company</th><th>Short name</th><th>Type</th><th>Applications</th><th>Status</th><th>Since</th></tr></thead>
+    <tbody>
+    {% for c in companies %}
+    <tr>
+      <td><a href="/admin/companies/{{ c.id }}"><strong>{{ c.name }}</strong></a></td>
+      <td><code>{{ c.slug }}</code></td>
+      <td>{{ c.business_type }} · {{ c.country }}</td>
+      <td>{% for s in c.subscriptions %}<span class="pill {{ s.status if s.is_current() else 'ended' }}">{{ s.application_code }} · {{ s.status if s.is_current() else "ended" }}</span> {% endfor %}</td>
+      <td><span class="pill {{ c.status }}">{{ c.status }}</span></td>
+      <td>{{ c.created_at.strftime("%d %b %Y") }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="hint">No companies yet. Add one, or set one up from an access request.</p>{% endif %}
+</section>
+{% endblock %}

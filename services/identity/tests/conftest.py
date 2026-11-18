@@ -84,3 +84,30 @@ def sign_in(client, email="aline@umucyo.rw", password=PASSWORD, **extra):
 def enter_code(client, code=None, **extra):
     token = csrf_of(client, "/verify")
     return client.post("/verify", data={"code": code or last_code(), "csrf": token, **extra}, follow_redirects=False)
+
+
+def make_admin(db, email="boss@nezal.rw") -> User:
+    from app.models import utcnow
+
+    user = User(
+        email=email,
+        full_name="Nezal Boss",
+        password_hash=hash_password(PASSWORD),
+        email_verified_at=utcnow(),
+        is_platform_admin=True,
+    )
+    db.add(user)
+    db.commit()
+    return user
+
+
+def admin_signed_in(client, db, email="boss@nezal.rw") -> User:
+    user = make_admin(db, email)
+    sign_in(client, email=email)
+    enter_code(client)
+    return user
+
+
+def link_token(path: str) -> str:
+    body = mailer.OUTBOX[-1].get_content()
+    return re.search(path + r"\?token=([A-Za-z0-9_\-]+)", body).group(1)

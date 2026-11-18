@@ -1,0 +1,32 @@
+{% extends "admin/base.html" %}
+{% block title %}Applications & prices{% endblock %}
+{% block main %}
+<h1>Applications &amp; prices</h1>
+<p class="lead">Applications switched on here, and their public plans, appear on the public <a href="/applications">Applications and prices</a> page.</p>
+{% if notice %}<div class="alert ok" role="status">{{ {"saved": "Saved.", "plan_saved": "Price plan saved.", "plan_deleted": "Price plan deleted."}[notice] }}</div>{% endif %}
+{% for app in applications %}
+<section class="panel">
+  <div class="panel-head"><h2>{{ app.name }} <code>{{ app.code }}</code></h2><a href="/admin/applications/{{ app.code }}/plans/new" class="btn small">Add a price plan</a></div>
+  <form method="post" action="/admin/applications/{{ app.code }}" class="inline-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check"><input type="checkbox" name="available" {% if app.available %}checked{% endif %}>Offered (public page and request form)</label>
+    <div class="field grow"><label for="desc-{{ app.code }}">Description</label><input id="desc-{{ app.code }}" name="description" type="text" maxlength="300" value="{{ app.description or '' }}"></div>
+    <button type="submit" class="btn small">Save</button>
+  </form>
+  {% for plan in app.plans %}
+  <div class="plan">
+    <div class="plan-head">
+      <strong>{{ plan.name }}</strong>
+      <span class="hint">{{ "per business" if plan.model == "per_business" else "by number of users" }} · per {{ plan.period }} · {{ "public" if plan.is_public else "hidden" }}</span>
+      <a href="/admin/plans/{{ plan.id }}">Edit</a>
+    </div>
+    <table class="prices">
+      {% for tier in plan.tiers %}
+      <tr><th scope="row">{% if plan.model == "per_business" %}Any number of users{% elif tier.max_users %}{{ tier.min_users }}–{{ tier.max_users }} users{% else %}{{ tier.min_users }}+ users{% endif %}</th><td>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}<p class="hint">No price yet: the public page says "price on request".</p>{% endfor %}
+</section>
+{% endfor %}
+{% endblock %}

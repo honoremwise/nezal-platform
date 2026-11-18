@@ -24,12 +24,20 @@ Then open:
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
-## Try the sign-in
+## Try it
 
-1. Open http://account.localhost and choose **Create a business account**.
-2. Fill in the form; you become the owner of a new business.
-3. Open http://mail.localhost, copy the 6-digit code and enter it.
-4. You are signed in. Sign out and sign in again to see the code step; tick **Trust this device** to skip it for 30 days.
+Businesses are set up by Nezal super admins; customers ask for access.
+
+1. Make yourself the first super admin (once):
+   ```bash
+   docker compose exec identity python -m app.cli make-admin you@example.com "Your Name"
+   ```
+   It prints a link to choose your password (also in Mailpit). Open it, choose a password, sign in.
+2. Open http://account.localhost/admin:
+   - **Applications & prices**: switch applications on, add price plans (one price per business, or by number of users). They appear on http://account.localhost/applications.
+   - **Companies → Add a company**: name, short name (`kasha`), owner's email, applications. The owner gets an invitation in Mailpit.
+3. Open the invitation link (in a private window), choose a password: the owner lands on their applications, e.g. `pos.kasha.localhost`.
+4. Anyone can use **Request access** on the sign-in page; it lands in **Access requests**, and **Set up** fills in the company form.
 
 ## Identity service
 
@@ -39,7 +47,10 @@ Then open:
 | --- | --- |
 | `/login` | Sign in with email and password |
 | `/verify` | Enter the emailed 6-digit code |
-| `/signup` | Create a business account (you become its owner) |
+| `/applications` | Public list of applications and prices |
+| `/request-access` | Ask Nezal for access (stored, emailed to Nezal and to the person) |
+| `/invite` | Accept an invitation: choose a password, or join with an existing account |
+| `/admin` | Super admins: access requests, companies, applications, prices, audit log |
 | `/forgot-password`, `/reset-password` | Reset a password by emailed link |
 | `/choose-organization` | Pick a business when you belong to several |
 | `/lang/<en,rw,fr,sw>` | Switch the interface language |

@@ -112,6 +112,8 @@ def authorize(
     )
     if membership is None:
         return render(request, "access.html", 403, problem="access.not_member", org=organization.name)
+    if organization.status != "active":
+        return render(request, "access.html", 403, problem="access.suspended", org=organization.name)
     if not organization.can_use(client.application_code):
         return render(
             request,

@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}Add a company{% endblock %}
+{% macro err(name) %}{% if errors.get(name) %}<p class="field-error">{{ errors[name] }}</p>{% endif %}{% endmacro %}
+{% block main %}
+<h1>Add a company</h1>
+<p class="lead">The owner gets an email to choose a password. The company can use the applications you tick right away.</p>
+<form method="post" action="/admin/companies" class="panel form-panel" novalidate>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="request_id" value="{{ form.request_id or '' }}">
+  <input type="hidden" name="locale" value="{{ form.locale or 'en' }}">
+  <h2>Company</h2>
+  <div class="grid2">
+    <div class="field"><label for="name">Company name</label><input id="name" name="name" type="text" value="{{ form.name or '' }}" required>{{ err("name") }}</div>
+    <div class="field"><label for="slug">Short name</label><input id="slug" name="slug" type="text" value="{{ form.slug or '' }}" placeholder="kasha" required><p class="hint">Addresses: pos.<em>short-name</em>.{{ base_domain }}</p>{{ err("slug") }}</div>
+  </div>
+  <div class="grid2">
+    <div class="field"><label for="business_type">Type</label><select id="business_type" name="business_type">{% for bt in business_types %}<option value="{{ bt }}" {% if form.business_type == bt %}selected{% endif %}>{{ bt }}</option>{% endfor %}</select>{{ err("business_type") }}</div>
+    <div class="field"><label for="country">Country</label><select id="country" name="country">{% for c in countries %}<option value="{{ c }}" {% if form.country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>{{ err("country") }}</div>
+  </div>
+  <h2>Owner</h2>
+  <div class="grid2">
+    <div class="field"><label for="owner_name">Full name</label><input id="owner_name" name="owner_name" type="text" value="{{ form.owner_name or '' }}" required>{{ err("owner_name") }}</div>
+    <div class="field"><label for="owner_email">Email</label><input id="owner_email" name="owner_email" type="email" value="{{ form.owner_email or '' }}" required>{{ err("owner_email") }}</div>
+  </div>
+  <h2>Applications</h2>
+  <div class="apps-pick">
+    {% for app in applications %}
+    <label class="check"><input type="checkbox" name="apps" value="{{ app.code }}" {% if app.code in (form.apps or []) %}checked{% endif %}>{{ app.name }}{% if not app.available %} <span class="hint">(not public)</span>{% endif %}</label>
+    {% endfor %}
+  </div>
+  {{ err("apps") }}
+  <div class="grid2">
+    <div class="field"><label for="status">Start as</label><select id="status" name="status"><option value="trial" {% if form.status == "trial" %}selected{% endif %}>Trial</option><option value="active" {% if form.status == "active" %}selected{% endif %}>Active (paid)</option></select>{{ err("status") }}</div>
+    <div class="field"><label for="ends_at">Until (optional)</label><input id="ends_at" name="ends_at" type="date" value="{{ form.ends_at or '' }}">{{ err("ends_at") }}</div>
+  </div>
+  <button type="submit" class="btn">Create company and invite the owner</button>
+</form>
+{% endblock %}

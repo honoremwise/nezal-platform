@@ -67,6 +67,8 @@ class User(Base):
     locale: Mapped[str] = mapped_column(String(5), default="en")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Nezal staff who set up companies, applications and prices.
+    is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -83,6 +85,7 @@ class Organization(Base):
             "business_type IN ('pharmacy', 'supermarket', 'restaurant', 'other')",
             name="business_type_known",
         ),
+        CheckConstraint("status IN ('active', 'suspended')", name="status_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -91,14 +94,20 @@ class Organization(Base):
     slug: Mapped[str] = mapped_column(String(32), unique=True)
     business_type: Mapped[str] = mapped_column(String(20))
     country: Mapped[str] = mapped_column(String(2))
+    # Suspended: nobody can open its applications until a super admin restores it.
+    status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
 
     def can_use(self, application_code: str, now: datetime | None = None) -> bool:
+        if self.status != "active":
+            return False
         return any(s.application_code == application_code and s.is_current(now) for s in self.subscriptions)
 
     def current_applications(self, now: datetime | None = None) -> list[str]:
+        if self.status != "active":
+            return []
         return sorted(s.application_code for s in self.subscriptions if s.is_current(now))
 
 
@@ -109,7 +118,11 @@ class Application(Base):
 
     code: Mapped[str] = mapped_column(String(30), primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
+    # Shown on the public page and offered to companies. Set by super admins.
     available: Mapped[bool] = mapped_column(Boolean, default=False)
+    description: Mapped[str | None] = mapped_column(String(300))
+
+    plans: Mapped[list["PricePlan"]] = relationship(back_populates="application", order_by="PricePlan.position")
 
 
 SUBSCRIPTION_STATUSES = ("trial", "active", "past_due", "cancelled")
@@ -133,6 +146,7 @@ class Subscription(Base):
     application_code: Mapped[str] = mapped_column(ForeignKey("applications.code"))
     status: Mapped[str] = mapped_column(String(20))
     plan: Mapped[str] = mapped_column(String(30), default="standard")
+    price_plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("price_plans.id", ondelete="SET NULL"))
     started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # End of the trial or of the paid period; empty = open-ended.
     ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
@@ -140,6 +154,7 @@ class Subscription(Base):
 
     organization: Mapped[Organization] = relationship(back_populates="subscriptions")
     application: Mapped[Application] = relationship()
+    price_plan: Mapped["PricePlan | None"] = relationship()
 
     def is_current(self, now: datetime | None = None) -> bool:
         now = now or utcnow()
@@ -241,3 +256,112 @@ class AuthorizationCode(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+PRICING_MODELS = ("per_business", "per_user_range")
+
+
+class PricePlan(Base):
+    """A public price for one application: either one price per business, or prices by number of users."""
+
+    __tablename__ = "price_plans"
+    __table_args__ = (
+        CheckConstraint("model IN ('per_business', 'per_user_range')", name="model_known"),
+        CheckConstraint("period IN ('month', 'year')", name="period_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    application_code: Mapped[str] = mapped_column(ForeignKey("applications.code"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    model: Mapped[str] = mapped_column(String(20))
+    currency: Mapped[str] = mapped_column(String(3), default="RWF")
+    period: Mapped[str] = mapped_column(String(10), default="month")
+    is_public: Mapped[bool] = mapped_column(Boolean, default=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    application: Mapped[Application] = relationship(back_populates="plans")
+    tiers: Mapped[list["PriceTier"]] = relationship(
+        back_populates="plan", order_by="PriceTier.min_users", cascade="all, delete-orphan"
+    )
+
+    def price_for(self, users: int) -> int | None:
+        for tier in self.tiers:
+            if tier.min_users <= users and (tier.max_users is None or users <= tier.max_users):
+                return tier.amount
+        return None
+
+
+class PriceTier(Base):
+    """One price line. A per-business plan has a single line for any number of users."""
+
+    __tablename__ = "price_tiers"
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="amount_not_negative"),
+        CheckConstraint("min_users >= 1", name="min_users_positive"),
+        CheckConstraint("max_users IS NULL OR max_users >= min_users", name="range_ordered"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("price_plans.id", ondelete="CASCADE"), index=True)
+    min_users: Mapped[int] = mapped_column(Integer, default=1)
+    max_users: Mapped[int | None] = mapped_column(Integer)  # empty = no upper limit
+    amount: Mapped[int] = mapped_column(Integer)  # whole currency units (RWF has no cents)
+
+    plan: Mapped[PricePlan] = relationship(back_populates="tiers")
+
+
+class Invitation(Base):
+    """An emailed link to join a business (the owner first, staff later). Only its hash is stored."""
+
+    __tablename__ = "invitations"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(String(254))
+    full_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(20))
+    invited_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    organization: Mapped[Organization] = relationship()
+
+
+class AccessRequest(Base):
+    """Someone asking Nezal for access from the public form."""
+
+    __tablename__ = "access_requests"
+    __table_args__ = (CheckConstraint("status IN ('new', 'set_up', 'declined')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    full_name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    phone: Mapped[str | None] = mapped_column(String(32))
+    business_name: Mapped[str] = mapped_column(String(160))
+    business_type: Mapped[str] = mapped_column(String(20))
+    country: Mapped[str] = mapped_column(String(2))
+    applications: Mapped[str] = mapped_column(String(200))  # comma-separated codes
+    users: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str | None] = mapped_column(String(1000))
+    locale: Mapped[str] = mapped_column(String(5), default="en")
+    status: Mapped[str] = mapped_column(String(20), default="new")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AuditLog(Base):
+    """Who changed what in the admin area."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(60))
+    target: Mapped[str] = mapped_column(String(120))
+    details: Mapped[str | None] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)

@@ -11,6 +11,8 @@
       </p>
     </div>
   </div>
+  {% if suspended %}<div class="alert error" role="alert">{{ t("home.suspended") }}</div>{% endif %}
+  {% if user.is_platform_admin %}<a href="/admin" class="btn secondary">{{ t("home.admin") }}</a>{% endif %}
   {% if tiles %}
   <div class="orgs">
     {% for tile in tiles %}
@@ -23,7 +25,7 @@
     </a>
     {% endfor %}
   </div>
-  {% else %}
+  {% elif not suspended and not user.is_platform_admin %}
   <div class="alert info">{{ t("home.no_apps") }}</div>
   {% endif %}
   {% if many %}<a href="/choose-organization" class="btn">{{ t("home.switch") }}</a>{% endif %}

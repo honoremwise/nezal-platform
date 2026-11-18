@@ -1,0 +1,8 @@
+{% extends "admin/base.html" %}
+{% block title %}Access requests{% endblock %}
+{% block main %}
+<h1>Access requests</h1>
+<section class="panel">
+  {% if requests %}{% include "admin/_requests_table.html" %}{% else %}<p class="hint">No requests yet.</p>{% endif %}
+</section>
+{% endblock %}

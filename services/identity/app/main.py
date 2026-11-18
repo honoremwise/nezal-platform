@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from . import catalog
 from .config import get_settings
 from .db import SessionLocal
-from .routes import oidc, pages
+from .routes import admin, oidc, pages, public
 from .web import csrf_middleware
 
 
@@ -30,6 +30,8 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(pages.router)
     app.include_router(oidc.router)
+    app.include_router(public.router)
+    app.include_router(admin.router)
     return app
 
 

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ t("apps.title") }}{% endblock %}
+{% block main %}
+<div class="wide-page">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("apps.title") }}</h1>
+      <p class="lead">{{ t("apps.lead") }}</p>
+    </div>
+  </div>
+  <div class="app-grid">
+    {% for app in applications %}
+    <section class="card app-card" aria-labelledby="app-{{ app.code }}">
+      <h2 id="app-{{ app.code }}">{{ app.name }}</h2>
+      {% if app.description %}<p class="lead">{{ app.description }}</p>{% endif %}
+      {% set public_plans = app.plans | selectattr("is_public") | list %}
+      {% if public_plans %}
+        {% for plan in public_plans %}
+        <div class="plan">
+          <div class="plan-head"><strong>{{ plan.name }}</strong><span class="hint">{{ t("apps.model." + plan.model) }}</span></div>
+          <table class="prices">
+            {% for tier in plan.tiers %}
+            <tr>
+              <th scope="row">
+                {% if plan.model == "per_business" %}{{ t("apps.any_users") }}
+                {% elif tier.max_users %}{{ t("apps.users_range", min=tier.min_users, max=tier.max_users) }}
+                {% else %}{{ t("apps.users_from", min=tier.min_users) }}{% endif %}
+              </th>
+              <td><strong>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}</strong> <span class="hint">{{ t("apps.per_" + plan.period) }}</span></td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="hint">{{ t("apps.no_price") }}</p>
+      {% endif %}
+      <a class="btn" href="/request-access?app={{ app.code }}">{{ t("apps.request") }}</a>
+    </section>
+    {% endfor %}
+  </div>
+  <p class="foot-text">{{ t("apps.have_account") }} <a href="/login">{{ t("signup.sign_in") }}</a></p>
+</div>
+{% endblock %}

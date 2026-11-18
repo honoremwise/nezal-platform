@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block main %}
+<h1>Dashboard</h1>
+<div class="stats">
+  <a class="stat" href="/admin/requests"><strong>{{ counts.requests }}</strong><span>new access requests</span></a>
+  <a class="stat" href="/admin/companies"><strong>{{ counts.companies }}</strong><span>companies</span></a>
+  <a class="stat" href="/admin/companies"><strong>{{ counts.suspended }}</strong><span>suspended</span></a>
+  <div class="stat"><strong>{{ counts.people }}</strong><span>people with an account</span></div>
+</div>
+<section class="panel">
+  <div class="panel-head"><h2>New access requests</h2><a href="/admin/companies/new" class="btn small">Add a company</a></div>
+  {% if requests %}{% include "admin/_requests_table.html" %}{% else %}<p class="hint">No new requests.</p>{% endif %}
+</section>
+{% endblock %}

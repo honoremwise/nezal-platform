@@ -11,14 +11,14 @@ import unicodedata
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-# code, name, open for new subscriptions
+# code, name, offered when first created, short description (super admins can change the last two)
 APPLICATIONS = [
-    ("pos", "Nezal POS", True),
-    ("hr", "Nezal HR", True),
-    ("servicedesk", "Nezal Service Desk", False),
-    ("assets", "Nezal Assets", False),
-    ("procurement", "Nezal Procurement", False),
-    ("banking", "Nezal Banking", False),
+    ("pos", "Nezal POS", True, "Sell at the counter, manage stock, lots and expiry, for pharmacies, supermarkets and restaurants."),
+    ("hr", "Nezal HR", True, "Employees, attendance with fingerprint devices, leave and payroll."),
+    ("servicedesk", "Nezal Service Desk", False, "Requests and incidents from staff and customers, with deadlines."),
+    ("assets", "Nezal Assets", False, "Track equipment, who holds it, and its maintenance."),
+    ("procurement", "Nezal Procurement", False, "Purchase requests, approvals, suppliers and orders."),
+    ("banking", "Nezal Banking", False, "Core banking and microfinance."),
 ]
 
 # client id, application, where it may send people back to ({org} is the business short name)
@@ -30,7 +30,7 @@ CLIENTS = [
 RESERVED_SLUGS = {
     "www", "api", "app", "apps", "account", "accounts", "admin", "auth", "login", "mail", "mq",
     "static", "status", "help", "support", "billing", "docs", "nezal", "test", "dev", "staging",
-} | {code for code, _, _ in APPLICATIONS}
+} | {code for code, *_ in APPLICATIONS}
 
 SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,30})[a-z0-9]$")
 
@@ -51,12 +51,15 @@ def slugify(name: str) -> str:
 def ensure_catalog(db: Session) -> None:
     from .models import Application, OAuthClient
 
-    for code, name, available in APPLICATIONS:
+    for code, name, available, description in APPLICATIONS:
         app = db.get(Application, code)
         if app is None:
-            db.add(Application(code=code, name=name, available=available))
+            db.add(Application(code=code, name=name, available=available, description=description))
         else:
-            app.name, app.available = name, available
+            # Whether it is offered, and its description, are decided by super admins after creation.
+            app.name = name
+            if app.description is None:
+                app.description = description
     db.flush()
     for client_id, app_code, template in CLIENTS:
         client = db.get(OAuthClient, client_id)

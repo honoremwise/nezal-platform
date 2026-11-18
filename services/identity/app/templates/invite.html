@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ t("invite.title", org=invitation.organization.name if invitation else "Nezal") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      {% if invalid %}
+      <h1>{{ t("invite.invalid_title") }}</h1>
+      <p class="lead">{{ t("invite.invalid") }}</p>
+      {% else %}
+      <h1>{{ t("invite.title", org=invitation.organization.name) }}</h1>
+      <p class="lead">{{ t("invite.lead", org=invitation.organization.name, role=t("role." + invitation.role)) }}</p>
+      {% endif %}
+    </div>
+  </div>
+  {% if error %}<div class="alert error" role="alert">{{ t(error, min=min_length, email=invitation.email) }}</div>{% endif %}
+  {% if invalid %}
+  <a href="/login" class="btn">{{ t("signup.sign_in") }}</a>
+  {% elif existing %}
+    {% if signed_in_as == invitation.email %}
+    <form method="post" action="/invite">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="token" value="{{ token }}">
+      <button type="submit" class="btn">{{ t("invite.accept") }}</button>
+    </form>
+    {% else %}
+    <p class="lead">{{ t("invite.sign_in_first", email=invitation.email) }}</p>
+    <a href="/login?next={{ ('/invite?token=' ~ token) | urlencode }}" class="btn">{{ t("signup.sign_in") }}</a>
+    {% endif %}
+  {% else %}
+  <form method="post" action="/invite">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <div class="field">
+      <label for="email">{{ t("field.email") }}</label>
+      <input id="email" type="email" value="{{ invitation.email }}" disabled>
+    </div>
+    <div class="field">
+      <label for="full_name">{{ t("field.full_name") }}</label>
+      <input id="full_name" name="full_name" type="text" autocomplete="name" value="{{ full_name or invitation.full_name }}" required>
+    </div>
+    <div class="field">
+      <label for="password">{{ t("field.password") }}</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+      <p class="hint">{{ t("signup.password_hint", min=min_length) }}</p>
+    </div>
+    <div class="field">
+      <label for="confirm">{{ t("reset.confirm") }}</label>
+      <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn">{{ t("invite.submit") }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

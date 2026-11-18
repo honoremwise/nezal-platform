@@ -41,3 +41,9 @@ Nezal is sold as SaaS. A business can use one application or several: WMS + POS,
 - Sign-in stays at one place, `account.nezal.com`, which sends the person back to the address they came from. One sign-in then works for all of a business's applications.
 - HTTPS: one wildcard certificate per business (`*.kasha.nezal.com`), requested when the business is created, by DNS challenge (the DNS provider must be one Caddy supports). It covers every application that business adds later. Locally: `hr.kasha.localhost`.
 - Later, a large customer may bring its own address (`hr.kasha.rw`) pointing at ours.
+
+## 11. Nezal sets businesses up; customers ask for access (18 Nov 2026)
+There is no self sign-up. A public **Request access** form stores the request and emails Nezal (and thanks the person). A super admin creates the company, its short name and its applications, and the owner receives an invitation to choose a password. Owners will invite their own staff the same way. Super admins can suspend a company (nobody can open its applications) and restore it. Every admin change is in the audit log. The first super admin is created on the server with `python -m app.cli make-admin`.
+
+## 12. Public prices per application (18 Nov 2026)
+Super admins set each application's price plans: either one price per business, or prices by number of users in ranges that follow each other (1–5, 6–20, 21+). Plans marked public appear on the public applications page; others are private deals. Amounts are whole numbers in the plan's currency (RWF first), per month or per year.

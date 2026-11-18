@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% block title %}Price plan{% endblock %}
+{% block main %}
+<h1>{{ "Edit" if plan else "New" }} price plan · {{ app.name }}</h1>
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" action="/admin/plans" class="panel form-panel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if plan %}<input type="hidden" name="plan_id" value="{{ plan.id }}">{% else %}<input type="hidden" name="application_code" value="{{ app.code }}">{% endif %}
+  <div class="grid2">
+    <div class="field"><label for="name">Plan name</label><input id="name" name="name" type="text" value="{{ form.name }}" maxlength="60" required></div>
+    <div class="field"><label for="model">How the price works</label>
+      <select id="model" name="model">
+        <option value="per_business" {% if form.model == "per_business" %}selected{% endif %}>One price per business</option>
+        <option value="per_user_range" {% if form.model == "per_user_range" %}selected{% endif %}>Price by number of users</option>
+      </select></div>
+  </div>
+  <div class="grid2">
+    <div class="field"><label for="currency">Currency</label><input id="currency" name="currency" type="text" value="{{ form.currency }}" maxlength="3"></div>
+    <div class="field"><label for="period">Billed every</label><select id="period" name="period"><option value="month" {% if form.period == "month" %}selected{% endif %}>Month</option><option value="year" {% if form.period == "year" %}selected{% endif %}>Year</option></select></div>
+  </div>
+  <fieldset class="field" style="border:0;margin:0;padding:0">
+    <legend>Prices</legend>
+    <p class="hint">One price per business: fill in the first amount only. By number of users: ranges start at 1 and follow each other (1–5, 6–20, 21+); leave the last "to" empty for "or more".</p>
+    <table class="data tiers">
+      <thead><tr><th>From users</th><th>To users</th><th>Amount</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><input aria-label="From users, line {{ loop.index }}" name="min_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.min }}"></td>
+        <td><input aria-label="To users, line {{ loop.index }}" name="max_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.max }}"></td>
+        <td><input aria-label="Amount, line {{ loop.index }}" name="amount_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.amount }}"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </fieldset>
+  <div class="grid2">
+    <label class="check"><input type="checkbox" name="is_public" {% if form.is_public %}checked{% endif %}>Show on the public page</label>
+    <div class="field"><label for="position">Order on the page</label><input id="position" name="position" type="text" inputmode="numeric" value="{{ form.position or 0 }}"></div>
+  </div>
+  <button type="submit" class="btn">Save price plan</button>
+</form>
+{% if plan %}
+<form method="post" action="/admin/plans/{{ plan.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Delete this plan</button></form>
+{% endif %}
+{% endblock %}

@@ -3,21 +3,16 @@
 import uuid
 from datetime import timedelta
 
-from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import catalog, i18n, mailer
+from .. import i18n, mailer
 from ..config import get_settings
 from ..db import get_db
 from ..models import (
-    BUSINESS_TYPES,
     LoginChallenge,
-    Membership,
-    Organization,
     PasswordReset,
-    Subscription,
     User,
     UserSession,
     utcnow,
@@ -185,120 +180,10 @@ def login(
     return _to_verify(_issue_code(db, user, remember=bool(remember)), next_url=next_url)
 
 
-def _signup_context(db: Session) -> dict:
-    settings = get_settings()
-    return {
-        "countries": settings.countries,
-        "business_types": BUSINESS_TYPES,
-        "min_length": settings.min_password_length,
-        "applications": catalog.available_applications(db),
-        "base_domain": settings.base_domain,
-        "trial_days": settings.trial_days,
-    }
-
-
 @router.get("/signup")
-def signup_page(request: Request, db: Session = Depends(get_db)):
-    return render(request, "signup.html", form={"apps": ["pos"]}, **_signup_context(db))
-
-
-def _free_slug(db: Session, wanted: str) -> str:
-    slug, n = wanted, 2
-    while db.scalar(select(Organization.id).where(Organization.slug == slug)):
-        slug = f"{wanted[:28]}-{n}"
-        n += 1
-    return slug
-
-
-@router.post("/signup")
-def signup(
-    request: Request,
-    db: Session = Depends(get_db),
-    full_name: str = Form(""),
-    phone: str = Form(""),
-    business_name: str = Form(""),
-    business_type: str = Form(""),
-    slug: str = Form(""),
-    country: str = Form(""),
-    email: str = Form(""),
-    password: str = Form(""),
-    apps: list[str] = Form([]),
-    terms: str | None = Form(None),
-    csrf: str = Form(""),
-):
-    check_csrf(request, csrf)
-    settings = get_settings()
-    form = {
-        "full_name": full_name.strip(),
-        "phone": phone.strip(),
-        "business_name": business_name.strip(),
-        "business_type": business_type,
-        "country": country,
-        "email": _normal_email(email),
-        "slug": slug.strip().lower(),
-        "apps": apps,
-    }
-    errors: dict[str, str] = {}
-    available = {a.code for a in catalog.available_applications(db)}
-    chosen_apps = [a for a in dict.fromkeys(apps) if a in available]
-    if not chosen_apps:
-        errors["apps"] = "signup.error.apps"
-    if form["slug"]:
-        if not catalog.valid_slug(form["slug"]):
-            errors["slug"] = "signup.error.slug"
-        elif db.scalar(select(Organization.id).where(Organization.slug == form["slug"])):
-            errors["slug"] = "signup.error.slug_taken"
-    if not form["full_name"]:
-        errors["full_name"] = "signup.error.required"
-    if not form["business_name"]:
-        errors["business_name"] = "signup.error.required"
-    if business_type not in BUSINESS_TYPES:
-        errors["business_type"] = "signup.error.required"
-    if country not in settings.countries:
-        errors["country"] = "signup.error.required"
-    try:
-        form["email"] = validate_email(form["email"], check_deliverability=False).normalized.lower()
-    except EmailNotValidError:
-        errors["email"] = "signup.error.email"
-    if len(password) < settings.min_password_length:
-        errors["password"] = "signup.error.password"
-    if terms != "on":
-        errors["terms"] = "signup.error.terms"
-    if "email" not in errors and db.scalar(select(User.id).where(User.email == form["email"])):
-        errors["email"] = "signup.error.exists"
-
-    if errors:
-        return render(
-            request,
-            "signup.html",
-            400,
-            form=form,
-            errors=errors,
-            **_signup_context(db),
-        )
-
-    user = User(
-        email=form["email"],
-        full_name=form["full_name"],
-        phone=form["phone"] or None,
-        password_hash=hash_password(password),
-        locale=i18n.pick_language(request),
-    )
-    organization = Organization(
-        name=form["business_name"],
-        slug=form["slug"] or _free_slug(db, catalog.slugify(form["business_name"])),
-        business_type=business_type,
-        country=country,
-    )
-    db.add_all([user, organization])
-    db.flush()
-    db.add(Membership(user_id=user.id, organization_id=organization.id, role="owner"))
-    trial_ends = utcnow() + timedelta(days=settings.trial_days)
-    for code in chosen_apps:
-        db.add(Subscription(organization_id=organization.id, application_code=code, status="trial", ends_at=trial_ends))
-    db.commit()
-    db.refresh(user)
-    return _to_verify(_issue_code(db, user, remember=False))
+def signup_redirect():
+    # Businesses are set up by Nezal; people ask for access instead.
+    return redirect("/request-access")
 
 
 @router.get("/verify")
@@ -494,7 +379,8 @@ def home(request: Request, db: Session = Depends(get_db)):
         (m for m in session.user.memberships if m.organization_id == session.organization_id), None
     )
     tiles = []
-    if membership is not None:
+    suspended = membership is not None and membership.organization.status != "active"
+    if membership is not None and not suspended:
         org = membership.organization
         for sub_ in sorted(org.subscriptions, key=lambda x: x.application_code):
             if sub_.is_current():
@@ -502,7 +388,7 @@ def home(request: Request, db: Session = Depends(get_db)):
                               "url": app_url(sub_.application_code, org.slug), "status": sub_.status,
                               "ends_at": sub_.ends_at})
     return render(request, "home.html", user=session.user, membership=membership,
-                  many=len(session.user.memberships) > 1, tiles=tiles)
+                  many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended)
 
 
 @router.post("/logout")

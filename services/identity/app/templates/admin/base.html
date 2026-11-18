@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Nezal admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/nezal.css">
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<div class="admin">
+  <nav class="admin-nav" aria-label="Admin">
+    {% with small=True %}{% include "_brand.html" %}{% endwith %}
+    <span class="admin-badge">Super admin</span>
+    <a href="/admin" {% if path == "/admin" %}aria-current="page"{% endif %}>Dashboard</a>
+    <a href="/admin/requests" {% if path.startswith("/admin/requests") %}aria-current="page"{% endif %}>Access requests</a>
+    <a href="/admin/companies" {% if path.startswith("/admin/companies") %}aria-current="page"{% endif %}>Companies</a>
+    <a href="/admin/applications" {% if path.startswith("/admin/applications") or path.startswith("/admin/plans") %}aria-current="page"{% endif %}>Applications &amp; prices</a>
+    <a href="/admin/audit" {% if path.startswith("/admin/audit") %}aria-current="page"{% endif %}>Audit log</a>
+    <div class="admin-me">
+      <span>{{ admin.full_name }}</span>
+      <a href="/home">My account</a>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn link-btn">Sign out</button></form>
+    </div>
+  </nav>
+  <main class="admin-main">
+    {% block main %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>
