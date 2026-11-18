@@ -146,5 +146,7 @@
   "home.admin": "Nezal admin",
   "home.suspended": "This business is suspended. Contact Nezal to restore it.",
   "access.suspended.title": "Business suspended",
-  "access.suspended.text": "{org} is suspended for now. Its owner can contact Nezal to restore it."
+  "access.suspended.text": "{org} is suspended for now. Its owner can contact Nezal to restore it.",
+  "access.not_found.title": "Page not found",
+  "access.not_found.text": "This page does not exist, or you do not have access to it."
 }

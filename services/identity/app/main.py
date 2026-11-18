@@ -3,8 +3,10 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import catalog
 from .config import get_settings
@@ -32,6 +34,18 @@ def create_app() -> FastAPI:
     app.include_router(oidc.router)
     app.include_router(public.router)
     app.include_router(admin.router)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def friendly_errors(request: Request, exc: StarletteHTTPException):
+        # People get a Nezal page; programs (products calling /token, /userinfo) keep JSON.
+        if exc.status_code == 404 and "text/html" in request.headers.get("accept", ""):
+            from .web import render
+
+            if not hasattr(request.state, "csrf"):
+                request.state.csrf = ""
+            return render(request, "access.html", 404, problem="access.not_found")
+        return await http_exception_handler(request, exc)
+
     return app
 
 

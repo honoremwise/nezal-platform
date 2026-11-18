@@ -146,5 +146,7 @@
   "home.admin": "Administration Nezal",
   "home.suspended": "Cette entreprise est suspendue. Contactez Nezal pour la rétablir.",
   "access.suspended.title": "Entreprise suspendue",
-  "access.suspended.text": "{org} est suspendue pour le moment. Son propriétaire peut contacter Nezal pour la rétablir."
+  "access.suspended.text": "{org} est suspendue pour le moment. Son propriétaire peut contacter Nezal pour la rétablir.",
+  "access.not_found.title": "Page introuvable",
+  "access.not_found.text": "Cette page n'existe pas, ou vous n'y avez pas accès."
 }

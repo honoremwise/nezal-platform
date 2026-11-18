@@ -207,3 +207,11 @@ def test_every_admin_change_is_in_the_audit_log(client, db):
     create_company(client)
     page = client.get("/admin/audit").text
     assert "company.create" in page and "boss@nezal.rw" in page
+
+
+def test_people_get_a_nezal_page_and_programs_get_json_for_missing_pages(client, db):
+    page = client.get("/admin", headers={"accept": "text/html"}, follow_redirects=False)
+    assert page.status_code in (303, 307) or page.status_code == 404
+    missing = client.get("/no-such-page", headers={"accept": "text/html"})
+    assert missing.status_code == 404 and "Page not found" in missing.text
+    assert client.get("/no-such-page", headers={"accept": "application/json"}).json() == {"detail": "Not Found"}

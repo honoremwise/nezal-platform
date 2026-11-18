@@ -146,5 +146,7 @@
   "home.admin": "Utawala wa Nezal",
   "home.suspended": "Biashara hii imesimamishwa. Wasiliana na Nezal ili irejeshwe.",
   "access.suspended.title": "Biashara imesimamishwa",
-  "access.suspended.text": "{org} imesimamishwa kwa sasa. Mmiliki wake anaweza kuwasiliana na Nezal ili irejeshwe."
+  "access.suspended.text": "{org} imesimamishwa kwa sasa. Mmiliki wake anaweza kuwasiliana na Nezal ili irejeshwe.",
+  "access.not_found.title": "Ukurasa haukupatikana",
+  "access.not_found.text": "Ukurasa huu haupo, au huna ruhusa ya kuufikia."
 }

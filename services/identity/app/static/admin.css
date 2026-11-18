@@ -38,3 +38,5 @@ table.tiers input { height: 38px; }
 .inline-grid .field.grow { flex: 3 1 320px; }
 .inline-grid .check { flex: 0 0 auto; padding-bottom: 12px; }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--ground); padding: 1px 5px; border-radius: 5px; }
+/* The sign-in pages centre their content; the admin area uses the full width. */
+main.admin-main { align-items: stretch; justify-content: flex-start; }

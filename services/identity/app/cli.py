@@ -22,12 +22,13 @@ from .security import hash_password, hash_secret, new_token
 from .services import audit
 
 
-def make_admin(email: str, full_name: str) -> str:
+def make_admin(email: str, full_name: str) -> tuple[str, bool]:
     settings = get_settings()
     email = email.strip().lower()
     with SessionLocal() as db:
         catalog.ensure_catalog(db)
         user = db.scalar(select(User).where(User.email == email))
+        created = user is None
         if user is None:
             # An unusable random password until the person chooses one through the link.
             user = User(email=email, full_name=full_name, password_hash=hash_password(new_token()))
@@ -42,7 +43,7 @@ def make_admin(email: str, full_name: str) -> str:
         db.commit()
     link = f"{settings.public_url}/reset-password?token={token}"
     mailer.send(email, "Your Nezal super admin account", f"Hello {full_name},\n\nChoose your password:\n{link}\n\nThe link works once within 24 hours.\n")
-    return link
+    return link, created
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,8 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     admin.add_argument("full_name")
     args = parser.parse_args(argv)
     if args.command == "make-admin":
-        link = make_admin(args.email, args.full_name)
-        print(f"{args.email} is a super admin. Choose the password here (valid 24 hours, once):\n{link}")
+        link, created = make_admin(args.email, args.full_name)
+        if created:
+            print(f"No account used {args.email}, so a NEW account was created and made a super admin.")
+            print(f"Choose its password here (valid 24 hours, once):\n{link}")
+        else:
+            print(f"{args.email} already had an account and is now a super admin. Its password is unchanged.")
     return 0
 
 

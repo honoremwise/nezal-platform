@@ -146,5 +146,7 @@
   "home.admin": "Ubuyobozi bwa Nezal",
   "home.suspended": "Ubu bucuruzi bwahagaritswe. Vugisha Nezal kugira ngo bwongere gukora.",
   "access.suspended.title": "Ubucuruzi bwahagaritswe",
-  "access.suspended.text": "{org} yahagaritswe by'agateganyo. Nyirabwo ashobora kuvugisha Nezal kugira ngo bwongere gukora."
+  "access.suspended.text": "{org} yahagaritswe by'agateganyo. Nyirabwo ashobora kuvugisha Nezal kugira ngo bwongere gukora.",
+  "access.not_found.title": "Paji ntibonetse",
+  "access.not_found.text": "Iyi paji ntibaho, cyangwa nta burenganzira ufite bwo kuyifungura."
 }
