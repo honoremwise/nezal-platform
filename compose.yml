@@ -67,7 +67,6 @@ services:
     image: axllent/mailpit:latest   # local testing tool only
 
   broker:
-  pip-cache:
     image: rabbitmq:4.1-management
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
