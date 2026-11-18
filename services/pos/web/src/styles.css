@@ -209,3 +209,34 @@ ul.plain { margin: 0; padding-left: 18px; }
 .bar:hover::after, .bar:focus::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   white-space: nowrap; background: #13203B; color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 6px; pointer-events: none; z-index: 2; }
 .bars-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+/* Business modules: tables, kitchen tickets, shelf labels */
+.floor { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.table-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 16px; border-radius: 16px;
+  border: 1px solid var(--line); background: #fff; font: inherit; cursor: pointer; text-align: left; min-height: 96px; }
+.table-card strong { font: 700 22px "Space Grotesk", Inter, sans-serif; }
+.table-card.busy { border-color: #13203B; background: #F3F6FA; }
+.table-card:hover { box-shadow: 0 8px 24px -12px rgba(16,24,40,.25); }
+.bline.void { opacity: .5; text-decoration: line-through; }
+.qty-pick { width: 70px; }
+.tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.ticket { background: #fff; border: 2px solid #13203B; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ticket.ready { border-color: var(--green); background: #F0FBF6; }
+.ticket header { display: flex; gap: 6px; align-items: center; font-size: 18px; }
+.ticket ul { margin: 0; padding-left: 18px; font-size: 17px; }
+.ticket li.void { text-decoration: line-through; opacity: .6; }
+.ticket em { display: block; color: #B54708; font-style: normal; font-size: 14px; }
+button.link { background: none; border: 0; padding: 0 0 0 4px; cursor: pointer; font: inherit; }
+.labels-sheet { display: grid; grid-template-columns: repeat(auto-fill, 62mm); gap: 4mm; }
+.shelf-label { width: 62mm; min-height: 34mm; border: 1px dashed #98A2B3; border-radius: 6px; padding: 3mm; background: #fff;
+  display: flex; flex-direction: column; gap: 1mm; break-inside: avoid; color: #000; }
+.shelf-label .name { font-weight: 700; font-size: 12pt; line-height: 1.15; }
+.shelf-label .price { font: 700 20pt "Space Grotesk", Inter, sans-serif; }
+.shelf-label .price small { font-size: 9pt; font-weight: 400; }
+.shelf-label .per { font-size: 8pt; }
+.shelf-label .bars svg { width: 100%; height: 10mm; display: block; }
+.shelf-label .code { font: 8pt monospace; text-align: center; }
+@media print {
+  .labels-sheet { gap: 2mm; }
+  .shelf-label { border-color: #ccc; }
+}

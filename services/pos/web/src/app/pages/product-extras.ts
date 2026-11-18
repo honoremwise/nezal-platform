@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, Branch, Pack, PackInput, Prices, Product, problemCode } from '../core/api';
+import { Api, Branch, Pack, PackInput, Prices, Product, RecipeLine, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -65,6 +65,35 @@ function isoToday(): string {
         </form>
       </section>
 
+      @if (session.modules().restaurant) {
+        <section class="panel">
+          <h2>{{ i18n.t('recipe.title') }}</h2>
+          <p class="muted small">{{ i18n.t('recipe.lead') }}</p>
+          <table class="data lines">
+            <thead><tr><th>{{ i18n.t('recipe.ingredient') }}</th><th>{{ i18n.t('recipe.per_one', { unit: i18n.t('unit.' + p.unit) }) }}</th><th></th></tr></thead>
+            <tbody>
+              @for (r of recipe; track $index) {
+                <tr>
+                  <td><select [(ngModel)]="r.ingredient_id" [ngModelOptions]="{ standalone: true }">
+                    <option value="">–</option>
+                    @for (x of ingredients(); track x.id) { @if (x.id !== p.id) { <option [value]="x.id">{{ x.name }} ({{ i18n.t('unit.' + x.unit) }})</option> } }
+                  </select></td>
+                  <td><input type="number" min="0" step="any" [(ngModel)]="r.quantity" [ngModelOptions]="{ standalone: true }"></td>
+                  <td class="end"><button type="button" class="btn ghost small" (click)="recipe.splice($index, 1)" [attr.aria-label]="i18n.t('common.delete')">×</button></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="3" class="muted">{{ i18n.t('recipe.empty') }}</td></tr>
+              }
+            </tbody>
+          </table>
+          <div class="row">
+            <button type="button" class="btn ghost small" (click)="recipe.push({ ingredient_id: '', quantity: null })">+ {{ i18n.t('recipe.add') }}</button>
+            <span class="grow"></span>
+            <button type="button" class="btn" (click)="saveRecipe(p)">{{ i18n.t('common.save') }}</button>
+          </div>
+        </section>
+      }
+
       @if (prices(); as pr) {
         <section class="panel">
           <h2>{{ i18n.t('prices.title') }}</h2>
@@ -120,6 +149,8 @@ export class ProductExtras implements OnInit {
   readonly product = signal<Product | null>(null);
   readonly prices = signal<Prices | null>(null);
   readonly branches = signal<Branch[]>([]);
+  readonly ingredients = signal<Product[]>([]);
+  recipe: { ingredient_id: string; quantity: number | null }[] = [];
   readonly error = signal('');
   readonly badField = signal<string | undefined>(undefined);
   readonly today = isoToday();
@@ -132,6 +163,10 @@ export class ProductExtras implements OnInit {
   ngOnInit(): void {
     this.api.branches().subscribe((rows) => this.branches.set(rows.filter((b) => b.is_active)));
     this.load();
+    if (this.session.modules().restaurant) {
+      this.api.products({}).subscribe((rows) => this.ingredients.set(rows.filter((x) => x.is_active)));
+      this.api.recipe(this.route.snapshot.paramMap.get('id') ?? '').subscribe((rows) => this.showRecipe(rows));
+    }
   }
 
   m(amount: number): string {
@@ -152,6 +187,16 @@ export class ProductExtras implements OnInit {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     this.api.product(id).subscribe((p) => this.product.set(p));
     this.api.prices(id).subscribe((pr) => this.prices.set(pr));
+  }
+
+  private showRecipe(rows: RecipeLine[]): void {
+    this.recipe = rows.map((r) => ({ ingredient_id: r.ingredient_id, quantity: Number(r.quantity) }));
+  }
+
+  saveRecipe(p: Product): void {
+    const lines = this.recipe.filter((r) => r.ingredient_id && Number(r.quantity) > 0)
+      .map((r) => ({ ingredient_id: r.ingredient_id, quantity: String(r.quantity) }));
+    this.api.setRecipe(p.id, lines).subscribe({ next: (rows) => { this.ok(); this.showRecipe(rows); }, error: (err) => this.fail(err) });
   }
 
   editPack(k: Pack): void {

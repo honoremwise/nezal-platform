@@ -20,6 +20,11 @@ import { Settings } from './pages/settings';
 import { ImportProducts } from './pages/import';
 import { ProductExtras } from './pages/product-extras';
 import { CustomerPage, Customers } from './pages/customers';
+import { Insurance } from './pages/insurance';
+import { Tables } from './pages/tables';
+import { BillPage } from './pages/bill';
+import { Kitchen } from './pages/kitchen';
+import { Labels } from './pages/labels';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -33,6 +38,11 @@ export const routes: Routes = [
   { path: 'products/import', component: ImportProducts, canActivate: [managersOnly] },
   { path: 'products/:id', component: ProductExtras, canActivate: [managersOnly] },
   { path: 'customers', component: Customers },
+  { path: 'insurance', component: Insurance, canActivate: [managersOnly] },
+  { path: 'tables', component: Tables },
+  { path: 'bills/:id', component: BillPage },
+  { path: 'kitchen', component: Kitchen },
+  { path: 'labels', component: Labels, canActivate: [managersOnly] },
   { path: 'customers/:id', component: CustomerPage },
   { path: 'returns', component: Returns },
   { path: 'settings', component: Settings, canActivate: [managersOnly] },

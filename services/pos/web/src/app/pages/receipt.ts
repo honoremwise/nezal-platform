@@ -46,6 +46,11 @@ import { Session } from '../core/session';
           @if (s.business?.vat_registered !== false) { <tr><td class="dim">{{ i18n.t('receipt.vat') }}</td><td class="r dim">{{ m(s.vat) }}</td></tr> }
           @for (p of s.payments; track $index) { <tr><td>{{ i18n.t('pay.' + p.method) }}@if (p.reference) { · {{ p.reference }} }</td><td class="r">{{ m(p.amount) }}</td></tr> }
           @if (s.change) { <tr><td>{{ i18n.t('sell.change') }}</td><td class="r">{{ m(s.change) }}</td></tr> }
+          @if (s.insurer_share) {
+            <tr><td>{{ s.insurer }} · {{ s.member_number }}@if (s.member_name) { · {{ s.member_name }} }</td><td class="r"></td></tr>
+            <tr><td>{{ i18n.t('insurance.insurer_pays') }}</td><td class="r">{{ m(s.insurer_share) }}</td></tr>
+            <tr class="big"><td>{{ i18n.t('insurance.patient_pays') }}</td><td class="r">{{ m(s.patient_share ?? 0) }}</td></tr>
+          }
         </table>
         @if (s.delivery_address) { <p>{{ i18n.t('sell.delivery_address') }}: {{ s.delivery_address }}</p> }
         @if (s.delivery; as dv) { <p class="no-print"><span class="status" [attr.data-status]="dv.status">{{ i18n.t('delivery.' + dv.status) }}</span>@if (dv.rider) { · {{ dv.rider }} } · <a routerLink="/deliveries">{{ i18n.t('nav.deliveries') }}</a></p> }

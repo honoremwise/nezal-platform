@@ -2,7 +2,7 @@ import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } fr
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { Api, BasketIn, Branch, Customer, Held, Pack, PayMethod, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
+import { Api, BasketIn, Branch, Customer, Held, Insurer, Pack, PayMethod, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -174,6 +174,18 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
                   </div>
                 }
               }
+              @if (session.modules().insurance && insurers().length) {
+                <div class="row">
+                  <select [(ngModel)]="insurerId" [ngModelOptions]="{ standalone: true }" (ngModelChange)="requote()" [attr.aria-label]="i18n.t('insurance.insurer')">
+                    <option value="">{{ i18n.t('insurance.none') }}</option>
+                    @for (ins of insurers(); track ins.id) { <option [value]="ins.id">{{ ins.name }} ({{ ins.coverage }}%)</option> }
+                  </select>
+                  @if (insurerId) {
+                    <input class="grow" [(ngModel)]="memberNumber" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('insurance.member_number')" maxlength="40">
+                    <input class="grow" [(ngModel)]="memberName" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('insurance.member_name')" maxlength="120">
+                  }
+                </div>
+              }
               <label class="check"><input type="checkbox" [(ngModel)]="delivery" [ngModelOptions]="{ standalone: true }" (ngModelChange)="requote()">{{ i18n.t('sell.delivery') }}</label>
               @if (delivery) {
                 <div class="row">
@@ -188,6 +200,10 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
                   @for (d of qt.discounts; track d.name) { <dt>{{ d.name }}</dt><dd class="plus">−{{ money(d.amount) }}</dd> }
                   @if (qt.delivery_fee) { <dt>{{ i18n.t('sell.delivery_fee') }}</dt><dd>{{ money(qt.delivery_fee) }}</dd> }
                   <dt class="muted">{{ i18n.t('sell.vat_included') }}</dt><dd class="muted">{{ money(qt.vat) }}</dd>
+                  @if (qt.insurer_share) {
+                    <dt>{{ i18n.t('insurance.insurer_pays') }}</dt><dd>{{ money(qt.insurer_share) }}</dd>
+                    <dt class="total">{{ i18n.t('insurance.patient_pays') }}</dt><dd class="total">{{ money(qt.patient_share ?? 0) }}</dd>
+                  }
                   <dt class="total">{{ i18n.t('sell.total') }}</dt><dd class="total">{{ money(qt.total) }}</dd>
                 </dl>
 
@@ -261,7 +277,15 @@ export class Sell implements OnInit {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private quoteTimer: ReturnType<typeof setTimeout> | undefined;
 
+  readonly insurers = signal<Insurer[]>([]);
+  insurerId = '';
+  memberNumber = '';
+  memberName = '';
+
   ngOnInit(): void {
+    if (this.session.modules().insurance) {
+      this.api.insurers().subscribe((rows) => this.insurers.set(rows.filter((i) => i.is_active)));
+    }
     this.api.branches().subscribe((rows) => {
       this.branches.set(rows.filter((b) => b.is_active));
       this.branchId = this.branches()[0]?.id ?? '';
@@ -439,7 +463,18 @@ export class Sell implements OnInit {
     if (!q) return;
     // A scanned barcode: the product's own, or a pack's ("Crate of 12").
     this.api.scan(q, this.branchId).subscribe({
-      next: (found) => this.add(found.product, found.pack),
+      next: (found) => {
+        if (found.weighed && found.quantity) {
+          // A weighed item: its own line with the weight from the scale label.
+          this.items.push({ product: found.product, pack: null, quantity: Number(found.quantity), prescription_number: '', prescriber: '' });
+          this.q = '';
+          this.results.set([]);
+          this.requote();
+          this.focus();
+        } else {
+          this.add(found.product, found.pack);
+        }
+      },
       error: () => this.addBySearch(q),
     });
   }
@@ -497,6 +532,9 @@ export class Sell implements OnInit {
       })),
       coupon_code: this.couponCode.trim() || null,
       customer_id: this.customer()?.id ?? null,
+      insurer_id: this.insurerId || null,
+      member_number: this.insurerId ? this.memberNumber.trim() || null : null,
+      member_name: this.insurerId ? this.memberName.trim() || null : null,
       customer_name: this.customerName.trim() || null,
       customer_phone: this.customerPhone.trim() || null,
       delivery_fee: this.delivery ? Math.round(Number(this.deliveryFee) || 0) : 0,
@@ -519,7 +557,7 @@ export class Sell implements OnInit {
           this.quote.set(q);
           // Cash covers the whole total unless the cashier changed the payment.
           if (this.pays.length === 1 && (first || this.pays[0].amount === null || this.pays[0].method === 'cash')) {
-            this.pays[0].amount = q.total;
+            this.pays[0].amount = q.patient_share ?? q.total;
           }
         },
         error: (err) => this.fail(err),
@@ -558,6 +596,9 @@ export class Sell implements OnInit {
     this.customerName = '';
     this.customerPhone = '';
     this.customer.set(null);
+    this.insurerId = '';
+    this.memberNumber = '';
+    this.memberName = '';
     this.customerQ = '';
     this.customerResults.set([]);
     this.newCustomer = false;

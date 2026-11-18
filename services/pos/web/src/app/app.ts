@@ -26,6 +26,14 @@ import { Session } from './core/session';
         <a routerLink="/sell" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 8h4"/></svg></span>{{ i18n.t('nav.sell') }}
         </a>
+        @if (session.modules().restaurant) {
+        <a routerLink="/tables" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 10h18M6 10v10M18 10v10M8 6h8"/></svg></span>{{ i18n.t('nav.tables') }}
+        </a>
+        <a routerLink="/kitchen" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 13a6 6 0 0 1 12 0Z"/><path d="M4 17h16M12 4v3"/></svg></span>{{ i18n.t('nav.kitchen') }}
+        </a>
+        }
         <a routerLink="/sales" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.sales') }}
         </a>
@@ -41,6 +49,14 @@ import { Session } from './core/session';
         @if (session.canManage()) {
         <a routerLink="/reports" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
+        </a>
+        @if (session.modules().insurance) {
+        <a routerLink="/insurance" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="M12 9v6M9 12h6"/></svg></span>{{ i18n.t('nav.insurance') }}
+        </a>
+        }
+        <a routerLink="/labels" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg></span>{{ i18n.t('nav.labels') }}
         </a>
         <a routerLink="/coupons" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3Z"/><path d="M14 4v12"/></svg></span>{{ i18n.t('nav.coupons') }}

@@ -4,7 +4,8 @@ import { Observable, catchError, throwError } from 'rxjs';
 
 export interface Me {
   user: { id: string; name: string; email: string; locale: string };
-  business: { id: string; name: string; slug: string; currency: string };
+  business: { id: string; name: string; slug: string; currency: string;
+              modules?: { insurance: boolean; restaurant: boolean; scale: boolean } };
   role: 'owner' | 'admin' | 'member';
   can_manage: boolean;
 }
@@ -32,6 +33,8 @@ export interface Product {
   tracks_lots: boolean;
   is_active: boolean;
   reorder_level: string | null;
+  plu: string | null;
+  kitchen: boolean;
   shelves: { branch_id: string; branch: string; shelf: string }[];
   packs: Pack[];
 }
@@ -50,6 +53,10 @@ export interface ScheduledPrice {
 }
 export interface Prices {
   today: string; now: { branch_id: string; branch: string; price: number; gross: number }[]; prices: ScheduledPrice[];
+}
+
+export interface ScanResult {
+  product: Product; pack: Pack | null; gross: number; quantity?: string; weighed?: boolean; label_price?: number;
 }
 
 export interface Customer {
@@ -118,23 +125,27 @@ export interface BasketLineIn {
 export interface BasketIn {
   branch_id: string; lines: BasketLineIn[]; coupon_code?: string | null; customer_id?: string | null; customer_name?: string | null;
   customer_phone?: string | null; delivery_fee?: number; delivery_address?: string | null;
+  insurer_id?: string | null; member_number?: string | null; member_name?: string | null;
 }
-export type PayMethod = 'cash' | 'momo' | 'card' | 'account';
+export type PayMethod = 'cash' | 'momo' | 'card' | 'account' | 'insurance';
 export interface PaymentIn { method: PayMethod; amount: number; reference?: string | null }
 
 export interface QuoteLine {
   product_id: string; name: string; sku: string; unit: string; quantity: string; unit_price: number; gross: number;
   discount: number; total: number; vat: number; vat_class: string; needs_prescription?: boolean;
   tracks_lots?: boolean; shelf?: string | null; prescription_number?: string | null; prescriber?: string | null;
-  vat_rate?: number; pack_id?: string | null; pack_name?: string | null; base_quantity?: string; packs?: string | null;
+  vat_rate?: number; coverage?: number; insurer_share?: number; pack_id?: string | null; pack_name?: string | null; base_quantity?: string; packs?: string | null;
 }
 export interface Quote {
   lines: QuoteLine[]; discounts: { name: string; code: string | null; amount: number }[];
   subtotal: number; discount: number; delivery_fee: number; vat: number; total: number;
+  insurer_share?: number; patient_share?: number;
 }
 export interface Sale extends Quote {
   id: string; number: string; branch_id: string; branch: string; user_name: string; created_at: string;
-  customer_id: string | null; customer_name: string | null; customer_phone: string | null; delivery_address: string | null;
+  customer_id: string | null; customer_name: string | null;
+  insurer_id?: string | null; insurer?: string | null; member_number?: string | null; member_name?: string | null;
+  bill_id?: string | null; insurer_share?: number; patient_share?: number; customer_phone: string | null; delivery_address: string | null;
   paid: number; change: number; note: string | null;
   payments: { method: string; amount: number; reference: string | null }[];
   business?: BusinessProfile;
@@ -154,6 +165,51 @@ export interface Delivery {
 export interface BusinessProfile {
   id: string; name: string; slug: string; currency: string; tin: string | null; vat_registered: boolean;
   address: string | null; phone: string | null; receipt_header: string | null; receipt_footer: string | null;
+  insurance_enabled: boolean; restaurant_enabled: boolean; scale_enabled: boolean; scale_prefix: string;
+  scale_mode: 'weight' | 'price';
+}
+
+export interface Insurer { id: string; name: string; coverage: number; listed_only: boolean; tin: string | null;
+                           phone: string | null; is_active: boolean }
+export type InsurerInput = Omit<Insurer, 'id'>;
+export interface InsurerTerms { product_id: string; name: string; sku: string; coverage: number | null; tariff: number | null;
+                                price: number; tariff_gross: number | null }
+export interface ClaimSaleRow {
+  id: string; number: string; created_at: string; branch: string; member_number: string | null; member_name: string | null;
+  total: number; insurer_share: number; patient_share: number;
+  lines: { name: string; quantity: string; total: number; coverage: number; insurer_share: number;
+           prescription_number: string | null; prescriber: string | null }[];
+}
+export interface Claim {
+  id: string; number: string; insurer_id: string; insurer: string; from: string; to: string;
+  status: 'draft' | 'sent' | 'paid'; total: number; paid_amount: number | null; paid_reference: string | null;
+  rejected: number | null; note: string | null; user_name: string; created_at: string; sent_at: string | null;
+  paid_at: string | null; sales?: ClaimSaleRow[];
+}
+
+export interface BillSummary {
+  id: string; label: string | null; guests: number; opened_by: string; created_at: string; items: number; waiting: number;
+  table: string | null; table_id: string | null;
+}
+export interface DiningTable { id: string; branch_id: string; name: string; seats: number; is_active: boolean; bill: BillSummary | null }
+export interface BillItem {
+  id: string; product_id: string; name: string; pack_id: string | null; pack_name: string | null; quantity: string;
+  paid_quantity: string; remaining: string; note: string | null; status: 'new' | 'sent' | 'void'; kitchen: boolean;
+  void_reason: string | null; added_by: string; unit_price: number | null; due: number;
+}
+export interface Bill extends Omit<BillSummary, 'items'> {
+  branch_id: string; status: 'open' | 'closed' | 'cancelled'; closed_at: string | null; items: BillItem[]; due: number;
+  sales: { id: string; number: string; total: number; created_at: string }[]; ticket?: number | null;
+}
+export interface KitchenTicket {
+  id: string; number: number; status: 'new' | 'ready' | 'done'; created_at: string; ready_at: string | null;
+  user_name: string; table: string | null; label: string | null;
+  items: { name: string; pack_name: string | null; quantity: string; note: string | null; void: boolean }[];
+}
+export interface RecipeLine { ingredient_id: string; name: string; unit: string; quantity: string }
+export interface ShelfLabel {
+  product_id: string; name: string; sku: string; barcode: string | null; plu: string | null; unit: string; gross: number;
+  per: { unit: string; price: number } | null; vat_class: string; packs: { name: string; gross: number; barcode: string | null }[];
 }
 
 export interface CreditNote {
@@ -365,8 +421,8 @@ export class Api {
   updatePack(productId: string, packId: string, data: PackInput): Observable<Pack> {
     return this.http.patch<Pack>(`/api/products/${productId}/packs/${packId}`, data);
   }
-  scan(code: string, branchId: string): Observable<{ product: Product; pack: Pack | null; gross: number }> {
-    return this.http.get<{ product: Product; pack: Pack | null; gross: number }>('/api/scan', { params: { code, branch_id: branchId } });
+  scan(code: string, branchId: string): Observable<ScanResult> {
+    return this.http.get<ScanResult>('/api/scan', { params: { code, branch_id: branchId } });
   }
   prices(productId: string): Observable<Prices> {
     return this.http.get<Prices>(`/api/products/${productId}/prices`);
@@ -412,6 +468,103 @@ export class Api {
   }
   discardHeld(id: string): Observable<void> {
     return this.http.delete<void>(`/api/held/${id}`);
+  }
+
+  insurers(): Observable<Insurer[]> {
+    return this.http.get<Insurer[]>('/api/insurers');
+  }
+  createInsurer(data: InsurerInput): Observable<Insurer> {
+    return this.http.post<Insurer>('/api/insurers', data);
+  }
+  updateInsurer(id: string, data: InsurerInput): Observable<Insurer> {
+    return this.http.patch<Insurer>(`/api/insurers/${id}`, data);
+  }
+  insurerTerms(id: string): Observable<InsurerTerms[]> {
+    return this.http.get<InsurerTerms[]>(`/api/insurers/${id}/products`);
+  }
+  setInsurerTerms(id: string, productId: string, data: { coverage: number | null; tariff: number | null }): Observable<InsurerTerms> {
+    return this.http.put<InsurerTerms>(`/api/insurers/${id}/products/${productId}`, data);
+  }
+  removeInsurerTerms(id: string, productId: string): Observable<void> {
+    return this.http.delete<void>(`/api/insurers/${id}/products/${productId}`);
+  }
+  unclaimed(insurerId: string, from: string, to: string): Observable<{ from: string; to: string; sales: ClaimSaleRow[]; total: number }> {
+    return this.http.get<{ from: string; to: string; sales: ClaimSaleRow[]; total: number }>('/api/insurance/unclaimed',
+      { params: { insurer_id: insurerId, from, to } });
+  }
+  claims(): Observable<Claim[]> {
+    return this.http.get<Claim[]>('/api/insurance/claims');
+  }
+  claim(id: string): Observable<Claim> {
+    return this.http.get<Claim>(`/api/insurance/claims/${id}`);
+  }
+  createClaim(data: { insurer_id: string; from: string; to: string; note?: string | null }): Observable<Claim> {
+    return this.http.post<Claim>('/api/insurance/claims', data);
+  }
+  sendClaim(id: string): Observable<Claim> {
+    return this.http.post<Claim>(`/api/insurance/claims/${id}/send`, {});
+  }
+  claimPaid(id: string, amount: number, reference: string | null): Observable<Claim> {
+    return this.http.post<Claim>(`/api/insurance/claims/${id}/paid`, { amount, reference });
+  }
+
+  tables(branchId: string): Observable<DiningTable[]> {
+    return this.http.get<DiningTable[]>('/api/tables', { params: { branch_id: branchId } });
+  }
+  createTable(data: { branch_id: string; name: string; seats: number; is_active: boolean }): Observable<DiningTable> {
+    return this.http.post<DiningTable>('/api/tables', data);
+  }
+  updateTable(id: string, data: { branch_id: string; name: string; seats: number; is_active: boolean }): Observable<DiningTable> {
+    return this.http.patch<DiningTable>(`/api/tables/${id}`, data);
+  }
+  bills(branchId: string): Observable<BillSummary[]> {
+    return this.http.get<BillSummary[]>('/api/bills', { params: { branch_id: branchId } });
+  }
+  openBill(data: { branch_id: string; table_id: string | null; label: string | null; guests: number }): Observable<Bill> {
+    return this.http.post<Bill>('/api/bills', data);
+  }
+  bill(id: string): Observable<Bill> {
+    return this.http.get<Bill>(`/api/bills/${id}`);
+  }
+  addBillItems(id: string, items: { product_id: string; pack_id?: string | null; quantity: string; note?: string | null }[]): Observable<Bill> {
+    return this.http.post<Bill>(`/api/bills/${id}/items`, { items });
+  }
+  changeBillItem(id: string, itemId: string, quantity: string, note: string | null): Observable<Bill> {
+    return this.http.patch<Bill>(`/api/bills/${id}/items/${itemId}`, { quantity, note });
+  }
+  voidBillItem(id: string, itemId: string, reason: string | null): Observable<Bill> {
+    return this.http.post<Bill>(`/api/bills/${id}/items/${itemId}/void`, { reason });
+  }
+  sendBill(id: string): Observable<Bill> {
+    return this.http.post<Bill>(`/api/bills/${id}/send`, {});
+  }
+  moveBill(id: string, tableId: string): Observable<Bill> {
+    return this.http.post<Bill>(`/api/bills/${id}/move`, { table_id: tableId });
+  }
+  cancelBill(id: string, reason: string | null): Observable<Bill> {
+    return this.http.post<Bill>(`/api/bills/${id}/cancel`, { reason });
+  }
+  payBill(id: string, data: { id: string; items: { item_id: string; quantity: string }[]; payments: PaymentIn[];
+                              customer_id?: string | null; coupon_code?: string | null }): Observable<{ sale: Sale; bill: Bill }> {
+    return this.http.post<{ sale: Sale; bill: Bill }>(`/api/bills/${id}/pay`, data);
+  }
+  kitchen(branchId: string): Observable<KitchenTicket[]> {
+    return this.http.get<KitchenTicket[]>('/api/kitchen', { params: { branch_id: branchId } });
+  }
+  ticketStatus(id: string, status: 'ready' | 'done'): Observable<KitchenTicket> {
+    return this.http.post<KitchenTicket>(`/api/kitchen/${id}/${status}`, {});
+  }
+  recipe(productId: string): Observable<RecipeLine[]> {
+    return this.http.get<RecipeLine[]>(`/api/products/${productId}/recipe`);
+  }
+  setRecipe(productId: string, lines: { ingredient_id: string; quantity: string }[]): Observable<RecipeLine[]> {
+    return this.http.put<RecipeLine[]>(`/api/products/${productId}/recipe`, { lines });
+  }
+  labels(branchId: string, productIds: string[], categoryId: string): Observable<ShelfLabel[]> {
+    let params = new HttpParams().set('branch_id', branchId);
+    if (productIds.length) params = params.set('product_ids', productIds.join(','));
+    else if (categoryId) params = params.set('category_id', categoryId);
+    return this.http.get<ShelfLabel[]>('/api/labels', { params });
   }
 
   dashboard(branchId: string): Observable<Dashboard> {

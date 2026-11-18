@@ -11,6 +11,12 @@ export class Session {
   readonly me = signal<Me | null>(null);
   readonly canManage = computed(() => this.me()?.can_manage ?? false);
   readonly currency = computed(() => this.me()?.business.currency ?? 'RWF');
+  readonly modules = computed(() => this.me()?.business.modules ?? { insurance: false, restaurant: false, scale: false });
+
+  /** After the business details change (modules switched on or off). */
+  reload(): void {
+    this.load();
+  }
 
   load(): void {
     this.api.me().subscribe((me) => {

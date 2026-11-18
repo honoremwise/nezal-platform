@@ -11,7 +11,8 @@ const VAT = ['B', 'A', 'C', 'D'];
 
 function blank(): ProductInput {
   return { sku: '', barcode: '', name: '', category_id: null, unit: 'piece', price: 0, price_includes_vat: true,
-           vat_class: 'B', needs_prescription: false, tracks_lots: false, is_active: true, reorder_level: null };
+           vat_class: 'B', needs_prescription: false, tracks_lots: false, is_active: true, reorder_level: null,
+           plu: null, kitchen: false };
 }
 
 @Component({
@@ -75,6 +76,13 @@ function blank(): ProductInput {
               <span>{{ i18n.t('products.lots') }}<small class="muted">{{ i18n.t('products.lots_hint') }}</small></span></label>
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active"><span>{{ i18n.t('products.active') }}</span></label>
           </div>
+          @if (session.modules().scale) {
+            <label [class.bad]="badField() === 'plu'">{{ i18n.t('products.plu') }}<input name="plu" [(ngModel)]="form.plu" maxlength="5" inputmode="numeric" [placeholder]="i18n.t('products.plu_hint')"></label>
+          }
+          @if (session.modules().restaurant) {
+            <label class="check"><input type="checkbox" name="kitchen" [(ngModel)]="form.kitchen">
+              <span>{{ i18n.t('products.kitchen') }}<small class="muted">{{ i18n.t('products.kitchen_hint') }}</small></span></label>
+          }
           <label>{{ i18n.t('products.reorder_level') }}<input name="reorder" type="number" min="0" step="any" [(ngModel)]="reorder" [placeholder]="i18n.t('products.reorder_hint')"></label>
           <fieldset class="shelves">
             <legend>{{ i18n.t('products.shelves') }} <small class="muted">{{ i18n.t('products.shelves_hint') }}</small></legend>
@@ -210,7 +218,7 @@ export class Products implements OnInit {
   save(): void {
     const id = this.editing();
     const data: ProductInput = { ...this.form, price: Math.round(Number(this.form.price) || 0),
-                                 barcode: this.form.barcode?.trim() || null,
+                                 barcode: this.form.barcode?.trim() || null, plu: this.form.plu?.trim() || null,
                                  reorder_level: this.reorder === null || String(this.reorder) === '' ? null : String(this.reorder) };
     const shelves = Object.fromEntries(this.branches().map((b) => [b.id, (this.shelfFor[b.id] ?? '').trim()]));
     const call = (id ? this.api.updateProduct(id, data) : this.api.createProduct(data)).pipe(

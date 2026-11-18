@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, BusinessProfile, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
 
 @Component({
   selector: 'pos-settings',
@@ -25,12 +26,35 @@ import { I18n } from '../core/i18n';
         </div>
         <p class="muted small">{{ i18n.t('settings.name_hint') }}</p>
       </section>
+      <section class="panel">
+        <h2>{{ i18n.t('modules.title') }}</h2>
+        <p class="muted small">{{ i18n.t('modules.lead') }}</p>
+        <div class="checks">
+          <label class="check"><input type="checkbox" [(ngModel)]="f.insurance_enabled">
+            <span>{{ i18n.t('modules.insurance') }}<small class="muted">{{ i18n.t('modules.insurance_hint') }}</small></span></label>
+          <label class="check"><input type="checkbox" [(ngModel)]="f.restaurant_enabled">
+            <span>{{ i18n.t('modules.restaurant') }}<small class="muted">{{ i18n.t('modules.restaurant_hint') }}</small></span></label>
+          <label class="check"><input type="checkbox" [(ngModel)]="f.scale_enabled">
+            <span>{{ i18n.t('modules.scale') }}<small class="muted">{{ i18n.t('modules.scale_hint') }}</small></span></label>
+        </div>
+        @if (f.scale_enabled) {
+          <div class="grid">
+            <label>{{ i18n.t('modules.scale_prefix') }}<input [(ngModel)]="f.scale_prefix" maxlength="2" pattern="[0-9]{1,2}">
+              <small class="muted">{{ i18n.t('modules.scale_prefix_hint') }}</small></label>
+            <label>{{ i18n.t('modules.scale_mode') }}
+              <select [(ngModel)]="f.scale_mode"><option value="weight">{{ i18n.t('modules.scale_weight') }}</option>
+                <option value="price">{{ i18n.t('modules.scale_price') }}</option></select></label>
+          </div>
+        }
+        <div class="actions"><button type="button" class="btn" (click)="save(f)">{{ i18n.t('common.save') }}</button></div>
+      </section>
     }
   `,
 })
 export class Settings implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
+  private session = inject(Session);
   readonly form = signal<BusinessProfile | null>(null);
   readonly notice = signal('');
   readonly error = signal('');
@@ -45,6 +69,7 @@ export class Settings implements OnInit {
         this.form.set(b);
         this.error.set('');
         this.notice.set(this.i18n.t('common.saved'));
+        this.session.reload();
       },
       error: (err) => {
         this.notice.set('');
