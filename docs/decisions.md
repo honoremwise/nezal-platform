@@ -32,3 +32,11 @@ Nezal is sold as SaaS. A business can use one application or several: WMS + POS,
 - The sign-in token names the applications the organization may use; each application refuses an organization that is not subscribed, and the home page shows only the subscribed ones.
 - Every application works on its own. When a business has two that overlap (POS purchasing and Procurement, HR employees and Asset management assignees), they cooperate through events and APIs, never by sharing tables. "Standalone first, better together."
 - People and organizations live only in the identity service; applications keep their own copies of what they need, updated by events.
+
+## 10. Each business gets its own address per application (18 Nov 2026)
+`<business>.<application>.nezal.com`, for example `kasha.hr.nezal.com` and `kasha.pos.nezal.com`.
+- Every organization has a unique short name (slug), chosen at sign-up, lower-case letters, digits and hyphens; reserved names (www, api, account, mail, admin…) are refused.
+- The address only picks the business (its logo, its sign-in page); permission still comes from the token. An application refuses a token whose organization does not match the address, so a Kasha user cannot open another business's address.
+- Sign-in stays at one place, `account.nezal.com`, which sends the person back to the address they came from. One sign-in then works for all of a business's applications.
+- HTTPS: one wildcard certificate per application (`*.hr.nezal.com`, `*.pos.nezal.com`), issued by DNS challenge, so the DNS provider must be one Caddy supports. Locally: `kasha.hr.localhost`.
+- Later, a large customer may bring its own address (`hr.kasha.rw`) pointing at ours.
