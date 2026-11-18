@@ -194,5 +194,8 @@
   "team.applications_hint": "Ils ne voient et n'ouvrent que celles-ci. Les propriétaires ouvrent toutes les applications.",
   "team.all_applications": "Toutes les applications",
   "team.notice.applications": "Applications enregistrées.",
-  "team.error.no_application": "Choisissez au moins une application."
+  "team.error.no_application": "Choisissez au moins une application.",
+  "signout.title": "Se déconnecter de Nezal ?",
+  "signout.lead": "Vous avez quitté l'application, {name}. Déconnectez-vous ici pour que personne d'autre n'utilise votre compte sur cet appareil.",
+  "signout.back": "Rester connecté"
 }

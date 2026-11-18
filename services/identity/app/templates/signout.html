@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ t("common.sign_out") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("signout.title") }}</h1>
+      <p class="lead">{{ t("signout.lead", name=user.full_name) }}</p>
+    </div>
+  </div>
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="btn" autofocus>{{ t("common.sign_out") }}</button>
+  </form>
+  <p style="text-align:center"><a href="/home?stay=1">{{ t("signout.back") }}</a></p>
+</div>
+{% endblock %}

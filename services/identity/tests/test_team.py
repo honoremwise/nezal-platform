@@ -108,3 +108,14 @@ def test_people_see_and_open_only_the_applications_they_were_given(client, db):
     assert client.get("/authorize?" + urlencode(params), follow_redirects=False).status_code == 403
     pos = {**params, "client_id": "pos-web", "redirect_uri": "http://pos.umucyo-pharmacy.localhost/auth/callback"}
     assert client.get("/authorize?" + urlencode(pos), follow_redirects=False).status_code in (302, 303)
+
+
+def test_signing_out_from_an_application(client, db):
+    signed_in_as(client, db, "solo2@umucyo.rw")
+    page = client.get("/signout")
+    assert page.status_code == 200 and 'action="/logout"' in page.text
+    form = csrf_of(client, "/signout")
+    out = client.post("/logout", data={"csrf": form}, follow_redirects=False)
+    assert out.headers["location"].startswith("/login")
+    assert client.get("/home", follow_redirects=False).headers["location"].startswith("/login")
+    assert client.get("/signout", follow_redirects=False).headers["location"].startswith("/login")

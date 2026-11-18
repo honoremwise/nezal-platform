@@ -411,6 +411,16 @@ def home(request: Request, db: Session = Depends(get_db)):
                   bill=bill)
 
 
+@router.get("/signout")
+def signout_page(request: Request, db: Session = Depends(get_db)):
+    """Where an application's "sign out" lands: one click signs out of Nezal (a form, so another
+    site cannot sign people out behind their back)."""
+    session = current_session(request, db)
+    if session is None:
+        return redirect("/login?notice=signed_out")
+    return render(request, "signout.html", user=session.user)
+
+
 @router.post("/logout")
 def logout(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
     check_csrf(request, csrf)

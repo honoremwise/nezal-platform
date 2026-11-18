@@ -194,5 +194,8 @@
   "team.applications_hint": "They see and open only these. Owners open every application.",
   "team.all_applications": "All applications",
   "team.notice.applications": "Applications saved.",
-  "team.error.no_application": "Choose at least one application."
+  "team.error.no_application": "Choose at least one application.",
+  "signout.title": "Sign out of Nezal?",
+  "signout.lead": "You left the application, {name}. Sign out here so nobody else can use your account on this device.",
+  "signout.back": "Stay signed in"
 }

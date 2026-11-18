@@ -194,5 +194,8 @@
   "team.applications_hint": "Babona kandi bagafungura izi gusa. Ba nyir'ikigo bafungura porogaramu zose.",
   "team.all_applications": "Porogaramu zose",
   "team.notice.applications": "Porogaramu zabitswe.",
-  "team.error.no_application": "Hitamo nibura porogaramu imwe."
+  "team.error.no_application": "Hitamo nibura porogaramu imwe.",
+  "signout.title": "Gusohoka muri Nezal?",
+  "signout.lead": "Wavuye muri porogaramu, {name}. Sohoka hano kugira ngo hatagira undi ukoresha konti yawe kuri iki gikoresho.",
+  "signout.back": "Guma winjiye"
 }

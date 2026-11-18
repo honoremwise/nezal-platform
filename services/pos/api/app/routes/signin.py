@@ -91,6 +91,8 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
 
 @router.get("/logout")
 def logout():
-    response = RedirectResponse(f"{get_settings().identity_public_url}/home", 302)
+    # Signing out of the POS also signs out of Nezal (one click there), or the account page
+    # would sign the person straight back in.
+    response = RedirectResponse(f"{get_settings().identity_public_url}/signout", 302)
     response.delete_cookie(auth.SESSION_COOKIE, path="/")
     return response

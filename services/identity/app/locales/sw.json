@@ -194,5 +194,8 @@
   "team.applications_hint": "Wanaona na kufungua hizi tu. Wamiliki hufungua programu zote.",
   "team.all_applications": "Programu zote",
   "team.notice.applications": "Programu zimehifadhiwa.",
-  "team.error.no_application": "Chagua angalau programu moja."
+  "team.error.no_application": "Chagua angalau programu moja.",
+  "signout.title": "Kutoka Nezal?",
+  "signout.lead": "Umetoka kwenye programu, {name}. Toka hapa ili mtu mwingine asitumie akaunti yako kwenye kifaa hiki.",
+  "signout.back": "Endelea kuingia"
 }
