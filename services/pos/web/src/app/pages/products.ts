@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Api, Branch, Category, Product, ProductInput, problemCode, splitPrice } from '../core/api';
 import { switchMap, of } from 'rxjs';
 import { I18n } from '../core/i18n';
@@ -10,17 +11,20 @@ const VAT = ['B', 'A', 'C', 'D'];
 
 function blank(): ProductInput {
   return { sku: '', barcode: '', name: '', category_id: null, unit: 'piece', price: 0, price_includes_vat: true,
-           vat_class: 'B', needs_prescription: false, tracks_lots: false, is_active: true };
+           vat_class: 'B', needs_prescription: false, tracks_lots: false, is_active: true, reorder_level: null };
 }
 
 @Component({
   selector: 'pos-products',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('products.title') }}</h1></div>
       @if (session.canManage() && editing() === null) {
-        <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('products.new') }}</button>
+        <div class="row">
+          <a class="btn ghost" routerLink="/products/import">{{ i18n.t('import.title') }}</a>
+          <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('products.new') }}</button>
+        </div>
       }
     </div>
 
@@ -71,6 +75,7 @@ function blank(): ProductInput {
               <span>{{ i18n.t('products.lots') }}<small class="muted">{{ i18n.t('products.lots_hint') }}</small></span></label>
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active"><span>{{ i18n.t('products.active') }}</span></label>
           </div>
+          <label>{{ i18n.t('products.reorder_level') }}<input name="reorder" type="number" min="0" step="any" [(ngModel)]="reorder" [placeholder]="i18n.t('products.reorder_hint')"></label>
           <fieldset class="shelves">
             <legend>{{ i18n.t('products.shelves') }} <small class="muted">{{ i18n.t('products.shelves_hint') }}</small></legend>
             @for (b of branches(); track b.id) {
@@ -141,6 +146,7 @@ export class Products implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly branches = signal<Branch[]>([]);
   shelfFor: Record<string, string> = {};
+  reorder: number | null = null;
   /** null: no form; '': a new product; otherwise the id being edited. */
   readonly editing = signal<string | null>(null);
   readonly error = signal('');
@@ -188,10 +194,12 @@ export class Products implements OnInit {
       const { id, category, prices, shelves, ...input } = product;
       this.form = { ...input, barcode: input.barcode ?? '' };
       this.shelfFor = Object.fromEntries(shelves.map((sh) => [sh.branch_id, sh.shelf]));
+      this.reorder = input.reorder_level === null ? null : Number(input.reorder_level);
       this.editing.set(id);
     } else {
       this.form = blank();
       this.shelfFor = {};
+      this.reorder = null;
       this.editing.set('');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -200,7 +208,8 @@ export class Products implements OnInit {
   save(): void {
     const id = this.editing();
     const data: ProductInput = { ...this.form, price: Math.round(Number(this.form.price) || 0),
-                                 barcode: this.form.barcode?.trim() || null };
+                                 barcode: this.form.barcode?.trim() || null,
+                                 reorder_level: this.reorder === null || String(this.reorder) === '' ? null : String(this.reorder) };
     const shelves = Object.fromEntries(this.branches().map((b) => [b.id, (this.shelfFor[b.id] ?? '').trim()]));
     const call = (id ? this.api.updateProduct(id, data) : this.api.createProduct(data)).pipe(
       switchMap((saved) => (this.session.canManage() ? this.api.setShelves(saved.id, shelves) : of(saved))),

@@ -29,6 +29,9 @@ import { Session } from './core/session';
         <a routerLink="/sales" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.sales') }}
         </a>
+        <a routerLink="/returns" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></span>{{ i18n.t('nav.returns') }}
+        </a>
         <a routerLink="/deliveries" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h3l3-7h4l2 7M12 10l-2-4H7"/></svg></span>{{ i18n.t('nav.deliveries') }}
         </a>
@@ -40,7 +43,7 @@ import { Session } from './core/session';
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3Z"/><path d="M14 4v12"/></svg></span>{{ i18n.t('nav.coupons') }}
         </a>
         }
-        <a routerLink="/products" routerLinkActive="on">
+        <a routerLink="/products" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>{{ i18n.t('nav.products') }}
         </a>
         @if (session.canManage()) {
@@ -66,6 +69,9 @@ import { Session } from './core/session';
           <a [href]="accountUrl('/team')">
             <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.6c1.6.8 2.7 2.6 3 5.4"/></svg></span>{{ i18n.t('nav.team') }}
           </a>
+        <a routerLink="/settings" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span>{{ i18n.t('nav.settings') }}
+        </a>
         <a routerLink="/branches" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}
         </a>

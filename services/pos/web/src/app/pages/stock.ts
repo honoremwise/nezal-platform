@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { Api, Batch, Branch, Product, StockRow, newId, problemCode } from '../core/api';
+import { Alerts, Api, Batch, Branch, Product, StockRow, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -146,6 +146,24 @@ function line(): Line {
       </section>
     }
 
+    @if (alerts(); as al) {
+      @if (al.low.length || al.expiring.length) {
+        <section class="panel alerts">
+          <h2>{{ i18n.t('alerts.title') }}</h2>
+          @if (al.low.length) {
+            <p><strong>{{ i18n.t('alerts.low', { n: al.low.length }) }}</strong></p>
+            <ul class="plain">@for (l of al.low; track l.product_id) { <li>{{ l.name }} · <strong class="minus">{{ l.quantity }}</strong> / {{ l.reorder_level }}</li> }</ul>
+          }
+          @if (al.expiring.length) {
+            <p><strong>{{ i18n.t('alerts.expiring', { n: al.expiring.length, days: al.days }) }}</strong></p>
+            <ul class="plain">@for (e of al.expiring; track $index) {
+              <li>{{ e.name }} · {{ i18n.t('stock.batch') }} {{ e.batch }} · {{ e.quantity }} ·
+                <span [class.minus]="e.expired">{{ e.expired ? i18n.t('alerts.expired') : i18n.t('alerts.days_left', { n: e.days_left }) }}</span></li>
+            }</ul>
+          }
+        </section>
+      }
+    }
     <section class="panel">
       <div class="row">
         <select [(ngModel)]="branchId" (ngModelChange)="reload()" [attr.aria-label]="i18n.t('stock.branch')">
@@ -201,6 +219,7 @@ export class Stock implements OnInit {
   readonly branches = signal<Branch[]>([]);
   readonly products = signal<Product[]>([]);
   readonly rows = signal<StockRow[]>([]);
+  readonly alerts = signal<Alerts | null>(null);
   readonly mode = signal<Mode | null>(null);
   readonly target = signal<StockRow | null>(null);
   readonly error = signal('');
@@ -233,6 +252,7 @@ export class Stock implements OnInit {
   reload(): void {
     if (!this.branchId) return;
     this.api.stock({ branch_id: this.branchId, q: this.q.trim() }).subscribe((rows) => this.rows.set(rows));
+    this.api.alerts(this.branchId).subscribe((a) => this.alerts.set(a));
   }
 
   search(): void {

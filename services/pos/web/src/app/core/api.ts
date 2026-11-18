@@ -31,6 +31,7 @@ export interface Product {
   needs_prescription: boolean;
   tracks_lots: boolean;
   is_active: boolean;
+  reorder_level: string | null;
   shelves: { branch_id: string; branch: string; shelf: string }[];
 }
 
@@ -96,8 +97,9 @@ export interface Sale extends Quote {
   customer_name: string | null; customer_phone: string | null; delivery_address: string | null;
   paid: number; change: number; note: string | null;
   payments: { method: string; amount: number; reference: string | null }[];
-  business?: { name: string; currency: string };
+  business?: BusinessProfile;
   delivery?: Delivery | null;
+  returns?: CreditNote[];
 }
 export type DeliveryStatus = 'waiting' | 'on_the_way' | 'delivered' | 'failed';
 export interface Rider { id: string; name: string; phone: string | null; is_active: boolean }
@@ -107,6 +109,32 @@ export interface Delivery {
   note: string | null; rider_id: string | null; rider: string | null; rider_phone: string | null;
   created_at: string; out_at: string | null; done_at: string | null; items: number;
   events?: { status: DeliveryStatus; rider: string | null; note: string | null; user_name: string; at: string }[];
+}
+
+export interface BusinessProfile {
+  id: string; name: string; slug: string; currency: string; tin: string | null; vat_registered: boolean;
+  address: string | null; phone: string | null; receipt_header: string | null; receipt_footer: string | null;
+}
+
+export interface CreditNote {
+  id: string; number: string; status: 'pending' | 'approved' | 'rejected'; sale_id: string; sale_number: string;
+  branch: string; reason: string; restock: boolean; refund_method: string; refund_reference: string | null;
+  total: number; vat: number; requested_by: string; decided_by: string | null; decided_at: string | null;
+  decision_note: string | null; created_at: string; lines: { name: string; quantity: string; amount: number; vat: number }[];
+}
+export interface Returnable {
+  sale_line_id: string; product_id: string; name: string; unit: string; sold: string; returned: string;
+  remaining: string; unit_refund: number;
+}
+export interface ImportResult {
+  saved: boolean; rows: number; created?: number; updated?: number; would_create?: number; would_update?: number;
+  errors: { row: number; field: string; code: string }[];
+}
+export interface Alerts {
+  days: number;
+  low: { product_id: string; name: string; sku: string; unit: string; quantity: string; reorder_level: string }[];
+  expiring: { product_id: string; name: string; sku: string; batch: string; expires_on: string; days_left: number;
+              quantity: string; expired: boolean }[];
 }
 
 export interface SaleRow {
@@ -330,6 +358,32 @@ export class Api {
   }
   updateDelivery(id: string, data: { status?: DeliveryStatus; rider_id?: string; note?: string }): Observable<Delivery> {
     return this.http.post<Delivery>(`/api/deliveries/${id}`, data);
+  }
+
+  business(): Observable<BusinessProfile> {
+    return this.http.get<BusinessProfile>('/api/business');
+  }
+  saveBusiness(data: Partial<BusinessProfile>): Observable<BusinessProfile> {
+    return this.http.put<BusinessProfile>('/api/business', data);
+  }
+  returnable(saleId: string): Observable<Returnable[]> {
+    return this.http.get<Returnable[]>(`/api/sales/${saleId}/returnable`);
+  }
+  createReturn(data: { id: string; sale_id: string; reason: string; restock: boolean; refund_method: string;
+                       refund_reference?: string | null; lines: { sale_line_id: string; quantity: string }[] }): Observable<CreditNote> {
+    return this.http.post<CreditNote>('/api/returns', data);
+  }
+  returns(status: string): Observable<CreditNote[]> {
+    return this.http.get<CreditNote[]>('/api/returns', { params: { status } });
+  }
+  decideReturn(id: string, decision: 'approve' | 'reject', note?: string): Observable<CreditNote> {
+    return this.http.post<CreditNote>(`/api/returns/${id}/${decision}`, { note });
+  }
+  importProducts(csv: string, save: boolean): Observable<ImportResult> {
+    return this.http.post<ImportResult>(`/api/products/import?dry_run=${!save}`, csv, { headers: { 'Content-Type': 'text/csv' } });
+  }
+  alerts(branchId: string, days = 60): Observable<Alerts> {
+    return this.http.get<Alerts>('/api/stock/alerts', { params: { branch_id: branchId, days } });
   }
 
   coupons(): Observable<Coupon[]> {

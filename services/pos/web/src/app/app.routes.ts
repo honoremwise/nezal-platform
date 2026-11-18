@@ -15,6 +15,9 @@ import { Receipt } from './pages/receipt';
 import { Coupons } from './pages/coupons';
 import { Reports } from './pages/reports';
 import { Deliveries } from './pages/deliveries';
+import { Returns } from './pages/returns';
+import { Settings } from './pages/settings';
+import { ImportProducts } from './pages/import';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -25,6 +28,9 @@ export const routes: Routes = [
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'deliveries', component: Deliveries },
   { path: 'products', component: Products },
+  { path: 'products/import', component: ImportProducts, canActivate: [managersOnly] },
+  { path: 'returns', component: Returns },
+  { path: 'settings', component: Settings, canActivate: [managersOnly] },
   { path: 'categories', component: Categories, canActivate: [managersOnly] },
   { path: 'stock', component: Stock },
   { path: 'stock/history', component: History },
