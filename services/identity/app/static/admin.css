@@ -114,7 +114,7 @@ table.tiers input { height: 38px; }
 .pill.active, .pill.set_up { background: var(--green-soft); color: var(--green-dark); }
 .pill.trial, .pill.new { background: #EEF0FD; color: #3B3FB0; }
 .pill.suspended, .pill.ended, .pill.cancelled, .pill.declined, .pill.past_due { background: var(--danger-soft); color: var(--danger); }
-.form-panel { max-width: 820px; }
+.form-panel { max-width: 980px; }
 .inline-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .inline-grid .field { flex: 1 1 160px; }
 .inline-grid .field.grow { flex: 3 1 320px; }
@@ -141,3 +141,9 @@ form.danger-zone { align-items: flex-start; max-width: 820px; }
 .price-rows.single table.tiers { max-width: 320px; }
 .tiers input[readonly] { background: #F4F6FA; color: #475467; }
 [hidden] { display: none !important; }
+.total-cell { font-size: 13px; color: #475467; white-space: nowrap; vertical-align: middle !important; }
+.calc { margin-top: 8px; padding: 16px; border-radius: 14px; background: #F4F6FA; display: flex; flex-direction: column; gap: 8px; }
+.calc label { font-size: 14px; font-weight: 500; }
+.calc-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.calc-row input { width: 140px; }
+.calc output { font: 700 20px "Space Grotesk", Inter, sans-serif; color: var(--ink); }

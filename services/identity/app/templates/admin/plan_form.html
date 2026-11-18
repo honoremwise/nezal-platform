@@ -24,17 +24,26 @@
     <p class="hint" data-mode="per_business">One price for the whole business, whatever its number of users.</p>
     <p class="hint" data-mode="per_user_range">Each amount is a price per user. Fill in where each range ends; the next one starts right after, and its users pay its price (like tax brackets: with 1–10 at 10,000 and 11+ at 8,000, 15 users pay 10 × 10,000 + 5 × 8,000 = 140,000). Leave the last "To users" empty for "or more".</p>
     <table class="data tiers">
-      <thead><tr><th class="range">From users</th><th class="range">To users</th><th><span data-mode="per_business">Price</span><span data-mode="per_user_range">Price per user</span></th></tr></thead>
+      <thead><tr><th class="range">From users</th><th class="range">To users</th><th><span data-mode="per_business">Price</span><span data-mode="per_user_range">Price per user</span></th><th class="range">Total at that size</th></tr></thead>
       <tbody>
       {% for row in rows %}
       <tr>
         <td class="range"><input aria-label="From users, line {{ loop.index }}" name="min_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.min }}"></td>
         <td class="range"><input aria-label="To users, line {{ loop.index }}" name="max_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.max }}"></td>
         <td><input aria-label="Amount, line {{ loop.index }}" name="amount_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.amount }}"></td>
+        <td class="range total-cell" data-total></td>
       </tr>
       {% endfor %}
       </tbody>
     </table>
+    <div class="calc" data-calc hidden>
+      <label for="calc-users">Try it: number of users</label>
+      <div class="calc-row">
+        <input id="calc-users" type="number" min="1" step="1" value="15">
+        <output id="calc-total" for="calc-users"></output>
+      </div>
+      <p class="hint" id="calc-breakdown"></p>
+    </div>
   </fieldset>
   <div class="grid2">
     <label class="check"><input type="checkbox" name="is_public" {% if form.is_public %}checked{% endif %}>Show on the public page</label>

@@ -4,8 +4,16 @@
   var box = document.querySelector(".price-rows");
   if (!model || !box) return;
   var rows = Array.prototype.slice.call(box.querySelectorAll("tbody tr"));
+  var currency = document.getElementById("currency");
+  var period = document.getElementById("period");
+  var calc = box.querySelector("[data-calc]");
+  var calcUsers = document.getElementById("calc-users");
+  var calcTotal = document.getElementById("calc-total");
+  var calcBreakdown = document.getElementById("calc-breakdown");
 
   function field(row, kind) { return row.querySelector('input[name^="' + kind + '_"]'); }
+  function num(input) { var v = input.value.trim(); return /^\d+$/.test(v) ? parseInt(v, 10) : null; }
+  function money(n) { return n.toLocaleString("en-US") + " " + (currency.value.trim().toUpperCase() || "RWF"); }
 
   // "From users" follows from the row above: 1 for the first row, then the previous "to" + 1.
   function fillFrom() {
@@ -13,21 +21,71 @@
       var from = field(row, "min");
       from.readOnly = true;
       if (i === 0) { from.value = "1"; return; }
-      var prevTo = field(rows[i - 1], "max").value.trim();
-      from.value = /^\d+$/.test(prevTo) ? String(parseInt(prevTo, 10) + 1) : "";
+      var prevTo = num(field(rows[i - 1], "max"));
+      from.value = prevTo === null ? "" : String(prevTo + 1);
     });
+  }
+
+  // The ranges as filled in so far: rows with a price, in order.
+  function tiers() {
+    var list = [];
+    for (var i = 0; i < rows.length; i++) {
+      var amount = num(field(rows[i], "amount"));
+      var low = num(field(rows[i], "min"));
+      if (amount === null || low === null) break;
+      list.push({ min: low, max: num(field(rows[i], "max")), amount: amount, row: rows[i] });
+      if (list[list.length - 1].max === null) break;  // open-ended: nothing after it counts
+    }
+    return list;
+  }
+
+  // Same rule as the server: one price per business, or each range's users at that range's price.
+  function priceFor(users, list) {
+    if (!list.length) return null;
+    if (model.value === "per_business") return { total: list[0].amount, parts: [] };
+    var total = 0, parts = [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (users < t.min) break;
+      var top = t.max === null ? users : Math.min(users, t.max);
+      var count = top - t.min + 1;
+      total += count * t.amount;
+      parts.push(count + " × " + t.amount.toLocaleString("en-US"));
+    }
+    return { total: total, parts: parts };
+  }
+
+  function update() {
+    var list = tiers();
+    var per = period.value === "year" ? "per year" : "per month";
+    rows.forEach(function (row) { row.querySelector("[data-total]").textContent = ""; });
+    list.forEach(function (t) {
+      var cell = t.row.querySelector("[data-total]");
+      cell.textContent = t.max === null ? "+ " + t.amount.toLocaleString("en-US") + " per extra user"
+                                        : t.max + " users: " + money(priceFor(t.max, list).total);
+    });
+    var users = Math.max(parseInt(calcUsers.value, 10) || 0, 0);
+    var result = users ? priceFor(users, list) : null;
+    calc.hidden = !list.length;
+    calcTotal.textContent = result ? money(result.total) + " " + per : "";
+    calcBreakdown.textContent = result && result.parts.length > 1 ? result.parts.join(" + ") + " = " + result.total.toLocaleString("en-US") : "";
   }
 
   // One price per business: only the first amount matters, so show only that.
   function showMode() {
-    var single = model.value === "per_business";
-    box.classList.toggle("single", single);
+    box.classList.toggle("single", model.value === "per_business");
     box.querySelectorAll("[data-mode]").forEach(function (el) {
       el.hidden = el.getAttribute("data-mode") !== model.value;
     });
+    update();
   }
 
-  rows.forEach(function (row) { field(row, "max").addEventListener("input", fillFrom); });
+  rows.forEach(function (row) {
+    field(row, "max").addEventListener("input", function () { fillFrom(); update(); });
+    field(row, "amount").addEventListener("input", update);
+  });
+  [calcUsers, currency].forEach(function (el) { el.addEventListener("input", update); });
+  period.addEventListener("change", update);
   model.addEventListener("change", showMode);
   fillFrom();
   showMode();
