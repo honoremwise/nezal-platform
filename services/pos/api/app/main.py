@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth
 from .config import get_settings
-from .routes import api, purchases, signin, stock
+from .routes import api, coupons, purchases, sales, signin, stock
 
 get_settings()  # refuse to start without a proper secret key
 
@@ -29,3 +29,5 @@ app.include_router(signin.router)
 app.include_router(api.router)
 app.include_router(stock.router)
 app.include_router(purchases.router)
+app.include_router(sales.router)
+app.include_router(coupons.router)

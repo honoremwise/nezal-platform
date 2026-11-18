@@ -36,7 +36,10 @@ NAMING = {
 
 # Tables that hold one business's data, protected by row-level security.
 TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements",
-                 "suppliers", "purchase_orders", "purchase_order_lines")
+                 "suppliers", "purchase_orders", "purchase_order_lines", "shifts", "sales", "sale_lines",
+                 "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves")
+PAYMENT_METHODS = ("cash", "momo", "card")
+COUPON_KINDS = ("percent", "amount", "buy_get")
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
 VAT_CLASSES = ("A", "B", "C", "D")
@@ -44,7 +47,7 @@ VAT_RATES = {"A": 0, "B": 18, "C": 0, "D": 0}  # percent
 UNITS = ("piece", "box", "pack", "bottle", "kg", "g", "l", "ml", "m", "service")
 # Counted, never split: quantities in these units are whole numbers.
 WHOLE_UNITS = ("piece", "box", "pack", "bottle", "service")
-STOCK_KINDS = ("receive", "adjust", "transfer", "count")
+STOCK_KINDS = ("receive", "adjust", "transfer", "count", "sale")
 ADJUST_REASONS = ("damaged", "expired", "lost", "found", "correction", "other")
 PO_STATUSES = ("draft", "ordered", "partly_received", "received", "cancelled")
 QUANTITY = Numeric(14, 3)
@@ -146,6 +149,7 @@ class Product(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     category: Mapped[Category | None] = relationship()
+    shelves: Mapped[list["ProductShelf"]] = relationship(viewonly=True)
 
     def prices(self) -> dict[str, int]:
         """What the customer pays, the VAT in it, and what the business keeps (whole amounts)."""
@@ -184,7 +188,7 @@ class StockOperation(Base):
 
     __tablename__ = "stock_operations"
     __table_args__ = (
-        CheckConstraint("kind IN ('receive', 'adjust', 'transfer', 'count')", name="kind_known"),
+        CheckConstraint("kind IN ('receive', 'adjust', 'transfer', 'count', 'sale')", name="kind_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -196,6 +200,8 @@ class StockOperation(Base):
     note: Mapped[str | None] = mapped_column(String(300))
     # Set when goods are received against a purchase order.
     purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
+    # Set for the stock that left with a sale.
+    sale_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sales.id"), index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the Nezal user
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -301,3 +307,172 @@ class PurchaseOrderLine(Base):
 
     order: Mapped[PurchaseOrder] = relationship(back_populates="lines")
     product: Mapped[Product] = relationship()
+
+
+class Shift(Base):
+    """A cashier's working period at one branch: opened with a cash float, closed with a cash count."""
+
+    __tablename__ = "shifts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_name: Mapped[str] = mapped_column(String(120))
+    opening_float: Mapped[int] = mapped_column(Integer, default=0)
+    opened_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    expected_cash: Mapped[int | None] = mapped_column(Integer)
+    counted_cash: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(300))
+
+    branch: Mapped[Branch] = relationship()
+
+
+class Coupon(Base):
+    """A discount: percent or amount off, or buy X get Y free; with a code, or automatic."""
+
+    __tablename__ = "coupons"
+    __table_args__ = (
+        UniqueConstraint("org_id", "code", name="uq_coupons_org_code"),
+        CheckConstraint("kind IN ('percent', 'amount', 'buy_get')", name="kind_known"),
+        CheckConstraint("applies_to IN ('all', 'categories', 'products')", name="applies_to_known"),
+        CheckConstraint("percent IS NULL OR (percent >= 1 AND percent <= 100)", name="percent_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    code: Mapped[str | None] = mapped_column(String(30))  # upper case; empty for automatic promotions
+    kind: Mapped[str] = mapped_column(String(10))
+    percent: Mapped[int | None] = mapped_column(Integer)
+    amount: Mapped[int | None] = mapped_column(Integer)
+    buy_qty: Mapped[int | None] = mapped_column(Integer)
+    get_qty: Mapped[int | None] = mapped_column(Integer)
+    applies_to: Mapped[str] = mapped_column(String(12), default="all")
+    min_spend: Mapped[int] = mapped_column(Integer, default=0)
+    starts_on: Mapped[date | None] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
+    max_uses: Mapped[int | None] = mapped_column(Integer)
+    once_per_customer: Mapped[bool] = mapped_column(Boolean, default=False)
+    automatic: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    targets: Mapped[list["CouponTarget"]] = relationship(cascade="all, delete-orphan")
+
+
+class CouponTarget(Base):
+    __tablename__ = "coupon_targets"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    coupon_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coupons.id", ondelete="CASCADE"), index=True)
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"))
+    product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+
+
+class Sale(Base):
+    """A receipt. Its id is made by the till, so a sale sent twice is recorded once. Never edited."""
+
+    __tablename__ = "sales"
+    __table_args__ = (UniqueConstraint("org_id", "seq", name="uq_sales_org_seq"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)  # receipt number per business
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"), index=True)
+    shift_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shifts.id"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_name: Mapped[str] = mapped_column(String(120))
+    customer_name: Mapped[str | None] = mapped_column(String(120))
+    customer_phone: Mapped[str | None] = mapped_column(String(32), index=True)
+    delivery_fee: Mapped[int] = mapped_column(Integer, default=0)
+    delivery_address: Mapped[str | None] = mapped_column(String(200))
+    subtotal: Mapped[int] = mapped_column(Integer)  # lines before discounts
+    discount: Mapped[int] = mapped_column(Integer, default=0)
+    vat: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer)  # subtotal - discount + delivery fee
+    paid: Mapped[int] = mapped_column(Integer)
+    change: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+    branch: Mapped[Branch] = relationship()
+    lines: Mapped[list["SaleLine"]] = relationship(order_by="SaleLine.position", cascade="all")
+    payments: Mapped[list["SalePayment"]] = relationship(cascade="all")
+    discounts: Mapped[list["SaleDiscount"]] = relationship(cascade="all")
+
+    @property
+    def number(self) -> str:
+        return f"{self.seq:06d}"
+
+
+class SaleLine(Base):
+    __tablename__ = "sale_lines"
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"), index=True)
+    # Copies at the time of sale: later product changes never alter a receipt.
+    name: Mapped[str] = mapped_column(String(160))
+    sku: Mapped[str] = mapped_column(String(40))
+    unit: Mapped[str] = mapped_column(String(20))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
+    unit_price: Mapped[int] = mapped_column(Integer)  # what the customer pays per unit, VAT included
+    vat_class: Mapped[str] = mapped_column(String(1))
+    vat_rate: Mapped[int] = mapped_column(Integer)
+    gross: Mapped[int] = mapped_column(Integer)  # quantity x unit price
+    discount: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer)  # gross - discount
+    vat: Mapped[int] = mapped_column(Integer, default=0)
+    unit_cost: Mapped[int | None] = mapped_column(Integer)  # last purchase cost, for profit
+    prescription_number: Mapped[str | None] = mapped_column(String(60))
+    prescriber: Mapped[str | None] = mapped_column(String(120))
+
+
+class SalePayment(Base):
+    __tablename__ = "sale_payments"
+    __table_args__ = (
+        CheckConstraint("method IN ('cash', 'momo', 'card')", name="method_known"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
+    method: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[int] = mapped_column(Integer)
+    reference: Mapped[str | None] = mapped_column(String(60))  # MoMo or card transaction id
+
+
+class SaleDiscount(Base):
+    """A coupon or promotion used on a sale (also how usage limits are counted)."""
+
+    __tablename__ = "sale_discounts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
+    coupon_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("coupons.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    code: Mapped[str | None] = mapped_column(String(30))
+    amount: Mapped[int] = mapped_column(Integer)
+
+
+class ProductShelf(Base):
+    """Where a product is kept at one branch, e.g. "Aisle 3 · Shelf B"."""
+
+    __tablename__ = "product_shelves"
+    __table_args__ = (UniqueConstraint("branch_id", "product_id", name="uq_product_shelves_branch_product"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id", ondelete="CASCADE"))
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    shelf: Mapped[str] = mapped_column(String(60))
+
+    branch: Mapped[Branch] = relationship()

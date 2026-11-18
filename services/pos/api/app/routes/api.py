@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
 from ..db import session_for
-from ..models import UNITS, VAT_CLASSES, Branch, Business, Category, Product
+from ..models import UNITS, VAT_CLASSES, Branch, Business, Category, Product, ProductShelf
 
 router = APIRouter(prefix="/api")
 
@@ -245,6 +245,8 @@ def _product(p: Product) -> dict:
         "price_includes_vat": p.price_includes_vat, "prices": p.prices(),
         "vat_class": p.vat_class, "needs_prescription": p.needs_prescription,
         "tracks_lots": p.tracks_lots, "is_active": p.is_active,
+        "shelves": sorted(({"branch_id": str(s.branch_id), "branch": s.branch.name, "shelf": s.shelf}
+                           for s in p.shelves), key=lambda s: s["branch"]),
     }
 
 
@@ -322,3 +324,29 @@ def update_product(product_id: uuid.UUID, data: ProductIn, person: Person = Depe
     _save(db, product)
     db.refresh(product)
     return _product(product)
+
+
+class ShelvesIn(BaseModel):
+    # branch id -> shelf, e.g. {"<branch id>": "Aisle 3 · Shelf B"}; an empty text removes it.
+    shelves: dict[uuid.UUID, str] = Field(max_length=200)
+
+
+@router.put("/products/{product_id}/shelves")
+def set_shelves(product_id: uuid.UUID, data: ShelvesIn, person: Person = Depends(manager),
+                db: Session = Depends(tenant_db)):
+    product = _get_product(db, person, product_id)
+    current = {s.branch_id: s for s in db.scalars(select(ProductShelf).where(ProductShelf.product_id == product.id))}
+    for branch_id, shelf in data.shelves.items():
+        _get_branch(db, person, branch_id)
+        shelf = shelf.strip()[:60]
+        row = current.get(branch_id)
+        if not shelf:
+            if row is not None:
+                db.delete(row)
+        elif row is None:
+            db.add(ProductShelf(org_id=person.org_id, branch_id=branch_id, product_id=product.id, shelf=shelf))
+        else:
+            row.shelf = shelf
+    db.commit()
+    db.expire_all()
+    return _product(_get_product(db, person, product_id))

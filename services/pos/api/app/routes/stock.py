@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import ADJUST_REASONS, Branch, Lot, Product, StockMovement, StockOperation
+from ..models import ADJUST_REASONS, Branch, Lot, Product, ProductShelf, StockMovement, StockOperation
 from ..stock import StockProblem, Take, allocate, check_quantity, lock, on_hand, show
 from .api import problem, tenant_db
 
@@ -53,6 +53,10 @@ def stock_on_hand(
         like = f"%{q.strip().lower()}%"
         query = query.where(func.lower(Product.name).like(like) | func.lower(Product.sku).like(like)
                             | (Product.barcode == q.strip()))
+    shelves = {}
+    if branch_id is not None:
+        shelves = dict(db.execute(select(ProductShelf.product_id, ProductShelf.shelf)
+                                  .where(ProductShelf.branch_id == branch_id)).all())
     rows = []
     for product in db.scalars(query.order_by(Product.name).limit(1000)):
         totals = per_lot.get(product.id, {})
@@ -70,6 +74,7 @@ def stock_on_hand(
             "product_id": str(product.id), "name": product.name, "sku": product.sku, "unit": product.unit,
             "tracks_lots": product.tracks_lots, "is_active": product.is_active, "quantity": show(quantity),
             "batches": batches, "next_expiry": batches[0]["expires_on"] if batches else None,
+            "shelf": shelves.get(product.id),
         })
     return rows
 

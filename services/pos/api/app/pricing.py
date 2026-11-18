@@ -1,0 +1,198 @@
+"""What a basket costs: line prices, automatic promotions, one coupon code, VAT, delivery fee.
+
+All money is whole amounts in the business's currency, rounded half up. Discounts are kept per
+line (VAT is worked out on what the customer really pays for each line).
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .models import VAT_RATES, Coupon, Product, Sale, SaleDiscount
+
+TIMEZONE = ZoneInfo("Africa/Kigali")
+
+
+def whole(value: Decimal) -> int:
+    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def today(now: datetime | None = None) -> date:
+    return (now or datetime.now(TIMEZONE)).astimezone(TIMEZONE).date()
+
+
+class PricingProblem(Exception):
+    def __init__(self, code: str, field: str | None = None):
+        super().__init__(code)
+        self.code = code
+        self.field = field
+
+
+@dataclass
+class Line:
+    product: Product
+    quantity: Decimal
+    unit_price: int = 0
+    gross: int = 0
+    discount: int = 0
+
+    def __post_init__(self):
+        self.unit_price = self.product.prices()["gross"]
+        self.gross = whole(self.quantity * self.unit_price)
+
+    @property
+    def left(self) -> int:
+        return self.gross - self.discount
+
+    @property
+    def total(self) -> int:
+        return self.gross - self.discount
+
+    @property
+    def vat_rate(self) -> int:
+        return VAT_RATES.get(self.product.vat_class, 0)
+
+    @property
+    def vat(self) -> int:
+        rate = Decimal(self.vat_rate)
+        return whole(Decimal(self.total) * rate / (100 + rate)) if rate else 0
+
+
+@dataclass
+class Applied:
+    coupon: Coupon
+    amount: int
+
+
+@dataclass
+class Basket:
+    lines: list[Line]
+    delivery_fee: int = 0
+    applied: list[Applied] = field(default_factory=list)
+
+    @property
+    def subtotal(self) -> int:
+        return sum(line.gross for line in self.lines)
+
+    @property
+    def discount(self) -> int:
+        return sum(line.discount for line in self.lines)
+
+    @property
+    def vat(self) -> int:
+        return sum(line.vat for line in self.lines)
+
+    @property
+    def total(self) -> int:
+        return self.subtotal - self.discount + self.delivery_fee
+
+
+# ---------- coupons ----------
+
+def _targets(coupon: Coupon) -> tuple[set, set]:
+    return ({t.category_id for t in coupon.targets if t.category_id},
+            {t.product_id for t in coupon.targets if t.product_id})
+
+
+def _eligible(coupon: Coupon, line: Line) -> bool:
+    if coupon.applies_to == "all":
+        return True
+    categories, products = _targets(coupon)
+    if coupon.applies_to == "categories":
+        return line.product.category_id in categories
+    return line.product.id in products
+
+
+def check_coupon(db: Session, coupon: Coupon, basket: Basket, phone: str | None, on: date) -> None:
+    """Raises PricingProblem if this coupon cannot be used on this basket."""
+    if not coupon.is_active:
+        raise PricingProblem("coupon_unknown", "coupon_code")
+    if coupon.starts_on and on < coupon.starts_on:
+        raise PricingProblem("coupon_not_started", "coupon_code")
+    if coupon.ends_on and on > coupon.ends_on:
+        raise PricingProblem("coupon_expired", "coupon_code")
+    if basket.subtotal < (coupon.min_spend or 0):
+        raise PricingProblem("coupon_min_spend", "coupon_code")
+    if coupon.max_uses is not None:
+        used = db.scalar(select(func.count()).select_from(SaleDiscount).where(SaleDiscount.coupon_id == coupon.id))
+        if used >= coupon.max_uses:
+            raise PricingProblem("coupon_used_up", "coupon_code")
+    if coupon.once_per_customer:
+        if not phone:
+            raise PricingProblem("coupon_phone_required", "customer_phone")
+        used = db.scalar(
+            select(func.count()).select_from(SaleDiscount).join(Sale, Sale.id == SaleDiscount.sale_id)
+            .where(SaleDiscount.coupon_id == coupon.id, Sale.customer_phone == phone)
+        )
+        if used:
+            raise PricingProblem("coupon_once_per_customer", "coupon_code")
+
+
+def apply_coupon(coupon: Coupon, basket: Basket) -> int:
+    """Take the coupon's discount off the eligible lines; returns the total taken off."""
+    lines = [line for line in basket.lines if _eligible(coupon, line) and line.left > 0]
+    taken = 0
+    if coupon.kind == "percent":
+        for line in lines:
+            cut = min(line.left, whole(Decimal(line.left) * coupon.percent / 100))
+            line.discount += cut
+            taken += cut
+    elif coupon.kind == "amount":
+        pool = sum(line.left for line in lines)
+        amount = min(coupon.amount or 0, pool)
+        # Share the amount across lines in proportion to their value; the last line takes the rest.
+        left = amount
+        for i, line in enumerate(lines):
+            cut = left if i == len(lines) - 1 else min(line.left, whole(Decimal(amount) * line.left / pool))
+            cut = min(cut, line.left)
+            line.discount += cut
+            left -= cut
+            taken += cut
+    elif coupon.kind == "buy_get":
+        group = (coupon.buy_qty or 0) + (coupon.get_qty or 0)
+        for line in lines:
+            if group <= 0:
+                break
+            units = int(line.quantity)  # whole units only
+            free = (units // group) * (coupon.get_qty or 0)
+            cut = min(line.left, free * line.unit_price)
+            line.discount += cut
+            taken += cut
+    return taken
+
+
+def price_basket(db: Session, org_id: uuid.UUID, lines: list[Line], code: str | None, phone: str | None,
+                 delivery_fee: int = 0, on: date | None = None) -> Basket:
+    on = on or today()
+    basket = Basket(lines=lines, delivery_fee=delivery_fee)
+    automatic = db.scalars(
+        select(Coupon).where(Coupon.org_id == org_id, Coupon.automatic.is_(True), Coupon.is_active.is_(True))
+        .order_by(Coupon.created_at)
+    ).all()
+    for coupon in automatic:
+        try:
+            check_coupon(db, coupon, basket, phone, on)
+        except PricingProblem:
+            continue  # a promotion that does not apply is simply skipped
+        taken = apply_coupon(coupon, basket)
+        if taken:
+            basket.applied.append(Applied(coupon, taken))
+
+    code = (code or "").strip().upper()
+    if code:
+        coupon = db.scalar(select(Coupon).where(Coupon.org_id == org_id, Coupon.code == code))
+        if coupon is None:
+            raise PricingProblem("coupon_unknown", "coupon_code")
+        if any(a.coupon.id == coupon.id for a in basket.applied):
+            return basket
+        check_coupon(db, coupon, basket, phone, on)
+        taken = apply_coupon(coupon, basket)
+        if not taken:
+            raise PricingProblem("coupon_no_items", "coupon_code")
+        basket.applied.append(Applied(coupon, taken))
+    return basket
