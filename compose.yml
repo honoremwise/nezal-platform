@@ -78,7 +78,7 @@ services:
     environment:
       IDENTITY_TEST_DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity_test
       PYTHONDONTWRITEBYTECODE: "1"
-    command: sh -c "pip install -q --root-user-action=ignore -r requirements-dev.txt && pytest -q"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
     depends_on:
       identity-db:
         condition: service_healthy
@@ -126,7 +126,7 @@ services:
     environment:
       POS_TEST_DATABASE_URL: postgresql+psycopg://pos:${POS_DB_PASSWORD:-change-me}@pos-db:5432/pos_test
       PYTHONDONTWRITEBYTECODE: "1"
-    command: sh -c "pip install -q --root-user-action=ignore -r requirements-dev.txt && pytest -q"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
     depends_on:
       pos-db:
         condition: service_healthy
