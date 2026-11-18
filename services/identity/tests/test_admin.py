@@ -85,7 +85,9 @@ def test_someone_who_already_has_an_account_joins_by_signing_in(client, db):
 
     page = client.get(f"/invite?token={token}").text
     assert "Sign in as aline@kasha.rw" in page
-    form = csrf_of(client, f"/invite?token={token}")
+    assert 'name="csrf"' not in page  # no accept button until they sign in
+    # Posting anyway, while signed out, is refused.
+    form = csrf_of(client, "/login")
     refused = client.post("/invite", data={"token": token, "csrf": form})
     assert refused.status_code == 403
 
