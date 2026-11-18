@@ -119,6 +119,8 @@
   "apps.users_from": "Abakoresha {min} cyangwa barenga",
   "apps.per_month": "buri kwezi",
   "apps.per_year": "buri mwaka",
+  "apps.per_user": "ku mukoresha",
+  "apps.graduated": "Igiciro cya buri cyiciro kireba abakoresha bari muri icyo cyiciro: niba 1–10 ari 10,000 na 11+ ari 8,000, abakoresha 15 bishyura 10 × 10,000 + 5 × 8,000.",
   "apps.no_price": "Igiciro ugisaba.",
   "apps.request": "Saba kwinjira",
   "apps.have_account": "Usanzwe ufite konti?",

@@ -22,9 +22,9 @@
   <fieldset class="field price-rows" style="border:0;margin:0;padding:0">
     <legend>Prices</legend>
     <p class="hint" data-mode="per_business">One price for the whole business, whatever its number of users.</p>
-    <p class="hint" data-mode="per_user_range">Fill in where each range ends; the next one starts right after. Leave the last "To users" empty for "or more".</p>
+    <p class="hint" data-mode="per_user_range">Each amount is a price per user. Fill in where each range ends; the next one starts right after, and its users pay its price (like tax brackets: with 1–10 at 10,000 and 11+ at 8,000, 15 users pay 10 × 10,000 + 5 × 8,000 = 140,000). Leave the last "To users" empty for "or more".</p>
     <table class="data tiers">
-      <thead><tr><th class="range">From users</th><th class="range">To users</th><th>Amount</th></tr></thead>
+      <thead><tr><th class="range">From users</th><th class="range">To users</th><th><span data-mode="per_business">Price</span><span data-mode="per_user_range">Price per user</span></th></tr></thead>
       <tbody>
       {% for row in rows %}
       <tr>

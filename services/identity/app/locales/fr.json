@@ -119,6 +119,8 @@
   "apps.users_from": "{min} utilisateurs ou plus",
   "apps.per_month": "par mois",
   "apps.per_year": "par an",
+  "apps.per_user": "par utilisateur",
+  "apps.graduated": "Le prix de chaque tranche s'applique aux utilisateurs de cette tranche : avec 1–10 à 10 000 et 11+ à 8 000, 15 utilisateurs paient 10 × 10 000 + 5 × 8 000.",
   "apps.no_price": "Prix sur demande.",
   "apps.request": "Demander un accès",
   "apps.have_account": "Vous avez déjà un compte ?",

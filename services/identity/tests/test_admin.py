@@ -170,15 +170,19 @@ def plan_data(client, code="pos", **overrides):
 
 def test_prices_by_number_of_users_appear_on_the_public_page(client, db):
     admin_signed_in(client, db)
-    tiers = {"min_0": "1", "max_0": "5", "amount_0": "25000", "min_1": "6", "max_1": "20", "amount_1": "60000",
-             "min_2": "21", "max_2": "", "amount_2": "120000"}
+    # Price per user, cheaper as the business grows.
+    tiers = {"min_0": "1", "max_0": "5", "amount_0": "10000", "min_1": "6", "max_1": "20", "amount_1": "8000",
+             "min_2": "21", "max_2": "", "amount_2": "6000"}
     saved = client.post("/admin/plans", data=plan_data(client, **tiers), follow_redirects=False)
     assert saved.status_code == 303
     plan = db.scalar(select(PricePlan))
-    assert [(t.min_users, t.max_users, t.amount) for t in plan.tiers] == [(1, 5, 25000), (6, 20, 60000), (21, None, 120000)]
-    assert plan.price_for(12) == 60000 and plan.price_for(500) == 120000
+    assert [(t.min_users, t.max_users, t.amount) for t in plan.tiers] == [(1, 5, 10000), (6, 20, 8000), (21, None, 6000)]
+    # Charged like tax brackets: each range's users at that range's price.
+    assert plan.price_for(3) == 3 * 10000
+    assert plan.price_for(12) == 5 * 10000 + 7 * 8000
+    assert plan.price_for(30) == 5 * 10000 + 15 * 8000 + 10 * 6000
     page = client.get("/applications").text
-    assert "25,000 RWF" in page and "21 users or more" in page
+    assert "10,000 RWF" in page and "21 users or more" in page and "per user" in page
 
 
 def test_price_ranges_must_follow_each_other(client, db):
@@ -199,6 +203,7 @@ def test_one_price_per_business_and_hidden_plans(client, db):
     page = client.get("/applications").text
     assert "40,000 RWF" in page and "Partner deal" not in page
     plan = db.scalar(select(PricePlan).where(PricePlan.name == "Standard"))
+    assert plan.price_for(1) == plan.price_for(250) == 40000
     form = csrf_of(client, f"/admin/plans/{plan.id}")
     client.post(f"/admin/plans/{plan.id}/delete", data={"csrf": form})
     assert "40,000 RWF" not in client.get("/applications").text

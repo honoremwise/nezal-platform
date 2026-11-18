@@ -119,6 +119,8 @@
   "apps.users_from": "Watumiaji {min} au zaidi",
   "apps.per_month": "kwa mwezi",
   "apps.per_year": "kwa mwaka",
+  "apps.per_user": "kwa mtumiaji",
+  "apps.graduated": "Bei ya kila kundi inatumika kwa watumiaji walio katika kundi hilo: kwa 1–10 kwa 10,000 na 11+ kwa 8,000, watumiaji 15 wanalipa 10 × 10,000 + 5 × 8,000.",
   "apps.no_price": "Bei kwa ombi.",
   "apps.request": "Omba ufikiaji",
   "apps.have_account": "Tayari una akaunti?",

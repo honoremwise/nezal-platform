@@ -287,10 +287,24 @@ class PricePlan(Base):
     )
 
     def price_for(self, users: int) -> int | None:
+        """Total price for a business with this many users.
+
+        per_business: the single amount, whatever the number of users.
+        per_user_range: each amount is a price per user, charged like tax brackets: users in
+        the first range at the first price, the users beyond it at the next price, and so on.
+        E.g. 1-10 at 10,000 and 11+ at 8,000: 15 users = 10 x 10,000 + 5 x 8,000 = 140,000.
+        """
+        if not self.tiers:
+            return None
+        if self.model == "per_business":
+            return self.tiers[0].amount
+        total = 0
         for tier in self.tiers:
-            if tier.min_users <= users and (tier.max_users is None or users <= tier.max_users):
-                return tier.amount
-        return None
+            if users < tier.min_users:
+                break
+            top = users if tier.max_users is None else min(users, tier.max_users)
+            total += (top - tier.min_users + 1) * tier.amount
+        return total
 
 
 class PriceTier(Base):

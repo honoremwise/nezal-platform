@@ -22,7 +22,7 @@
     </div>
     <table class="prices">
       {% for tier in plan.tiers %}
-      <tr><th scope="row">{% if plan.model == "per_business" %}Any number of users{% elif tier.max_users %}{{ tier.min_users }}–{{ tier.max_users }} users{% else %}{{ tier.min_users }}+ users{% endif %}</th><td>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}</td></tr>
+      <tr><th scope="row">{% if plan.model == "per_business" %}Any number of users{% elif tier.max_users %}{{ tier.min_users }}–{{ tier.max_users }} users{% else %}{{ tier.min_users }}+ users{% endif %}</th><td>{{ "{:,}".format(tier.amount) }} {{ plan.currency }}{% if plan.model == "per_user_range" %} per user{% endif %}</td></tr>
       {% endfor %}
     </table>
   </div>
