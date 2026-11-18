@@ -90,7 +90,9 @@ a.org { text-decoration: none; }
 textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); border-radius: 10px; font: 400 15px Inter, system-ui, sans-serif; color: var(--ink); resize: vertical; }
 .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .wide-page { width: 100%; max-width: 1080px; display: flex; flex-direction: column; gap: 28px; }
-.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+.app-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 20px; }
+.app-grid .app-card { flex: 0 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.app-grid .app-card .btn { margin-top: auto; }
 .app-card { max-width: none; padding: 28px; gap: 16px; }
 .app-card h2 { margin: 0; font-size: 20px; }
 .plan { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
