@@ -18,11 +18,16 @@ import { Session } from '../core/session';
       </div>
       <div class="kpis">
         <a class="kpi" routerLink="/products"><strong>{{ counts().products }}</strong><span>{{ i18n.t('home.products') }}</span></a>
-        <a class="kpi" routerLink="/categories"><strong>{{ counts().categories }}</strong><span>{{ i18n.t('home.categories') }}</span></a>
-        <a class="kpi" routerLink="/branches"><strong>{{ counts().branches }}</strong><span>{{ i18n.t('home.branches') }}</span></a>
+        @if (session.canManage()) {
+          <a class="kpi" routerLink="/categories"><strong>{{ counts().categories }}</strong><span>{{ i18n.t('home.categories') }}</span></a>
+          <a class="kpi" routerLink="/branches"><strong>{{ counts().branches }}</strong><span>{{ i18n.t('home.branches') }}</span></a>
+        } @else {
+          <a class="kpi" routerLink="/sell"><strong>→</strong><span>{{ i18n.t('nav.sell') }}</span></a>
+          <a class="kpi" routerLink="/deliveries"><strong>→</strong><span>{{ i18n.t('nav.deliveries') }}</span></a>
+        }
       </div>
       <section class="panel">
-        @if (counts().products === 0) {
+        @if (counts().products === 0 && session.canManage()) {
           <p>{{ i18n.t('home.start') }}</p>
         }
         <p class="muted">{{ i18n.t('home.next') }}</p>

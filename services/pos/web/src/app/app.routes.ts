@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { managersOnly } from './core/guards';
 import { Home } from './pages/home';
 import { Products } from './pages/products';
 import { Categories } from './pages/categories';
@@ -20,16 +21,16 @@ export const routes: Routes = [
   { path: 'sell', component: Sell },
   { path: 'sales', component: Sales },
   { path: 'receipt/:id', component: Receipt },
-  { path: 'coupons', component: Coupons },
-  { path: 'reports', component: Reports },
+  { path: 'coupons', component: Coupons, canActivate: [managersOnly] },
+  { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'deliveries', component: Deliveries },
   { path: 'products', component: Products },
-  { path: 'categories', component: Categories },
+  { path: 'categories', component: Categories, canActivate: [managersOnly] },
   { path: 'stock', component: Stock },
   { path: 'stock/history', component: History },
-  { path: 'purchases', component: Purchases },
-  { path: 'purchases/:id', component: PurchaseOrderPage },
-  { path: 'suppliers', component: Suppliers },
-  { path: 'branches', component: Branches },
+  { path: 'purchases', component: Purchases, canActivate: [managersOnly] },
+  { path: 'purchases/:id', component: PurchaseOrderPage, canActivate: [managersOnly] },
+  { path: 'suppliers', component: Suppliers, canActivate: [managersOnly] },
+  { path: 'branches', component: Branches, canActivate: [managersOnly] },
   { path: '**', redirectTo: '' },
 ];

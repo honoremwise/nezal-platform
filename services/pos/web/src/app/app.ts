@@ -32,24 +32,29 @@ import { Session } from './core/session';
         <a routerLink="/deliveries" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h3l3-7h4l2 7M12 10l-2-4H7"/></svg></span>{{ i18n.t('nav.deliveries') }}
         </a>
+        @if (session.canManage()) {
         <a routerLink="/reports" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
         </a>
         <a routerLink="/coupons" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3Z"/><path d="M14 4v12"/></svg></span>{{ i18n.t('nav.coupons') }}
         </a>
+        }
         <a routerLink="/products" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>{{ i18n.t('nav.products') }}
         </a>
+        @if (session.canManage()) {
         <a routerLink="/categories" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3Z"/></svg></span>{{ i18n.t('nav.categories') }}
         </a>
+        }
         <a routerLink="/stock" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9h18v12H3Z"/><path d="M7 9V5h10v4M9 14h6"/></svg></span>{{ i18n.t('nav.stock') }}
         </a>
         <a routerLink="/stock/history" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></span>{{ i18n.t('nav.history') }}
         </a>
+        @if (session.canManage()) {
         <p class="group">{{ i18n.t('nav.group.buy') }}</p>
         <a routerLink="/purchases" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 6h15l-1.5 9h-12Z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg></span>{{ i18n.t('nav.purchases') }}
@@ -58,14 +63,13 @@ import { Session } from './core/session';
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M1 7h13v10H1Z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>{{ i18n.t('nav.suppliers') }}
         </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
-        @if (session.canManage()) {
           <a [href]="accountUrl('/team')">
             <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.6c1.6.8 2.7 2.6 3 5.4"/></svg></span>{{ i18n.t('nav.team') }}
           </a>
-        }
         <a routerLink="/branches" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}
         </a>
+        }
         @if (session.me(); as me) {
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
