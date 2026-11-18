@@ -31,7 +31,9 @@ def test_products_and_categories(kasha):
     assert [p["sku"] for p in client.get("/api/products", params={"q": "tea"}).json()] == ["TEA-500"]
     assert len(client.get("/api/products", params={"q": "6001234567890"}).json()) == 1
 
-    changed = client.patch(f"/api/products/{product['id']}", json={**TEA, "price": 2700, "is_active": False})
+    # An update sends the whole product (the screen always does), category included.
+    changed = client.patch(f"/api/products/{product['id']}",
+                           json={**TEA, "category_id": drinks.json()["id"], "price": 2700, "is_active": False})
     assert changed.json()["price"] == 2700 and changed.json()["is_active"] is False
     assert client.get("/api/products", params={"active": True}).json() == []
 
