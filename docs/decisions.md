@@ -18,7 +18,7 @@ A customer business is an organization; people join it through memberships (owne
 Products write events to an outbox in the same transaction as the change, then publish to RabbitMQ. Consumers ignore duplicates by event id.
 
 ## 6. Four interface languages from the start (18 Nov 2026)
-English, Kinyarwanda, French and Kiswahili in every product and on the login pages. Texts live in one file per language (`services/identity/app/locales`); a missing text falls back to English. English and French are written; Kinyarwanda and Kiswahili need native speakers.
+English, Kinyarwanda, French and Kiswahili in every product and on the login pages. Texts live in one file per language (`services/identity/app/locales`); a missing text falls back to English. All four are written; the Kinyarwanda and Kiswahili texts are first drafts to be checked by native speakers.
 
 ## 7. Order of work (18 Nov 2026)
 Single sign-on first, then WMS + POS, then HRM (attendance from fingerprint devices; fingerprint templates stay on the devices), then core banking once licensing is clear.

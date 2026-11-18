@@ -76,13 +76,12 @@ def test_an_expired_reset_link_is_refused(client, db):
     assert page.status_code == 400 and "not valid any more" in page.text
 
 
-def test_language_switch_shows_french_and_falls_back_to_english(client):
+def test_language_switch_shows_french(client):
     assert "Welcome back" in client.get("/login").text
     client.get("/lang/fr?next=/login")
     assert "Bon retour" in client.get("/login").text
     client.get("/lang/rw?next=/login")
-    page = client.get("/login")
-    assert 'lang="rw"' in page.text and "Welcome back" in page.text  # Kinyarwanda texts not written yet
+    assert 'lang="rw"' in client.get("/login").text
 
 
 def test_language_switch_never_redirects_to_another_site(client):
