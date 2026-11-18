@@ -134,3 +134,5 @@ form.search, form.inline-grid, .actions form { flex-direction: row; }
 table.prices { border-collapse: collapse; font-size: 14px; }
 table.prices th { text-align: left; font-weight: 500; color: #475467; padding: 4px 24px 4px 0; }
 table.prices td { font-weight: 600; }
+/* Delete buttons stay button-sized, under the form they belong to. */
+form.danger-zone { align-items: flex-start; max-width: 820px; }

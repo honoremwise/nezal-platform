@@ -44,7 +44,7 @@ form { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .label-row a { font-size: 14px; font-weight: 500; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .card { padding: 28px 20px; } }
-input[type=text], input[type=email], input[type=tel], input[type=password], select {
+input[type=text], input[type=email], input[type=tel], input[type=password], input[type=date], input[type=number], select {
   height: 46px; width: 100%; padding: 0 14px; border: 1px solid var(--field); border-radius: 10px; background: #fff;
   font: 400 15px Inter, system-ui, sans-serif; color: var(--ink);
 }
