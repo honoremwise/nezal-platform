@@ -5,7 +5,7 @@ a retried request) returns the first result instead of recording it twice.
 """
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -368,3 +368,38 @@ def count(data: CountIn, response: Response, person: Person = Depends(manager), 
     _add(op, person, data.branch_id, product.id, lot_id, difference)
     response.status_code = 201
     return {**_finish(db, op), "expected": show(expected), "counted": show(data.counted)}
+
+
+
+@router.get("/alerts")
+def alerts(branch_id: uuid.UUID, days: int = Query(60, ge=1, le=365), person: Person = Depends(current_person),
+           db: Session = Depends(tenant_db)):
+    """Running low (at or below the reorder level) and batches expiring within `days` (or expired)."""
+    from ..pricing import today as local_today
+
+    _branch(db, person, branch_id)
+    totals = dict(db.execute(
+        select(StockMovement.product_id, func.sum(StockMovement.quantity))
+        .where(StockMovement.org_id == person.org_id, StockMovement.branch_id == branch_id)
+        .group_by(StockMovement.product_id)
+    ).all())
+    low = []
+    for product in db.scalars(select(Product).where(Product.org_id == person.org_id, Product.is_active.is_(True),
+                                                    Product.reorder_level.is_not(None)).order_by(Product.name)):
+        quantity = totals.get(product.id, Decimal(0))
+        if quantity <= product.reorder_level:
+            low.append({"product_id": str(product.id), "name": product.name, "sku": product.sku, "unit": product.unit,
+                        "quantity": show(quantity), "reorder_level": show(product.reorder_level)})
+    on = local_today()
+    limit = on + timedelta(days=days)
+    batches = db.execute(
+        select(Lot, func.sum(StockMovement.quantity)).join(StockMovement, StockMovement.lot_id == Lot.id)
+        .where(Lot.org_id == person.org_id, StockMovement.branch_id == branch_id, Lot.expires_on.is_not(None),
+               Lot.expires_on <= limit)
+        .group_by(Lot.id).having(func.sum(StockMovement.quantity) > 0).order_by(Lot.expires_on)
+    ).all()
+    names = {p.id: p for p in db.scalars(select(Product).where(Product.id.in_([lot.product_id for lot, _ in batches])))} if batches else {}
+    expiring = [{"product_id": str(lot.product_id), "name": names[lot.product_id].name, "sku": names[lot.product_id].sku,
+                 "batch": lot.code, "expires_on": lot.expires_on, "days_left": (lot.expires_on - on).days,
+                 "quantity": show(qty), "expired": lot.expires_on < on} for lot, qty in batches]
+    return {"low": low, "expiring": expiring, "days": days}

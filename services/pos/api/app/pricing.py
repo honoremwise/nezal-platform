@@ -40,6 +40,7 @@ class Line:
     unit_price: int = 0
     gross: int = 0
     discount: int = 0
+    taxed: bool = True  # False when the business is not VAT registered
 
     def __post_init__(self):
         self.unit_price = self.product.prices()["gross"]
@@ -55,7 +56,7 @@ class Line:
 
     @property
     def vat_rate(self) -> int:
-        return VAT_RATES.get(self.product.vat_class, 0)
+        return VAT_RATES.get(self.product.vat_class, 0) if self.taxed else 0
 
     @property
     def vat(self) -> int:

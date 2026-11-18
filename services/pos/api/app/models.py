@@ -38,7 +38,7 @@ NAMING = {
 TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "stock_operations", "stock_movements",
                  "suppliers", "purchase_orders", "purchase_order_lines", "shifts", "sales", "sale_lines",
                  "sale_payments", "sale_discounts", "coupons", "coupon_targets", "product_shelves",
-                 "riders", "deliveries", "delivery_events")
+                 "riders", "deliveries", "delivery_events", "credit_notes", "credit_note_lines")
 DELIVERY_STATUSES = ("waiting", "on_the_way", "delivered", "failed")
 PAYMENT_METHODS = ("cash", "momo", "card")
 COUPON_KINDS = ("percent", "amount", "buy_get")
@@ -49,7 +49,7 @@ VAT_RATES = {"A": 0, "B": 18, "C": 0, "D": 0}  # percent
 UNITS = ("piece", "box", "pack", "bottle", "kg", "g", "l", "ml", "m", "service")
 # Counted, never split: quantities in these units are whole numbers.
 WHOLE_UNITS = ("piece", "box", "pack", "bottle", "service")
-STOCK_KINDS = ("receive", "adjust", "transfer", "count", "sale")
+STOCK_KINDS = ("receive", "adjust", "transfer", "count", "sale", "return")
 ADJUST_REASONS = ("damaged", "expired", "lost", "found", "correction", "other")
 PO_STATUSES = ("draft", "ordered", "partly_received", "received", "cancelled")
 QUANTITY = Numeric(14, 3)
@@ -89,6 +89,13 @@ class Business(Base):
     slug: Mapped[str] = mapped_column(String(32), unique=True)
     name: Mapped[str] = mapped_column(String(160))
     currency: Mapped[str] = mapped_column(String(3), default="RWF")
+    # Shown on receipts. A business that is not VAT registered charges no VAT.
+    tin: Mapped[str | None] = mapped_column(String(20))
+    vat_registered: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    address: Mapped[str | None] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    receipt_header: Mapped[str | None] = mapped_column(String(300))
+    receipt_footer: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -146,6 +153,8 @@ class Product(Base):
     needs_prescription: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Batches and expiry dates (medicines, food); off for items like brooms.
     tracks_lots: Mapped[bool] = mapped_column(Boolean, default=False)
+    # "Running low" when a branch has this much or less (empty = no alert).
+    reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -190,7 +199,7 @@ class StockOperation(Base):
 
     __tablename__ = "stock_operations"
     __table_args__ = (
-        CheckConstraint("kind IN ('receive', 'adjust', 'transfer', 'count', 'sale')", name="kind_known"),
+        CheckConstraint("kind IN ('receive', 'adjust', 'transfer', 'count', 'sale', 'return')", name="kind_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -204,6 +213,8 @@ class StockOperation(Base):
     purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("purchase_orders.id"), index=True)
     # Set for the stock that left with a sale.
     sale_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sales.id"), index=True)
+    # Set for goods put back on the shelf by a return.
+    credit_note_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("credit_notes.id"), index=True)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the Nezal user
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -534,3 +545,63 @@ class DeliveryEvent(Base):
     note: Mapped[str | None] = mapped_column(String(300))
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class CreditNote(Base):
+    """A return: part or all of a receipt given back, with its refund. Receipts are never changed.
+
+    A cashier's return waits for an owner's or administrator's approval; theirs are approved at once.
+    """
+
+    __tablename__ = "credit_notes"
+    __table_args__ = (
+        UniqueConstraint("org_id", "seq", name="uq_credit_notes_org_seq"),
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="status_known"),
+        CheckConstraint("refund_method IN ('cash', 'momo', 'card', 'credit')", name="refund_method_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)  # made by the screen
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id"), index=True)
+    branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    reason: Mapped[str] = mapped_column(String(200))
+    restock: Mapped[bool] = mapped_column(Boolean, default=True)  # back on the shelf, or not (damaged)
+    refund_method: Mapped[str] = mapped_column(String(10))
+    refund_reference: Mapped[str | None] = mapped_column(String(60))
+    total: Mapped[int] = mapped_column(Integer)
+    vat: Mapped[int] = mapped_column(Integer)
+    requested_by_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    requested_by_name: Mapped[str] = mapped_column(String(120))
+    decided_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    decided_by_name: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    decision_note: Mapped[str | None] = mapped_column(String(200))
+    # The shift whose drawer paid a cash refund.
+    shift_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("shifts.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    sale: Mapped[Sale] = relationship()
+    branch: Mapped[Branch] = relationship()
+    lines: Mapped[list["CreditNoteLine"]] = relationship(cascade="all")
+
+    @property
+    def number(self) -> str:
+        return f"CN-{self.seq:06d}"
+
+
+class CreditNoteLine(Base):
+    __tablename__ = "credit_note_lines"
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    credit_note_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("credit_notes.id", ondelete="CASCADE"), index=True)
+    sale_line_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sale_lines.id"), index=True)
+    product_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("products.id"))
+    name: Mapped[str] = mapped_column(String(160))
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
+    amount: Mapped[int] = mapped_column(Integer)  # refunded, VAT included
+    vat: Mapped[int] = mapped_column(Integer)
+    unit_cost: Mapped[int | None] = mapped_column(Integer)

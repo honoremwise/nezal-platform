@@ -1,9 +1,14 @@
 """/api: the business's own data. Every query is for the signed-in person's business."""
 
+import csv
+import io
 import uuid
+from decimal import Decimal
 from collections.abc import Iterator
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
+from pydantic import ValidationError
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -212,6 +217,7 @@ class ProductIn(BaseModel):
     vat_class: str = "B"
     needs_prescription: bool = False
     tracks_lots: bool = False
+    reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=3)
     is_active: bool = True
 
     @field_validator("sku", "name")
@@ -245,6 +251,7 @@ def _product(p: Product) -> dict:
         "price_includes_vat": p.price_includes_vat, "prices": p.prices(),
         "vat_class": p.vat_class, "needs_prescription": p.needs_prescription,
         "tracks_lots": p.tracks_lots, "is_active": p.is_active,
+        "reorder_level": format(p.reorder_level.normalize(), "f") if p.reorder_level is not None else None,
         "shelves": sorted(({"branch_id": str(s.branch_id), "branch": s.branch.name, "shelf": s.shelf}
                            for s in p.shelves), key=lambda s: s["branch"]),
     }
@@ -350,3 +357,122 @@ def set_shelves(product_id: uuid.UUID, data: ShelvesIn, person: Person = Depends
     db.commit()
     db.expire_all()
     return _product(_get_product(db, person, product_id))
+
+
+
+# ---------- import from Excel (CSV) ----------
+
+IMPORT_COLUMNS = ["sku", "name", "price", "barcode", "category", "unit", "vat_class", "price_includes_vat",
+                  "needs_prescription", "tracks_lots", "reorder_level", "is_active"]
+YES = {"yes", "y", "true", "1", "oui", "yego", "ndiyo"}
+NO = {"no", "n", "false", "0", "non", "oya", "hapana", ""}
+
+
+@router.get("/products/import/template")
+def import_template(person: Person = Depends(current_person)):
+    rows = [IMPORT_COLUMNS,
+            ["SODA-50", "Soda 50 cl", "1000", "6001234567890", "Drinks", "bottle", "B", "yes", "no", "no", "24", "yes"],
+            ["AMOX-500", "Amoxicillin 500 mg", "3000", "", "Antibiotics", "box", "A", "yes", "yes", "yes", "10", "yes"]]
+    out = io.StringIO()
+    out.write("\ufeff")
+    csv.writer(out).writerows(rows)
+    return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="nezal-products-template.csv"'})
+
+
+def _flag(value: str, default: bool) -> bool | None:
+    value = (value or "").strip().lower()
+    if value == "":
+        return default
+    if value in YES:
+        return True
+    if value in NO:
+        return False
+    return None
+
+
+@router.post("/products/import")
+async def import_products(request: Request, dry_run: bool = True, person: Person = Depends(manager),
+                          db: Session = Depends(tenant_db)):
+    """CSV with a header row (see the template). Products are matched by SKU: new ones are created,
+    existing ones updated; categories are created by name. With dry_run, nothing is saved."""
+    raw = await request.body()
+    if len(raw) > 5_000_000:
+        raise problem(413, "file_too_big")
+    text_ = raw.decode("utf-8-sig", errors="replace")
+    sample = text_[:2000]
+    delimiter = ";" if sample.count(";") > sample.count(",") else ","  # Excel in French saves with ;
+    reader = csv.DictReader(io.StringIO(text_), delimiter=delimiter)
+    headers = [h.strip().lower() for h in (reader.fieldnames or [])]
+    if not {"sku", "name", "price"} <= set(headers):
+        raise problem(422, "import_columns")
+    reader.fieldnames = headers
+    errors, rows = [], []
+    categories = {c.name.lower(): c for c in db.scalars(select(Category).where(Category.org_id == person.org_id))}
+    seen = set()
+    for n, raw_row in enumerate(reader, start=2):  # row 1 is the header
+        if n > 5001:
+            raise problem(413, "too_many_rows")
+        row = {k: (v or "").strip() for k, v in raw_row.items() if k}
+        if not any(row.values()):
+            continue
+        flags = {k: _flag(row.get(k, ""), d) for k, d in
+                 (("price_includes_vat", True), ("needs_prescription", False), ("tracks_lots", False), ("is_active", True))}
+        bad = [k for k, v in flags.items() if v is None]
+        if bad:
+            errors.append({"row": n, "field": bad[0], "code": "yes_or_no"})
+            continue
+        price = row.get("price", "").replace(" ", "").replace(",", "")
+        try:
+            data = ProductIn(
+                sku=row.get("sku", ""), name=row.get("name", ""), barcode=row.get("barcode") or None,
+                unit=(row.get("unit") or "piece").lower(), price=int(Decimal(price or "0")),
+                vat_class=(row.get("vat_class") or "B").upper(), reorder_level=row.get("reorder_level") or None,
+                **flags,
+            )
+        except (ValidationError, ArithmeticError, ValueError) as err:
+            field = err.errors()[0]["loc"][0] if isinstance(err, ValidationError) else "price"
+            errors.append({"row": n, "field": str(field), "code": "invalid"})
+            continue
+        if data.sku.lower() in seen:
+            errors.append({"row": n, "field": "sku", "code": "duplicate_in_file"})
+            continue
+        seen.add(data.sku.lower())
+        rows.append((n, data, row.get("category", "")))
+
+    created = updated = 0
+    if not errors:
+        for n, data, category_name in rows:
+            existing = db.scalar(select(Product).where(Product.org_id == person.org_id, Product.sku == data.sku))
+            barcode = _clean(data.barcode)
+            if barcode and db.scalar(select(Product.id).where(
+                    Product.org_id == person.org_id, Product.barcode == barcode,
+                    Product.sku != data.sku)):
+                errors.append({"row": n, "field": "barcode", "code": "barcode_taken"})
+                continue
+            category = None
+            if category_name:
+                category = categories.get(category_name.lower())
+                if category is None:
+                    category = Category(org_id=person.org_id, name=category_name[:80])
+                    db.add(category)
+                    db.flush()
+                    categories[category_name.lower()] = category
+            values = {**data.model_dump(exclude={"category_id"}), "barcode": barcode,
+                      "category_id": category.id if category else (existing.category_id if existing else None)}
+            if existing is None:
+                db.add(Product(org_id=person.org_id, **values))
+                created += 1
+            else:
+                for key, value in values.items():
+                    setattr(existing, key, value)
+                updated += 1
+            db.flush()
+    if errors or dry_run:
+        db.rollback()
+        would = {"create": sum(1 for _, d, _ in rows if not db.scalar(select(Product.id).where(
+            Product.org_id == person.org_id, Product.sku == d.sku)))}
+        return {"saved": False, "rows": len(rows), "would_create": would["create"],
+                "would_update": len(rows) - would["create"], "errors": errors[:200]}
+    db.commit()
+    return {"saved": True, "rows": len(rows), "created": created, "updated": updated, "errors": []}

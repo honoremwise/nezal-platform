@@ -16,7 +16,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
-from ..models import Branch, Sale, SaleLine, SalePayment
+from ..models import Branch, CreditNote, CreditNoteLine, Sale, SaleLine, SalePayment
 from ..pricing import TIMEZONE, today, whole
 from .api import problem, tenant_db
 
@@ -61,22 +61,44 @@ def daily(
     branch_id: uuid.UUID | None = None, format: str = "json",
     person: Person = Depends(manager), db: Session = Depends(tenant_db),
 ):
-    """Per day, branch and cashier: receipts, sales before discounts, discounts, delivery, total, VAT."""
+    """Per day, branch and cashier: receipts, sales before discounts, discounts, delivery, total,
+    refunds (approved returns, on the day and by the person who approved them), VAT and net."""
     start, end, since, until = _range(start, end)
     query = _sales_filter(
         select(DAY.label("day"), Branch.name, Sale.user_name, func.count(Sale.id), func.sum(Sale.subtotal),
                func.sum(Sale.discount), func.sum(Sale.delivery_fee), func.sum(Sale.total), func.sum(Sale.vat))
         .join(Branch, Branch.id == Sale.branch_id),
         person, since, until, branch_id,
-    ).group_by(DAY, Branch.name, Sale.user_name).order_by(DAY, Branch.name, Sale.user_name)
-    rows = [{"day": d.isoformat(), "branch": b, "cashier": u, "receipts": n, "subtotal": int(s), "discount": int(dc),
-             "delivery": int(dl), "total": int(t), "vat": int(v), "net": int(t) - int(v)}
-            for d, b, u, n, s, dc, dl, t, v in db.execute(query)]
-    keys = ["day", "branch", "cashier", "receipts", "subtotal", "discount", "delivery", "total", "vat", "net"]
+    ).group_by(DAY, Branch.name, Sale.user_name)
+    table: dict[tuple, dict] = {}
+    for d, b, u, n, sub, dc, dl, t, v in db.execute(query):
+        table[(d, b, u)] = {"receipts": n, "subtotal": int(sub), "discount": int(dc), "delivery": int(dl),
+                            "total": int(t), "refunds": 0, "vat": int(v)}
+    for d, b, u, refunds, rvat in db.execute(_refunds(person, since, until, branch_id)):
+        row = table.setdefault((d, b, u), {"receipts": 0, "subtotal": 0, "discount": 0, "delivery": 0, "total": 0,
+                                           "refunds": 0, "vat": 0})
+        row["refunds"] += int(refunds)
+        row["vat"] -= int(rvat)
+    rows = [{"day": d.isoformat(), "branch": b, "cashier": u, **v, "net": v["total"] - v["refunds"] - v["vat"]}
+            for (d, b, u), v in sorted(table.items(), key=lambda kv: (kv[0][0], kv[0][1], kv[0][2] or ""))]
+    keys = ["day", "branch", "cashier", "receipts", "subtotal", "discount", "delivery", "total", "refunds", "vat", "net"]
     totals = {k: sum(r[k] for r in rows) for k in keys[3:]}
     if format == "csv":
         return _csv("sales-by-day", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL", "", ""] + [totals[k] for k in keys[3:]]])
     return {"from": start, "to": end, "rows": rows, "totals": totals}
+
+
+REFUND_DAY = func.date(func.timezone("Africa/Kigali", CreditNote.decided_at))
+
+
+def _refunds(person: Person, since: datetime, until: datetime, branch_id: uuid.UUID | None):
+    query = (select(REFUND_DAY, Branch.name, CreditNote.decided_by_name, func.sum(CreditNote.total), func.sum(CreditNote.vat))
+             .join(Branch, Branch.id == CreditNote.branch_id)
+             .where(CreditNote.org_id == person.org_id, CreditNote.status == "approved",
+                    CreditNote.decided_at >= since, CreditNote.decided_at < until))
+    if branch_id is not None:
+        query = query.where(CreditNote.branch_id == branch_id)
+    return query.group_by(REFUND_DAY, Branch.name, CreditNote.decided_by_name)
 
 
 @router.get("/payments")
@@ -92,12 +114,21 @@ def payments(
         .join(Sale, Sale.id == SalePayment.sale_id), person, since, until, branch_id,
     ).group_by(SalePayment.method).order_by(SalePayment.method)
     change = db.scalar(_sales_filter(select(func.coalesce(func.sum(Sale.change), 0)), person, since, until, branch_id))
+    refund_query = select(CreditNote.refund_method, func.sum(CreditNote.total)).where(
+        CreditNote.org_id == person.org_id, CreditNote.status == "approved",
+        CreditNote.decided_at >= since, CreditNote.decided_at < until)
+    if branch_id is not None:
+        refund_query = refund_query.where(CreditNote.branch_id == branch_id)
+    refunds = {m: int(v) for m, v in db.execute(refund_query.group_by(CreditNote.refund_method))}
+    found = {method: (count, int(amount)) for method, count, amount in db.execute(query)}
     rows = []
-    for method, count, amount in db.execute(query):
+    for method in sorted(set(found) | set(refunds)):
+        count, amount = found.get(method, (0, 0))
         given_back = int(change) if method == "cash" else 0
-        rows.append({"method": method, "payments": count, "received": int(amount), "change": given_back,
-                     "net": int(amount) - given_back})
-    keys = ["method", "payments", "received", "change", "net"]
+        refunded = refunds.get(method, 0)
+        rows.append({"method": method, "payments": count, "received": amount, "change": given_back,
+                     "refunds": refunded, "net": amount - given_back - refunded})
+    keys = ["method", "payments", "received", "change", "refunds", "net"]
     totals = {k: sum(r[k] for r in rows) for k in keys[1:]}
     if format == "csv":
         return _csv("payments", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL"] + [totals[k] for k in keys[1:]]])
@@ -119,8 +150,21 @@ def products(
                func.sum(SaleLine.quantity), func.sum(SaleLine.total), func.sum(SaleLine.vat), cost, unknown)
         .join(Sale, Sale.id == SaleLine.sale_id), person, since, until, branch_id,
     ).group_by(SaleLine.product_id).order_by(func.sum(SaleLine.total).desc())
+    back_query = (select(CreditNoteLine.product_id, func.sum(CreditNoteLine.quantity), func.sum(CreditNoteLine.amount),
+                         func.sum(CreditNoteLine.vat),
+                         func.sum(case((CreditNoteLine.unit_cost.is_not(None),
+                                        CreditNoteLine.quantity * CreditNoteLine.unit_cost), else_=0)))
+                  .join(CreditNote, CreditNote.id == CreditNoteLine.credit_note_id)
+                  .where(CreditNote.org_id == person.org_id, CreditNote.status == "approved",
+                         CreditNote.decided_at >= since, CreditNote.decided_at < until))
+    if branch_id is not None:
+        back_query = back_query.where(CreditNote.branch_id == branch_id)
+    back = {pid: (q, a, v, c) for pid, q, a, v, c in db.execute(back_query.group_by(CreditNoteLine.product_id))}
     rows = []
     for product_id, name, sku, unit, qty, sales, vat, total_cost, missing in db.execute(query):
+        bq, ba, bv, bc = back.get(product_id, (0, 0, 0, 0))
+        qty, sales, vat = Decimal(qty) - Decimal(bq or 0), int(sales) - int(ba or 0), int(vat) - int(bv or 0)
+        total_cost = Decimal(total_cost or 0) - Decimal(bc or 0)
         net = int(sales) - int(vat)
         cost_value = whole(Decimal(total_cost or 0))
         rows.append({

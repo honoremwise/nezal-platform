@@ -18,6 +18,8 @@ from sqlalchemy.orm import Session
 from ..auth import Person, current_person
 from ..models import (
     Branch,
+    Business,
+    CreditNote,
     Product,
     ProductShelf,
     PurchaseOrder,
@@ -55,14 +57,16 @@ def _shift_summary(db: Session, shift: Shift) -> dict:
         select(SalePayment.method, func.sum(SalePayment.amount)).join(Sale, Sale.id == SalePayment.sale_id)
         .where(Sale.shift_id == shift.id).group_by(SalePayment.method)
     ).all())
-    cash_in = int(by_method.get("cash", 0)) - int(sales[2])
+    refunds = int(db.scalar(select(func.coalesce(func.sum(CreditNote.total), 0)).where(
+        CreditNote.shift_id == shift.id, CreditNote.status == "approved", CreditNote.refund_method == "cash")))
+    cash_in = int(by_method.get("cash", 0)) - int(sales[2]) - refunds
     expected = shift.opening_float + cash_in
     return {
         "id": str(shift.id), "branch_id": str(shift.branch_id), "branch": shift.branch.name,
         "user_name": shift.user_name, "opening_float": shift.opening_float,
         "opened_at": shift.opened_at.isoformat(), "closed_at": shift.closed_at.isoformat() if shift.closed_at else None,
         "sales": int(sales[0]), "total": int(sales[1]),
-        "payments": {m: int(v) for m, v in by_method.items()},
+        "payments": {m: int(v) for m, v in by_method.items()}, "cash_refunds": refunds,
         "expected_cash": shift.expected_cash if shift.closed_at else expected,
         "counted_cash": shift.counted_cash,
         "difference": (shift.counted_cash - shift.expected_cash) if shift.closed_at else None,
@@ -162,6 +166,11 @@ def _phone(value: str | None) -> str | None:
     return digits or None
 
 
+def _vat_registered(db: Session, person: Person) -> bool:
+    business = db.get(Business, person.org_id)
+    return True if business is None else business.vat_registered
+
+
 def _build(db: Session, person: Person, data: BasketIn, for_sale: bool) -> tuple[Basket, list[SaleLineIn]]:
     _branch(db, person, data.branch_id, active=True)
     lines = []
@@ -175,7 +184,7 @@ def _build(db: Session, person: Person, data: BasketIn, for_sale: bool) -> tuple
             raise _stock_problem(err, f"lines.{i}.")
         if for_sale and product.needs_prescription and not (item.prescription_number or "").strip():
             raise problem(422, "prescription_required", f"lines.{i}.prescription_number")
-        lines.append(Line(product=product, quantity=item.quantity))
+        lines.append(Line(product=product, quantity=item.quantity, taxed=_vat_registered(db, person)))
     try:
         basket = price_basket(db, person.org_id, lines, data.coupon_code, _phone(data.customer_phone), data.delivery_fee)
     except PricingProblem as err:
@@ -347,5 +356,9 @@ def get_sale(sale_id: uuid.UUID, person: Person = Depends(current_person), db: S
     sale = db.scalar(select(Sale).where(Sale.id == sale_id, Sale.org_id == person.org_id))
     if sale is None:
         raise problem(404, "not_found")
-    business = db.execute(text("SELECT name, currency FROM businesses WHERE id = :id"), {"id": person.org_id}).one()
-    return {**_sale(sale, db), "business": {"name": business[0], "currency": business[1]}}
+    from .business import business_out
+    from .returns import credit_note_out
+
+    notes = db.scalars(select(CreditNote).where(CreditNote.sale_id == sale.id).order_by(CreditNote.seq)).all()
+    return {**_sale(sale, db), "business": business_out(db.get(Business, person.org_id)),
+            "returns": [credit_note_out(cn) for cn in notes]}
