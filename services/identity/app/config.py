@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://identity:identity@identity-db:5432/identity"
     # Signs cookies and hashes one-time codes. Must be long and random in every real environment.
-    secret_key: str = "dev-only-change-me"
+    secret_key: str = ""
     # Where people reach this service, used in emailed links.
     public_url: str = "http://account.localhost"
     # True behind HTTPS: cookies are then only sent over HTTPS.
