@@ -25,3 +25,10 @@ Single sign-on first, then WMS + POS, then HRM (attendance from fingerprint devi
 
 ## 8. Two-step sign-in by emailed code (18 Nov 2026)
 After the password, a 6-digit code goes to the user's email (10 minutes, 5 tries, a new one after 45 seconds). Locally every email lands in Mailpit. A device can be trusted for 30 days. SMS or an authenticator app can be added later.
+
+## 9. Each application is subscribed to on its own (18 Nov 2026)
+Nezal is sold as SaaS. A business can use one application or several: WMS + POS, HR, service desk, asset management, procurement, core banking, and later ones. So:
+- The identity service keeps the list of applications and, per organization, which ones it subscribes to (plan, status, dates). Billing follows the same list.
+- The sign-in token names the applications the organization may use; each application refuses an organization that is not subscribed, and the home page shows only the subscribed ones.
+- Every application works on its own. When a business has two that overlap (POS purchasing and Procurement, HR employees and Asset management assignees), they cooperate through events and APIs, never by sharing tables. "Standalone first, better together."
+- People and organizations live only in the identity service; applications keep their own copies of what they need, updated by events.
