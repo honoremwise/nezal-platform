@@ -19,10 +19,16 @@ http://mq.{$NEZAL_DOMAIN} {
 	reverse_proxy broker:15672
 }
 
-# Products are added here as they arrive, for example:
-# http://pos.{$NEZAL_DOMAIN} {
-# 	reverse_proxy pos-web:80
-# 	handle_path /api/* {
-# 		reverse_proxy pos-api:8000
-# 	}
-# }
+# Nezal POS: pos.<business>.<domain>, e.g. pos.kasha.localhost. The screens come from
+# pos-web; /api and /auth (sign-in through account.<domain>) go to pos-api.
+http://pos.*.{$NEZAL_DOMAIN} {
+	handle /api/* {
+		reverse_proxy pos-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy pos-api:8000
+	}
+	handle {
+		reverse_proxy pos-web:80
+	}
+}

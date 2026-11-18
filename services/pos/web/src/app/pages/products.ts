@@ -1,0 +1,182 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Api, Category, Product, ProductInput, problemCode } from '../core/api';
+import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
+
+const UNITS = ['piece', 'box', 'pack', 'bottle', 'kg', 'g', 'l', 'ml', 'm', 'service'];
+const VAT = ['B', 'A', 'C', 'D'];
+
+function blank(): ProductInput {
+  return { sku: '', barcode: '', name: '', category_id: null, unit: 'piece', price: 0, vat_class: 'B',
+           tracks_lots: false, is_active: true };
+}
+
+@Component({
+  selector: 'pos-products',
+  imports: [FormsModule],
+  template: `
+    <div class="page-head">
+      <div><h1>{{ i18n.t('products.title') }}</h1></div>
+      @if (session.canManage() && editing() === null) {
+        <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('products.new') }}</button>
+      }
+    </div>
+
+    @if (editing() !== null) {
+      <section class="panel">
+        <h2>{{ i18n.t(editing() ? 'products.edit' : 'products.new') }}</h2>
+        @if (error()) {
+          <div class="alert error" role="alert">{{ error() }}</div>
+        }
+        <form class="grid" (ngSubmit)="save()">
+          <label>{{ i18n.t('products.name') }}<input name="name" [(ngModel)]="form.name" maxlength="160" required></label>
+          <label [class.bad]="badField() === 'sku'">{{ i18n.t('products.sku') }}<input name="sku" [(ngModel)]="form.sku" maxlength="40" required></label>
+          <label [class.bad]="badField() === 'barcode'">{{ i18n.t('products.barcode') }}<input name="barcode" [(ngModel)]="form.barcode" maxlength="64"></label>
+          <label>{{ i18n.t('products.category') }}
+            <select name="category" [(ngModel)]="form.category_id">
+              <option [ngValue]="null">{{ i18n.t('products.no_category') }}</option>
+              @for (c of categories(); track c.id) {
+                <option [ngValue]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </label>
+          <label>{{ i18n.t('products.price') }} ({{ session.currency() }})<input name="price" type="number" min="0" step="1" [(ngModel)]="form.price" required></label>
+          <label>{{ i18n.t('products.unit') }}
+            <select name="unit" [(ngModel)]="form.unit">
+              @for (u of units; track u) {
+                <option [value]="u">{{ i18n.t('unit.' + u) }}</option>
+              }
+            </select>
+          </label>
+          <label>{{ i18n.t('products.vat') }}
+            <select name="vat" [(ngModel)]="form.vat_class">
+              @for (v of vat; track v) {
+                <option [value]="v">{{ i18n.t('vat.' + v) }}</option>
+              }
+            </select>
+          </label>
+          <div class="checks">
+            <label class="check"><input type="checkbox" name="lots" [(ngModel)]="form.tracks_lots">
+              <span>{{ i18n.t('products.lots') }}<small class="muted">{{ i18n.t('products.lots_hint') }}</small></span></label>
+            <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active"><span>{{ i18n.t('products.active') }}</span></label>
+          </div>
+          <div class="actions">
+            <button type="submit" class="btn">{{ i18n.t('common.save') }}</button>
+            <button type="button" class="btn ghost" (click)="editing.set(null)">{{ i18n.t('common.cancel') }}</button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <section class="panel">
+      <div class="row">
+        <input class="grow" type="search" name="q" [(ngModel)]="q" (ngModelChange)="search()" [placeholder]="i18n.t('products.search')">
+        <select name="filter" [(ngModel)]="categoryFilter" (ngModelChange)="reload()">
+          <option value="">{{ i18n.t('products.all_categories') }}</option>
+          @for (c of categories(); track c.id) {
+            <option [value]="c.id">{{ c.name }}</option>
+          }
+        </select>
+      </div>
+      @if (!session.canManage()) {
+        <p class="muted small">{{ i18n.t('products.read_only') }}</p>
+      }
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>{{ i18n.t('products.name') }}</th><th>{{ i18n.t('products.sku') }}</th><th>{{ i18n.t('products.category') }}</th>
+              <th class="num">{{ i18n.t('products.price') }}</th><th>{{ i18n.t('products.vat') }}</th><th>{{ i18n.t('products.status') }}</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of products(); track p.id) {
+              <tr>
+                <td><strong>{{ p.name }}</strong>@if (p.tracks_lots) { <span class="tag">LOT</span> }<br><small class="muted">{{ p.barcode || '' }}</small></td>
+                <td><code>{{ p.sku }}</code></td>
+                <td>{{ p.category || '–' }}</td>
+                <td class="num">{{ i18n.money(p.price, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}</small></td>
+                <td>{{ p.vat_class }}</td>
+                <td><span class="pill" [class.off]="!p.is_active">{{ i18n.t(p.is_active ? 'common.active' : 'common.inactive') }}</span></td>
+                <td class="end">
+                  @if (session.canManage()) {
+                    <button type="button" class="btn ghost small" (click)="start(p)">{{ i18n.t('common.edit') }}</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="muted">{{ i18n.t(q || categoryFilter ? 'products.none_found' : 'products.empty') }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `,
+})
+export class Products implements OnInit {
+  readonly i18n = inject(I18n);
+  readonly session = inject(Session);
+  private api = inject(Api);
+
+  readonly units = UNITS;
+  readonly vat = VAT;
+  readonly products = signal<Product[]>([]);
+  readonly categories = signal<Category[]>([]);
+  /** null: no form; '': a new product; otherwise the id being edited. */
+  readonly editing = signal<string | null>(null);
+  readonly error = signal('');
+  readonly badField = signal<string | undefined>(undefined);
+  form: ProductInput = blank();
+  q = '';
+  categoryFilter = '';
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  ngOnInit(): void {
+    this.api.categories().subscribe((rows) => this.categories.set(rows));
+    this.reload();
+  }
+
+  reload(): void {
+    this.api.products({ q: this.q.trim(), category_id: this.categoryFilter || undefined })
+      .subscribe((rows) => this.products.set(rows));
+  }
+
+  /** Search as the person types, without a request for every key. */
+  search(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.reload(), 250);
+  }
+
+  start(product: Product | null): void {
+    this.error.set('');
+    this.badField.set(undefined);
+    if (product) {
+      const { id, category, ...input } = product;
+      this.form = { ...input, barcode: input.barcode ?? '' };
+      this.editing.set(id);
+    } else {
+      this.form = blank();
+      this.editing.set('');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  save(): void {
+    const id = this.editing();
+    const data: ProductInput = { ...this.form, price: Math.round(Number(this.form.price) || 0),
+                                 barcode: this.form.barcode?.trim() || null };
+    const call = id ? this.api.updateProduct(id, data) : this.api.createProduct(data);
+    call.subscribe({
+      next: () => {
+        this.editing.set(null);
+        this.reload();
+      },
+      error: (err) => {
+        const problem = problemCode(err);
+        this.badField.set(problem.field);
+        this.error.set(this.i18n.t('error.' + problem.code));
+      },
+    });
+  }
+}

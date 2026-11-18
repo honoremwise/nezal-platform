@@ -14,6 +14,8 @@ services:
     depends_on:
       - identity
       - mailpit
+      - pos-api
+      - pos-web
 
   # Nezal's own sign-in service (FastAPI): account.<domain>
   identity:
@@ -81,6 +83,54 @@ services:
       identity-db:
         condition: service_healthy
 
+  # Nezal POS: pos.<business>.<domain>. The API signs people in through identity.
+  pos-api:
+    build: ./services/pos/api
+    environment:
+      POS_DATABASE_URL: postgresql+psycopg://pos:${POS_DB_PASSWORD:-change-me}@pos-db:5432/pos
+      POS_SECRET_KEY: ${POS_SECRET_KEY}
+      POS_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      POS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      POS_IDENTITY_INTERNAL_URL: http://identity:8000
+    depends_on:
+      pos-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  pos-web:
+    build: ./services/pos/web
+
+  pos-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: pos
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: ${POS_DB_PASSWORD:-change-me}
+    volumes:
+      - pos-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos -d pos"]
+      interval: 5s
+      retries: 10
+
+  # Runs the POS API tests against PostgreSQL, in a separate pos_test database:
+  #   docker compose run --rm pos-tests
+  pos-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/pos/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      POS_TEST_DATABASE_URL: postgresql+psycopg://pos:${POS_DB_PASSWORD:-change-me}@pos-db:5432/pos_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore -r requirements-dev.txt && pytest -q"
+    depends_on:
+      pos-db:
+        condition: service_healthy
+
   # Catches every email locally (codes, reset links): mail.<domain>
   mailpit:
     image: axllent/mailpit:latest   # local testing tool only
@@ -96,5 +146,6 @@ services:
 volumes:
   identity-db:
   identity-keys:
+  pos-db:
   broker:
   pip-cache:

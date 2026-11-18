@@ -1,0 +1,83 @@
+import { Component, OnInit, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { I18n } from './core/i18n';
+import { Session } from './core/session';
+
+@Component({
+  selector: 'pos-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  template: `
+    <div class="shell">
+      <aside class="nav" [attr.aria-label]="'Nezal POS'">
+        <div class="brand">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Nezal <em>POS</em></span>
+        </div>
+        @if (session.me(); as me) {
+          <div class="workspace">
+            <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
+            <span class="who"><strong>{{ me.business.name }}</strong><small>pos.{{ me.business.slug }}</small></span>
+          </div>
+        }
+        <p class="group">{{ i18n.t('nav.group.sell') }}</p>
+        <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>{{ i18n.t('nav.home') }}
+        </a>
+        <a routerLink="/products" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>{{ i18n.t('nav.products') }}
+        </a>
+        <a routerLink="/categories" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3Z"/></svg></span>{{ i18n.t('nav.categories') }}
+        </a>
+        <p class="group">{{ i18n.t('nav.group.setup') }}</p>
+        <a routerLink="/branches" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.branches') }}
+        </a>
+        @if (session.me(); as me) {
+          <div class="me">
+            <span class="avatar">{{ initials(me.user.name) }}</span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t('role.' + me.role) }}</small></span>
+            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+              <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
+            </a>
+          </div>
+        }
+      </aside>
+      <div class="content">
+        <header class="top">
+          <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+          <nav class="langs" [attr.aria-label]="i18n.t('nav.language')">
+            @for (l of i18n.languages; track l.code) {
+              <button type="button" [attr.aria-pressed]="l.code === i18n.lang()" (click)="i18n.use(l.code)">{{ l.label }}</button>
+            }
+          </nav>
+        </header>
+        <main>
+          @if (session.me()) {
+            <router-outlet />
+          } @else {
+            <p class="muted">{{ i18n.t('common.loading') }}</p>
+          }
+        </main>
+      </div>
+    </div>
+  `,
+})
+export class App implements OnInit {
+  readonly i18n = inject(I18n);
+  readonly session = inject(Session);
+
+  ngOnInit(): void {
+    this.session.load();
+  }
+
+  initials(name: string): string {
+    return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'N';
+  }
+
+  /** pos.kasha.localhost -> http://account.localhost */
+  accountUrl(): string {
+    const parts = window.location.hostname.split('.');
+    return `${window.location.protocol}//account.${parts.slice(2).join('.')}/home`;
+  }
+}
