@@ -121,3 +121,8 @@ table.lines select, table.lines input { width: 100%; min-width: 120px; }
 .delivery { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .delivery ul { margin: 6px 0 0; padding-left: 18px; }
 a.btn { display: inline-flex; align-items: center; color: #fff; }
+.tag.rx { background: #FDECF3; color: #C4135A; }
+.tag.plain { background: #EEF1F6; color: var(--navy); }
+.split { display: flex; flex-direction: column; gap: 6px; }
+.split p { margin: 0; color: var(--text); }
+.list form.grid { padding: 4px 0; }

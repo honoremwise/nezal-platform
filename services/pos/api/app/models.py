@@ -6,7 +6,7 @@ in addition to the org_id filter every query adds.
 
 import uuid
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import (
     Boolean,
@@ -23,6 +23,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy import true, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -39,6 +40,7 @@ TENANT_TABLES = ("businesses", "branches", "categories", "products", "lots", "st
 
 # Rwanda VAT classes (RRA): A exempt, B standard 18%, C zero-rated exports, D non-VAT.
 VAT_CLASSES = ("A", "B", "C", "D")
+VAT_RATES = {"A": 0, "B": 18, "C": 0, "D": 0}  # percent
 UNITS = ("piece", "box", "pack", "bottle", "kg", "g", "l", "ml", "m", "service")
 # Counted, never split: quantities in these units are whole numbers.
 WHOLE_UNITS = ("piece", "box", "pack", "bottle", "service")
@@ -100,11 +102,17 @@ class Branch(Base):
 
 class Category(Base):
     __tablename__ = "categories"
-    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_categories_org_name"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_categories_org_name"),
+        CheckConstraint("vat_class IS NULL OR vat_class IN ('A', 'B', 'C', 'D')", name="vat_class_known"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
+    # Defaults for products in this category (filled in on new products; can be pushed to existing ones).
+    vat_class: Mapped[str | None] = mapped_column(String(1))
+    needs_prescription: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -124,9 +132,13 @@ class Product(Base):
     barcode: Mapped[str | None] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(160))
     unit: Mapped[str] = mapped_column(String(20), default="piece")
-    # Selling price in the business's currency, whole amounts, VAT included.
+    # Selling price in the business's currency, whole amounts: VAT included, unless
+    # price_includes_vat is off (then VAT is added on top).
     price: Mapped[int] = mapped_column(Integer, default=0)
+    price_includes_vat: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     vat_class: Mapped[str] = mapped_column(String(1), default="B")
+    # Selling it needs a prescription (pharmacies); the cashier screen asks for its details.
+    needs_prescription: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Batches and expiry dates (medicines, food); off for items like brooms.
     tracks_lots: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -134,6 +146,20 @@ class Product(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     category: Mapped[Category | None] = relationship()
+
+    def prices(self) -> dict[str, int]:
+        """What the customer pays, the VAT in it, and what the business keeps (whole amounts)."""
+        rate = Decimal(VAT_RATES.get(self.vat_class, 0))
+
+        def whole(value: Decimal) -> int:  # money rounds half up, never to even
+            return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+        if self.price_includes_vat:
+            gross = self.price
+            vat = whole(gross * rate / (100 + rate))
+            return {"gross": gross, "vat": vat, "net": gross - vat}
+        vat = whole(self.price * rate / 100)
+        return {"gross": self.price + vat, "vat": vat, "net": self.price}
 
 
 class Lot(Base):

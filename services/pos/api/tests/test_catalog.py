@@ -92,3 +92,42 @@ def test_the_database_itself_keeps_businesses_apart(kasha, simba):
         db.add(Product(org_id=simba.id, sku="SNEAKY", name="Sneaky", price=1))
         with pytest.raises(DBAPIError):
             db.commit()
+
+
+def test_prices_with_or_without_vat(kasha):
+    client = client_for(kasha)
+    inside = client.post("/api/products", json={**TEA, "price": 300}).json()
+    assert inside["prices"] == {"gross": 300, "vat": 46, "net": 254}  # 300 x 18 / 118 = 45.76
+    on_top = client.post("/api/products", json={**TEA, "sku": "B2B", "barcode": None, "price": 1000,
+                                                 "price_includes_vat": False}).json()
+    assert on_top["prices"] == {"gross": 1180, "vat": 180, "net": 1000}
+    exempt = client.post("/api/products", json={**TEA, "sku": "MILK", "barcode": None, "price": 800,
+                                                "vat_class": "A"}).json()
+    assert exempt["prices"] == {"gross": 800, "vat": 0, "net": 800}
+
+
+def test_category_defaults_and_prescriptions(kasha):
+    client = client_for(kasha)
+    abx = client.post("/api/categories", json={"name": "Antibiotics", "vat_class": "A"}).json()
+    assert abx["vat_class"] == "A" and abx["needs_prescription"] is False
+    amox = client.post("/api/products", json={**TEA, "sku": "AMOX", "barcode": None, "name": "Amoxicillin",
+                                              "category_id": abx["id"], "vat_class": "A"}).json()
+    other = client.post("/api/products", json={**TEA, "sku": "PARA", "barcode": None, "name": "Paracetamol"}).json()
+
+    # Without "apply", existing products keep their own settings.
+    kept = client.patch(f"/api/categories/{abx['id']}", json={"name": "Antibiotics", "needs_prescription": True})
+    assert kept.json()["products_changed"] == 0
+    assert client.get(f"/api/products/{amox['id']}").json()["needs_prescription"] is False
+
+    pushed = client.patch(f"/api/categories/{abx['id']}", json={"name": "Antibiotics", "vat_class": "A",
+                                                                  "needs_prescription": True, "apply_to_products": True})
+    assert pushed.json()["products_changed"] == 1 and pushed.json()["needs_prescription"] is True
+    assert client.get(f"/api/products/{amox['id']}").json()["needs_prescription"] is True
+    assert client.get(f"/api/products/{other['id']}").json()["needs_prescription"] is False  # not in the category
+
+    # One product can still be set differently.
+    single = client.patch(f"/api/products/{amox['id']}", json={**TEA, "sku": "AMOX", "barcode": None,
+                                                                "name": "Amoxicillin", "category_id": abx["id"],
+                                                                "vat_class": "A", "needs_prescription": False})
+    assert single.json()["needs_prescription"] is False
+    assert client.post("/api/categories", json={"name": "Bad", "vat_class": "Z"}).status_code == 422

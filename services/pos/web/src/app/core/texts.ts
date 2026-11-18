@@ -198,7 +198,17 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.not_a_draft": "Only a draft can be changed.",
     "error.cannot_cancel": "Orders with deliveries cannot be cancelled.",
     "error.not_ordered": "Mark the order as ordered first.",
-    "error.more_than_ordered": "That is more than what is still to come."
+    "error.more_than_ordered": "That is more than what is still to come.",
+    "products.includes_vat": "Price includes VAT",
+    "products.includes_vat_hint": "Switch off to enter the price before VAT; VAT is then added on top.",
+    "products.split": "Customer pays {gross} · VAT {vat} · you keep {net}",
+    "products.prescription": "Prescription required",
+    "products.prescription_hint": "The cashier screen will ask for the prescription when selling it.",
+    "products.vat_added": "+ VAT",
+    "categories.default_vat": "Default VAT class",
+    "categories.apply": "Also apply to its {n} products",
+    "categories.apply_hint": "Otherwise only new products in this category get these settings.",
+    "categories.applied": "Saved and applied to {n} products."
   },
   rw: {
     "nav.home": "Incamake",
@@ -388,7 +398,17 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.not_a_draft": "Umushinga wonyine ni wo uhindurwa.",
     "error.cannot_cancel": "Ibyatumijwe byatangiye kwakirwa ntibishobora guhagarikwa.",
     "error.not_ordered": "Banza wemeze ko byatumijwe.",
-    "error.more_than_ordered": "Birenze ibisigaye kuza."
+    "error.more_than_ordered": "Birenze ibisigaye kuza.",
+    "products.includes_vat": "Igiciro kirimo TVA",
+    "products.includes_vat_hint": "Kuraho kugira ngo wandike igiciro kitarimo TVA; TVA yongerwaho nyuma.",
+    "products.split": "Umukiriya yishyura {gross} · TVA {vat} · usigarana {net}",
+    "products.prescription": "Bisaba urupapuro rwa muganga",
+    "products.prescription_hint": "Aho kwishyurira hazasaba urupapuro rwa muganga mu kukigurisha.",
+    "products.vat_added": "+ TVA",
+    "categories.default_vat": "Icyiciro cya TVA gisanzwe",
+    "categories.apply": "Bishyire no ku bicuruzwa byacyo {n}",
+    "categories.apply_hint": "Bitabaye ibyo, ibicuruzwa bishya byo muri iki cyiciro ni byo byonyine bibihabwa.",
+    "categories.applied": "Byabitswe kandi bishyizwe ku bicuruzwa {n}."
   },
   fr: {
     "nav.home": "Vue d'ensemble",
@@ -578,7 +598,17 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.not_a_draft": "Seul un brouillon peut être modifié.",
     "error.cannot_cancel": "Une commande déjà livrée ne peut pas être annulée.",
     "error.not_ordered": "Marquez d'abord la commande comme commandée.",
-    "error.more_than_ordered": "C'est plus que ce qui reste à venir."
+    "error.more_than_ordered": "C'est plus que ce qui reste à venir.",
+    "products.includes_vat": "Prix TVA comprise",
+    "products.includes_vat_hint": "Désactivez pour saisir le prix hors TVA ; la TVA s'ajoute alors.",
+    "products.split": "Le client paie {gross} · TVA {vat} · vous gardez {net}",
+    "products.prescription": "Ordonnance obligatoire",
+    "products.prescription_hint": "L'écran de caisse demandera l'ordonnance à la vente.",
+    "products.vat_added": "+ TVA",
+    "categories.default_vat": "Classe de TVA par défaut",
+    "categories.apply": "Appliquer aussi à ses {n} produits",
+    "categories.apply_hint": "Sinon, seuls les nouveaux produits de cette catégorie reçoivent ces réglages.",
+    "categories.applied": "Enregistré et appliqué à {n} produits."
   },
   sw: {
     "nav.home": "Muhtasari",
@@ -768,6 +798,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.not_a_draft": "Rasimu pekee ndiyo inaweza kubadilishwa.",
     "error.cannot_cancel": "Agizo lililoanza kupokelewa haliwezi kughairiwa.",
     "error.not_ordered": "Weka agizo kama limeagizwa kwanza.",
-    "error.more_than_ordered": "Hiyo ni zaidi ya kilichobaki kuja."
+    "error.more_than_ordered": "Hiyo ni zaidi ya kilichobaki kuja.",
+    "products.includes_vat": "Bei inajumuisha VAT",
+    "products.includes_vat_hint": "Zima ili kuandika bei kabla ya VAT; VAT huongezwa juu yake.",
+    "products.split": "Mteja analipa {gross} · VAT {vat} · unabaki na {net}",
+    "products.prescription": "Inahitaji cheti cha daktari",
+    "products.prescription_hint": "Skrini ya keshia itaomba cheti cha daktari wakati wa kuiuza.",
+    "products.vat_added": "+ VAT",
+    "categories.default_vat": "Daraja la VAT la kawaida",
+    "categories.apply": "Tumia pia kwa bidhaa zake {n}",
+    "categories.apply_hint": "Vinginevyo bidhaa mpya za kundi hili pekee ndizo hupata mipangilio hii.",
+    "categories.applied": "Imehifadhiwa na kutumika kwa bidhaa {n}."
   },
 };

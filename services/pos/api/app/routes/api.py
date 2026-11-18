@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -112,6 +112,11 @@ def update_branch(branch_id: uuid.UUID, data: BranchIn, person: Person = Depends
 
 class CategoryIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    # Defaults for products in this category: filled in on new ones by the screen.
+    vat_class: str | None = None
+    needs_prescription: bool = False
+    # Also set these on every product already in the category.
+    apply_to_products: bool = False
 
     @field_validator("name")
     @classmethod
@@ -120,6 +125,20 @@ class CategoryIn(BaseModel):
         if not v:
             raise ValueError("required")
         return v
+
+    @field_validator("vat_class")
+    @classmethod
+    def _vat(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        if v not in VAT_CLASSES:
+            raise ValueError("unknown VAT class")
+        return v
+
+
+def _category(c: Category, products: int = 0) -> dict:
+    return {"id": str(c.id), "name": c.name, "vat_class": c.vat_class, "needs_prescription": c.needs_prescription,
+            "products": products}
 
 
 def _get_category(db: Session, person: Person, category_id: uuid.UUID) -> Category:
@@ -135,28 +154,40 @@ def list_categories(person: Person = Depends(current_person), db: Session = Depe
         select(Product.category_id, func.count()).where(Product.org_id == person.org_id).group_by(Product.category_id)
     ).all())
     rows = db.scalars(select(Category).where(Category.org_id == person.org_id).order_by(Category.name)).all()
-    return [{"id": str(c.id), "name": c.name, "products": counts.get(c.id, 0)} for c in rows]
+    return [_category(c, counts.get(c.id, 0)) for c in rows]
 
 
 @router.post("/categories", status_code=201)
 def create_category(data: CategoryIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     if _name_taken(db, Category, person, data.name):
         raise problem(409, "name_taken", "name")
-    category = Category(org_id=person.org_id, name=data.name)
+    category = Category(org_id=person.org_id, name=data.name, vat_class=data.vat_class,
+                        needs_prescription=data.needs_prescription)
     db.add(category)
     db.commit()
-    return {"id": str(category.id), "name": category.name, "products": 0}
+    return _category(category)
 
 
 @router.patch("/categories/{category_id}")
-def rename_category(category_id: uuid.UUID, data: CategoryIn, person: Person = Depends(manager),
+def update_category(category_id: uuid.UUID, data: CategoryIn, person: Person = Depends(manager),
                     db: Session = Depends(tenant_db)):
     category = _get_category(db, person, category_id)
     if _name_taken(db, Category, person, data.name, exclude=category.id):
         raise problem(409, "name_taken", "name")
-    category.name = data.name
+    category.name, category.vat_class = data.name, data.vat_class
+    category.needs_prescription = data.needs_prescription
+    changed = 0
+    if data.apply_to_products:
+        values = {"needs_prescription": data.needs_prescription}
+        if data.vat_class is not None:
+            values["vat_class"] = data.vat_class
+        changed = db.execute(
+            update(Product).where(Product.org_id == person.org_id, Product.category_id == category.id).values(**values)
+        ).rowcount
     db.commit()
-    return {"id": str(category.id), "name": category.name}
+    count = db.scalar(select(func.count()).select_from(Product).where(
+        Product.org_id == person.org_id, Product.category_id == category.id))
+    return {**_category(category, count), "products_changed": changed}
 
 
 @router.delete("/categories/{category_id}", status_code=204)
@@ -177,7 +208,9 @@ class ProductIn(BaseModel):
     category_id: uuid.UUID | None = None
     unit: str = "piece"
     price: int = Field(default=0, ge=0, le=1_000_000_000)
+    price_includes_vat: bool = True
     vat_class: str = "B"
+    needs_prescription: bool = False
     tracks_lots: bool = False
     is_active: bool = True
 
@@ -209,7 +242,9 @@ def _product(p: Product) -> dict:
         "id": str(p.id), "sku": p.sku, "barcode": p.barcode, "name": p.name,
         "category_id": str(p.category_id) if p.category_id else None,
         "category": p.category.name if p.category else None, "unit": p.unit, "price": p.price,
-        "vat_class": p.vat_class, "tracks_lots": p.tracks_lots, "is_active": p.is_active,
+        "price_includes_vat": p.price_includes_vat, "prices": p.prices(),
+        "vat_class": p.vat_class, "needs_prescription": p.needs_prescription,
+        "tracks_lots": p.tracks_lots, "is_active": p.is_active,
     }
 
 

@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Category, Product, ProductInput, problemCode } from '../core/api';
+import { Api, Category, Product, ProductInput, problemCode, splitPrice } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -8,8 +8,8 @@ const UNITS = ['piece', 'box', 'pack', 'bottle', 'kg', 'g', 'l', 'ml', 'm', 'ser
 const VAT = ['B', 'A', 'C', 'D'];
 
 function blank(): ProductInput {
-  return { sku: '', barcode: '', name: '', category_id: null, unit: 'piece', price: 0, vat_class: 'B',
-           tracks_lots: false, is_active: true };
+  return { sku: '', barcode: '', name: '', category_id: null, unit: 'piece', price: 0, price_includes_vat: true,
+           vat_class: 'B', needs_prescription: false, tracks_lots: false, is_active: true };
 }
 
 @Component({
@@ -34,7 +34,7 @@ function blank(): ProductInput {
           <label [class.bad]="badField() === 'sku'">{{ i18n.t('products.sku') }}<input name="sku" [(ngModel)]="form.sku" maxlength="40" required></label>
           <label [class.bad]="badField() === 'barcode'">{{ i18n.t('products.barcode') }}<input name="barcode" [(ngModel)]="form.barcode" maxlength="64"></label>
           <label>{{ i18n.t('products.category') }}
-            <select name="category" [(ngModel)]="form.category_id">
+            <select name="category" [(ngModel)]="form.category_id" (ngModelChange)="useCategoryDefaults()">
               <option [ngValue]="null">{{ i18n.t('products.no_category') }}</option>
               @for (c of categories(); track c.id) {
                 <option [ngValue]="c.id">{{ c.name }}</option>
@@ -56,7 +56,16 @@ function blank(): ProductInput {
               }
             </select>
           </label>
+          <div class="split">
+            <label class="check"><input type="checkbox" name="incl" [(ngModel)]="form.price_includes_vat">
+              <span>{{ i18n.t('products.includes_vat') }}<small class="muted">{{ i18n.t('products.includes_vat_hint') }}</small></span></label>
+            @if (split(); as sp) {
+              <p class="small">{{ i18n.t('products.split', { gross: i18n.money(sp.gross, session.currency()), vat: i18n.money(sp.vat, session.currency()), net: i18n.money(sp.net, session.currency()) }) }}</p>
+            }
+          </div>
           <div class="checks">
+            <label class="check"><input type="checkbox" name="rx" [(ngModel)]="form.needs_prescription">
+              <span>{{ i18n.t('products.prescription') }}<small class="muted">{{ i18n.t('products.prescription_hint') }}</small></span></label>
             <label class="check"><input type="checkbox" name="lots" [(ngModel)]="form.tracks_lots">
               <span>{{ i18n.t('products.lots') }}<small class="muted">{{ i18n.t('products.lots_hint') }}</small></span></label>
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active"><span>{{ i18n.t('products.active') }}</span></label>
@@ -93,10 +102,10 @@ function blank(): ProductInput {
           <tbody>
             @for (p of products(); track p.id) {
               <tr>
-                <td><strong>{{ p.name }}</strong>@if (p.tracks_lots) { <span class="tag">LOT</span> }<br><small class="muted">{{ p.barcode || '' }}</small></td>
+                <td><strong>{{ p.name }}</strong>@if (p.needs_prescription) { <span class="tag rx">Rx</span> }@if (p.tracks_lots) { <span class="tag">LOT</span> }<br><small class="muted">{{ p.barcode || '' }}</small></td>
                 <td><code>{{ p.sku }}</code></td>
                 <td>{{ p.category || '–' }}</td>
-                <td class="num">{{ i18n.money(p.price, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}</small></td>
+                <td class="num">{{ i18n.money(p.prices.gross, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}@if (!p.price_includes_vat) { · {{ i18n.t('products.vat_added') }} }</small></td>
                 <td>{{ p.vat_class }}</td>
                 <td><span class="pill" [class.off]="!p.is_active">{{ i18n.t(p.is_active ? 'common.active' : 'common.inactive') }}</span></td>
                 <td class="end">
@@ -142,6 +151,20 @@ export class Products implements OnInit {
       .subscribe((rows) => this.products.set(rows));
   }
 
+  /** The VAT split for what is typed so far. Reading form fields: the template re-runs on every keystroke. */
+  split(): { gross: number; vat: number; net: number } {
+    return splitPrice(Number(this.form.price) || 0, this.form.vat_class, this.form.price_includes_vat);
+  }
+
+  /** A new product picks up its category's VAT class and prescription rule. */
+  useCategoryDefaults(): void {
+    if (this.editing() !== '') return;
+    const category = this.categories().find((c) => c.id === this.form.category_id);
+    if (!category) return;
+    if (category.vat_class) this.form.vat_class = category.vat_class;
+    this.form.needs_prescription = category.needs_prescription;
+  }
+
   /** Search as the person types, without a request for every key. */
   search(): void {
     clearTimeout(this.timer);
@@ -152,7 +175,7 @@ export class Products implements OnInit {
     this.error.set('');
     this.badField.set(undefined);
     if (product) {
-      const { id, category, ...input } = product;
+      const { id, category, prices, ...input } = product;
       this.form = { ...input, barcode: input.barcode ?? '' };
       this.editing.set(id);
     } else {

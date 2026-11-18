@@ -10,7 +10,10 @@ export interface Me {
 }
 
 export interface Branch { id: string; name: string; address: string | null; is_active: boolean }
-export interface Category { id: string; name: string; products: number }
+export interface Category {
+  id: string; name: string; products: number; vat_class: string | null; needs_prescription: boolean;
+}
+export interface CategoryInput { name: string; vat_class: string | null; needs_prescription: boolean; apply_to_products?: boolean }
 
 export interface Product {
   id: string;
@@ -21,12 +24,30 @@ export interface Product {
   category: string | null;
   unit: string;
   price: number;
+  price_includes_vat: boolean;
+  /** What the customer pays, the VAT in it, and what the business keeps. */
+  prices: { gross: number; vat: number; net: number };
   vat_class: string;
+  needs_prescription: boolean;
   tracks_lots: boolean;
   is_active: boolean;
 }
 
-export type ProductInput = Omit<Product, 'id' | 'category'>;
+export type ProductInput = Omit<Product, 'id' | 'category' | 'prices'>;
+
+const VAT_RATES: Record<string, number> = { A: 0, B: 18, C: 0, D: 0 };
+
+/** The same split the API makes: whole amounts, rounded half up. */
+export function splitPrice(price: number, vatClass: string, includesVat: boolean): { gross: number; vat: number; net: number } {
+  const rate = VAT_RATES[vatClass] ?? 0;
+  const p = Math.max(0, Math.round(Number(price) || 0));
+  if (includesVat) {
+    const vat = Math.round((p * rate) / (100 + rate));
+    return { gross: p, vat, net: p - vat };
+  }
+  const vat = Math.round((p * rate) / 100);
+  return { gross: p + vat, vat, net: p };
+}
 
 export interface Batch { id: string; code: string; expires_on: string | null; quantity: string }
 
@@ -152,8 +173,8 @@ export class Api {
   createCategory(name: string): Observable<Category> {
     return this.http.post<Category>('/api/categories', { name });
   }
-  renameCategory(id: string, name: string): Observable<Category> {
-    return this.http.patch<Category>(`/api/categories/${id}`, { name });
+  updateCategory(id: string, data: CategoryInput): Observable<Category & { products_changed: number }> {
+    return this.http.patch<Category & { products_changed: number }>(`/api/categories/${id}`, data);
   }
   deleteCategory(id: string): Observable<void> {
     return this.http.delete<void>(`/api/categories/${id}`);
