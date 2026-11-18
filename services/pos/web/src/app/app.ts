@@ -23,6 +23,18 @@ import { Session } from './core/session';
         <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>{{ i18n.t('nav.home') }}
         </a>
+        <a routerLink="/sell" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 8h4"/></svg></span>{{ i18n.t('nav.sell') }}
+        </a>
+        <a routerLink="/sales" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.sales') }}
+        </a>
+        <a routerLink="/reports" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
+        </a>
+        <a routerLink="/coupons" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3Z"/><path d="M14 4v12"/></svg></span>{{ i18n.t('nav.coupons') }}
+        </a>
         <a routerLink="/products" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>{{ i18n.t('nav.products') }}
         </a>

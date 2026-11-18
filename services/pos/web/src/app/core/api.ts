@@ -31,9 +31,10 @@ export interface Product {
   needs_prescription: boolean;
   tracks_lots: boolean;
   is_active: boolean;
+  shelves: { branch_id: string; branch: string; shelf: string }[];
 }
 
-export type ProductInput = Omit<Product, 'id' | 'category' | 'prices'>;
+export type ProductInput = Omit<Product, 'id' | 'category' | 'prices' | 'shelves'>;
 
 const VAT_RATES: Record<string, number> = { A: 0, B: 18, C: 0, D: 0 };
 
@@ -61,7 +62,55 @@ export interface StockRow {
   quantity: string;
   batches: Batch[];
   next_expiry: string | null;
+  shelf: string | null;
 }
+
+export interface Shift {
+  id: string; branch_id: string; branch: string; user_name: string; opening_float: number;
+  opened_at: string; closed_at: string | null; sales: number; total: number;
+  payments: Record<string, number>; expected_cash: number; counted_cash: number | null;
+  difference: number | null; note: string | null;
+}
+
+export interface BasketLineIn {
+  product_id: string; quantity: string; prescription_number?: string | null; prescriber?: string | null;
+}
+export interface BasketIn {
+  branch_id: string; lines: BasketLineIn[]; coupon_code?: string | null; customer_name?: string | null;
+  customer_phone?: string | null; delivery_fee?: number; delivery_address?: string | null;
+}
+export interface PaymentIn { method: 'cash' | 'momo' | 'card'; amount: number; reference?: string | null }
+
+export interface QuoteLine {
+  product_id: string; name: string; sku: string; unit: string; quantity: string; unit_price: number; gross: number;
+  discount: number; total: number; vat: number; vat_class: string; needs_prescription?: boolean;
+  tracks_lots?: boolean; shelf?: string | null; prescription_number?: string | null; prescriber?: string | null;
+  vat_rate?: number;
+}
+export interface Quote {
+  lines: QuoteLine[]; discounts: { name: string; code: string | null; amount: number }[];
+  subtotal: number; discount: number; delivery_fee: number; vat: number; total: number;
+}
+export interface Sale extends Quote {
+  id: string; number: string; branch_id: string; branch: string; user_name: string; created_at: string;
+  customer_name: string | null; customer_phone: string | null; delivery_address: string | null;
+  paid: number; change: number; note: string | null;
+  payments: { method: string; amount: number; reference: string | null }[];
+  business?: { name: string; currency: string };
+}
+export interface SaleRow {
+  id: string; number: string; branch: string; user_name: string; created_at: string; customer_name: string | null;
+  total: number; discount: number; delivery_fee: number; methods: string[];
+}
+
+export interface Coupon {
+  id: string; name: string; code: string | null; automatic: boolean; kind: 'percent' | 'amount' | 'buy_get';
+  percent: number | null; amount: number | null; buy_qty: number | null; get_qty: number | null;
+  applies_to: 'all' | 'categories' | 'products'; category_ids: string[]; product_ids: string[];
+  min_spend: number; starts_on: string | null; ends_on: string | null; max_uses: number | null;
+  once_per_customer: boolean; is_active: boolean; uses: number; given: number;
+}
+export type CouponInput = Omit<Coupon, 'id' | 'uses' | 'given'>;
 
 export interface Movement {
   id: string;
@@ -225,6 +274,45 @@ export class Api {
   receiveOrder(id: string, data: { id: string; note?: string;
     lines: { line_id: string; quantity: string; lot_code?: string | null; expires_on?: string | null }[] }): Observable<unknown> {
     return this.http.post(`/api/purchases/${id}/receive`, data);
+  }
+
+  setShelves(productId: string, shelves: Record<string, string>): Observable<Product> {
+    return this.http.put<Product>(`/api/products/${productId}/shelves`, { shelves });
+  }
+
+  currentShift(branchId: string): Observable<Shift | null> {
+    return this.http.get<Shift | null>('/api/shifts/current', { params: { branch_id: branchId } });
+  }
+  openShift(branchId: string, openingFloat: number): Observable<Shift> {
+    return this.http.post<Shift>('/api/shifts/open', { branch_id: branchId, opening_float: openingFloat });
+  }
+  closeShift(id: string, countedCash: number, note?: string): Observable<Shift> {
+    return this.http.post<Shift>(`/api/shifts/${id}/close`, { counted_cash: countedCash, note });
+  }
+  quote(data: BasketIn): Observable<Quote> {
+    return this.http.post<Quote>('/api/sales/quote', data);
+  }
+  sell(data: BasketIn & { id: string; payments: PaymentIn[]; note?: string | null }): Observable<Sale> {
+    return this.http.post<Sale>('/api/sales', data);
+  }
+  sales(filter: { branch_id?: string; day?: string }): Observable<SaleRow[]> {
+    let params = new HttpParams();
+    if (filter.branch_id) params = params.set('branch_id', filter.branch_id);
+    if (filter.day) params = params.set('day', filter.day);
+    return this.http.get<SaleRow[]>('/api/sales', { params });
+  }
+  sale(id: string): Observable<Sale> {
+    return this.http.get<Sale>(`/api/sales/${id}`);
+  }
+
+  coupons(): Observable<Coupon[]> {
+    return this.http.get<Coupon[]>('/api/coupons');
+  }
+  createCoupon(data: CouponInput): Observable<Coupon> {
+    return this.http.post<Coupon>('/api/coupons', data);
+  }
+  updateCoupon(id: string, data: CouponInput): Observable<Coupon> {
+    return this.http.patch<Coupon>(`/api/coupons/${id}`, data);
   }
 
   stock(filter: { branch_id?: string; q?: string }): Observable<StockRow[]> {

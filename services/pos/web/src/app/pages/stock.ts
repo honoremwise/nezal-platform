@@ -165,7 +165,7 @@ function line(): Line {
           <tbody>
             @for (r of rows(); track r.product_id) {
               <tr>
-                <td><strong>{{ r.name }}</strong><br><small class="muted"><code>{{ r.sku }}</code></small></td>
+                <td><strong>{{ r.name }}</strong><br><small class="muted"><code>{{ r.sku }}</code>@if (r.shelf) { · 📍 {{ r.shelf }} }</small></td>
                 <td class="num"><strong [class.zero]="r.quantity === '0'">{{ r.quantity }}</strong><br><small class="muted">{{ i18n.t('unit.' + r.unit) }}</small></td>
                 <td>
                   @for (b of r.batches; track b.id) {

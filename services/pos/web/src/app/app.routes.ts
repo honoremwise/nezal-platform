@@ -8,9 +8,19 @@ import { History } from './pages/history';
 import { Suppliers } from './pages/suppliers';
 import { Purchases } from './pages/purchases';
 import { PurchaseOrderPage } from './pages/purchase-order';
+import { Sell } from './pages/sell';
+import { Sales } from './pages/sales';
+import { Receipt } from './pages/receipt';
+import { Coupons } from './pages/coupons';
+import { Reports } from './pages/reports';
 
 export const routes: Routes = [
   { path: '', component: Home },
+  { path: 'sell', component: Sell },
+  { path: 'sales', component: Sales },
+  { path: 'receipt/:id', component: Receipt },
+  { path: 'coupons', component: Coupons },
+  { path: 'reports', component: Reports },
   { path: 'products', component: Products },
   { path: 'categories', component: Categories },
   { path: 'stock', component: Stock },

@@ -173,3 +173,35 @@ def test_shelves(till):
     assert c.post("/api/sales/quote", json=basket(till, (till["soda"], 1))).json()["lines"][0]["shelf"] == "Aisle 3 · Shelf B"
     cleared = c.put(f"/api/products/{till['soda']}/shelves", json={"shelves": {till["branch"]: ""}})
     assert cleared.json()["shelves"] == []
+
+
+def test_reports(till, kasha):
+    c = till["c"]
+    c.post("/api/purchases", json={"supplier_id": c.post("/api/suppliers", json={"name": "Bralirwa"}).json()["id"],
+                                   "branch_id": till["branch"], "lines": [{"product_id": till["soda"], "quantity": 10,
+                                                                          "unit_cost": 600}]})
+    po = c.get("/api/purchases").json()[0]
+    c.post(f"/api/purchases/{po['id']}/order")
+    line = c.get(f"/api/purchases/{po['id']}").json()["lines"][0]["id"]
+    c.post(f"/api/purchases/{po['id']}/receive", json={"id": new_id(), "lines": [{"line_id": line, "quantity": 10}]})
+
+    sell(till, (till["soda"], 3), payments=[{"method": "cash", "amount": 5000}])          # 3,000, change 2,000
+    sell(till, (till["soda"], 2), payments=[{"method": "momo", "amount": 2000, "reference": "MP9"}])
+
+    daily = c.get("/api/reports/daily").json()
+    assert daily["totals"]["receipts"] == 2 and daily["totals"]["total"] == 5000
+    assert daily["rows"][0]["cashier"] == "Aline Uwase"
+
+    pay = {r["method"]: r for r in c.get("/api/reports/payments").json()["rows"]}
+    assert pay["cash"]["received"] == 5000 and pay["cash"]["change"] == 2000 and pay["cash"]["net"] == 3000
+    assert pay["momo"]["net"] == 2000
+
+    top = c.get("/api/reports/products").json()["rows"][0]
+    # 5 bottles: 5,000 incl. 763 VAT -> 4,237 net; cost 5 x 600 = 3,000; profit 1,237
+    assert (top["quantity"], top["sales"], top["vat"], top["cost"], top["profit"]) == ("5", 5000, 763, 3000, 1237)
+
+    csv = c.get("/api/reports/products", params={"format": "csv"})
+    assert csv.headers["content-type"].startswith("text/csv") and "attachment" in csv.headers["content-disposition"]
+    assert "Soda 50 cl" in csv.text
+    staff = client_for(kasha, role="member")
+    assert staff.get("/api/reports/daily").json()["detail"]["code"] == "managers_only"

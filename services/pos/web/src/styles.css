@@ -126,3 +126,50 @@ a.btn { display: inline-flex; align-items: center; color: #fff; }
 .split { display: flex; flex-direction: column; gap: 6px; }
 .split p { margin: 0; color: var(--text); }
 .list form.grid { padding: 4px 0; }
+
+/* Till */
+.till { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 1.1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .till { grid-template-columns: minmax(0, 1fr); } }
+.scan { height: 52px; font-size: 17px; width: 100%; }
+.results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.results button { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.results button:hover { border-color: var(--navy); }
+.basket h2 { margin: 0; }
+.bline { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid #EEF0F4; flex-wrap: wrap; }
+.bline .grow { display: flex; flex-direction: column; min-width: 160px; }
+.qty { display: flex; gap: 4px; align-items: center; }
+.qty input { width: 70px; text-align: center; }
+.rx-fields input { flex: 1 1 140px; height: 36px; }
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 8px 0; }
+.totals dt, .totals dd { margin: 0; }
+.totals dd { text-align: right; }
+.totals .total { font: 700 22px "Space Grotesk", Inter, sans-serif; color: var(--ink); }
+.pay select { width: 120px; }
+.pay input[type=number] { width: 140px; }
+.pay-btn { height: 56px; font-size: 17px; width: 100%; background: var(--green); }
+.panel.narrow { max-width: 520px; }
+.panel.done { align-items: flex-start; }
+.big { font-size: 20px; margin: 0; }
+label.inline { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 500; }
+fieldset.shelves { grid-column: 1 / -1; border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+fieldset.shelves legend { font-weight: 600; color: var(--text); padding: 0 6px; }
+fieldset.shelves label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+tfoot td { border-top: 2px solid var(--line); }
+
+/* Receipt: 80 mm thermal printers, and A4 */
+.receipt { background: #fff; width: 100%; max-width: 360px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; font: 13px/1.45 ui-monospace, Menlo, monospace; color: #000; }
+.receipt header { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; margin-bottom: 10px; }
+.receipt .biz { font-size: 16px; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt td { padding: 1px 0; }
+.receipt .r { text-align: right; white-space: nowrap; }
+.receipt .dim { color: #555; }
+.receipt .sums { margin-top: 8px; border-top: 1px dashed #999; padding-top: 6px; }
+.receipt .sums tr.big td { font-size: 16px; font-weight: 700; padding: 4px 0; }
+.receipt footer { margin-top: 12px; text-align: center; }
+@media print {
+  .nav, .top, .no-print { display: none !important; }
+  body, main { background: #fff; padding: 0 !important; }
+  .receipt { border: 0; max-width: 72mm; padding: 0; }
+  @page { margin: 4mm; }
+}

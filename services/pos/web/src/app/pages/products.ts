@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Category, Product, ProductInput, problemCode, splitPrice } from '../core/api';
+import { Api, Branch, Category, Product, ProductInput, problemCode, splitPrice } from '../core/api';
+import { switchMap, of } from 'rxjs';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -70,6 +71,12 @@ function blank(): ProductInput {
               <span>{{ i18n.t('products.lots') }}<small class="muted">{{ i18n.t('products.lots_hint') }}</small></span></label>
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active"><span>{{ i18n.t('products.active') }}</span></label>
           </div>
+          <fieldset class="shelves">
+            <legend>{{ i18n.t('products.shelves') }} <small class="muted">{{ i18n.t('products.shelves_hint') }}</small></legend>
+            @for (b of branches(); track b.id) {
+              <label>{{ b.name }}<input [name]="'shelf-' + b.id" [(ngModel)]="shelfFor[b.id]" maxlength="60" [placeholder]="i18n.t('products.shelf_example')"></label>
+            }
+          </fieldset>
           <div class="actions">
             <button type="submit" class="btn">{{ i18n.t('common.save') }}</button>
             <button type="button" class="btn ghost" (click)="editing.set(null)">{{ i18n.t('common.cancel') }}</button>
@@ -103,7 +110,7 @@ function blank(): ProductInput {
             @for (p of products(); track p.id) {
               <tr>
                 <td><strong>{{ p.name }}</strong>@if (p.needs_prescription) { <span class="tag rx">Rx</span> }@if (p.tracks_lots) { <span class="tag">LOT</span> }<br><small class="muted">{{ p.barcode || '' }}</small></td>
-                <td><code>{{ p.sku }}</code></td>
+                <td><code>{{ p.sku }}</code>@for (sh of p.shelves; track sh.branch_id) { <br><small class="muted">📍 {{ sh.branch }}: {{ sh.shelf }}</small> }</td>
                 <td>{{ p.category || '–' }}</td>
                 <td class="num">{{ i18n.money(p.prices.gross, session.currency()) }}<br><small class="muted">/ {{ i18n.t('unit.' + p.unit) }}@if (!p.price_includes_vat) { · {{ i18n.t('products.vat_added') }} }</small></td>
                 <td>{{ p.vat_class }}</td>
@@ -132,6 +139,8 @@ export class Products implements OnInit {
   readonly vat = VAT;
   readonly products = signal<Product[]>([]);
   readonly categories = signal<Category[]>([]);
+  readonly branches = signal<Branch[]>([]);
+  shelfFor: Record<string, string> = {};
   /** null: no form; '': a new product; otherwise the id being edited. */
   readonly editing = signal<string | null>(null);
   readonly error = signal('');
@@ -143,6 +152,7 @@ export class Products implements OnInit {
 
   ngOnInit(): void {
     this.api.categories().subscribe((rows) => this.categories.set(rows));
+    this.api.branches().subscribe((rows) => this.branches.set(rows.filter((b) => b.is_active)));
     this.reload();
   }
 
@@ -175,11 +185,13 @@ export class Products implements OnInit {
     this.error.set('');
     this.badField.set(undefined);
     if (product) {
-      const { id, category, prices, ...input } = product;
+      const { id, category, prices, shelves, ...input } = product;
       this.form = { ...input, barcode: input.barcode ?? '' };
+      this.shelfFor = Object.fromEntries(shelves.map((sh) => [sh.branch_id, sh.shelf]));
       this.editing.set(id);
     } else {
       this.form = blank();
+      this.shelfFor = {};
       this.editing.set('');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -189,7 +201,10 @@ export class Products implements OnInit {
     const id = this.editing();
     const data: ProductInput = { ...this.form, price: Math.round(Number(this.form.price) || 0),
                                  barcode: this.form.barcode?.trim() || null };
-    const call = id ? this.api.updateProduct(id, data) : this.api.createProduct(data);
+    const shelves = Object.fromEntries(this.branches().map((b) => [b.id, (this.shelfFor[b.id] ?? '').trim()]));
+    const call = (id ? this.api.updateProduct(id, data) : this.api.createProduct(data)).pipe(
+      switchMap((saved) => (this.session.canManage() ? this.api.setShelves(saved.id, shelves) : of(saved))),
+    );
     call.subscribe({
       next: () => {
         this.editing.set(null);
