@@ -1,0 +1,43 @@
+"""Settings, read from environment variables (see .env.example at the repository root)."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="IDENTITY_", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://identity:identity@identity-db:5432/identity"
+    # Signs cookies and hashes one-time codes. Must be long and random in every real environment.
+    secret_key: str = "dev-only-change-me"
+    # Where people reach this service, used in emailed links.
+    public_url: str = "http://account.localhost"
+    # True behind HTTPS: cookies are then only sent over HTTPS.
+    cookie_secure: bool = False
+
+    # "smtp" sends real mail (Mailpit locally); "memory" keeps it in a list (tests).
+    mail_backend: str = "smtp"
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    mail_from: str = "Nezal <no-reply@nezal.localhost>"
+
+    # Rules
+    min_password_length: int = 12
+    code_minutes: int = 10
+    code_max_attempts: int = 5
+    resend_after_seconds: int = 45
+    login_max_failures: int = 5
+    lock_minutes: int = 15
+    reset_minutes: int = 30
+    session_hours: int = 12
+    remember_days: int = 30
+    trusted_device_days: int = 30
+
+    # Business choices offered at sign-up
+    countries: list[str] = ["RW"]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

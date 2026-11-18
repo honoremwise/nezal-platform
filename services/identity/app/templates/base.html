@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Nezal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="/static/nezal.css">
+</head>
+<body>
+<div class="page">
+{% block topbar %}
+<header class="topbar">
+  <span class="label">{{ t("common.language") }}</span>
+  <nav class="langs" aria-label="{{ t('common.language') }}">
+    {% for code, label in languages.items() %}
+    <a href="/lang/{{ code }}?next={{ path }}" hreflang="{{ code }}" {% if code == lang %}aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+{% endblock %}
+<main>
+{% block main %}{% endblock %}
+</main>
+<footer>
+  <span>© 2026 Nezal</span>
+  <a href="#">{{ t("common.privacy") }}</a>
+  <a href="#">{{ t("common.terms") }}</a>
+  <a href="#">{{ t("common.help") }}</a>
+</footer>
+</div>
+<script src="/static/nezal.js" defer></script>
+</body>
+</html>

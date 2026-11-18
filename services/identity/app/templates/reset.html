@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ t("reset.title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("reset.title") }}</h1>
+      {% if not invalid %}<p class="lead">{{ t("reset.lead") }}</p>{% endif %}
+    </div>
+  </div>
+  {% if invalid %}
+  <div class="alert error" role="alert">{{ t("reset.invalid") }}</div>
+  <a href="/forgot-password" class="btn">{{ t("reset.new_link") }}</a>
+  {% else %}
+  {% if error %}<div class="alert error" role="alert">{{ t(error, min=min_length) }}</div>{% endif %}
+  <form method="post" action="/reset-password">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <div class="field">
+      <label for="password">{{ t("reset.new_password") }}</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+      <p class="hint">{{ t("signup.password_hint", min=min_length) }}</p>
+    </div>
+    <div class="field">
+      <label for="confirm">{{ t("reset.confirm") }}</label>
+      <input id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+    </div>
+    <button type="submit" class="btn">{{ t("reset.submit") }}</button>
+  </form>
+  {% endif %}
+  <a href="/login" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>{{ t("common.back_to_sign_in") }}</a>
+</div>
+{% endblock %}

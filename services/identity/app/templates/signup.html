@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ t("signup.title") }}{% endblock %}
+{% block main %}
+{% macro error_for(name) %}{% if errors and errors.get(name) %}<p class="field-error" id="{{ name }}-error">{{ t(errors[name], min=min_length) }}</p>{% endif %}{% endmacro %}
+<div class="card wide">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("signup.title") }}</h1>
+      <p class="lead">{{ t("signup.lead") }}</p>
+    </div>
+  </div>
+  <form method="post" action="/signup" novalidate>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grid2">
+      <div class="field">
+        <label for="full_name">{{ t("field.full_name") }}</label>
+        <input id="full_name" name="full_name" type="text" autocomplete="name" value="{{ form.full_name or '' }}" required>
+        {{ error_for("full_name") }}
+      </div>
+      <div class="field">
+        <label for="phone">{{ t("field.phone") }}</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+250 7XX XXX XXX" value="{{ form.phone or '' }}">
+      </div>
+    </div>
+    <div class="field">
+      <label for="business_name">{{ t("field.business_name") }}</label>
+      <input id="business_name" name="business_name" type="text" autocomplete="organization" value="{{ form.business_name or '' }}" required>
+      {{ error_for("business_name") }}
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="business_type">{{ t("field.business_type") }}</label>
+        <select id="business_type" name="business_type">
+          {% for bt in business_types %}<option value="{{ bt }}" {% if form.business_type == bt %}selected{% endif %}>{{ t("business_type." + bt) }}</option>{% endfor %}
+        </select>
+        {{ error_for("business_type") }}
+      </div>
+      <div class="field">
+        <label for="country">{{ t("field.country") }}</label>
+        <select id="country" name="country">
+          {% for c in countries %}<option value="{{ c }}" {% if form.country == c %}selected{% endif %}>{{ t("country." + c) }}</option>{% endfor %}
+        </select>
+        {{ error_for("country") }}
+      </div>
+    </div>
+    <div class="field">
+      <label for="email">{{ t("field.work_email") }}</label>
+      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@business.rw" value="{{ form.email or '' }}" required>
+      {{ error_for("email") }}
+    </div>
+    <div class="field">
+      <label for="password">{{ t("field.password") }}</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+      {% if errors and errors.get("password") %}{{ error_for("password") }}{% else %}<p class="hint">{{ t("signup.password_hint", min=min_length) }}</p>{% endif %}
+    </div>
+    <label class="check"><input type="checkbox" name="terms" required><span>{{ t("signup.terms") }}</span></label>
+    {{ error_for("terms") }}
+    <button type="submit" class="btn">{{ t("signup.submit") }}</button>
+  </form>
+  <p class="foot-text">{{ t("signup.have_account") }} <a href="/login">{{ t("signup.sign_in") }}</a></p>
+</div>
+{% endblock %}

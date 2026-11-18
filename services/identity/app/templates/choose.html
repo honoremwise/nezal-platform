@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ t("choose.title") }}{% endblock %}
+{% block topbar %}
+<header class="topbar split">
+  {% with small=True %}{% include "_brand.html" %}{% endwith %}
+  <form method="post" action="/logout" class="inline-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <span class="label">{{ user.full_name }}</span>
+    <button type="submit" class="btn link-btn">{{ t("common.sign_out") }}</button>
+  </form>
+</header>
+{% endblock %}
+{% block main %}
+<div class="card wide">
+  <div class="head left">
+    <div>
+      <h1>{{ t("choose.title") }}</h1>
+      <p class="lead">{{ t("choose.lead") }}</p>
+    </div>
+  </div>
+  {% if error %}<div class="alert error" role="alert">{{ t(error) }}</div>{% endif %}
+  <form method="post" action="/choose-organization" class="orgs">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% for m in memberships %}
+    <button type="submit" name="organization_id" value="{{ m.organization_id }}" class="org">
+      <span class="initials" aria-hidden="true">{{ m.organization.name[:2] | upper }}</span>
+      <span class="who">
+        <strong>{{ m.organization.name }}</strong>
+        <span>{{ t("role." + m.role) }} · {{ t("business_type." + m.organization.business_type) }}</span>
+      </span>
+    </button>
+    {% endfor %}
+  </form>
+  <div class="rule"></div>
+  <p class="foot-text">{{ t("choose.new") }} <a href="/signup">{{ t("choose.create") }}</a></p>
+</div>
+{% endblock %}

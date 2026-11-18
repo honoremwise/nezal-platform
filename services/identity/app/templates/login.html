@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ t("login.title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("login.title") }}</h1>
+      <p class="lead">{{ t("login.lead") }}</p>
+    </div>
+  </div>
+  {% if notice %}<div class="alert {{ 'error' if notice in ('expired', 'too_many') else 'ok' }}" role="status">{{ t("notice." + notice) }}</div>{% endif %}
+  {% if error %}<div class="alert error" role="alert">{{ t(error, **(error_args or {})) }}</div>{% endif %}
+  <form method="post" action="/login" novalidate>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field">
+      <label for="email">{{ t("field.email") }}</label>
+      <div class="with-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@business.rw" value="{{ email or '' }}" required>
+      </div>
+    </div>
+    <div class="field">
+      <div class="label-row">
+        <label for="password">{{ t("field.password") }}</label>
+        <a href="/forgot-password">{{ t("login.forgot") }}</a>
+      </div>
+      <div class="with-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" class="icon-btn" data-toggle-password="password" aria-pressed="false" aria-label="{{ t('field.show_password') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" name="remember">{{ t("login.remember") }}</label>
+    <button type="submit" class="btn">{{ t("login.submit") }}</button>
+  </form>
+  <div class="rule"></div>
+  <p class="foot-text">{{ t("login.new") }} <a href="/signup">{{ t("login.create") }}</a></p>
+</div>
+<p class="tagline">{{ t("common.tagline") }}</p>
+{% endblock %}

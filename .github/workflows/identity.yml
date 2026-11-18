@@ -1,0 +1,52 @@
+name: identity
+
+on:
+  pull_request:
+    paths: ["services/identity/**", ".github/workflows/identity.yml"]
+  push:
+    branches: [main]
+    paths: ["services/identity/**", ".github/workflows/identity.yml"]
+
+defaults:
+  run:
+    working-directory: services/identity
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/identity/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  migrations:
+    # The migration must build exactly the tables the models describe, on real PostgreSQL.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: identity
+          POSTGRES_USER: identity
+          POSTGRES_PASSWORD: identity
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U identity" --health-interval 5s --health-retries 10
+    env:
+      IDENTITY_DATABASE_URL: postgresql+psycopg://identity:identity@localhost:5432/identity
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/identity/requirements*.txt
+      - run: pip install -r requirements.txt
+      - run: alembic upgrade head
+      - run: alembic check
+      - run: alembic downgrade base && alembic upgrade head

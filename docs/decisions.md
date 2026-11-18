@@ -5,11 +5,11 @@ Short records of the choices that shape every Nezal product. Newest last.
 ## 1. Microservices on one platform (18 Nov 2026)
 Each product is its own service with its own database and stack: WMS + POS (FastAPI + Angular), HRM (Spring Boot + React), core banking and microfinance (Node.js + Next.js). Products share only login tokens, organization and user ids, APIs and events. No product reads another's tables.
 
-## 2. Single sign-on with Keycloak (18 Nov 2026)
-One login for all products through OpenID Connect. Keycloak is free, self-hosted and works with Python, Java and Node.js alike. Realm `nezal`; each product is a client (`pos-web` first).
+## 2. Our own identity service, not Keycloak (18 Nov 2026, replaces an earlier Keycloak choice the same day)
+One sign-in for all products, built by us in FastAPI (`services/identity`) so the pages look and read exactly as Nezal wants. No cryptography is written by hand: Argon2 for passwords, HMAC-SHA256 for codes and tokens, signed cookies from itsdangerous. Products will trust its tokens through OpenID Connect (next step), so Java and Node.js products need no custom code.
 
-## 3. Tenants are Keycloak organizations (18 Nov 2026)
-A customer business is an organization in the `nezal` realm. Its id travels in the token; every product stores it on every row and enforces separation itself (PostgreSQL row-level security). A user can belong to several organizations.
+## 3. Tenants are organizations in the identity service (18 Nov 2026)
+A customer business is an organization; people join it through memberships (owner, admin, member). Its id will travel in the token; every product stores it on every row and enforces separation itself (PostgreSQL row-level security). A user can belong to several organizations and picks one after signing in.
 
 ## 4. One domain, a subdomain per product (18 Nov 2026)
 `account.<domain>` for login, `pos.<domain>`, `hr.<domain>`, `bank.<domain>` for products. Caddy routes them; each product serves its web app and `/api` on its own subdomain.
@@ -18,7 +18,10 @@ A customer business is an organization in the `nezal` realm. Its id travels in t
 Products write events to an outbox in the same transaction as the change, then publish to RabbitMQ. Consumers ignore duplicates by event id.
 
 ## 6. Four interface languages from the start (18 Nov 2026)
-English, Kinyarwanda, French and Kiswahili in every product and on the login pages. Keycloak has no Kinyarwanda texts of its own, so the login pages need a translation file (to do).
+English, Kinyarwanda, French and Kiswahili in every product and on the login pages. Texts live in one file per language (`services/identity/app/locales`); a missing text falls back to English. English and French are written; Kinyarwanda and Kiswahili need native speakers.
 
 ## 7. Order of work (18 Nov 2026)
 Single sign-on first, then WMS + POS, then HRM (attendance from fingerprint devices; fingerprint templates stay on the devices), then core banking once licensing is clear.
+
+## 8. Two-step sign-in by emailed code (18 Nov 2026)
+After the password, a 6-digit code goes to the user's email (10 minutes, 5 tries, a new one after 45 seconds). Locally every email lands in Mailpit. A device can be trusted for 30 days. SMS or an authenticator app can be added later.

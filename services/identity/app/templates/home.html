@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ t("home.title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("home.title") }}</h1>
+      <p class="lead">
+        {% if membership %}{{ t("home.lead_org", name=user.full_name, org=membership.organization.name) }}{% else %}{{ t("home.lead", name=user.full_name) }}{% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="alert info">{{ t("home.products_soon") }}</div>
+  {% if many %}<a href="/choose-organization" class="btn">{{ t("home.switch") }}</a>{% endif %}
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="btn link-btn" style="margin: 0 auto">{{ t("common.sign_out") }}</button>
+  </form>
+</div>
+{% endblock %}
