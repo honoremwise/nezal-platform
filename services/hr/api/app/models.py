@@ -37,7 +37,8 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
+                 "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -447,11 +448,44 @@ class Goal(Base):
     due_date: Mapped[date | None] = mapped_column(Date)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(8), default="open")
+    # A team or company goal this one helps reach.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("goals.id", ondelete="SET NULL"), index=True)
+    # The manager's (or HR's) evaluation: 1-5 and a comment, given when the goal is done or at review time.
+    rating: Mapped[int | None] = mapped_column(Integer)
+    evaluation: Mapped[str | None] = mapped_column(String(2000))
+    evaluated_by: Mapped[str | None] = mapped_column(String(120))
+    evaluated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     employee: Mapped[Employee] = relationship()
+    milestones: Mapped[list["GoalMilestone"]] = relationship(cascade="all, delete-orphan", order_by="GoalMilestone.position")
+    comments: Mapped[list["GoalComment"]] = relationship(cascade="all, delete-orphan", order_by="GoalComment.created_at")
+
+
+class GoalMilestone(Base):
+    """A step towards a goal; when a goal has steps, its progress is the share of steps done."""
+
+    __tablename__ = "goal_milestones"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    goal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("goals.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    done_on: Mapped[date | None] = mapped_column(Date)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class GoalComment(Base):
+    __tablename__ = "goal_comments"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    goal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("goals.id", ondelete="CASCADE"), index=True)
+    author: Mapped[str] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class ReviewCycle(Base):
@@ -499,18 +533,136 @@ class Review(Base):
 # ---------- training ----------
 
 class Course(Base):
+    """A training: what it is about, who must take it and by when, its sessions, files and quiz."""
+
     __tablename__ = "courses"
     __table_args__ = (
         UniqueConstraint("org_id", "name", name="uq_courses_org_name"),
         CheckConstraint("valid_months IS NULL OR valid_months > 0", name="valid_months_positive"),
+        CheckConstraint("audience IN ('none', 'everyone', 'new_joiners', 'selected')", name="audience_known"),
+        CheckConstraint("pass_mark >= 0 AND pass_mark <= 100", name="pass_mark_range"),
+        CheckConstraint("max_attempts >= 0", name="max_attempts_not_negative"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(String(1000))
+    category: Mapped[str | None] = mapped_column(String(60))
     valid_months: Mapped[int | None] = mapped_column(Integer)  # e.g. first aid: 24; empty: never expires
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Who takes it: nobody automatically, everyone, people who join, or chosen departments and people.
+    audience: Mapped[str] = mapped_column(String(11), default="none", server_default="none")
+    department_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    employee_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    due_date: Mapped[date | None] = mapped_column(Date)  # everyone / chosen people finish by this day
+    due_days: Mapped[int | None] = mapped_column(Integer)  # new joiners finish within this many days of joining
+    pass_mark: Mapped[int] = mapped_column(Integer, default=70, server_default="70")  # % to pass the quiz
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default="3")  # 0: no limit
+    created_on: Mapped[date | None] = mapped_column(Date)
+
+    sessions: Mapped[list["CourseSession"]] = relationship(cascade="all, delete-orphan", order_by="CourseSession.starts_at")
+    materials: Mapped[list["CourseMaterial"]] = relationship(cascade="all, delete-orphan", order_by="CourseMaterial.position")
+    questions: Mapped[list["QuizQuestion"]] = relationship(cascade="all, delete-orphan", order_by="QuizQuestion.position")
+
+
+class CourseSession(Base):
+    """When and where a training happens (in a room, or online)."""
+
+    __tablename__ = "course_sessions"
+    __table_args__ = (CheckConstraint("ends_at > starts_at", name="ends_after_start"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    ends_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    location: Mapped[str | None] = mapped_column(String(160))
+    online_link: Mapped[str | None] = mapped_column(String(500))
+    trainer: Mapped[str | None] = mapped_column(String(120))
+    note: Mapped[str | None] = mapped_column(String(500))
+
+
+class CourseMaterial(Base):
+    """A file (PDF, video, slides...) or a link people study for the training."""
+
+    __tablename__ = "course_materials"
+    __table_args__ = (
+        CheckConstraint("kind IN ('file', 'link')", name="kind_known"),
+        CheckConstraint("size >= 0 AND size <= 25000000", name="size_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(4))
+    title: Mapped[str] = mapped_column(String(160))
+    url: Mapped[str | None] = mapped_column(String(500))
+    filename: Mapped[str | None] = mapped_column(String(160))
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Enrollment(Base):
+    """A person who must (or chose to) take a training: due date, attendance, quiz result, completion."""
+
+    __tablename__ = "enrollments"
+    __table_args__ = (
+        UniqueConstraint("course_id", "employee_id", name="uq_enrollments_course_employee"),
+        CheckConstraint("source IN ('rule', 'manual')", name="source_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(6), default="rule")
+    due_date: Mapped[date | None] = mapped_column(Date)
+    attended: Mapped[bool] = mapped_column(Boolean, default=False)
+    completed_on: Mapped[date | None] = mapped_column(Date)
+    best_score: Mapped[int | None] = mapped_column(Integer)  # % of the quiz
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    course: Mapped[Course] = relationship()
+    employee: Mapped[Employee] = relationship()
+
+
+class QuizQuestion(Base):
+    """A question of a training's quiz: one right answer, or several (all must be ticked)."""
+
+    __tablename__ = "quiz_questions"
+    __table_args__ = (
+        CheckConstraint("kind IN ('single', 'multiple')", name="kind_known"),
+        CheckConstraint("points > 0", name="points_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(8), default="single")
+    options: Mapped[list] = mapped_column(JSONB)
+    correct: Mapped[list] = mapped_column(JSONB)  # positions of the right options
+    points: Mapped[int] = mapped_column(Integer, default=1)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class QuizAttempt(Base):
+    __tablename__ = "quiz_attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), index=True)
+    answers: Mapped[dict] = mapped_column(JSONB)  # question id -> chosen positions
+    score: Mapped[int] = mapped_column(Integer)
+    passed: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Training(Base):

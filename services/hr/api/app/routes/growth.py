@@ -12,13 +12,13 @@ manager (or HR) answers and rates. The employee sees the manager's part once it 
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Course, Employee, Goal, Review, ReviewCycle, Training, utcnow
+from ..models import Course, Employee, Goal, GoalComment, GoalMilestone, Review, ReviewCycle, Training, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import get_employee
 
@@ -65,6 +65,8 @@ class GoalIn(BaseModel):
     due_date: date | None = None
     progress: int = Field(default=0, ge=0, le=100)
     status: str = Field(default="open", pattern="^(open|done|dropped)$")
+    parent_id: uuid.UUID | None = None  # the team or company goal it helps reach
+    milestones: list[str] | None = Field(default=None, max_length=30)  # only when creating
 
     @field_validator("title")
     @classmethod
@@ -75,43 +77,215 @@ class GoalIn(BaseModel):
         return v
 
 
-def goal_out(g: Goal) -> dict:
-    return {"id": str(g.id), "employee_id": str(g.employee_id), "employee": g.employee.full_name, "title": g.title,
+def goal_out(g: Goal, relation: str | None = None, full: bool = False) -> dict:
+    data = {"id": str(g.id), "employee_id": str(g.employee_id), "employee": g.employee.full_name, "title": g.title,
             "description": g.description, "due_date": g.due_date.isoformat() if g.due_date else None,
             "progress": g.progress, "status": g.status, "user_name": g.user_name,
-            "overdue": g.status == "open" and g.due_date is not None and g.due_date < today()}
+            "overdue": g.status == "open" and g.due_date is not None and g.due_date < today(),
+            "parent_id": str(g.parent_id) if g.parent_id else None,
+            "milestones_done": sum(1 for m in g.milestones if m.done_on), "milestones_total": len(g.milestones),
+            "comments": len(g.comments), "rating": g.rating, "evaluation": g.evaluation, "evaluated_by": g.evaluated_by,
+            "evaluated_at": g.evaluated_at.isoformat() if g.evaluated_at else None, "relation": relation,
+            "department": g.employee.department.name if g.employee.department else None}
+    if full:
+        data["milestones"] = [{"id": str(m.id), "title": m.title, "done_on": m.done_on.isoformat() if m.done_on else None}
+                              for m in g.milestones]
+        data["comment_list"] = [{"id": str(c.id), "author": c.author, "text": c.text, "created_at": c.created_at.isoformat()}
+                                for c in g.comments]
+    return data
+
+
+def _progress_from_steps(g: Goal) -> None:
+    if g.milestones:
+        g.progress = round(100 * sum(1 for m in g.milestones if m.done_on) / len(g.milestones))
+        if g.progress == 100 and g.status == "open":
+            g.status = "done"
+
+
+def _parent(db: Session, person: Person, g: Goal | None, parent_id: uuid.UUID | None) -> uuid.UUID | None:
+    if parent_id is None:
+        return None
+    parent = db.scalar(select(Goal).where(Goal.id == parent_id, Goal.org_id == person.org_id))
+    if parent is None or (g is not None and parent.id == g.id):
+        raise problem(422, "invalid", "parent_id")
+    node = parent  # no circles
+    while node is not None and g is not None:
+        if node.parent_id == g.id:
+            raise problem(422, "invalid", "parent_id")
+        node = db.get(Goal, node.parent_id) if node.parent_id else None
+    return parent.id
+
+
+def visible_employee_ids(db: Session, person: Person) -> set[uuid.UUID] | None:
+    """None: everyone (HR). Otherwise me and the people below me."""
+    if person.can_manage:
+        return None
+    mine = my_employee(db, person)
+    return ({mine.id} if mine else set()) | reports_of(db, mine)
+
+
+@router.get("/goals")
+def all_goals(status: str | None = None, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Goals I can see: everyone's for HR, my team's and mine for a line manager, mine for staff."""
+    query = select(Goal).join(Employee).where(Goal.org_id == person.org_id)
+    ids = visible_employee_ids(db, person)
+    if ids is not None:
+        query = query.where(Goal.employee_id.in_(ids or {uuid.uuid4()}))
+    if status in ("open", "done", "dropped"):
+        query = query.where(Goal.status == status)
+    rows = db.scalars(query.order_by(Employee.first_name, Goal.due_date)).all()
+    return [goal_out(g) for g in rows]
+
+
+@router.get("/goals/{goal_id}")
+def goal_detail(goal_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
+    data = goal_out(g, relation, full=True)
+    if g.parent_id:
+        parent = db.get(Goal, g.parent_id)
+        data["parent"] = {"id": str(parent.id), "title": parent.title, "employee": parent.employee.full_name} if parent else None
+    ids = visible_employee_ids(db, person)
+    children = db.scalars(select(Goal).where(Goal.parent_id == g.id)).all()
+    data["aligned"] = [goal_out(c) for c in children if ids is None or c.employee_id in ids]
+    return data
 
 
 @router.get("/employees/{employee_id}/goals")
 def list_goals(employee_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
-    employee, _ = access(db, person, employee_id)
+    employee, relation = access(db, person, employee_id)
     rows = db.scalars(select(Goal).where(Goal.employee_id == employee.id).order_by(Goal.status, Goal.due_date))
-    return [goal_out(g) for g in rows]
+    return [goal_out(g, relation) for g in rows]
 
 
 @router.post("/employees/{employee_id}/goals", status_code=201)
 def add_goal(employee_id: uuid.UUID, data: GoalIn, person: Person = Depends(current_person),
              db: Session = Depends(tenant_db)):
-    employee, _ = access(db, person, employee_id)  # people may set their own goals too
+    employee, relation = access(db, person, employee_id)  # people may set their own goals too
     g = Goal(org_id=person.org_id, employee_id=employee.id, title=data.title, description=clean(data.description),
-             due_date=data.due_date, progress=data.progress, status=data.status, user_name=who(person))
+             due_date=data.due_date, progress=data.progress, status=data.status, user_name=who(person),
+             parent_id=_parent(db, person, None, data.parent_id))
+    for i, title in enumerate(t.strip()[:160] for t in data.milestones or [] if t.strip()):
+        g.milestones.append(GoalMilestone(org_id=person.org_id, title=title, position=i))
+    _progress_from_steps(g)
     db.add(g)
     db.commit()
     db.refresh(g)
-    return goal_out(g)
+    return goal_out(g, relation, full=True)
+
+
+def _goal(db: Session, person: Person, goal_id: uuid.UUID) -> Goal:
+    g = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.org_id == person.org_id))
+    if g is None:
+        raise problem(404, "not_found")
+    return g
 
 
 @router.put("/goals/{goal_id}")
 def update_goal(goal_id: uuid.UUID, data: GoalIn, person: Person = Depends(current_person),
                 db: Session = Depends(tenant_db)):
-    g = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.org_id == person.org_id))
-    if g is None:
-        raise problem(404, "not_found")
-    access(db, person, g.employee_id)
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
     g.title, g.description, g.due_date = data.title, clean(data.description), data.due_date
     g.progress, g.status = data.progress, data.status
+    g.parent_id = _parent(db, person, g, data.parent_id)
+    _progress_from_steps(g)
     db.commit()
-    return goal_out(g)
+    return goal_out(g, relation, full=True)
+
+
+@router.delete("/goals/{goal_id}", status_code=204)
+def delete_goal(goal_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
+    if g.rating is not None and relation == "self":
+        raise problem(409, "goal_evaluated")
+    db.delete(g)
+    db.commit()
+    return Response(status_code=204)
+
+
+class MilestoneIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+
+
+@router.post("/goals/{goal_id}/milestones", status_code=201)
+def add_milestone(goal_id: uuid.UUID, data: MilestoneIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
+    g.milestones.append(GoalMilestone(org_id=person.org_id, title=data.title.strip(), position=len(g.milestones)))
+    if g.status == "done":
+        g.status = "open"
+    _progress_from_steps(g)
+    db.commit()
+    return goal_out(g, relation, full=True)
+
+
+class MilestoneDoneIn(BaseModel):
+    done: bool
+
+
+def _milestone(db: Session, person: Person, milestone_id: uuid.UUID) -> tuple[GoalMilestone, Goal, str]:
+    m = db.scalar(select(GoalMilestone).where(GoalMilestone.id == milestone_id, GoalMilestone.org_id == person.org_id))
+    if m is None:
+        raise problem(404, "not_found")
+    g = _goal(db, person, m.goal_id)
+    _, relation = access(db, person, g.employee_id)
+    return m, g, relation
+
+
+@router.put("/milestones/{milestone_id}")
+def tick_milestone(milestone_id: uuid.UUID, data: MilestoneDoneIn, person: Person = Depends(current_person),
+                   db: Session = Depends(tenant_db)):
+    m, g, relation = _milestone(db, person, milestone_id)
+    m.done_on = today() if data.done else None
+    if not data.done and g.status == "done":
+        g.status = "open"
+    _progress_from_steps(g)
+    db.commit()
+    return goal_out(g, relation, full=True)
+
+
+@router.delete("/milestones/{milestone_id}")
+def delete_milestone(milestone_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    m, g, relation = _milestone(db, person, milestone_id)
+    g.milestones.remove(m)
+    _progress_from_steps(g)
+    db.commit()
+    return goal_out(g, relation, full=True)
+
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/goals/{goal_id}/comments", status_code=201)
+def comment_goal(goal_id: uuid.UUID, data: CommentIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
+    if not data.text.strip():
+        raise problem(422, "required", "text")
+    g.comments.append(GoalComment(org_id=person.org_id, author=who(person), text=data.text.strip()))
+    db.commit()
+    return goal_out(g, relation, full=True)
+
+
+class EvaluationIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    evaluation: str | None = Field(default=None, max_length=2000)
+
+
+@router.put("/goals/{goal_id}/evaluation")
+def evaluate_goal(goal_id: uuid.UUID, data: EvaluationIn, person: Person = Depends(current_person),
+                  db: Session = Depends(tenant_db)):
+    """The manager (or HR) rates how well the goal was reached; people do not rate their own goals."""
+    g = _goal(db, person, goal_id)
+    _, relation = access(db, person, g.employee_id)
+    if relation == "self":
+        raise problem(403, "forbidden")
+    g.rating, g.evaluation, g.evaluated_by, g.evaluated_at = data.rating, clean(data.evaluation), who(person), utcnow()
+    db.commit()
+    return goal_out(g, relation, full=True)
 
 
 # ---------- reviews ----------
@@ -237,44 +411,6 @@ def answer_review(review_id: uuid.UUID, data: AnswersIn, person: Person = Depend
 
 
 # ---------- training ----------
-
-class CourseIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1000)
-    valid_months: int | None = Field(default=None, ge=1, le=240)
-    is_active: bool = True
-
-
-def course_out(c: Course) -> dict:
-    return {"id": str(c.id), "name": c.name, "description": c.description, "valid_months": c.valid_months,
-            "is_active": c.is_active}
-
-
-@router.get("/courses")
-def list_courses(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
-    return [course_out(c) for c in db.scalars(select(Course).where(Course.org_id == person.org_id).order_by(Course.name))]
-
-
-@router.post("/courses", status_code=201)
-def create_course(data: CourseIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    if db.scalar(select(Course.id).where(Course.org_id == person.org_id, Course.name == data.name.strip())):
-        raise problem(409, "name_taken", "name")
-    c = Course(org_id=person.org_id, name=data.name.strip(), description=clean(data.description),
-               valid_months=data.valid_months, is_active=data.is_active)
-    db.add(c)
-    db.commit()
-    return course_out(c)
-
-
-@router.put("/courses/{course_id}")
-def update_course(course_id: uuid.UUID, data: CourseIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    c = db.scalar(select(Course).where(Course.id == course_id, Course.org_id == person.org_id))
-    if c is None:
-        raise problem(404, "not_found")
-    c.name, c.description, c.valid_months, c.is_active = data.name.strip(), clean(data.description), data.valid_months, data.is_active
-    db.commit()
-    return course_out(c)
-
 
 def add_months(d: date, months: int) -> date:
     y, m = divmod(d.month - 1 + months, 12)
