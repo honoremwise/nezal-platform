@@ -8,7 +8,7 @@ from app import payroll
 from app.payroll import BUILT_IN, paye, rates_for, work_out
 from app.routes.api import today
 
-from .conftest import client_for
+from .conftest import approve_payroll, client_for
 from .test_hr import hire
 
 RATES_2026 = rates_for(date(2026, 11, 1), BUILT_IN)
@@ -110,7 +110,7 @@ def test_a_month_from_draft_to_paid(kasha, simba):
     assert run["totals"]["net"] == sum(s["net"] for s in run["slips"])
     assert staff.get("/api/me/payslips").json() == []  # nothing until approved
 
-    approved = c.post(f"/api/payroll/runs/{run['id']}/approve")
+    approved = approve_payroll(kasha, run['id'])
     assert approved.status_code == 200 and approved.json()["status"] == "approved"
     eric_slip = slips["Eric Mugisha"]["id"]
     assert c.put(f"/api/payroll/slips/{eric_slip}", json={}).json()["detail"]["code"] == "payroll_approved"

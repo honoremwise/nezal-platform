@@ -83,6 +83,7 @@ class Business(Base):
     __table_args__ = (
         CheckConstraint("annual_leave_days >= 0 AND annual_leave_days <= 60", name="annual_leave_range"),
         CheckConstraint("retention_years IS NULL OR (retention_years >= 1 AND retention_years <= 50)", name="retention_range"),
+        CheckConstraint("payroll_auto_day IS NULL OR (payroll_auto_day >= 1 AND payroll_auto_day <= 28)", name="payroll_auto_day_range"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -105,6 +106,11 @@ class Business(Base):
     journal_accounts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
     pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
+    # Who approves a payroll, in order: "hr" (an HR manager), "owner" (the CEO / business owner). Whoever made or
+    # last changed the payroll never approves it, and each step is a different person.
+    payroll_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["hr", "owner"], server_default='["hr", "owner"]')
+    # The day of the month the month's payroll is made automatically (empty: made by hand only).
+    payroll_auto_day: Mapped[int | None] = mapped_column(Integer, default=25, server_default="25")
     # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
     retention_years: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -842,7 +848,9 @@ class PayrollRun(Base):
     status: Mapped[str] = mapped_column(String(8), default="draft")
     user_name: Mapped[str] = mapped_column(String(120))
     approved_by: Mapped[str | None] = mapped_column(String(120))
-    prepared_by_id: Mapped[str | None] = mapped_column(String(64))  # who last worked it out (made or updated it)
+    prepared_by_id: Mapped[str | None] = mapped_column(String(64))  # who last worked it out (made or updated it); "system": made automatically
+    # Approvals so far: [{"step", "user_id", "name", "at"}]; any change to the payroll starts them again.
+    approvals: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -1254,6 +1262,7 @@ class PayChangeStep(Base):
     decision: Mapped[str] = mapped_column(String(8))
     note: Mapped[str | None] = mapped_column(String(500))
     user_name: Mapped[str] = mapped_column(String(120))
+    user_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -1416,6 +1425,7 @@ class HrSession(Base):
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     ended_by: Mapped[str | None] = mapped_column(String(120))  # who signed them out; empty when they did
+    role: Mapped[str | None] = mapped_column(String(10))  # their Nezal account role (owner, admin, member)
 
 
 class HrRole(Base):

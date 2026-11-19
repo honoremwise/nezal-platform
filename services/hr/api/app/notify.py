@@ -64,7 +64,7 @@ def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: st
     key = (key or f"{kind}:{uuid.uuid4()}")[:160]
     bell(db, org_id, ROLE_HR if to == ROLE_HR or (business.hr_email and to.lower() == business.hr_email.lower()) else to,
          subject, body, kind, key)
-    if to == ROLE_HR or not business.emails_enabled:
+    if to in (ROLE_HR, ROLE_OWNER) or not business.emails_enabled:
         return False
     pending = db.info.setdefault("mail", [])
     if any(p[0] == key for p in pending):
@@ -78,6 +78,7 @@ def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: st
 
 
 ROLE_HR = "role:hr"
+ROLE_OWNER = "role:owner"  # the business owner(s) / CEO, under the bell
 LINK = re.compile(r"https?://hr\.[^/\s]+(/[^\s]*)")
 
 

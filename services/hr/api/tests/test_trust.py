@@ -75,7 +75,11 @@ def test_change_history_access_log_and_two_people_for_money(kasha):
     # Payroll: who prepared it does not approve it.
     run = owner.post("/api/payroll/runs", json={"month": "2026-10"}).json()
     assert owner.post(f"/api/payroll/runs/{run['id']}/approve").json()["detail"]["code"] == "approve_other_person"
-    assert other.post(f"/api/payroll/runs/{run['id']}/approve").json()["status"] == "approved"
+    step1 = other.post(f"/api/payroll/runs/{run['id']}/approve").json()  # the HR manager's step
+    assert (step1["status"], step1["waiting_for"], step1["can_approve"]) == ("draft", "owner", False)
+    assert other.post(f"/api/payroll/runs/{run['id']}/approve").json()["detail"]["code"] == "approved_one_step"
+    ceo = client_for(kasha, role="owner", email="ceo@kasha.rw")
+    assert ceo.post(f"/api/payroll/runs/{run['id']}/approve").json()["status"] == "approved"
 
     # The change history says who changed what; masked where it is sensitive.
     history = owner.get("/api/change-log", params={"employee_id": eric["id"]}).json()

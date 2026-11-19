@@ -139,6 +139,7 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
             s = HrSession(org_id=person.org_id, user_id=person.user_id, device=device[:64], name=(person.name or person.email)[:120],
                           email=person.email[:254])
             db.add(s)
+        s.role = person.role[:10]
         s.ip = (request.client.host if request.client else None)
         s.user_agent = (request.headers.get("user-agent") or "")[:300] or None
         s.last_seen = utcnow()

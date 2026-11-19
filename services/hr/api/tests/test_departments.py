@@ -1,7 +1,7 @@
 """Departments: code, cost centre, the department above, its head (who leads everyone below), the detail page and
 the journal split by cost centre."""
 
-from .conftest import client_for
+from .conftest import approve_payroll, client_for
 from .test_hr import hire
 
 
@@ -46,7 +46,7 @@ def test_journal_by_cost_centre(kasha):
         e = hire(c, first, "Test", department_id=dept["id"])
         c.post(f"/api/employees/{e['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "gross_salary": pay})
     run = c.post("/api/payroll/runs", json={"month": "2026-09"}).json()
-    c.post(f"/api/payroll/runs/{run['id']}/approve")
+    approve_payroll(kasha, run['id'])
     lines = c.get(f"/api/payroll/runs/{run['id']}/journal.csv").text.splitlines()
     assert lines[0].endswith("cost_centre")
     salaries = [line for line in lines if "Salaries and wages" in line]

@@ -8,7 +8,7 @@ import pytest
 from app import payroll
 from app.routes.api import today
 
-from .conftest import client_for
+from .conftest import approve_payroll, client_for
 from .test_hr import hire
 
 
@@ -86,7 +86,7 @@ def test_an_ippis_payslip_to_the_franc(kasha, simba, scales):
     assert (s["position"], s["level"], s["grade_index"], s["index_value"], s["unit"]) == (
         "Senior Software Developer", "3.VI", 2096, 700, "SDEP PROJECT")
 
-    c.post(f"/api/payroll/runs/{run['id']}/approve")
+    approve_payroll(kasha, run['id'])
     assert c.delete(f"/api/charges/{charge.json()['id']}").json()["detail"]["code"] == "payroll_approved"
     assert c.post("/api/charges", json={"employee_id": me["id"], "item_id": other["id"], "start_month": month,
                                         "amount": 1_000}).json()["detail"]["code"] == "payroll_approved"
@@ -135,7 +135,7 @@ def test_staff_see_their_pay_in_progress_history_and_deductions(kasha):
     assert [(s["status"], s["withheld"]) for s in draft] == [("draft", 25_000)]
     assert me.get(f"/api/payslips/{draft[0]['id']}").status_code == 200  # their own, in progress
     assert me.get("/api/me/payslips").json() == []
-    c.post(f"/api/payroll/runs/{run['id']}/approve")
+    approve_payroll(kasha, run['id'])
     assert [s["month"] for s in me.get("/api/me/payslips").json()] == ["2026-10"]
     pay = me.get("/api/me/pay").json()
     assert (pay["currency"], pay["salary"], pay["paid_to"]) == ("RWF", 500_000, "0788000111")

@@ -221,7 +221,8 @@ def run_out(run: PayrollRun, with_slips: bool = True) -> dict:
             "paid_at": run.paid_at.isoformat() if run.paid_at else None, "employees": len(run.slips),
             "totals": {**{k: sum(getattr(s, k) for s in run.slips) for k in TOTALS},
                        "deductions_all": sum(line["amount"] for s in run.slips for line in s.lines or [] if line["kind"] == "deduction")},
-            "line_totals": line_totals}
+            "line_totals": line_totals, "approvals": run.approvals or [],
+            "made_automatically": run.prepared_by_id == SYSTEM}
     if with_slips:
         data["slips"] = [slip_out(s) for s in run.slips]
     return data
@@ -409,6 +410,112 @@ def list_runs(pay_group_id: uuid.UUID | None = None, person: Person = Depends(ma
     return [run_out(r, with_slips=False) for r in db.scalars(query.order_by(PayrollRun.period_start.desc(), PayrollRun.id))]
 
 
+# ---------- approval steps: whoever made or changed a payroll never approves it ----------
+
+SYSTEM = "system"  # prepared_by_id of a payroll made automatically
+PAYROLL_STEPS = ("payroll", "hr", "owner")
+
+
+def steps_of(b: Business) -> list[str]:
+    return [s for s in PAYROLL_STEPS if s in (b.payroll_steps or [])] or ["hr", "owner"]
+
+
+def can_take(person: Person, step: str) -> bool:
+    if step == "owner":
+        return person.role == "owner"  # the CEO / business owner
+    if step == "hr":
+        return (person.hr_role or person.base_role) == "admin"  # HR managers (and owners, administrators)
+    return person.can("pay")  # payroll officers
+
+
+def waiting_for(run: PayrollRun, steps: list[str]) -> str | None:
+    done = len(run.approvals or [])
+    return steps[done] if run.status == "draft" and done < len(steps) else None
+
+
+def with_steps(db: Session, person: Person, run: PayrollRun, out: dict) -> dict:
+    steps = steps_of(db.get(Business, run.org_id))
+    step = waiting_for(run, steps)
+    mine = str(person.user_id)
+    out.update(steps=steps, waiting_for=step, prepared_by_me=run.prepared_by_id == mine,
+               can_approve=bool(step and run.slips and can_take(person, step) and run.prepared_by_id != mine
+                                and all(a["user_id"] != mine for a in run.approvals or [])))
+    return out
+
+
+def _changed(run: PayrollRun, person: Person | None) -> None:
+    """Anything changed: approvals start again, and whoever changed it may not approve it."""
+    run.approvals = []
+    run.prepared_by_id = str(person.user_id) if person else SYSTEM
+
+
+def _tell_approvers(db: Session, run: PayrollRun, step: str) -> None:
+    from .. import notify
+    from ..models import HrSession
+
+    b = db.get(Business, run.org_id)
+    label = f"{run.pay_group.name} {run.period_start:%B %Y}"
+    body = (f"The payroll {label} ({len(run.slips)} people) waits for your approval as "
+            f"{'CEO' if step == 'owner' else 'HR manager' if step == 'hr' else 'payroll'}.\n"
+            f"Check and approve it here: {notify.link(b.slug, f'/payroll/{run.id}')}")
+    key = f"payroll-approve:{run.id}:{len(run.approvals or [])}:{run.prepared_by_id}"
+    if step == "owner":
+        notify.bell(db, run.org_id, notify.ROLE_OWNER, f"Payroll to approve: {label}", body, "payroll_approve", key)
+        owners = set(db.scalars(select(HrSession.email).where(HrSession.org_id == run.org_id, HrSession.role == "owner")))
+        for email in owners:
+            notify.queue(db, run.org_id, email, f"Payroll to approve: {label}", body, "payroll_approve", f"{key}:{email.lower()}")
+    else:
+        notify.queue(db, run.org_id, notify.to_hr(db, run.org_id), f"Payroll to approve: {label}", body, "payroll_approve", key)
+
+
+def new_run(db: Session, org_id, g: PayGroup, start: date, user_name: str, prepared_by_id: str) -> tuple[PayrollRun, list]:
+    run = PayrollRun(org_id=org_id, pay_group_id=g.id, pay_group=g, period_start=start, period_end=period_for(g, start),
+                     status="draft", user_name=user_name, prepared_by_id=prepared_by_id, approvals=[])
+    db.add(run)
+    return run, fill(db, run)
+
+
+def auto_payroll(db: Session, b: Business, day: date) -> int:
+    """From the company's chosen day, this month's payroll of each monthly pay group is made (once), ready for
+    HR to check and approve. Part of the daily job."""
+    if not b.payroll_auto_day or day.day < b.payroll_auto_day:
+        return 0
+    start = day.replace(day=1)
+    made = 0
+    for g in db.scalars(select(PayGroup).where(PayGroup.org_id == b.id, PayGroup.is_active.is_(True), PayGroup.frequency == "monthly")):
+        if db.scalar(select(PayrollRun.id).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start == start)):
+            continue
+        run, _ = new_run(db, b.id, g, start, "Nezal HR (automatic)", SYSTEM)
+        if not run.slips:
+            db.expunge(run)
+            continue
+        db.flush()
+        _tell_approvers(db, run, steps_of(b)[0])
+        made += 1
+    return made
+
+
+class PayrollSettingsIn(BaseModel):
+    steps: list[Literal["payroll", "hr", "owner"]] = Field(min_length=1, max_length=3)
+    auto_day: int | None = Field(default=None, ge=1, le=28)
+
+
+@router.get("/settings/payroll")
+def get_payroll_settings(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day}
+
+
+@router.put("/settings/payroll")
+def set_payroll_settings(data: PayrollSettingsIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Who approves payrolls (in the order payroll officer, HR manager, CEO) and the day each month's is made."""
+    b = db.get(Business, person.org_id)
+    b.payroll_steps = [s for s in PAYROLL_STEPS if s in data.steps]
+    b.payroll_auto_day = data.auto_day
+    db.commit()
+    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day}
+
+
 @router.post("/payroll/runs", status_code=201)
 def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     g = get_group(db, person, data.pay_group_id) if data.pay_group_id else default_group(db, person.org_id)
@@ -427,17 +534,18 @@ def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depe
         raise problem(422, "bad_month", "month")  # a period that has started, from 2025 (rates known)
     if db.scalar(select(PayrollRun.id).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start == start)):
         raise problem(409, "payroll_exists", "month")
-    run = PayrollRun(org_id=person.org_id, pay_group_id=g.id, pay_group=g, period_start=start, period_end=end,
-                     status="draft", user_name=who(person), prepared_by_id=str(person.user_id))
-    db.add(run)
-    skipped = fill(db, run)
+    run, skipped = new_run(db, person.org_id, g, start, who(person), str(person.user_id))
+    db.flush()
+    if run.slips:
+        _tell_approvers(db, run, steps_of(db.get(Business, person.org_id))[0])
     db.commit()
-    return {**run_out(run), "without_contract": skipped}
+    return with_steps(db, person, run, {**run_out(run), "without_contract": skipped})
 
 
 @router.get("/payroll/runs/{run_id}")
 def get_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    return run_out(_run(db, person, run_id))
+    run = _run(db, person, run_id)
+    return with_steps(db, person, run, run_out(run))
 
 
 @router.post("/payroll/runs/{run_id}/refresh")
@@ -446,9 +554,9 @@ def refresh_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     run = _run(db, person, run_id, lock=True)
     _draft(run)
     skipped = fill(db, run)
-    run.prepared_by_id = str(person.user_id)
+    _changed(run, person)
     db.commit()
-    return {**run_out(run), "without_contract": skipped}
+    return with_steps(db, person, run, {**run_out(run), "without_contract": skipped})
 
 
 @router.delete("/payroll/runs/{run_id}", status_code=204)
@@ -465,17 +573,53 @@ def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     _draft(run)
     if not run.slips:
         raise problem(409, "payroll_empty")
-    if db.get(Business, person.org_id).two_person_payroll and run.prepared_by_id == str(person.user_id):
-        raise problem(409, "approve_other_person")  # the company wants a second person to check and approve
+    mine = str(person.user_id)
+    if run.prepared_by_id == mine:
+        raise problem(409, "approve_other_person")  # whoever made or changed it does not approve it
+    if any(a["user_id"] == mine for a in run.approvals or []):
+        raise problem(409, "approved_one_step")  # each step is a different person
+    steps = steps_of(db.get(Business, person.org_id))
+    step = waiting_for(run, steps)
+    if step is None or not can_take(person, step):
+        raise problem(403, "not_your_step")
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
+    run.approvals = [*(run.approvals or []), {"step": step, "user_id": mine, "name": who(person), "at": utcnow().isoformat()}]
+    if len(run.approvals) < len(steps):
+        _tell_approvers(db, run, steps[len(run.approvals)])
+        db.commit()
+        return with_steps(db, person, run, run_out(run))
     # Earlier periods of the same people may have been approved since this draft was worked out.
     items = item_dicts(db, run.pay_group)
     for s in run.slips:
         recompute(db, s, items)
-    run.status, run.approved_by, run.approved_at = "approved", who(person), utcnow()
+    run.status, run.approved_at = "approved", utcnow()
+    run.approved_by = " · ".join(a["name"] for a in run.approvals)[:120]
     db.commit()
-    return run_out(run)
+    return with_steps(db, person, run, run_out(run))
+
+
+class RejectIn(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/payroll/runs/{run_id}/reject")
+def reject_run(run_id: uuid.UUID, data: RejectIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Sent back to be corrected: the approvals so far are dropped and HR is told why."""
+    from .. import notify
+
+    run = _run(db, person, run_id, lock=True)
+    _draft(run)
+    step = waiting_for(run, steps_of(db.get(Business, person.org_id)))
+    if step is None or not can_take(person, step) or run.prepared_by_id == str(person.user_id):
+        raise problem(403, "not_your_step")
+    run.approvals = []
+    b = db.get(Business, person.org_id)
+    notify.queue(db, run.org_id, notify.to_hr(db, run.org_id), f"Payroll sent back: {run.pay_group.name} {run.period_start:%B %Y}",
+                 f"{who(person)} sent the payroll back to be corrected.\nWhy: {data.note.strip()}\n"
+                 f"{notify.link(b.slug, f'/payroll/{run.id}')}", "payroll_rejected", f"payroll-back:{run.id}:{utcnow().timestamp()}")
+    db.commit()
+    return with_steps(db, person, run, run_out(run))
 
 
 @router.post("/payroll/runs/{run_id}/paid")
@@ -516,7 +660,7 @@ def update_slip(slip_id: uuid.UUID, data: SlipIn, person: Person = Depends(manag
     if s.net < 0:
         db.rollback()
         raise problem(422, "negative_net", "other_deductions")
-    s.run.prepared_by_id = str(person.user_id)
+    _changed(s.run, person)
     db.commit()
     return slip_out(s)
 

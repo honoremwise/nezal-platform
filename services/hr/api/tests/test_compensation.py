@@ -60,11 +60,15 @@ def test_steps_owner_only_and_rejection(kasha):
     contract(c, eric)
     ch = hr.post("/api/pay-changes", json={"employee_id": eric["id"], "effective_date": str(today() + timedelta(days=5)),
                                            "new_salary": 500_000, "reason": "promotion", "new_title": "Supervisor"}).json()
-    assert (ch["waiting_for"], ch["step"]) == ("owner", 1)  # HR asked: its own step counts
+    assert (ch["waiting_for"], ch["step"]) == ("hr", 0)  # HR asked: someone else does the HR step
+    assert hr.post(f"/api/pay-changes/{ch['id']}/approve", json={}).json()["detail"]["code"] == "approve_other_person"
     no = c.post(f"/api/pay-changes/{ch['id']}/reject", json={"note": "Next year"}).json()
     assert no["status"] == "rejected" and no["decisions"][-1]["note"] == "Next year"
     assert len(c.get(f"/api/employees/{eric['id']}/contracts").json()) == 1
-    # The owner asks: every step is theirs, so it applies at once.
+    # The owner asks: their own step counts as their say, but HR (another person) still has to approve.
     yes = c.post("/api/pay-changes", json={"employee_id": eric["id"], "effective_date": str(today() + timedelta(days=5)),
                                            "new_salary": 480_000, "reason": "promotion", "new_title": "Supervisor"}).json()
+    assert (yes["status"], yes["waiting_for"]) == ("pending", "hr")
+    assert c.post(f"/api/pay-changes/{yes['id']}/approve", json={}).json()["detail"]["code"] == "approve_other_person"
+    yes = hr.post(f"/api/pay-changes/{yes['id']}/approve", json={}).json()
     assert yes["status"] == "approved" and c.get(f"/api/employees/{eric['id']}").json()["job_title"] == "Supervisor"

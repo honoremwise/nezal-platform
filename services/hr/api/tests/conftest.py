@@ -103,3 +103,14 @@ def client_for(business: Business, role: str = "owner", email: str = "aline@exam
     client.cookies.set(auth.CSRF_COOKIE, CSRF)
     client.headers["X-CSRF-Token"] = CSRF
     return client
+
+
+def approve_payroll(business: Business, run_id: str):
+    """A payroll is approved by people other than whoever made it: an HR manager, then the CEO (the default steps)."""
+    hr = client_for(business, role="admin", email="hr-approver@example.rw")
+    first = hr.post(f"/api/payroll/runs/{run_id}/approve")
+    assert first.status_code == 200, first.text
+    ceo = client_for(business, role="owner", email="ceo@example.rw")
+    last = ceo.post(f"/api/payroll/runs/{run_id}/approve")
+    assert last.status_code == 200, last.text
+    return last

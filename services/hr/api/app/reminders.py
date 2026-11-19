@@ -136,6 +136,9 @@ def run_for(org_id: str, today: date) -> int:
 
         for d in db.scalars(select(SignDocument).where(SignDocument.org_id == b.id, SignDocument.status == "open")):
             signing.sync(db, d)  # people who joined since get the documents meant for them
+        from .routes.payroll import auto_payroll
+
+        auto_payroll(db, b, today)  # the month's payroll, made automatically from the company's chosen day
         total = sum(check(db, b, today) for check in CHECKS + EXTRA + [signing.due_reminders, feedback.due_reminders])
         db.commit()
         return total

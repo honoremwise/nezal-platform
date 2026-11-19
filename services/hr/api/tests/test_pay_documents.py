@@ -5,7 +5,7 @@ from datetime import date
 from app import notify
 from app.routes.pay_documents import journal
 
-from .conftest import client_for
+from .conftest import approve_payroll, client_for
 from .test_hr import hire
 
 
@@ -23,7 +23,7 @@ def test_payslips_corrections_files_and_journal(kasha):
     run = c.post("/api/payroll/runs", json={"month": "2026-09"}).json()
     slip = next(s for s in run["slips"] if s["employee"] == "Eric Mugisha")
     assert c.post(f"/api/payroll/runs/{run['id']}/email-payslips").json()["detail"]["code"] == "approve_first"
-    c.post(f"/api/payroll/runs/{run['id']}/approve")
+    approve_payroll(kasha, run['id'])
 
     pdf = client_for(kasha, role="member", email="eric@kasha.rw").get(f"/api/payslips/{slip['id']}/payslip.pdf")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

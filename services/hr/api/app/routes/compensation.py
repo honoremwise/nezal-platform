@@ -68,7 +68,8 @@ def change_out(db: Session, c: PayChange, person: Person | None = None) -> dict:
             "currency": g.currency if g else "RWF", "decimals": 2 if g and g.country == "US" else 0,
             "decisions": [{"step": d.step, "decision": d.decision, "note": d.note, "user_name": d.user_name,
                            "created_at": d.created_at.isoformat()} for d in c.decisions],
-            "can_decide": bool(person and waiting and can_approve(db, person, c, waiting))}
+            "can_decide": bool(person and waiting and can_approve(db, person, c, waiting) and str(person.user_id) != c.requested_by_id
+                               and all(d.user_id != str(person.user_id) for d in c.decisions))}
 
 
 def _next_approvers(db: Session, c: PayChange) -> list[str]:
@@ -118,13 +119,26 @@ def _apply(db: Session, c: PayChange) -> None:
         e.job_title = new.job_title
 
 
-def _advance(db: Session, person: Person, c: PayChange) -> None:
-    """Count every step this person may approve, then stop at the next one they cannot."""
+def _asked(db: Session, person: Person, c: PayChange) -> None:
+    """Whoever asks never approves their own request. Asking as the line manager or as the owner counts as that
+    step's say (it is their proposal); everything else needs other people, and at least one other person always."""
     _skip(c)
-    while c.step < len(c.steps) and can_approve(db, person, c, c.steps[c.step]):
-        c.decisions.append(PayChangeStep(org_id=c.org_id, step=c.steps[c.step], decision="approved", user_name=who(person)))
-        c.step += 1
-        _skip(c)
+    mine = [s for s in c.steps if s in ("manager", "owner") and can_approve(db, person, c, s)]
+    for s in mine:
+        c.decisions.append(PayChangeStep(org_id=c.org_id, step=s, decision="approved", note="Asked by them",
+                                         user_name=who(person), user_id=str(person.user_id)))
+    rest = [s for s in c.steps if s not in mine]
+    c.steps = rest or ["hr"]
+    c.step = 0
+    _skip(c)
+    if c.step >= len(c.steps):  # nothing left for anyone else: HR checks it
+        c.steps, c.step = ["hr"], 0
+    _tell_next(db, c)
+
+
+def _advance(db: Session, person: Person, c: PayChange) -> None:
+    """After a step is approved: the next step (another person), or the change applies."""
+    _skip(c)
     if c.step >= len(c.steps):
         _apply(db, c)
         hr = notify.to_hr(db, c.org_id)
@@ -173,7 +187,7 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
                   requested_by_id=str(person.user_id))
     db.add(c)
     db.flush()
-    _advance(db, person, c)
+    _asked(db, person, c)
     db.commit()
     return change_out(db, c, person)
 
@@ -214,16 +228,22 @@ def decide(change_id: uuid.UUID, decision: Literal["approve", "reject", "cancel"
         c.status = "cancelled"
     else:
         step = c.steps[c.step]
+        if str(person.user_id) == c.requested_by_id:
+            raise problem(409, "approve_other_person")  # never your own request
+        if any(d.user_id == str(person.user_id) for d in c.decisions):
+            raise problem(409, "approved_one_step")  # each step is a different person
         if not can_approve(db, person, c, step):
             raise problem(403, "not_your_step")
         if decision == "reject":
-            c.decisions.append(PayChangeStep(org_id=c.org_id, step=step, decision="rejected", note=clean(data.note), user_name=who(person)))
+            c.decisions.append(PayChangeStep(org_id=c.org_id, step=step, decision="rejected", note=clean(data.note), user_name=who(person),
+                                             user_id=str(person.user_id)))
             c.status = "rejected"
             notify.queue(db, c.org_id, notify.to_hr(db, c.org_id), f"Pay change not approved: {c.employee.full_name}",
                          f"{who(person)} did not approve the pay change for {c.employee.full_name}."
                          + (f"\nNote: {clean(data.note)}" if data.note else ""), "pay_change_rejected", f"pay-change-no:{c.id}")
         else:
-            c.decisions.append(PayChangeStep(org_id=c.org_id, step=step, decision="approved", note=clean(data.note), user_name=who(person)))
+            c.decisions.append(PayChangeStep(org_id=c.org_id, step=step, decision="approved", note=clean(data.note), user_name=who(person),
+                                             user_id=str(person.user_id)))
             c.step += 1
             _advance(db, person, c)
     db.commit()

@@ -8,7 +8,7 @@ from app import payroll
 from app.payroll import BUILT_IN_US, W4, federal_withholding, rates_for, work_out_us
 from app.routes.api import today
 
-from .conftest import client_for
+from .conftest import approve_payroll, client_for
 from .test_hr import hire
 
 US = rates_for(date(2026, 11, 1), BUILT_IN_US, country="US")
@@ -110,7 +110,7 @@ def test_two_payrolls_hourly_pay_and_overtime(kasha):
 
     hours = c.put(f"/api/payroll/slips/{sd['id']}", json={"regular_hours": 76.5}).json()
     assert hours["basic"] == 191_250 and hours["gross"] == 191_250 + 16_875
-    approved = c.post(f"/api/payroll/runs/{run['id']}/approve").json()
+    approved = approve_payroll(kasha, run['id']).json()
     assert approved["status"] == "approved" and approved["line_totals"]["futa"] > 0
     locked = next(r for r in c.get("/api/overtime", params={"month": start.strftime("%Y-%m")}).json()["records"]
                   if r["employee"] == "Sarah Davis" and r["day"] == str(start))

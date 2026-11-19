@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person
 from ..models import Notification
-from ..notify import ROLE_HR
+from ..notify import ROLE_HR, ROLE_OWNER
 from .api import problem, tenant_db
 
 router = APIRouter(prefix="/api")
@@ -18,9 +18,12 @@ SHOWN = 40
 def _mine(person: Person):
     """Notices for this person, and those for HR when they handle HR (people or pay)."""
     me = (person.email or "").lower()
+    mine = [me]
     if person.can_manage and (person.can("people") or person.can("pay")):
-        return or_(Notification.recipient == me, Notification.recipient == ROLE_HR)
-    return Notification.recipient == me
+        mine.append(ROLE_HR)
+    if person.role == "owner":
+        mine.append(ROLE_OWNER)
+    return Notification.recipient.in_(mine)
 
 
 def _read(n: Notification, person: Person) -> bool:
@@ -34,7 +37,8 @@ def notifications(person: Person = Depends(current_person), db: Session = Depend
     unread = sum(1 for n in rows if not _read(n, person))
     return {"unread": unread, "items": [{"id": str(n.id), "kind": n.kind, "title": n.title, "body": n.body, "link": n.link,
                                          "created_at": n.created_at.isoformat(), "read": _read(n, person),
-                                         "for_hr": n.recipient == ROLE_HR} for n in rows[:SHOWN]]}
+                                         "for_hr": n.recipient == ROLE_HR, "for_owner": n.recipient == ROLE_OWNER}
+                                        for n in rows[:SHOWN]]}
 
 
 def _mark(n: Notification, person: Person) -> None:
