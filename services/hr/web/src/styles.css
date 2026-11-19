@@ -460,8 +460,8 @@ ul.comments p { margin: 4px 0 0; white-space: pre-wrap; }
 
 /* Org chart, top-down */
 .tree-wrap { overflow-x: auto; }
-.tree { display: inline-block; min-width: 100%; padding: 8px 0 16px; }
-.tree ul { display: flex; justify-content: center; padding: 20px 0 0; margin: 0; position: relative; list-style: none; }
+.tree { display: block; width: max-content; min-width: 100%; padding: 8px 0 16px; }
+.tree ul { display: flex; justify-content: safe center; padding: 20px 0 0; margin: 0; position: relative; list-style: none; }
 .tree > ul { padding-top: 0; }
 .tree li { display: flex; flex-direction: column; align-items: center; position: relative; padding: 20px 8px 0; }
 .tree > ul > li { padding-top: 0; }
