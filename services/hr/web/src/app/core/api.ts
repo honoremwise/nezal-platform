@@ -36,6 +36,18 @@ export interface PayChangeInput { employee_id: string; reason: PayReason; effect
 export interface PayHistory { employee: string; currency: string; decimals: number; pending: PayChange[];
   history: { contract_id: string; start_date: string; end_date: string | null; job_title: string | null; pay_basis: PayBasis; pay: number;
     change_percent: number | null; reason: PayReason | null; approved_by: string[]; current: boolean }[] }
+export type GiverRelation = 'manager' | 'peer' | 'report' | 'self' | 'other';
+export interface FeedbackResults { answered: number; asked: number; hidden_until: number | null;
+  questions: { question: string; answers: { text: string; group: 'self' | 'manager' | 'others'; by: string | null }[] }[];
+  ratings: Record<string, { average: number; count: number }> }
+export interface FeedbackRequest { id: string; subject_id: string; subject: string; questions: string[]; with_rating: boolean; message: string | null;
+  due_date: string | null; anonymous: boolean; share_with_subject: boolean; status: 'open' | 'closed'; requested_by: string; created_at: string;
+  relation: string; answered: number; asked: number;
+  givers?: { id: string; employee_id: string; employee: string; relation: GiverRelation; status: 'pending' | 'done' | 'declined' }[];
+  results?: FeedbackResults }
+export interface FeedbackToGive { id: string; request_id: string; subject: string; relation: GiverRelation; questions: string[]; with_rating: boolean;
+  message: string | null; due_date: string | null; anonymous: boolean; status: 'pending' | 'done' | 'declined'; answers: string[] | null;
+  rating: number | null; open: boolean; requested_by: string }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
@@ -421,6 +433,31 @@ export class Api {
   }
   savePayChangeSteps(steps: string[]): Observable<{ steps: string[] }> {
     return this.http.put<{ steps: string[] }>('/api/settings/pay-change-steps', { steps });
+  }
+  feedbackRequests(): Observable<FeedbackRequest[]> {
+    return this.http.get<FeedbackRequest[]>('/api/feedback');
+  }
+  feedbackRequest(id: string): Observable<FeedbackRequest> {
+    return this.http.get<FeedbackRequest>(`/api/feedback/${id}`);
+  }
+  askFeedback(data: { subject_id: string; questions: string[]; with_rating: boolean; message: string | null; due_date: string | null;
+                      anonymous: boolean; share_with_subject: boolean; givers: { employee_id: string; relation: GiverRelation }[] }): Observable<FeedbackRequest> {
+    return this.http.post<FeedbackRequest>('/api/feedback', data);
+  }
+  addFeedbackGivers(id: string, givers: { employee_id: string; relation: GiverRelation }[]): Observable<FeedbackRequest> {
+    return this.http.post<FeedbackRequest>(`/api/feedback/${id}/givers`, { givers });
+  }
+  closeFeedback(id: string): Observable<FeedbackRequest> {
+    return this.http.post<FeedbackRequest>(`/api/feedback/${id}/close`, {});
+  }
+  myFeedback(): Observable<{ to_give: FeedbackToGive[]; about_me: FeedbackRequest[] }> {
+    return this.http.get<{ to_give: FeedbackToGive[]; about_me: FeedbackRequest[] }>('/api/me/feedback');
+  }
+  giveFeedback(id: string, answers: string[], rating: number | null, submit: boolean): Observable<{ id: string; status: string }> {
+    return this.http.put<{ id: string; status: string }>(`/api/me/feedback/${id}`, { answers, rating, submit });
+  }
+  declineFeedback(id: string): Observable<unknown> {
+    return this.http.post(`/api/me/feedback/${id}/decline`, {});
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');
