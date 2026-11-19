@@ -4,6 +4,8 @@ Shared services for the Nezal products: the identity service (one sign-in for ev
 
 See [docs/decisions.md](docs/decisions.md) for why things are the way they are.
 
+See [docs/operations.md](docs/operations.md) for backups, error monitoring, staging and tests.
+
 ## Run it locally
 
 Needs Docker with Compose.
