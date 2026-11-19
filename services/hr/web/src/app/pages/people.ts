@@ -21,7 +21,7 @@ interface Node { p: Person; children: Node[] }
     </div>
     @if (view === 'list') {
       <section class="panel">
-        <input type="search" class="grow" [(ngModel)]="q" [placeholder]="i18n.t('employees.search')">
+        <input type="search" class="search-full" [(ngModel)]="q" [placeholder]="i18n.t('employees.search')" [attr.aria-label]="i18n.t('employees.search')">
         <div class="cards">
           @for (p of filtered(); track p.id) {
             <article class="person">

@@ -583,3 +583,5 @@ img.avatar { object-fit: cover; padding: 0; }
 .profile-item:hover { background: #F9FAFB; }
 .profile-item.danger { color: var(--danger); border-top: 1px solid #F2F4F7; }
 .profile-panel .bad-text { padding: 8px 14px 0; margin: 0; }
+.search-full { width: 100%; flex: none; }
+.panel > input.grow, .panel > select.grow { flex: none; width: 100%; }
