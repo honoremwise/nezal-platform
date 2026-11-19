@@ -853,9 +853,154 @@ def delete_payroll_rates(request: Request, rate_id: uuid.UUID, db: Session = Dep
     rates = db.get(PayrollRateSet, rate_id)
     if rates is None:
         raise HTTPException(status_code=404)
+    page = "/admin/payroll-rates" if rates.country == "RW" else "/admin/payroll-rates-us"
     if db.scalar(select(func.count()).select_from(PayrollRateSet).where(PayrollRateSet.country == rates.country)) <= 1:
-        return redirect("/admin/payroll-rates?notice=keep_one")
-    audit(db, session.user, "payroll_rates.delete", rates.starts_on.isoformat())
+        return redirect(f"{page}?notice=keep_one")
+    audit(db, session.user, "payroll_rates.delete", f"{rates.country} {rates.starts_on.isoformat()}")
     db.delete(rates)
     db.commit()
-    return redirect("/admin/payroll-rates?notice=deleted")
+    return redirect(f"{page}?notice=deleted")
+
+
+# ---------- US payroll rules ----------
+
+US_FIELDS = [("ss_rate", "Social Security rate, each side (%)", "pct"), ("ss_wage_base", "Social Security wage base ($ a year)", "usd"),
+             ("medicare_rate", "Medicare rate, each side (%)", "pct"),
+             ("addl_medicare_rate", "Additional Medicare, employee (%)", "pct"),
+             ("addl_medicare_threshold", "Additional Medicare from wages over ($ a year)", "usd"),
+             ("futa_rate", "FUTA, employer, after the state credit (%)", "pct"), ("futa_wage_base", "FUTA wage base ($ a year)", "usd"),
+             ("line_1g_married", "Worksheet 1A line 1g, married filing jointly ($)", "usd"),
+             ("line_1g_other", "Worksheet 1A line 1g, other filing statuses ($)", "usd")]
+US_TABLES = [("standard", "married", "Standard withholding - married filing jointly"),
+             ("standard", "single", "Standard withholding - single or married filing separately"),
+             ("standard", "head", "Standard withholding - head of household"),
+             ("step2", "married", "W-4 Step 2 checkbox - married filing jointly"),
+             ("step2", "single", "W-4 Step 2 checkbox - single or married filing separately"),
+             ("step2", "head", "W-4 Step 2 checkbox - head of household")]
+
+
+def _us_form(rates: PayrollRateSet | None) -> dict:
+    rules = (rates.rules if rates else None) or {}
+    form = {"starts_on": rates.starts_on.isoformat() if rates else "", "note": (rates.note if rates else "") or ""}
+    for key, _, kind in US_FIELDS:
+        if key.startswith("line_1g_"):
+            value = (rules.get("line_1g") or {}).get(key.removeprefix("line_1g_"))
+        else:
+            value = rules.get(key)
+        form[key] = "" if value is None else (percent(value) if kind == "pct" else str(value))
+    for schedule, status, _ in US_TABLES:
+        rows = ((rules.get("brackets") or {}).get(schedule) or {}).get(status) or []
+        form[f"{schedule}_{status}"] = "\n".join(f"{over} {percent(rate)}" for over, rate in rows)
+    return form
+
+
+def _us_page(request, db, session, form, editing=None, error=None, status_code=200):
+    sets = db.scalars(select(PayrollRateSet).where(PayrollRateSet.country == "US").order_by(PayrollRateSet.starts_on)).all()
+    today = billing.local_date(utcnow())
+    current = None
+    for r in sets:
+        if r.starts_on <= today:
+            current = r
+    return _page(request, db, "payroll_rates_us.html", status_code, admin=session.user, sets=sets, current=current,
+                 form=form, editing=editing, error=error, fields=US_FIELDS, tables=US_TABLES, percent=percent,
+                 notice=request.query_params.get("notice"))
+
+
+@router.get("/payroll-rates-us")
+def us_rates_page(request: Request, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    latest = db.scalar(select(PayrollRateSet).where(PayrollRateSet.country == "US").order_by(PayrollRateSet.starts_on.desc()).limit(1))
+    form = _us_form(latest)
+    form["starts_on"] = ""
+    return _us_page(request, db, session, form)
+
+
+@router.get("/payroll-rates-us/{rate_id}")
+def edit_us_rates_page(request: Request, rate_id: uuid.UUID, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    rates = db.get(PayrollRateSet, rate_id)
+    if rates is None or rates.country != "US":
+        raise HTTPException(status_code=404)
+    return _us_page(request, db, session, _us_form(rates), editing=rates)
+
+
+def _brackets(text: str) -> list | None:
+    """'19300 10' per line -> [[19300, '0.1']]; starts at 0 and goes up, or None."""
+    rows, previous = [], -1
+    for line in (text or "").replace(",", "").splitlines():
+        parts = line.replace("$", "").replace("%", "").split()
+        if not parts:
+            continue
+        if len(parts) != 2 or not parts[0].isdigit():
+            return None
+        rate = fraction(parts[1])
+        over = int(parts[0])
+        if rate is None or over <= previous:
+            return None
+        rows.append([over, rate])
+        previous = over
+    return rows if rows and rows[0][0] == 0 else None
+
+
+@router.post("/payroll-rates-us")
+async def save_us_rates(request: Request, db: Session = Depends(get_db)):
+    data = await request.form()
+    check_csrf(request, data.get("csrf", ""))
+    session = _admin(request, db)
+    editing = None
+    if data.get("rate_id"):
+        try:
+            editing = db.get(PayrollRateSet, uuid.UUID(data["rate_id"]))
+        except ValueError:
+            editing = None
+        if editing is None or editing.country != "US":
+            raise HTTPException(status_code=404)
+    form = {"starts_on": (data.get("starts_on") or "").strip(), "note": (data.get("note") or "").strip()[:300]}
+    for key, _, _ in US_FIELDS:
+        form[key] = (data.get(key) or "").strip()
+    for schedule, status, _ in US_TABLES:
+        form[f"{schedule}_{status}"] = data.get(f"{schedule}_{status}") or ""
+
+    error, starts_on, rules = None, None, {"line_1g": {}, "brackets": {"standard": {}, "step2": {}}}
+    try:
+        starts_on = date.fromisoformat(form["starts_on"])
+        if starts_on.day != 1:
+            error = "Rules start on the first day of a month."
+    except ValueError:
+        error = "Choose the date these rules start."
+    for key, label, kind in US_FIELDS:
+        if error:
+            break
+        if kind == "pct":
+            value = fraction(form[key])
+        else:
+            text = form[key].replace(",", "").replace("$", "")
+            value = int(text) if text.isdigit() else None
+        if value is None:
+            error = f"{label}: write a {'percentage from 0 to 100' if kind == 'pct' else 'whole number of dollars'}."
+        elif key.startswith("line_1g_"):
+            rules["line_1g"][key.removeprefix("line_1g_")] = value
+        else:
+            rules[key] = value
+    for schedule, status, label in US_TABLES:
+        if error:
+            break
+        rows = _brackets(form[f"{schedule}_{status}"])
+        if rows is None:
+            error = f"{label}: one line per bracket, 'wage over' then rate, starting at 0 and going up (e.g. '19300 10')."
+        else:
+            rules["brackets"][schedule][status] = rows
+    if error is None:
+        clash = db.scalar(select(PayrollRateSet.id).where(PayrollRateSet.country == "US", PayrollRateSet.starts_on == starts_on))
+        if clash and (editing is None or clash != editing.id):
+            error = "Rules already start on that date: edit them instead."
+    if error:
+        return _us_page(request, db, session, form, editing=editing, error=error, status_code=400)
+    rates = editing or PayrollRateSet(country="US", paye_bands=[], pension_ee="0", pension_er="0", maternity_ee="0",
+                                      maternity_er="0", hazards="0", cbhi="0")
+    if editing is None:
+        db.add(rates)
+    rates.starts_on, rates.rules, rates.note, rates.updated_by = starts_on, rules, form["note"] or None, session.user.full_name
+    audit(db, session.user, "payroll_rates.save", f"US {starts_on.isoformat()}", rules=rules)
+    db.commit()
+    return redirect("/admin/payroll-rates-us?notice=saved")

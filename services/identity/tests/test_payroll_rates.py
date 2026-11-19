@@ -77,3 +77,36 @@ def test_demo_seed_is_repeatable(db):
     admin = member("sysadmin", "inzozi-restaurant")
     assert admin.role == "admin" and admin.allows("pos") and admin.allows("hr")
     assert len(rows) == 1 + sum(len(p) for *_, p in demo.DEMO)
+
+
+def us_form(client, **overrides):
+    from app.routes.admin import percent
+    from app.us_payroll import US_2026
+
+    data = {"csrf": csrf_of(client, "/admin/payroll-rates-us"), "starts_on": "2026-01-01", "note": "Pub 15-T 2026",
+            "ss_rate": "6.2", "ss_wage_base": "184,500", "medicare_rate": "1.45", "addl_medicare_rate": "0.9",
+            "addl_medicare_threshold": "200000", "futa_rate": "0.6", "futa_wage_base": "7000",
+            "line_1g_married": "12900", "line_1g_other": "8600"}
+    for schedule, tables in US_2026["brackets"].items():
+        for status, rows in tables.items():
+            data[f"{schedule}_{status}"] = "\n".join(f"{over} {percent(rate)}" for over, rate in rows)
+    data.update(overrides)
+    return data
+
+
+def test_super_admin_keeps_us_rules(client, db):
+    from app.us_payroll import US_2026
+
+    admin_signed_in(client, db)
+    assert client.post("/admin/payroll-rates-us", data=us_form(client), follow_redirects=False).status_code == 303
+    r = db.scalar(select(PayrollRateSet).where(PayrollRateSet.country == "US"))
+    assert r.rules["ss_wage_base"] == 184500 and r.rules["line_1g"] == {"married": 12900, "other": 8600}
+    assert r.rules["brackets"]["standard"]["single"][2] == [19900, "0.12"]
+    assert r.rules["brackets"] == {s: {k: [[o, format((__import__("decimal").Decimal(x)).normalize(), "f")] for o, x in rows]
+                                       for k, rows in t.items()} for s, t in US_2026["brackets"].items()}
+    bad = client.post("/admin/payroll-rates-us", data=us_form(client, starts_on="2027-01-01", step2_head="100 10\n50 12"))
+    assert bad.status_code == 400 and "starting at 0" in bad.text
+    public = client.get("/api/payroll-rates", params={"country": "us"}).json()
+    assert public["country"] == "US" and public["sets"][0]["rules"]["futa_wage_base"] == 7000
+    assert client.get("/api/payroll-rates").json()["sets"] == []  # no Rwanda rates in this test database
+    assert "United States" in client.get("/admin/payroll-rates-us").text

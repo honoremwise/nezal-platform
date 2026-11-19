@@ -491,11 +491,15 @@ class PayrollRateSet(Base):
     maternity_er: Mapped[str] = mapped_column(String(8))
     hazards: Mapped[str] = mapped_column(String(8))
     cbhi: Mapped[str] = mapped_column(String(8))
+    # Rules of countries that do not fit the columns above (US: FICA, FUTA, federal withholding tables).
+    rules: Mapped[dict | None] = mapped_column(JSONB)
     note: Mapped[str | None] = mapped_column(String(300))
     updated_by: Mapped[str] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     def as_dict(self) -> dict:
-        return {"starts_on": self.starts_on.isoformat(), "paye_bands": self.paye_bands, "pension_ee": self.pension_ee,
-                "pension_er": self.pension_er, "maternity_ee": self.maternity_ee, "maternity_er": self.maternity_er,
-                "hazards": self.hazards, "cbhi": self.cbhi, "note": self.note}
+        if self.country != "RW":
+            return {"country": self.country, "starts_on": self.starts_on.isoformat(), "rules": self.rules, "note": self.note}
+        return {"country": self.country, "starts_on": self.starts_on.isoformat(), "paye_bands": self.paye_bands,
+                "pension_ee": self.pension_ee, "pension_er": self.pension_er, "maternity_ee": self.maternity_ee,
+                "maternity_er": self.maternity_er, "hazards": self.hazards, "cbhi": self.cbhi, "note": self.note}

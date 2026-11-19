@@ -1,0 +1,55 @@
+{% extends "admin/base.html" %}
+{% block title %}US payroll rules{% endblock %}
+{% block main %}
+<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates <span>/</span> United States</p></div></div>
+<p class="lead"><a href="/admin/payroll-rates">Rwanda</a> · <strong>United States</strong>. Federal rules only: federal income tax withholding (Form W-4 2020 or later), Social Security, Medicare and FUTA. State and local taxes are not worked out yet. Each payslip keeps the rules it was made with.</p>
+{% if notice %}<div class="alert ok" role="status">{{ {"saved": "US payroll rules saved.", "deleted": "US payroll rules removed.", "keep_one": "Keep at least one set of rules."}[notice] }}</div>{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>United States, by start date</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>From</th><th>Social Security</th><th>Medicare</th><th>FUTA</th><th>Line 1g</th><th></th></tr></thead>
+    <tbody>
+    {% for r in sets %}{% set u = r.rules or {} %}
+      <tr>
+        <td><strong>{{ r.starts_on.strftime("%d/%m/%Y") }}</strong>{% if current and r.id == current.id %} <span class="pill active">In force</span>{% endif %}</td>
+        <td>{{ percent(u.ss_rate) }}% each, to ${{ "{:,}".format(u.ss_wage_base) }}</td>
+        <td>{{ percent(u.medicare_rate) }}% each, +{{ percent(u.addl_medicare_rate) }}% over ${{ "{:,}".format(u.addl_medicare_threshold) }}</td>
+        <td>{{ percent(u.futa_rate) }}% to ${{ "{:,}".format(u.futa_wage_base) }}</td>
+        <td>${{ "{:,}".format(u.line_1g.married) }} / ${{ "{:,}".format(u.line_1g.other) }}</td>
+        <td><a href="/admin/payroll-rates-us/{{ r.id }}">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<form method="post" action="/admin/payroll-rates-us" class="panel form-panel">
+  <h2>{% if editing %}Edit the rules from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rules from a new date{% endif %}</h2>
+  {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if editing %}<input type="hidden" name="rate_id" value="{{ editing.id }}">{% endif %}
+  <div class="grid2">
+    <div class="field"><label for="starts_on">Start (first day of a month)</label><input id="starts_on" name="starts_on" type="date" value="{{ form.starts_on }}" required></div>
+    <div class="field"><label for="note">Source or note</label><input id="note" name="note" type="text" maxlength="300" value="{{ form.note }}" placeholder="e.g. IRS Pub 15-T (2027)"></div>
+  </div>
+  <div class="grid2">
+    {% for key, label, kind in fields %}
+    <div class="field"><label for="{{ key }}">{{ label }}</label><input id="{{ key }}" name="{{ key }}" type="text" inputmode="decimal" value="{{ form[key] }}" required></div>
+    {% endfor %}
+  </div>
+  <h3>Annual percentage method tables (Pub 15-T, Worksheet 1A)</h3>
+  <p class="hint">One line per bracket: the adjusted annual wage it starts over, then the rate in %. Start at 0. Example: <code>19300 10</code>.</p>
+  <div class="grid2">
+    {% for schedule, status, label in tables %}
+    <div class="field"><label for="{{ schedule }}_{{ status }}">{{ label }}</label>
+      <textarea id="{{ schedule }}_{{ status }}" name="{{ schedule }}_{{ status }}" rows="9" spellcheck="false">{{ form[schedule ~ "_" ~ status] }}</textarea></div>
+    {% endfor %}
+  </div>
+  <button type="submit" class="btn">Save US payroll rules</button>
+  {% if editing %}<a href="/admin/payroll-rates-us" class="btn ghost">Cancel</a>{% endif %}
+</form>
+{% if editing %}
+<form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rules</button></form>
+{% endif %}
+{% endblock %}
