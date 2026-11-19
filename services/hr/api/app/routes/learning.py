@@ -122,8 +122,8 @@ def complete(db: Session, e: Enrollment, on: date, user: str) -> None:
     emp = e.employee or db.get(Employee, e.employee_id)
     slug = db.get(Business, e.org_id).slug
     notify.queue(db, e.org_id, emp.email, f"Well done: {c.name} completed",
-                 f"Hello {emp.first_name},\n\nYou completed \"{c.name}\". Your certificate: "
-                 f"{notify.link(slug, f'/api/trainings/{t.id}/certificate.pdf')}", "training_done", f"train-done:{t.id}")
+                 f"Hello {emp.first_name},\n\nYou completed \"{c.name}\". Your certificate is ready in My training: "
+                 f"{notify.link(slug, '/my-training')}", "training_done", f"train-done:{t.id}")
 
 
 def maybe_complete(db: Session, e: Enrollment, user: str) -> None:
@@ -286,7 +286,7 @@ def certificate_of(e: Enrollment) -> str | None:
 
 def enrollment_out(e: Enrollment, now: date) -> dict:
     emp = e.employee
-    return {"certificate_id": certificate_of(e),"id": str(e.id), "employee_id": str(e.employee_id), "employee": emp.full_name,
+    return {"certificate_id": certificate_of(e), "id": str(e.id), "employee_id": str(e.employee_id), "employee": emp.full_name,
             "department": emp.department.name if emp.department else None, "source": e.source,
             "due_date": e.due_date.isoformat() if e.due_date else None, "attended": e.attended,
             "completed_on": e.completed_on.isoformat() if e.completed_on else None, "best_score": e.best_score,
