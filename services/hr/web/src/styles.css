@@ -294,3 +294,20 @@ input.short { width: 90px; }
 .bars .bar span { width: 100%; min-height: 2px; background: var(--green); border-radius: 4px 4px 0 0; }
 .bars .bar small { color: var(--muted); font-size: 11px; }
 @media (max-width: 640px) { .survey .scale { grid-template-columns: repeat(6, 1fr); } }
+
+/* payroll */
+table.payroll input.amount { width: 96px; text-align: right; height: 32px; padding: 0 6px; }
+table.payroll input.note { display: block; margin-top: 4px; text-align: left; font-size: 12px; }
+table.data tfoot th { border-top: 2px solid var(--line); }
+.payslip { max-width: 720px; }
+.payslip header h2 { margin: 0; }
+.payslip .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 16px 0; }
+.payslip .facts dt { color: var(--muted); font-size: 12px; }
+.payslip .facts dd { margin: 0; font-weight: 500; color: var(--ink); }
+.payslip tr.sum th { border-top: 1px solid var(--line); }
+.payslip tr.net th { font-size: 16px; color: var(--ink); }
+.payslip h3 { margin: 20px 0 6px; font: 600 14px Inter, sans-serif; color: var(--muted); }
+@media print {
+  .nav, .top, .no-print { display: none !important; }
+  .payslip { border: 0; box-shadow: none; max-width: none; }
+}

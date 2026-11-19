@@ -19,6 +19,9 @@ import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
 import { MyTeam } from './pages/team';
+import { Payroll } from './pages/payroll';
+import { PayrollRunPage } from './pages/payroll-run';
+import { PayslipPage } from './pages/payslip';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -40,5 +43,8 @@ export const routes: Routes = [
   { path: 'training', component: TrainingPage, canActivate: [managersOnly] },
   { path: 'assets', component: Assets, canActivate: [managersOnly] },
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
+  { path: 'payroll', component: Payroll, canActivate: [managersOnly] },
+  { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
+  { path: 'payslips/:id', component: PayslipPage },
   { path: '**', redirectTo: '' },
 ];

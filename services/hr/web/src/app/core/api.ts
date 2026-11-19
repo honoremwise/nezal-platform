@@ -124,6 +124,23 @@ export interface Survey { id: string; question: string; status: 'open' | 'closed
   responses?: number; score?: number; average?: number; spread?: number[]; comments?: string[] }
 export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
 
+export interface Payslip {
+  id: string; run_id: string; month: string; status: 'draft' | 'approved' | 'paid'; employee_id: string; employee: string;
+  code: string; job_title: string | null; days_paid: number; days_in_month: number; contract_salary: number;
+  basic: number; transport: number; housing: number; other_allowances: number; gross: number; paye: number;
+  pension_ee: number; pension_er: number; maternity_ee: number; maternity_er: number; hazards_er: number; cbhi: number;
+  other_deductions: number; deduction_note: string | null; net: number; employer_cost: number; rates: Record<string, string>;
+  national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
+}
+export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'gross' | 'paye' | 'pension_ee' | 'pension_er' |
+  'maternity_ee' | 'maternity_er' | 'hazards_er' | 'cbhi' | 'other_deductions' | 'net' | 'employer_cost', number>;
+export interface PayrollRun {
+  id: string; month: string; status: 'draft' | 'approved' | 'paid'; user_name: string; approved_by: string | null;
+  approved_at: string | null; paid_at: string | null; employees: number; totals: PayTotals; slips?: Payslip[];
+  without_contract?: { id: string; name: string }[];
+}
+export interface SlipInput { transport: number; housing: number; other_allowances: number; other_deductions: number; deduction_note: string | null }
+
 export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
 export interface EmployeeDocument {
   id: string; employee_id: string; name: string; kind: DocumentKind; filename: string; size: number;
@@ -425,6 +442,37 @@ export class Api {
   }
   turnover(year: number): Observable<Turnover> {
     return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });
+  }
+
+  payrollRuns(): Observable<PayrollRun[]> {
+    return this.http.get<PayrollRun[]>('/api/payroll/runs');
+  }
+  startPayroll(month: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>('/api/payroll/runs', { month });
+  }
+  payrollRun(id: string): Observable<PayrollRun> {
+    return this.http.get<PayrollRun>(`/api/payroll/runs/${id}`);
+  }
+  refreshPayroll(id: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/refresh`, {});
+  }
+  deletePayroll(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/payroll/runs/${id}`);
+  }
+  approvePayroll(id: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/approve`, {});
+  }
+  payrollPaid(id: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/paid`, {});
+  }
+  saveSlip(id: string, data: SlipInput): Observable<Payslip> {
+    return this.http.put<Payslip>(`/api/payroll/slips/${id}`, data);
+  }
+  myPayslips(): Observable<Payslip[]> {
+    return this.http.get<Payslip[]>('/api/me/payslips');
+  }
+  payslip(id: string): Observable<Payslip> {
+    return this.http.get<Payslip>(`/api/payslips/${id}`);
   }
 
   sheet(day: string): Observable<Sheet> {

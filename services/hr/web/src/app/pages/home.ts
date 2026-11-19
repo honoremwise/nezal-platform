@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Announcement, Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Survey, Task, showDate } from '../core/api';
+import { Announcement, Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Payslip, Survey, Task, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeaveForm } from './leave-form';
@@ -130,6 +130,17 @@ import { Growth } from './growth';
                 </ul>
               </section>
             }
+            @if (myPay().length) {
+              <section class="panel">
+                <h2>{{ i18n.t('home.my_payslips') }}</h2>
+                <ul class="list">
+                  @for (p of myPay(); track p.id) {
+                    <li><a class="grow" [routerLink]="['/payslips', p.id]">{{ i18n.t('payslip.for_month', { month: p.month }) }}</a>
+                      <strong>{{ session.money(p.net) }}</strong></li>
+                  }
+                </ul>
+              </section>
+            }
             @if (myDocs().length) {
               <section class="panel">
                 <h2>{{ i18n.t('home.my_documents') }}</h2>
@@ -168,6 +179,7 @@ export class Home implements OnInit {
   readonly noRecord = signal(false);
   readonly myTasks = signal<Task[]>([]);
   readonly myDocs = signal<EmployeeDocument[]>([]);
+  readonly myPay = signal<Payslip[]>([]);
   readonly show = showDate;
   readonly news = signal<Announcement[]>([]);
   readonly surveys = signal<Survey[]>([]);
@@ -193,6 +205,7 @@ export class Home implements OnInit {
       this.api.employeeLeave(e.id, new Date().getFullYear()).subscribe((l) => this.leave.set(l));
       this.api.employeeTasks(e.id).subscribe((t) => this.myTasks.set(t));
       this.api.documents(e.id).subscribe((d) => this.myDocs.set(d));
+      this.api.myPayslips().subscribe((p) => this.myPay.set(p.slice(0, 6)));
     }
   }
 
