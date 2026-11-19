@@ -1393,7 +1393,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "ben.positions_list": "Positions: {names}",
     "ben.while_in": "while {position}",
     "ben.status.position": "Through position",
-    "error.position_other_group": "Pick positions of the plan's pay group."
+    "error.position_other_group": "Pick positions of the plan's pay group.",
+    "payroll.run_lead": "Pay comes from each person's contract, position and salary components, the charges recorded for the month, overtime and benefits. Click a person to see their lines. To change an amount:",
+    "payroll.allowances": "Allowances",
+    "payroll.open_employee": "Open the employee"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2778,7 +2781,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "ben.positions_list": "Imyanya: {names}",
     "ben.while_in": "igihe ari {position}",
     "ben.status.position": "Kubera umwanya",
-    "error.position_other_group": "Hitamo imyanya y'itsinda ry'imishahara rya gahunda."
+    "error.position_other_group": "Hitamo imyanya y'itsinda ry'imishahara rya gahunda.",
+    "payroll.run_lead": "Umushahara uva ku masezerano, umwanya n'ibigize umushahara bya buri wese, ibikurwaho n'ibyongerwaho by'ukwezi, amasaha y'ikirenga n'ibyiza by'akazi. Kanda ku muntu urebe imirongo ye. Guhindura amafaranga:",
+    "payroll.allowances": "Uduhimbazamusyi",
+    "payroll.open_employee": "Fungura umukozi"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4163,7 +4169,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "ben.positions_list": "Postes : {names}",
     "ben.while_in": "tant que {position}",
     "ben.status.position": "Par le poste",
-    "error.position_other_group": "Choisissez des postes du groupe de paie du plan."
+    "error.position_other_group": "Choisissez des postes du groupe de paie du plan.",
+    "payroll.run_lead": "La paie vient du contrat, du poste et des éléments de salaire de chacun, des charges du mois, des heures supplémentaires et des avantages. Cliquez sur une personne pour voir ses lignes. Pour changer un montant :",
+    "payroll.allowances": "Primes",
+    "payroll.open_employee": "Ouvrir l'employé"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5548,6 +5557,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "ben.positions_list": "Nafasi: {names}",
     "ben.while_in": "akiwa {position}",
     "ben.status.position": "Kupitia nafasi",
-    "error.position_other_group": "Chagua nafasi za kundi la mishahara la mpango."
+    "error.position_other_group": "Chagua nafasi za kundi la mishahara la mpango.",
+    "payroll.run_lead": "Malipo yanatoka kwenye mkataba, nafasi na vipengele vya mshahara vya kila mtu, tozo za mwezi, saa za ziada na marupurupu. Bofya mtu kuona mistari yake. Kubadilisha kiasi:",
+    "payroll.allowances": "Posho",
+    "payroll.open_employee": "Fungua mfanyakazi"
   },
 };

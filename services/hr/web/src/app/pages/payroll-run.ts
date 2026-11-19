@@ -1,10 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, PayrollRun, Payslip, problemCode, showDate, showMoney } from '../core/api';
+import { Api, PayLine, PayrollRun, Payslip, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
-/** One payroll period of one pay group: hours, allowances and deductions per person, totals, approval, files. */
+/** One payroll period of one pay group: what each person earns and pays (from positions, components, charges and
+ *  overtime), totals, approval and files. Click a person to see their payslip lines. */
 @Component({
   selector: 'hr-payroll-run',
   imports: [FormsModule, RouterLink],
@@ -35,46 +36,56 @@ import { I18n } from '../core/i18n';
         <div class="kpi"><strong>{{ m(r.totals.employer_cost) }}</strong><span>{{ i18n.t('payroll.employer_cost') }}</span></div>
       </div>
       <section class="panel">
+        <p class="muted small">{{ i18n.t('payroll.run_lead') }}
+          @if (r.status === 'draft') { <a routerLink="/charges">{{ i18n.t('nav.charges') }}</a> · <a routerLink="/positions">{{ i18n.t('nav.positions') }}</a> · <a routerLink="/overtime">{{ i18n.t('nav.overtime') }}</a> }</p>
         <div class="table-wrap"><table class="data payroll">
           <thead><tr><th>{{ i18n.t('employees.name') }}</th><th class="num">{{ i18n.t('payroll.basic') }}</th>
-            <th class="num">{{ i18n.t('payroll.transport') }}</th><th class="num">{{ i18n.t('payroll.housing') }}</th>
-            <th class="num">{{ i18n.t('payroll.other_allowances') }}</th><th class="num">{{ i18n.t('payroll.overtime') }}</th>
+            <th class="num">{{ i18n.t('payroll.allowances') }}</th><th class="num">{{ i18n.t('payroll.overtime') }}</th>
             <th class="num">{{ i18n.t('payroll.gross') }}</th><th class="num">{{ i18n.t('payroll.taxes') }}</th>
-            <th class="num">{{ i18n.t('payroll.deductions') }}</th><th class="num">{{ i18n.t('payroll.net') }}</th><th></th></tr></thead>
+            <th class="num">{{ i18n.t('payroll.deductions') }}</th><th class="num">{{ i18n.t('payroll.net') }}</th>
+            <th class="num">{{ i18n.t('payroll.employer_cost') }}</th><th></th></tr></thead>
           <tbody>
             @for (s of r.slips ?? []; track s.id) {
-              <tr>
-                <td><strong>{{ s.employee }}</strong><br><small class="muted">{{ s.code }}@if (s.days_paid < s.days_in_month) { · {{ i18n.t('payroll.days', { n: s.days_paid, of: s.days_in_month }) }} }</small></td>
+              <tr class="clickable" (click)="flip(s.id)" [class.open-row]="open().has(s.id)">
+                <td><strong>{{ s.employee }}</strong><br><small class="muted">@if (s.position) { {{ s.position }} · }{{ s.code }}@if (s.days_paid < s.days_in_month) { · {{ i18n.t('payroll.days', { n: s.days_paid, of: s.days_in_month }) }} }</small></td>
                 <td class="num">{{ money(s.basic) }}
                   @if (s.pay_basis === 'hourly') {
-                    <br>@if (r.status === 'draft') { <input type="number" min="0" step="0.25" class="amount hours" [ngModel]="s.regular_hours" (ngModelChange)="hours[s.id] = $event" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.regular_hours')"> h }
+                    <br>@if (r.status === 'draft') { <input type="number" min="0" step="0.25" class="amount hours" [ngModel]="s.regular_hours" (click)="$event.stopPropagation()" (ngModelChange)="hours[s.id] = $event" (change)="saveHours(s)" [attr.aria-label]="i18n.t('payroll.regular_hours')"> h }
                     @else { <small class="muted">{{ s.regular_hours }} h</small> }
                     <small class="muted"> × {{ money(s.hourly_rate) }}</small>
                   }</td>
-                @if (r.status === 'draft') {
-                  <td class="num"><input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.transport)" (ngModelChange)="put(s, 'transport', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.transport')"></td>
-                  <td class="num"><input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.housing)" (ngModelChange)="put(s, 'housing', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.housing')"></td>
-                  <td class="num"><input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.other_allowances)" (ngModelChange)="put(s, 'other_allowances', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.other_allowances')"></td>
-                } @else {
-                  <td class="num">{{ money(s.transport) }}</td><td class="num">{{ money(s.housing) }}</td><td class="num">{{ money(s.other_allowances) }}</td>
-                }
+                <td class="num">{{ money(allowances(s)) }}</td>
                 <td class="num">{{ money(s.overtime_pay) }}@if (s.overtime_hours) { <br><small class="muted">{{ s.overtime_hours }} h</small> }</td>
                 <td class="num"><strong>{{ money(s.gross) }}</strong></td><td class="num">{{ money(s.taxes_ee) }}</td>
-                @if (r.status === 'draft') {
-                  <td class="num">@if (s.deductions_all > s.other_deductions) { <small class="muted">{{ money(s.deductions_all - s.other_deductions) }} +</small><br> }<input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.other_deductions)" (ngModelChange)="put(s, 'other_deductions', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.deductions')">
-                    <input class="amount note" [(ngModel)]="s.deduction_note" (change)="save(s)" maxlength="200" [placeholder]="i18n.t('payroll.deduction_note')"></td>
-                } @else {
-                  <td class="num">{{ money(s.deductions_all) }}@if (s.deduction_note) { <br><small class="muted">{{ s.deduction_note }}</small> }</td>
-                }
+                <td class="num">{{ money(s.deductions_all) }}</td>
                 <td class="num"><strong>{{ money(s.net) }}</strong></td>
-                <td><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('payroll.payslip') }}</a></td>
+                <td class="num muted">{{ money(s.employer_cost) }}</td>
+                <td class="end"><span class="muted small">{{ open().has(s.id) ? '▲' : '▼' }}</span></td>
               </tr>
-            } @empty { <tr><td colspan="11" class="muted">{{ i18n.t('payroll.no_slips') }}</td></tr> }
+              @if (open().has(s.id)) {
+                <tr class="slip-detail"><td colspan="10">
+                  <div class="slip-columns">
+                    <div><h4>{{ i18n.t('payslip.allowances') }}</h4>
+                      @for (l of earnings(s); track $index) { <div class="row-line"><span>{{ label(l) }}</span><span>{{ money(l.amount) }}</span></div> }
+                      <div class="row-line total"><span>{{ i18n.t('payroll.gross') }}</span><span>{{ money(s.gross) }}</span></div></div>
+                    <div><h4>{{ i18n.t('payslip.employee') }}</h4>
+                      @for (l of employee(s); track $index) { <div class="row-line"><span>{{ l.code === 'other_deductions' ? (s.deduction_note || i18n.t('payroll.deductions')) : label(l) }}@if (l.note) { <small class="muted"> · {{ l.note }}</small> }</span><span>{{ money(l.amount) }}</span></div> }
+                      <div class="row-line total"><span>{{ i18n.t('payroll.net') }}</span><span>{{ money(s.net) }}</span></div></div>
+                    <div><h4>{{ i18n.t('payslip.employer') }}</h4>
+                      @for (l of employer(s); track $index) { <div class="row-line"><span>{{ label(l) }}</span><span>{{ money(l.amount) }}</span></div> }
+                      <div class="row-line total"><span>{{ i18n.t('payroll.employer_cost') }}</span><span>{{ money(s.employer_cost) }}</span></div></div>
+                  </div>
+                  <div class="row"><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('payroll.payslip') }}</a>
+                    <a class="btn ghost small" [routerLink]="['/employees', s.employee_id]">{{ i18n.t('payroll.open_employee') }}</a></div>
+                </td></tr>
+              }
+            } @empty { <tr><td colspan="10" class="muted">{{ i18n.t('payroll.no_slips') }}</td></tr> }
           </tbody>
-          <tfoot><tr><th>{{ i18n.t('payroll.total') }}</th><th class="num">{{ money(r.totals.basic) }}</th><th class="num">{{ money(r.totals.transport) }}</th>
-            <th class="num">{{ money(r.totals.housing) }}</th><th class="num">{{ money(r.totals.other_allowances) }}</th><th class="num">{{ money(r.totals.overtime_pay) }}</th>
+          <tfoot><tr><th>{{ i18n.t('payroll.total') }}</th><th class="num">{{ money(r.totals.basic) }}</th>
+            <th class="num">{{ money(r.totals.gross - r.totals.basic - r.totals.overtime_pay) }}</th><th class="num">{{ money(r.totals.overtime_pay) }}</th>
             <th class="num">{{ money(r.totals.gross) }}</th><th class="num">{{ money(r.totals.taxes_ee) }}</th>
-            <th class="num">{{ money(r.totals.deductions_all) }}</th><th class="num">{{ money(r.totals.net) }}</th><th></th></tr></tfoot>
+            <th class="num">{{ money(r.totals.deductions_all) }}</th><th class="num">{{ money(r.totals.net) }}</th>
+            <th class="num">{{ money(r.totals.employer_cost) }}</th><th></th></tr></tfoot>
         </table></div>
         <p class="muted small">{{ i18n.t('payroll.amounts_in', { currency: r.pay_group.currency }) }}</p>
       </section>
@@ -110,7 +121,6 @@ export class PayrollRunPage implements OnInit {
   readonly error = signal('');
   readonly show = showDate;
   hours: Record<string, number> = {};
-  private typed: Record<string, Record<string, number>> = {};
 
   ngOnInit(): void {
     const state = this.router.getCurrentNavigation()?.extras.state ?? history.state;
@@ -137,14 +147,6 @@ export class PayrollRunPage implements OnInit {
     return g ? showMoney(n, g.currency, g.decimals) : String(n);
   }
 
-  unit(n: number): number {
-    return n / 10 ** this.places();
-  }
-
-  put(s: Payslip, field: string, value: number): void {
-    (this.typed[s.id] ??= {})[field] = Math.max(0, Math.round((Number(value) || 0) * 10 ** this.places()));
-  }
-
   period(r: PayrollRun): string {
     if (r.pay_group.frequency !== 'monthly') return `${showDate(r.period_start)} – ${showDate(r.period_end)}`;
     const d = new Date(r.period_start + 'T00:00:00');
@@ -166,16 +168,45 @@ export class PayrollRunPage implements OnInit {
             { label: 'payroll.hazards', amount: r.totals.hazards_er }, { label: 'payroll.cbhi_long', amount: r.totals.cbhi }];
   }
 
-  save(s: Payslip): void {
-    const t = this.typed[s.id] ?? {};
+  /** Hourly people: the hours of the period. Everything else comes from positions, components, charges and overtime. */
+  saveHours(s: Payslip): void {
     const hours = this.hours[s.id];
-    this.api.saveSlip(s.id, { transport: t['transport'] ?? s.transport, housing: t['housing'] ?? s.housing,
-      other_allowances: t['other_allowances'] ?? s.other_allowances, other_deductions: t['other_deductions'] ?? s.other_deductions,
-      deduction_note: s.deduction_note?.trim() || null,
-      regular_hours: s.pay_basis === 'hourly' && hours !== undefined ? Math.max(0, Number(hours) || 0) : null }).subscribe({
-      next: () => { this.error.set(''); delete this.typed[s.id]; delete this.hours[s.id]; this.reload(); },
+    if (hours === undefined) return;
+    this.api.saveSlip(s.id, { transport: s.transport, housing: s.housing, other_allowances: s.other_allowances,
+      other_deductions: s.other_deductions, deduction_note: s.deduction_note?.trim() || null,
+      regular_hours: Math.max(0, Number(hours) || 0) }).subscribe({
+      next: () => { this.error.set(''); delete this.hours[s.id]; this.reload(); },
       error: (e) => { this.fail(e); this.reload(); },
     });
+  }
+
+  readonly open = signal<Set<string>>(new Set());
+
+  flip(id: string): void {
+    const next = new Set(this.open());
+    if (next.has(id)) next.delete(id); else next.add(id);
+    this.open.set(next);
+  }
+
+  allowances(s: Payslip): number {
+    return s.gross - s.basic - s.overtime_pay;
+  }
+
+  earnings(s: Payslip): PayLine[] {
+    return (s.lines ?? []).filter((l) => l.kind === 'earning' && (l.amount || l.code === 'basic'));
+  }
+
+  employer(s: Payslip): PayLine[] {
+    return (s.lines ?? []).filter((l) => l.kind === 'employer' && l.amount);
+  }
+
+  employee(s: Payslip): PayLine[] {
+    return (s.lines ?? []).filter((l) => (l.kind === 'tax' || l.kind === 'deduction') && (l.amount || l.code === 'paye'));
+  }
+
+  label(l: PayLine): string {
+    const name = l.code === 'item' ? (l.label ?? '') : this.i18n.t('payslip.line.' + l.code);
+    return l.rate ? `${name} (${+(Number(l.rate) * 100).toFixed(2)}%)` : name;
   }
 
   reload(): void {
