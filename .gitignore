@@ -5,3 +5,8 @@ node_modules/
 .venv/
 .idea/
 .vscode/
+backups/
+backups-staging/
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/

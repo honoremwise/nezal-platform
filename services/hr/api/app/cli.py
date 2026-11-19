@@ -26,6 +26,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("send-reminders", help="the daily email reminders, for every company (safe to run often)")
     commands.add_parser("retention", help="erase former staff whose retention time is up, for every company (safe to run often)")
     args = parser.parse_args(argv)
+    from . import monitoring
+
+    monitoring.start("hr-jobs", "HR_")
     if args.command == "send-reminders":
         from . import reminders
 

@@ -3,12 +3,13 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth
+from . import auth, monitoring
 from .config import get_settings
 from . import audit, notify  # noqa: F401  (change history on each save; queued emails after it)
 from .routes import api, attendance, benefits, certificates, compensation, dashboard, employees, feedback, governance, growth, hiring, learning, leave, office, pay_documents, payroll, people, positions, privacy, signin, signing, surveys
 
 get_settings()  # refuse to start without a proper secret key
+monitoring.start("hr-api", "HR_")
 
 app = FastAPI(title="Nezal HR", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 

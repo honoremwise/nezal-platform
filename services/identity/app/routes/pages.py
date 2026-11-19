@@ -115,7 +115,15 @@ def _finish_sign_in(db: Session, request: Request, user: User, remember: bool, n
 # ---------- pages ----------
 
 @router.get("/healthz")
-def healthz():
+def healthz(db: Session = Depends(get_db)):
+    """For docker and uptime checks: the service answers and its database too."""
+    from fastapi.responses import JSONResponse
+    from sqlalchemy import text
+
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001  (any database failure means "not healthy")
+        return JSONResponse({"status": "database_unreachable"}, status_code=503)
     return {"status": "ok"}
 
 

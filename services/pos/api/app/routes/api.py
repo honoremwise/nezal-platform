@@ -50,6 +50,16 @@ def applications(person: Person) -> list[dict]:
 
 @router.get("/health")
 def health():
+    """For docker and uptime checks: the API answers and its database too."""
+    from sqlalchemy import text
+
+    from ..db import SessionLocal
+
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:  # noqa: BLE001  (any database failure means "not healthy")
+        raise HTTPException(status_code=503, detail={"code": "database_unreachable"}) from None
     return {"ok": True}
 
 

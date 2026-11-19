@@ -3,12 +3,13 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth
+from . import auth, monitoring
 from .config import get_settings
 from .routes import (api, business, catalog, coupons, customers, dashboard, deliveries, held, insurance, purchases,
                      reports, restaurant, returns, sales, signin, stock)
 
 get_settings()  # refuse to start without a proper secret key
+monitoring.start("pos-api", "POS_")
 
 app = FastAPI(title="Nezal POS", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 

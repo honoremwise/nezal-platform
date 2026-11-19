@@ -1,0 +1,17 @@
+# Staging: a second copy of Nezal for trying a release before production, on the same or another machine.
+#
+#   cp .env.example .env.staging     (new secrets and passwords; NEZAL_ENVIRONMENT=staging; its own domain)
+#   docker compose -p nezal-staging --env-file .env.staging -f compose.yml -f compose.staging.yml up -d --build
+#
+# The project name (-p) gives staging its own containers and volumes, so it never touches production data.
+# See docs/operations.md.
+services:
+  gateway:
+    ports: !override
+      - "${STAGING_HTTP_PORT:-8080}:80"
+  backup:
+    environment:
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-3}
+    volumes: !override
+      - ./deploy:/deploy:ro
+      - ${BACKUP_PATH:-./backups-staging}:/backups

@@ -1,0 +1,87 @@
+name: e2e
+
+# The whole platform with docker compose: backups made and restored, then a real browser signs in and works.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Settings for this run (random secrets, never stored)
+        run: |
+          rnd() { openssl rand -hex 32; }
+          {
+            echo "NEZAL_DOMAIN=localhost"
+            echo "NEZAL_ENVIRONMENT=ci"
+            echo "IDENTITY_SECRET_KEY=$(rnd)"; echo "IDENTITY_DB_PASSWORD=$(rnd)"
+            echo "RABBITMQ_USER=nezal"; echo "RABBITMQ_PASSWORD=$(rnd)"
+            echo "POS_SECRET_KEY=$(rnd)"; echo "POS_DB_PASSWORD=$(rnd)"
+            echo "HR_SECRET_KEY=$(rnd)"; echo "HR_DB_PASSWORD=$(rnd)"
+          } > .env
+          echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
+
+      - name: Start the platform
+        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web mailpit
+
+      - name: Wait for the services through the gateway
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf --resolve account.localhost:80:127.0.0.1 http://account.localhost/healthz \
+              && curl -sf --resolve hr.umuco-consulting.localhost:80:127.0.0.1 http://hr.umuco-consulting.localhost/api/health \
+              && exit 0
+            sleep 5
+          done
+          docker compose ps; exit 1
+
+      - name: Demo data
+        run: |
+          docker compose exec -T identity python -m app.cli seed-demo --password "$DEMO_PASSWORD" > /dev/null
+          docker compose exec -T hr-api python -m app.cli seed-demo
+
+      - name: Back up every database and restore each one into a scratch database
+        run: docker compose run --rm --no-deps --entrypoint sh backup -c "/deploy/backup.sh && /deploy/restore-test.sh"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Browser tests
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Data protection jobs run cleanly
+        run: |
+          docker compose exec -T hr-api python -m app.cli retention
+          docker compose exec -T hr-api python -m app.cli send-reminders
+
+      - name: Logs and report on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 300 > compose.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            compose.log
+          retention-days: 7
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v
