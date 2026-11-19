@@ -23,6 +23,7 @@ import { OrgChartPage } from './pages/org-chart';
 import { WhosOutPage } from './pages/whos-out';
 import { SigningPage } from './pages/signing';
 import { MyDocumentsPage } from './pages/my-documents';
+import { CompensationPage } from './pages/compensation';
 import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
@@ -55,6 +56,7 @@ export const routes: Routes = [
   { path: 'signing', component: SigningPage, canActivate: [managersOnly] },
   { path: 'signing/:id', component: SigningPage, canActivate: [managersOnly] },
   { path: 'my-documents', component: MyDocumentsPage },
+  { path: 'compensation', component: CompensationPage },
   { path: 'tasks', component: Tasks, canActivate: [managersOnly] },
   { path: 'checklists', component: Checklists, canActivate: [managersOnly] },
   { path: 'jobs', component: Jobs, canActivate: [managersOnly] },

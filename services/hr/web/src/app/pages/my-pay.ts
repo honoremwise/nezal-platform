@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Api, MyPay, Payslip, showDate } from '../core/api';
+import { Api, MyPay, PayHistory, Payslip, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 const HIDE = 'nezal_hr_hide_pay';
@@ -39,6 +39,20 @@ const HIDE = 'nezal_hr_hide_pay';
         </dl><p class="muted small">{{ i18n.t('mypay.settings_hint') }}</p></section>
       }
     }
+    @if (tab() === 'raises') {
+      @if (payHistory(); as h) {
+        <section class="panel"><div class="table-wrap"><table class="data">
+          <thead><tr><th>{{ i18n.t('comp.from') }}</th><th>{{ i18n.t('employee.job_title') }}</th><th class="num">{{ i18n.t('comp.pay') }}</th>
+            <th class="num">{{ i18n.t('comp.change') }}</th><th>{{ i18n.t('comp.reason') }}</th></tr></thead>
+          <tbody>@for (r of h.history; track r.contract_id) {
+            <tr><td>{{ show(r.start_date) }}@if (r.current) { <span class="pill">{{ i18n.t('comp.current') }}</span> }</td><td>{{ r.job_title || '–' }}</td>
+              <td class="num">{{ hide(r.pay, h.decimals) }} {{ h.currency }}</td>
+              <td class="num">@if (r.change_percent !== null) { {{ r.change_percent > 0 ? '+' : '' }}{{ r.change_percent }}% } @else { – }</td>
+              <td>{{ r.reason ? i18n.t('comp.reason.' + r.reason) : '–' }}</td></tr>
+          } @empty { <tr><td colspan="5" class="muted">{{ i18n.t('mypay.no_history') }}</td></tr> }</tbody>
+        </table></div></section>
+      }
+    }
     @if (tab() === 'deductions') {
       @if (pay(); as p) {
         <section class="panel"><div class="table-wrap"><table class="data">
@@ -73,8 +87,10 @@ const HIDE = 'nezal_hr_hide_pay';
 export class MyPayPage implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
-  readonly tabs = ['progress', 'history', 'settings', 'deductions'] as const;
-  readonly tab = signal<'progress' | 'history' | 'settings' | 'deductions'>('progress');
+  readonly tabs = ['progress', 'history', 'settings', 'deductions', 'raises'] as const;
+  readonly tab = signal<'progress' | 'history' | 'settings' | 'deductions' | 'raises'>('progress');
+  readonly payHistory = signal<PayHistory | null>(null);
+  readonly show = showDate;
   readonly progress = signal<Payslip[]>([]);
   readonly history = signal<Payslip[]>([]);
   readonly pay = signal<MyPay | null>(null);
@@ -84,6 +100,7 @@ export class MyPayPage implements OnInit {
     this.api.myPayslipsInProgress().subscribe((r) => this.progress.set(r));
     this.api.myPayslips().subscribe((r) => { this.history.set(r); if (!this.progress().length && r.length) this.tab.set('history'); });
     this.api.myPay().subscribe({ next: (p) => this.pay.set(p), error: () => this.pay.set(null) });
+    this.api.myRecord().subscribe({ next: (me) => this.api.payHistory(me.id).subscribe((h) => this.payHistory.set(h)), error: () => undefined });
   }
 
   label(s: Payslip): string {

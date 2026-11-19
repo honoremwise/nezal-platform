@@ -25,6 +25,17 @@ export interface SignatureRow { id: string; document_id: string; employee_id: st
   decline_reason: string | null }
 export interface SignDocumentDetail extends SignDocument { signatures: SignatureRow[] }
 export interface MySignature extends SignatureRow { document: SignDocument; can_act: boolean; overdue: boolean }
+export type PayReason = 'merit' | 'promotion' | 'cost_of_living' | 'market' | 'correction' | 'other';
+export interface PayChange { id: string; employee_id: string; employee: string; reason: PayReason; effective_date: string; pay_basis: PayBasis;
+  current_salary: number; new_salary: number; change_percent: number | null; current_title: string | null; new_title: string | null;
+  note: string | null; steps: string[]; step: number; waiting_for: string | null; status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  requested_by: string; created_at: string; currency: string; decimals: number; can_decide: boolean;
+  decisions: { step: string; decision: 'approved' | 'rejected'; note: string | null; user_name: string; created_at: string }[] }
+export interface PayChangeInput { employee_id: string; reason: PayReason; effective_date: string; new_salary: number; new_title: string | null;
+  new_position_id: string | null; note: string | null }
+export interface PayHistory { employee: string; currency: string; decimals: number; pending: PayChange[];
+  history: { contract_id: string; start_date: string; end_date: string | null; job_title: string | null; pay_basis: PayBasis; pay: number;
+    change_percent: number | null; reason: PayReason | null; approved_by: string[]; current: boolean }[] }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
@@ -392,6 +403,24 @@ export class Api {
   }
   declineSigning(id: string, reason: string): Observable<SignatureRow> {
     return this.http.post<SignatureRow>(`/api/me/signing/${id}/decline`, { reason });
+  }
+  payChanges(status?: string): Observable<PayChange[]> {
+    return this.http.get<PayChange[]>('/api/pay-changes', { params: status ? { status } : {} });
+  }
+  askPayChange(data: PayChangeInput): Observable<PayChange> {
+    return this.http.post<PayChange>('/api/pay-changes', data);
+  }
+  decidePayChange(id: string, decision: 'approve' | 'reject' | 'cancel', note: string | null): Observable<PayChange> {
+    return this.http.post<PayChange>(`/api/pay-changes/${id}/${decision}`, { note });
+  }
+  payHistory(employeeId: string): Observable<PayHistory> {
+    return this.http.get<PayHistory>(`/api/employees/${employeeId}/pay-history`);
+  }
+  payChangeSteps(): Observable<{ steps: string[] }> {
+    return this.http.get<{ steps: string[] }>('/api/settings/pay-change-steps');
+  }
+  savePayChangeSteps(steps: string[]): Observable<{ steps: string[] }> {
+    return this.http.put<{ steps: string[] }>('/api/settings/pay-change-steps', { steps });
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

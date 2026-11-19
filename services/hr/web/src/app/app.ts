@@ -5,7 +5,7 @@ import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
-interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; exact?: boolean }
+interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean }
 interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
@@ -123,7 +123,8 @@ export class App implements OnInit {
         { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true },
         { key: 'nav.charges', path: '/charges', manager: true }, { key: 'nav.positions', path: '/positions', manager: true },
         { key: 'nav.salary_scale', path: '/payroll/scale', manager: true },
-        { key: 'nav.pay_groups', path: '/payroll/groups', manager: true }, { key: 'nav.my_pay', path: '/my-pay' }] },
+        { key: 'nav.pay_groups', path: '/payroll/groups', manager: true }, { key: 'nav.compensation', path: '/compensation', either: true },
+        { key: 'nav.my_pay', path: '/my-pay' }] },
       { key: 'hiring', items: [
         { key: 'nav.jobs', path: '/jobs', manager: true }, { key: 'nav.tasks', path: '/tasks', manager: true },
         { key: 'nav.checklists', path: '/checklists', manager: true }] },
@@ -139,7 +140,8 @@ export class App implements OnInit {
         { key: 'nav.team', href: '/team', manager: true }, { key: 'nav.settings', path: '/settings', manager: true }] },
     ];
     return sections
-      .map((sec) => ({ ...sec, items: sec.items.filter((i) => (!i.manager || manage) && (!i.leads || this.leads() > 0)) }))
+      .map((sec) => ({ ...sec, items: sec.items.filter((i) => i.either ? manage || this.leads() > 0
+        : (!i.manager || manage) && (!i.leads || this.leads() > 0)) }))
       .filter((sec) => sec.items.length > 0);
   });
 
