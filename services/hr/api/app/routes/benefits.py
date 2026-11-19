@@ -146,7 +146,7 @@ def create_plan(data: PlanIn, person: Person = Depends(manager), db: Session = D
     _apply(db, person, p, data)
     db.add(p)
     db.commit()
-    return plan_out(p, 0)
+    return plan_out(p, len(by_position(db, p, today())))  # new plans have nobody else yet
 
 
 @router.put("/benefits/plans/{plan_id}")
