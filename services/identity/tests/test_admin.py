@@ -233,7 +233,7 @@ def test_dashboard_people_and_search(client, db):
     page = client.get("/admin")
     assert page.status_code == 200
     assert "Kasha Rwanda" in page.text  # newest company card
-    assert "pos.kasha.nezal.com" in page.text
+    assert "pos.kasha.localhost" in page.text
     assert "Company kasha was created" in page.text
 
     people = client.get("/admin/people")
