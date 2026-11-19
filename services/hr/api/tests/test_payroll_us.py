@@ -86,7 +86,8 @@ def test_two_payrolls_hourly_pay_and_overtime(kasha):
                   ).json()["detail"]["code"] == "future_day"
     for day, hours in ((start, 3), (start + timedelta(days=1), 1.5)):
         assert c.post("/api/overtime", json={"employee_id": sarah["id"], "day": str(day), "hours": hours}).status_code == 201
-    c.post("/api/overtime", json={"employee_id": eric["id"], "day": str(month.replace(day=10)), "hours": 4, "note": "Stock count"})
+    eric_ot = c.post("/api/overtime", json={"employee_id": eric["id"], "day": str(month.replace(day=10)), "hours": 4, "note": "Stock count"})
+    assert eric_ot.status_code == 201, eric_ot.text
 
     assert c.post("/api/payroll/runs", json={"pay_group_id": us["id"], "period_start": str(start + timedelta(days=1))}
                   ).json()["detail"]["code"] == "bad_period"
