@@ -40,7 +40,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
-                 "feedback_requests", "feedback_givers")
+                 "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -146,6 +146,8 @@ class Employee(Base):
     hire_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(6), default="active", index=True)
     left_on: Mapped[date | None] = mapped_column(Date)
+    # Values of the company's own fields (CustomField), by field id.
+    custom_fields: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     left_reason: Mapped[str | None] = mapped_column(String(200))
     emergency_name: Mapped[str | None] = mapped_column(String(120))
     emergency_phone: Mapped[str | None] = mapped_column(String(32))
@@ -1241,3 +1243,91 @@ class FeedbackGiver(Base):
 
     request: Mapped[FeedbackRequest] = relationship(back_populates="givers")
     employee: Mapped[Employee] = relationship()
+
+
+class BenefitPlan(Base):
+    """A benefit the company offers (health insurance, life cover, pension top-up, meals...), its monthly cost
+    for the employee and the employer, and whether payroll takes it."""
+
+    __tablename__ = "benefit_plans"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_benefit_plans_org_name"),
+        CheckConstraint("kind IN ('health', 'life', 'pension', 'transport', 'meal', 'education', 'other')", name="kind_known"),
+        CheckConstraint("employee_cost >= 0 AND employer_cost >= 0 AND dependant_cost >= 0", name="costs_not_negative"),
+        CheckConstraint("deduction_type IN ('contribution', 'withholding')", name="deduction_type_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="RESTRICT"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(9), default="health")
+    provider: Mapped[str | None] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    # Monthly, in the pay group's smallest currency unit.
+    employee_cost: Mapped[int] = mapped_column(Integer, default=0)
+    employer_cost: Mapped[int] = mapped_column(Integer, default=0)
+    dependant_cost: Mapped[int] = mapped_column(Integer, default=0)  # the employee pays this per dependant
+    deduct_in_payroll: Mapped[bool] = mapped_column(Boolean, default=True)
+    pre_tax: Mapped[bool] = mapped_column(Boolean, default=False)
+    deduction_type: Mapped[str] = mapped_column(String(12), default="withholding")
+    open_to_requests: Mapped[bool] = mapped_column(Boolean, default=True)  # staff may ask to join
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    pay_group: Mapped["PayGroup"] = relationship()
+
+
+class BenefitEnrollment(Base):
+    """Someone in a benefit plan, from a date (and until one), with their dependants."""
+
+    __tablename__ = "benefit_enrollments"
+    __table_args__ = (
+        CheckConstraint("status IN ('requested', 'active', 'ended', 'declined')", name="status_known"),
+        CheckConstraint("dependants >= 0 AND dependants <= 20", name="dependants_range"),
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("benefit_plans.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(9), default="active")
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    dependants: Mapped[int] = mapped_column(Integer, default=0)
+    dependant_names: Mapped[str | None] = mapped_column(String(500))
+    note: Mapped[str | None] = mapped_column(String(500))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    plan: Mapped[BenefitPlan] = relationship()
+    employee: Mapped[Employee] = relationship()
+
+    @property
+    def employee_monthly(self) -> int:
+        return self.plan.employee_cost + self.dependants * self.plan.dependant_cost
+
+
+class CustomField(Base):
+    """A field the company adds to employee records (e.g. T-shirt size, blood group, union member, next of kin)."""
+
+    __tablename__ = "custom_fields"
+    __table_args__ = (
+        UniqueConstraint("org_id", "label", name="uq_custom_fields_org_label"),
+        CheckConstraint("kind IN ('text', 'number', 'date', 'choice', 'yes_no')", name="kind_known"),
+        CheckConstraint("section IN ('personal', 'job', 'emergency', 'other')", name="section_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(6), default="text")
+    options: Mapped[list] = mapped_column(JSONB, default=list)  # for "choice"
+    section: Mapped[str] = mapped_column(String(9), default="other")
+    required: Mapped[bool] = mapped_column(Boolean, default=False)
+    visible_to_employee: Mapped[bool] = mapped_column(Boolean, default=True)
+    editable_by_employee: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

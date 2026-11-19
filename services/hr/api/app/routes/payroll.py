@@ -277,6 +277,9 @@ def slip_items(db: Session, s: Payslip, group_items: list[dict]) -> list[dict]:
         for c in charges:
             base = by_id.get(str(c.item_id)) or _as_dict(c.item)
             out.append({**base, "id": f"charge:{c.id}", "method": "fixed", "amount": c.amount, "rate": "0", "note": c.note})
+        from .benefits import payroll_items  # benefits the person is in this month
+
+        out.extend(payroll_items(db, s.employee_id, run.pay_group, run.period_start, run.period_end))
     return out
 
 
