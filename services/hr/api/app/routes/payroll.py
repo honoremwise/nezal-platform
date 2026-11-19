@@ -521,12 +521,52 @@ def my_payslips(person: Person = Depends(current_person), db: Session = Depends(
     return [slip_out(s) for s in rows]
 
 
+@router.get("/me/payslips/in-progress")
+def my_payslips_in_progress(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Payrolls being prepared that include me: amounts can still change until approved."""
+    e = my_employee(db, person)
+    if e is None:
+        return []
+    rows = db.scalars(select(Payslip).join(PayrollRun).where(
+        Payslip.employee_id == e.id, PayrollRun.status == "draft").order_by(PayrollRun.period_end.desc()))
+    return [slip_out(s) for s in rows]
+
+
+@router.get("/me/pay")
+def my_pay(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """My payroll settings: pay group, position, unit, grade, where I am paid, and my recorded charges."""
+    from .employees import current_contract as contract_of
+
+    e = my_employee(db, person)
+    if e is None:
+        raise problem(404, "no_employee_record")
+    g = group_of(db, e)
+    c = contract_of(db, e.id)
+    pos = db.get(Position, c.position_id) if c and c.position_id else None
+    charges = db.scalars(select(EmployeeCharge).where(EmployeeCharge.employee_id == e.id)
+                         .order_by(EmployeeCharge.start_month.desc()).limit(60)).all()
+    return {
+        "pay_group": g.name if g else None, "country": g.country if g else "RW", "currency": g.currency if g else "RWF",
+        "decimals": decimals(g) if g else 0, "frequency": g.frequency if g else "monthly",
+        "position": pos.name if pos else (c.job_title if c else e.job_title), "level": pos.level if pos else None,
+        "index": pos.index if pos else None, "index_value": pos.index_value if pos else None,
+        "unit": (pos.department.name if pos and pos.department else None) or (e.department.name if e.department else None),
+        "pay_basis": c.pay_basis if c else None, "salary": c.gross_salary if c else None,
+        "hourly_rate": c.hourly_rate if c else None, "contract_kind": c.kind if c else None,
+        "paid_to": e.bank_account and f"{e.bank_name or ''} {e.bank_account}".strip() or e.momo_number,
+        "rssb_number": e.rssb_number, "tin": e.tin,
+        "charges": [{"id": str(x.id), "component": x.item.name, "kind": x.item.kind, "start_month": x.start_month.strftime("%Y-%m"),
+                     "end_month": x.end_month.strftime("%Y-%m") if x.end_month else None, "amount": x.amount, "note": x.note}
+                    for x in charges],
+    }
+
+
 @router.get("/payslips/{slip_id}")
 def get_payslip(slip_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     s = db.scalar(select(Payslip).where(Payslip.id == slip_id, Payslip.org_id == person.org_id))
     if s is not None and not person.can_manage:
-        e = my_employee(db, person)
-        if e is None or s.employee_id != e.id or s.run.status == "draft":
+        e = my_employee(db, person)  # staff see their own, also while the payroll is in progress
+        if e is None or s.employee_id != e.id:
             s = None
     if s is None:
         raise problem(404, "not_found")

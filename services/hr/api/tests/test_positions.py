@@ -106,3 +106,25 @@ def test_a_loan_over_several_months_and_monthly_charges_in_biweekly_payrolls(kas
     assert other_group.json()["detail"]["code"] == "component_not_in_group"
     run = {"weekly": None}
     assert today() > today() - timedelta(days=1) and run
+
+
+def test_staff_see_their_pay_in_progress_history_and_deductions(kasha):
+    c = client_for(kasha)
+    rw = c.get("/api/payroll/groups").json()[0]["id"]
+    loan = component(c, rw, "Loan repayment", "deduction", applies_to="assigned")
+    eric = hire(c, email="eric@kasha.rw", momo_number="0788000111")
+    c.post(f"/api/employees/{eric['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "gross_salary": 500_000})
+    c.post("/api/charges", json={"employee_id": eric["id"], "item_id": loan["id"], "start_month": "2026-10", "amount": 25_000})
+    me = client_for(kasha, role="member", email="eric@kasha.rw")
+    assert me.get("/api/me/payslips/in-progress").json() == []
+    run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()
+    draft = me.get("/api/me/payslips/in-progress").json()
+    assert [(s["status"], s["withheld"]) for s in draft] == [("draft", 25_000)]
+    assert me.get(f"/api/payslips/{draft[0]['id']}").status_code == 200  # their own, in progress
+    assert me.get("/api/me/payslips").json() == []
+    c.post(f"/api/payroll/runs/{run['id']}/approve")
+    assert [s["month"] for s in me.get("/api/me/payslips").json()] == ["2026-10"]
+    pay = me.get("/api/me/pay").json()
+    assert (pay["currency"], pay["salary"], pay["paid_to"]) == ("RWF", 500_000, "0788000111")
+    assert [(x["component"], x["amount"]) for x in pay["charges"]] == [("Loan repayment", 25_000)]
+    assert me.get("/api/charges").status_code == 403
