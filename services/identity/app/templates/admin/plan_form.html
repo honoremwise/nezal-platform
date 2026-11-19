@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% block title %}Price plan<script src="/static/admin.js?v={{ v }}" defer></script>
+{% block title %}Price plan
 {% endblock %}
 {% block main %}
 <div class="page-head"><div><h1>{{ "Edit" if plan else "New" }} price plan</h1><p class="crumbs">Applications &amp; prices <span>/</span> {{ app.name }}</p></div></div>
@@ -54,5 +54,4 @@
 {% if plan %}
 <form method="post" action="/admin/plans/{{ plan.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Delete this plan</button></form>
 {% endif %}
-<script src="/static/admin.js?v={{ v }}" defer></script>
 {% endblock %}

@@ -1,3 +1,19 @@
+// Forms shown as a pop-up (<dialog>): opened by a button, on load when editing or after an error, closed by
+// Cancel, the x, Escape or a click outside. Without this script the form still shows and works.
+(function () {
+  document.querySelectorAll("dialog.modal").forEach(function (d) {
+    if (typeof d.showModal !== "function") { d.setAttribute("open", ""); return; }
+    if (d.hasAttribute("data-open")) d.showModal();
+    d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
+    d.querySelectorAll("[data-close-dialog]").forEach(function (b) {
+      b.addEventListener("click", function (e) { e.preventDefault(); d.close(); if (b.tagName === "A" && d.hasAttribute("data-open")) location.href = b.href; });
+    });
+  });
+  document.querySelectorAll("[data-open-dialog]").forEach(function (b) {
+    b.addEventListener("click", function () { var d = document.getElementById(b.getAttribute("data-open-dialog")); if (d) d.showModal(); });
+  });
+})();
+
 // Price plan form helpers. The form still works without this script; the server checks everything.
 (function () {
   var model = document.getElementById("model");

@@ -1,8 +1,9 @@
 {% extends "admin/base.html" %}
 {% block title %}Salary scales{% endblock %}
 {% block main %}
-<div class="page-head"><div><h1>Salary scales</h1><p class="crumbs">Nezal platform <span>/</span> Salary scales</p></div></div>
-<p class="lead">Levels and their index. HR picks a level for each position; basic pay = the level's index × the index value. Each company sets the index value it pays; the one here is only a suggestion they start from.</p>
+<div class="page-head"><div><h1>Salary scales</h1><p class="crumbs">Nezal platform <span>/</span> Salary scales</p></div>
+  <button type="button" class="btn" data-open-dialog="edit-dialog">+ Add a salary scale</button></div>
+<p class="lead">Levels and their index (the index shows how senior a level is). Each company types the monthly salary it pays for each level, and HR picks a level for each position. The index value here is only an optional suggestion.</p>
 {% if notice %}<div class="alert ok" role="status">Salary scale saved.</div>{% endif %}
 <section class="panel">
   <div class="table-wrap"><table class="data">
@@ -18,8 +19,10 @@
     </tbody>
   </table></div>
 </section>
-<form method="post" action="/admin/salary-scales" class="panel form-panel">
-  <h2>{% if editing %}Edit {{ editing.name }}{% else %}Add a salary scale{% endif %}</h2>
+<dialog class="modal" id="edit-dialog" aria-labelledby="edit-title"{% if editing or error %} data-open{% endif %}>
+  <a class="modal-close" href="/admin/salary-scales" aria-label="Close" data-close-dialog>×</a>
+<form method="post" action="/admin/salary-scales" class="form-panel">
+  <h2 id="edit-title">{% if editing %}Edit {{ editing.name }}{% else %}Add a salary scale{% endif %}</h2>
   {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if editing %}<input type="hidden" name="scale_id" value="{{ editing.id }}">{% endif %}
@@ -35,6 +38,7 @@
     <p class="hint">The level, a space, then its index. Pasting two columns from a spreadsheet works.</p></div>
   <label class="check"><input type="checkbox" name="is_active" {% if form.is_active %}checked{% endif %}>Offered to companies</label>
   <button type="submit" class="btn">Save salary scale</button>
-  {% if editing %}<a href="/admin/salary-scales" class="btn ghost-btn">Cancel</a>{% endif %}
+  {% if editing %}<a href="/admin/salary-scales" class="btn ghost-btn">Cancel</a>{% else %}<button type="button" class="btn ghost-btn" data-close-dialog>Cancel</button>{% endif %}
 </form>
+</dialog>
 {% endblock %}

@@ -1,7 +1,8 @@
 {% extends "admin/base.html" %}
 {% block title %}Payroll rates{% endblock %}
 {% block main %}
-<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates</p></div></div>
+<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates</p></div>
+  <button type="button" class="btn" data-open-dialog="edit-dialog">+ Add rates</button></div>
 <p class="lead"><strong>Rwanda</strong> · <a href="/admin/payroll-rates-us">United States</a>. Nezal HR works out PAYE and RSSB contributions with these rates. When the law changes, add rates from the date they start. Each payslip keeps the rates it was made with, so approved months never change.</p>
 {% if notice %}<div class="alert ok" role="status">{{ {"saved": "Payroll rates saved.", "deleted": "Payroll rates removed.", "keep_one": "Keep at least one set of rates."}[notice] }}</div>{% endif %}
 
@@ -26,8 +27,10 @@
   <p class="hint">Employee + business. CBHI is a share of the employee's net pay (after PAYE, pension and maternity); maternity leaves the transport allowance out.</p>
 </section>
 
-<form method="post" action="/admin/payroll-rates" class="panel form-panel" id="rates-form">
-  <h2>{% if editing %}Edit the rates from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rates from a new date{% endif %}</h2>
+<dialog class="modal" id="edit-dialog" aria-labelledby="edit-title"{% if editing or error %} data-open{% endif %}>
+  <a class="modal-close" href="/admin/payroll-rates" aria-label="Close" data-close-dialog>×</a>
+<form method="post" action="/admin/payroll-rates" class="form-panel" id="rates-form">
+  <h2 id="edit-title">{% if editing %}Edit the rates from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rates from a new date{% endif %}</h2>
   {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if editing %}<input type="hidden" name="rate_id" value="{{ editing.id }}">{% endif %}
@@ -55,9 +58,10 @@
   </div>
   {% if editing and current and editing.starts_on <= current.starts_on %}<p class="hint">These rates have already started. Draft payrolls pick up the change when updated; approved months keep their rates.</p>{% endif %}
   <button type="submit" class="btn">Save payroll rates</button>
-  {% if editing %}<a href="/admin/payroll-rates" class="btn ghost-btn">Cancel</a>{% endif %}
+  {% if editing %}<a href="/admin/payroll-rates" class="btn ghost-btn">Cancel</a>{% else %}<button type="button" class="btn ghost-btn" data-close-dialog>Cancel</button>{% endif %}
 </form>
 {% if editing %}
 <form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rates</button></form>
 {% endif %}
+</dialog>
 {% endblock %}

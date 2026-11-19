@@ -1,7 +1,8 @@
 {% extends "admin/base.html" %}
 {% block title %}US payroll rules{% endblock %}
 {% block main %}
-<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates <span>/</span> United States</p></div></div>
+<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates <span>/</span> United States</p></div>
+  <button type="button" class="btn" data-open-dialog="edit-dialog">+ Add rules</button></div>
 <p class="lead"><a href="/admin/payroll-rates">Rwanda</a> · <strong>United States</strong>. Federal rules only: federal income tax withholding (Form W-4 2020 or later), Social Security, Medicare and FUTA. State and local taxes are not worked out yet. Each payslip keeps the rules it was made with.</p>
 {% if notice %}<div class="alert ok" role="status">{{ {"saved": "US payroll rules saved.", "deleted": "US payroll rules removed.", "keep_one": "Keep at least one set of rules."}[notice] }}</div>{% endif %}
 
@@ -24,8 +25,10 @@
   </table></div>
 </section>
 
-<form method="post" action="/admin/payroll-rates-us" class="panel form-panel">
-  <h2>{% if editing %}Edit the rules from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rules from a new date{% endif %}</h2>
+<dialog class="modal" id="edit-dialog" aria-labelledby="edit-title"{% if editing or error %} data-open{% endif %}>
+  <a class="modal-close" href="/admin/payroll-rates-us" aria-label="Close" data-close-dialog>×</a>
+<form method="post" action="/admin/payroll-rates-us" class="form-panel">
+  <h2 id="edit-title">{% if editing %}Edit the rules from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rules from a new date{% endif %}</h2>
   {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
   <input type="hidden" name="csrf" value="{{ csrf }}">
   {% if editing %}<input type="hidden" name="rate_id" value="{{ editing.id }}">{% endif %}
@@ -47,9 +50,10 @@
     {% endfor %}
   </div>
   <button type="submit" class="btn">Save US payroll rules</button>
-  {% if editing %}<a href="/admin/payroll-rates-us" class="btn ghost-btn">Cancel</a>{% endif %}
+  {% if editing %}<a href="/admin/payroll-rates-us" class="btn ghost-btn">Cancel</a>{% else %}<button type="button" class="btn ghost-btn" data-close-dialog>Cancel</button>{% endif %}
 </form>
 {% if editing %}
 <form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rules</button></form>
 {% endif %}
+</dialog>
 {% endblock %}
