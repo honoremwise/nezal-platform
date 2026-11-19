@@ -116,14 +116,51 @@ export interface PublicJob { id: string; title: string; department: string | nul
   description: string; closes_on: string | null }
 
 export interface Goal { id: string; employee_id: string; employee: string; title: string; description: string | null;
-  due_date: string | null; progress: number; status: 'open' | 'done' | 'dropped'; user_name: string; overdue: boolean }
-export interface GoalInput { title: string; description: string | null; due_date: string | null; progress: number; status: string }
+  due_date: string | null; progress: number; status: 'open' | 'done' | 'dropped'; user_name: string; overdue: boolean;
+  parent_id: string | null; milestones_done: number; milestones_total: number; comments: number; rating: number | null;
+  evaluation: string | null; evaluated_by: string | null; evaluated_at: string | null; relation: 'self' | 'manager' | 'hr' | null;
+  department: string | null }
+export interface GoalDetail extends Goal {
+  milestones: { id: string; title: string; done_on: string | null }[];
+  comment_list: { id: string; author: string; text: string; created_at: string }[];
+  parent?: { id: string; title: string; employee: string } | null; aligned?: Goal[];
+}
+export interface GoalInput { title: string; description: string | null; due_date: string | null; progress: number; status: string;
+  parent_id?: string | null; milestones?: string[] }
 export interface Cycle { id: string; name: string; questions: string[]; due_date: string | null; status: 'open' | 'closed'; created_at: string;
   reviews?: { id: string; employee_id: string; employee: string; self_done: boolean; manager_done: boolean; manager_rating: number | null }[] }
 export interface Review { id: string; cycle: string; cycle_id: string; status: 'open' | 'closed'; due_date: string | null; questions: string[];
   employee_id: string; employee: string; relation: 'self' | 'manager' | 'hr'; self_answers: string[] | null; self_rating: number | null;
   self_done: boolean; manager_answers: string[] | null; manager_rating: number | null; manager_done: boolean; manager_name: string | null }
-export interface Course { id: string; name: string; description: string | null; valid_months: number | null; is_active: boolean }
+export type Audience = 'none' | 'everyone' | 'new_joiners' | 'selected';
+export interface CourseInput {
+  name: string; description: string | null; category: string | null; valid_months: number | null; is_active: boolean;
+  mandatory: boolean; audience: Audience; department_ids: string[]; employee_ids: string[]; due_date: string | null;
+  due_days: number | null; pass_mark: number; max_attempts: number;
+}
+export interface CourseSession { id: string; course_id: string; starts_at: string; ends_at: string; location: string | null;
+  online_link: string | null; trainer: string | null; note: string | null }
+export interface Material { id: string; kind: 'file' | 'link'; title: string; url: string | null; filename: string | null;
+  content_type: string | null; size: number; media: 'video' | 'pdf' | 'image' | 'link' | 'file' }
+export interface QuizQuestion { id?: string; text: string; kind?: 'single' | 'multiple'; options: string[]; correct?: number[]; points: number }
+export type EnrollmentStatus = 'assigned' | 'in_progress' | 'overdue' | 'completed';
+export interface Enrollment { id: string; employee_id: string; employee: string; department: string | null; source: 'rule' | 'manual';
+  due_date: string | null; attended: boolean; completed_on: string | null; best_score: number | null; attempts: number;
+  status: EnrollmentStatus }
+export interface Course extends CourseInput {
+  id: string; questions: number; materials: number; next_session: CourseSession | null;
+  people?: number; completed?: number; overdue?: number;
+}
+export interface CourseDetail extends Course {
+  sessions: CourseSession[]; materials_list: Material[]; quiz: QuizQuestion[]; enrollments: Enrollment[];
+  question_stats: { id: string; text: string; answered: number; right: number }[]; average_score: number | null;
+}
+export interface MyTraining extends Enrollment {
+  course: Course; sessions: CourseSession[]; materials_list: Material[]; can_take_quiz: boolean; can_mark_done: boolean; passed: boolean;
+}
+export interface MyQuiz { course: string; pass_mark: number; attempts: number; max_attempts: number; questions: QuizQuestion[] }
+export interface QuizResult { score: number; passed: boolean; pass_mark: number; wrong: string[]; attempts: number; max_attempts: number;
+  completed: boolean; waiting_for_attendance: boolean }
 export interface Training { id: string; employee_id: string; employee: string; course_id: string; course: string; completed_on: string;
   expires_on: string | null; note: string | null; expired: boolean; expiring: boolean }
 export interface Asset { id: string; name: string; category: string | null; serial: string | null; value: number | null;
@@ -469,8 +506,32 @@ export class Api {
   addGoal(employeeId: string, data: GoalInput): Observable<Goal> {
     return this.http.post<Goal>(`/api/employees/${employeeId}/goals`, data);
   }
-  saveGoal(id: string, data: GoalInput): Observable<Goal> {
-    return this.http.put<Goal>(`/api/goals/${id}`, data);
+  saveGoal(id: string, data: GoalInput): Observable<GoalDetail> {
+    return this.http.put<GoalDetail>(`/api/goals/${id}`, data);
+  }
+  allGoals(status?: string): Observable<Goal[]> {
+    return this.http.get<Goal[]>('/api/goals', { params: status ? { status } : {} });
+  }
+  goal(id: string): Observable<GoalDetail> {
+    return this.http.get<GoalDetail>(`/api/goals/${id}`);
+  }
+  deleteGoal(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/goals/${id}`);
+  }
+  addMilestone(goalId: string, title: string): Observable<GoalDetail> {
+    return this.http.post<GoalDetail>(`/api/goals/${goalId}/milestones`, { title });
+  }
+  tickMilestone(id: string, done: boolean): Observable<GoalDetail> {
+    return this.http.put<GoalDetail>(`/api/milestones/${id}`, { done });
+  }
+  deleteMilestone(id: string): Observable<GoalDetail> {
+    return this.http.delete<GoalDetail>(`/api/milestones/${id}`);
+  }
+  commentGoal(goalId: string, text: string): Observable<GoalDetail> {
+    return this.http.post<GoalDetail>(`/api/goals/${goalId}/comments`, { text });
+  }
+  evaluateGoal(goalId: string, rating: number, evaluation: string | null): Observable<GoalDetail> {
+    return this.http.put<GoalDetail>(`/api/goals/${goalId}/evaluation`, { rating, evaluation });
   }
   cycles(): Observable<Cycle[]> {
     return this.http.get<Cycle[]>('/api/reviews/cycles');
@@ -493,11 +554,59 @@ export class Api {
   courses(): Observable<Course[]> {
     return this.http.get<Course[]>('/api/courses');
   }
-  createCourse(data: Omit<Course, 'id'>): Observable<Course> {
+  createCourse(data: CourseInput): Observable<Course> {
     return this.http.post<Course>('/api/courses', data);
   }
-  saveCourse(id: string, data: Omit<Course, 'id'>): Observable<Course> {
+  saveCourse(id: string, data: CourseInput): Observable<Course> {
     return this.http.put<Course>(`/api/courses/${id}`, data);
+  }
+  course(id: string): Observable<CourseDetail> {
+    return this.http.get<CourseDetail>(`/api/courses/${id}`);
+  }
+  addSession(courseId: string, data: Omit<CourseSession, 'id' | 'course_id'>): Observable<CourseSession> {
+    return this.http.post<CourseSession>(`/api/courses/${courseId}/sessions`, data);
+  }
+  deleteSession(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${id}`);
+  }
+  addLink(courseId: string, title: string, url: string): Observable<Material> {
+    return this.http.post<Material>(`/api/courses/${courseId}/materials/link`, { title, url });
+  }
+  addFile(courseId: string, file: File, title: string): Observable<Material> {
+    const params = new HttpParams().set('title', title).set('filename', file.name);
+    return this.http.post<Material>(`/api/courses/${courseId}/materials/file`, file,
+      { params, headers: { 'Content-Type': 'application/octet-stream' } });
+  }
+  deleteMaterial(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/materials/${id}`);
+  }
+  saveQuestions(courseId: string, questions: QuizQuestion[]): Observable<QuizQuestion[]> {
+    return this.http.put<QuizQuestion[]>(`/api/courses/${courseId}/questions`, questions);
+  }
+  importQuestions(courseId: string, file: File, replace: boolean): Observable<QuizQuestion[]> {
+    return this.http.post<QuizQuestion[]>(`/api/courses/${courseId}/questions/import`, file,
+      { params: { replace }, headers: { 'Content-Type': 'text/csv' } });
+  }
+  addPeople(courseId: string, employeeIds: string[], dueDate: string | null): Observable<CourseDetail> {
+    return this.http.post<CourseDetail>(`/api/courses/${courseId}/enrollments`, { employee_ids: employeeIds, due_date: dueDate });
+  }
+  saveEnrollment(id: string, data: { attended?: boolean; completed?: boolean; due_date?: string }): Observable<Enrollment> {
+    return this.http.put<Enrollment>(`/api/enrollments/${id}`, data);
+  }
+  removeEnrollment(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/enrollments/${id}`);
+  }
+  myTraining(): Observable<MyTraining[]> {
+    return this.http.get<MyTraining[]>('/api/me/training');
+  }
+  myQuiz(enrollmentId: string): Observable<MyQuiz> {
+    return this.http.get<MyQuiz>(`/api/me/training/${enrollmentId}/quiz`);
+  }
+  answerQuiz(enrollmentId: string, answers: Record<string, number[]>): Observable<QuizResult> {
+    return this.http.post<QuizResult>(`/api/me/training/${enrollmentId}/quiz`, { answers });
+  }
+  markTrainingDone(enrollmentId: string): Observable<MyTraining> {
+    return this.http.post<MyTraining>(`/api/me/training/${enrollmentId}/done`, {});
   }
   trainings(employeeId: string): Observable<Training[]> {
     return this.http.get<Training[]>(`/api/employees/${employeeId}/trainings`);

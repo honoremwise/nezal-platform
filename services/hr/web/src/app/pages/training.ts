@@ -1,16 +1,54 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api, Course, Training, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
-/** Courses (first aid, food hygiene, pharmacy updates...) and training that needs renewing. */
+/** HR's view of training: every course with who must take it, when it happens and how far people are. */
 @Component({
   selector: 'hr-training',
   imports: [FormsModule, RouterLink],
   template: `
-    <div class="page-head"><div><h1>{{ i18n.t('training.title') }}</h1><p class="muted">{{ i18n.t('training.lead') }}</p></div></div>
+    <div class="page-head"><div><h1>{{ i18n.t('training.title') }}</h1><p class="muted">{{ i18n.t('training.lead') }}</p></div>
+      <div class="row"><a class="btn ghost" routerLink="/my-training">{{ i18n.t('nav.my_training') }}</a>
+        <a class="btn" routerLink="/training/new">+ {{ i18n.t('training.new_course') }}</a></div></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+
+    <div class="stats">
+      <div class="stat"><span class="muted small">{{ i18n.t('training.courses') }}</span><strong>{{ active() }}</strong></div>
+      <div class="stat"><span class="muted small">{{ i18n.t('training.people_assigned') }}</span><strong>{{ total('people') }}</strong></div>
+      <div class="stat"><span class="muted small">{{ i18n.t('training.status.completed') }}</span><strong>{{ total('completed') }}</strong></div>
+      <div class="stat"><span class="muted small">{{ i18n.t('training.status.overdue') }}</span><strong [class.minus]="total('overdue') > 0">{{ total('overdue') }}</strong></div>
+    </div>
+
+    <section class="panel">
+      <div class="toolbar"><h2 class="grow">{{ i18n.t('training.courses') }}</h2>
+        <input type="search" [(ngModel)]="q" [placeholder]="i18n.t('common.search')" [attr.aria-label]="i18n.t('common.search')">
+        <label class="check"><input type="checkbox" [(ngModel)]="showInactive"><span>{{ i18n.t('training.show_inactive') }}</span></label></div>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>{{ i18n.t('training.course') }}</th><th>{{ i18n.t('training.audience') }}</th><th>{{ i18n.t('training.next_session') }}</th>
+          <th class="num">{{ i18n.t('training.progress') }}</th><th class="num">{{ i18n.t('training.status.overdue') }}</th></tr></thead>
+        <tbody>
+          @for (c of shown(); track c.id) {
+            <tr class="clickable" (click)="open(c)" [class.muted]="!c.is_active">
+              <td><a [routerLink]="['/training', c.id]" (click)="$event.stopPropagation()"><strong>{{ c.name }}</strong></a>
+                @if (c.mandatory) { <span class="pill off">{{ i18n.t('training.mandatory') }}</span> }
+                @if (!c.is_active) { <span class="pill neutral">{{ i18n.t('common.inactive') }}</span> }
+                <br><small class="muted">@if (c.category) { {{ c.category }} · }{{ i18n.t('training.has', { files: c.materials, questions: c.questions }) }}
+                  @if (c.valid_months) { · {{ i18n.t('training.renew_every', { n: c.valid_months }) }} }</small></td>
+              <td>{{ i18n.t('training.audience.' + c.audience) }}@if (c.audience === 'new_joiners' && c.due_days) { <br><small class="muted">{{ i18n.t('training.within_days', { n: c.due_days }) }}</small> }
+                @if (c.due_date) { <br><small class="muted">{{ i18n.t('training.due', { date: show(c.due_date) }) }}</small> }</td>
+              <td>@if (c.next_session; as s) { {{ when(s.starts_at) }}@if (s.location) { <br><small class="muted">{{ s.location }}</small> } } @else { – }</td>
+              <td class="num">@if (c.people) {
+                  <span class="meter" [attr.aria-label]="(c.completed ?? 0) + '/' + c.people"><span [style.width.%]="100 * (c.completed ?? 0) / c.people"></span></span>
+                  <small>{{ c.completed }}/{{ c.people }}</small> } @else { – }</td>
+              <td class="num" [class.minus]="(c.overdue ?? 0) > 0">{{ c.overdue || '–' }}</td>
+            </tr>
+          } @empty { <tr><td colspan="5" class="muted">{{ i18n.t('training.no_courses') }}</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+
     <section class="panel">
       <h2>{{ i18n.t('training.to_renew') }}</h2>
       <ul class="list">
@@ -20,61 +58,43 @@ import { I18n } from '../core/i18n';
         } @empty { <li class="muted">{{ i18n.t('training.all_valid') }}</li> }
       </ul>
     </section>
-    <section class="panel">
-      <h2>{{ i18n.t('training.courses') }}</h2>
-      <ul class="list">
-        @for (c of courses(); track c.id) {
-          <li><input class="grow" [(ngModel)]="c.name" maxlength="120" [attr.aria-label]="i18n.t('training.course')">
-            <input type="number" class="short" min="1" max="240" [(ngModel)]="c.valid_months" [placeholder]="i18n.t('training.no_expiry')" [attr.aria-label]="i18n.t('training.valid_months')">
-            <small class="muted">{{ i18n.t('training.months') }}</small>
-            <label class="check"><input type="checkbox" [(ngModel)]="c.is_active"><span>{{ i18n.t('common.active') }}</span></label>
-            <button type="button" class="btn ghost small" (click)="save(c)">{{ i18n.t('common.save') }}</button></li>
-        }
-      </ul>
-      <div class="row">
-        <input class="grow" [(ngModel)]="name" maxlength="120" [placeholder]="i18n.t('training.new_course')">
-        <input type="number" class="short" min="1" max="240" [(ngModel)]="months" [placeholder]="i18n.t('training.no_expiry')" [attr.aria-label]="i18n.t('training.valid_months')">
-        <button type="button" class="btn ghost" (click)="add()">+ {{ i18n.t('training.add_course') }}</button>
-      </div>
-      <p class="muted small">{{ i18n.t('training.hint') }}</p>
-    </section>
   `,
 })
 export class TrainingPage implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
+  private router = inject(Router);
   readonly courses = signal<Course[]>([]);
   readonly expiring = signal<Training[]>([]);
   readonly error = signal('');
   readonly show = showDate;
-  name = '';
-  months: number | null = null;
+  q = '';
+  showInactive = false;
 
   ngOnInit(): void {
-    this.load();
-  }
-
-  load(): void {
-    this.api.courses().subscribe((r) => this.courses.set(r));
+    this.api.courses().subscribe({ next: (r) => this.courses.set(r), error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
     this.api.expiringTrainings().subscribe((r) => this.expiring.set(r));
   }
 
-  private months_(v: number | null): number | null {
-    return v === null || String(v) === '' ? null : Math.round(Number(v));
+  shown(): Course[] {
+    const q = this.q.trim().toLowerCase();
+    return this.courses().filter((c) => (this.showInactive || c.is_active)
+      && (!q || c.name.toLowerCase().includes(q) || (c.category ?? '').toLowerCase().includes(q)));
   }
 
-  add(): void {
-    if (!this.name.trim()) return;
-    this.api.createCourse({ name: this.name.trim(), description: null, valid_months: this.months_(this.months), is_active: true })
-      .subscribe({ next: () => { this.name = ''; this.months = null; this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+  active(): number {
+    return this.courses().filter((c) => c.is_active).length;
   }
 
-  save(c: Course): void {
-    this.api.saveCourse(c.id, { name: c.name.trim(), description: c.description, valid_months: this.months_(c.valid_months), is_active: c.is_active })
-      .subscribe({ next: () => { this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+  total(key: 'people' | 'completed' | 'overdue'): number {
+    return this.courses().filter((c) => c.is_active).reduce((n, c) => n + (c[key] ?? 0), 0);
   }
 
-  private fail(err: unknown): void {
-    this.error.set(this.i18n.t('error.' + problemCode(err).code));
+  when(iso: string): string {
+    return new Date(iso).toLocaleString(this.i18n.lang(), { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  open(c: Course): void {
+    this.router.navigate(['/training', c.id]);
   }
 }

@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Api, Asset, Course, Goal, GoalInput, Review, Training, isoToday, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
@@ -8,7 +9,7 @@ import { Session } from '../core/session';
 /** One person's goals, reviews, training and the company things they hold. */
 @Component({
   selector: 'hr-growth',
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink],
   template: `
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     <section class="panel">
@@ -16,10 +17,12 @@ import { Session } from '../core/session';
       <ul class="list">
         @for (g of goals(); track g.id) {
           <li>
-            <span class="grow"><strong [class.done]="g.status !== 'open'">{{ g.title }}</strong>
+            <span class="grow"><a [routerLink]="['/goals', g.id]"><strong [class.done]="g.status !== 'open'">{{ g.title }}</strong></a>
+              @if (g.milestones_total) { <small class="muted">{{ i18n.t('goals.steps_done', { done: g.milestones_done, total: g.milestones_total }) }}</small> }
+              @if (g.rating) { <small>★ {{ g.rating }}/5</small> }
               <small class="muted">@if (g.due_date) { <span [class.minus]="g.overdue">{{ show(g.due_date) }}</span> · } {{ i18n.t('goals.status.' + g.status) }}</small>
               @if (g.description) { <small class="muted">{{ g.description }}</small> }</span>
-            <input type="range" min="0" max="100" step="10" [value]="g.progress" (change)="progress(g, $event)" [attr.aria-label]="i18n.t('goals.progress')">
+            <input type="range" min="0" max="100" step="10" [value]="g.progress" (change)="progress(g, $event)" [disabled]="g.milestones_total > 0" [attr.aria-label]="i18n.t('goals.progress')">
             <strong class="num">{{ g.progress }}%</strong>
             @if (g.status === 'open') { <button type="button" class="btn ghost small" (click)="setStatus(g, 'done')">{{ i18n.t('goals.mark_done') }}</button> }
           </li>
@@ -147,7 +150,8 @@ export class Growth implements OnInit {
   }
 
   private input(g: Goal, change: Partial<GoalInput>): GoalInput {
-    return { title: g.title, description: g.description, due_date: g.due_date, progress: g.progress, status: g.status, ...change };
+    return { title: g.title, description: g.description, due_date: g.due_date, progress: g.progress, status: g.status,
+             parent_id: g.parent_id, ...change };
   }
 
   progress(g: Goal, event: Event): void {

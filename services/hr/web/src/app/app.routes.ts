@@ -15,6 +15,10 @@ import { JobPage } from './pages/job';
 import { Careers } from './pages/careers';
 import { Reviews } from './pages/reviews';
 import { TrainingPage } from './pages/training';
+import { CoursePage } from './pages/course';
+import { MyTrainingPage } from './pages/my-training';
+import { GoalsPage } from './pages/goals';
+import { GoalPage } from './pages/goal';
 import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
@@ -51,6 +55,10 @@ export const routes: Routes = [
   { path: 'my-team', component: MyTeam },
   { path: 'reviews', component: Reviews, canActivate: [managersOnly] },
   { path: 'training', component: TrainingPage, canActivate: [managersOnly] },
+  { path: 'training/:id', component: CoursePage, canActivate: [managersOnly] },
+  { path: 'my-training', component: MyTrainingPage },
+  { path: 'goals', component: GoalsPage },
+  { path: 'goals/:id', component: GoalPage },
   { path: 'assets', component: Assets, canActivate: [managersOnly] },
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'payroll', component: Payroll, canActivate: [managersOnly] },

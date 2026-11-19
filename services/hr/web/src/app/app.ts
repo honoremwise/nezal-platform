@@ -126,7 +126,8 @@ export class App implements OnInit {
         { key: 'nav.jobs', path: '/jobs', manager: true }, { key: 'nav.tasks', path: '/tasks', manager: true },
         { key: 'nav.checklists', path: '/checklists', manager: true }] },
       { key: 'growth', items: [
-        { key: 'nav.reviews', path: '/reviews', manager: true }, { key: 'nav.training', path: '/training', manager: true },
+        { key: 'nav.goals', path: '/goals' }, { key: 'nav.reviews', path: '/reviews', manager: true },
+        { key: 'nav.training', path: '/training', manager: true }, { key: 'nav.my_training', path: '/my-training' },
         { key: 'nav.surveys', path: '/surveys', manager: true }] },
       { key: 'company', items: [
         { key: 'nav.news', path: '/news' }, { key: 'nav.assets', path: '/assets', manager: true },
