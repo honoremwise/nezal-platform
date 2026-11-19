@@ -203,7 +203,7 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     payroll._cache.clear()
     monkeypatch.setattr(payroll, "_fetch_scales", down)
     assert c.get("/api/salary-scales").json()["detail"]["code"] == "scales_unavailable"
-    assert {p["name"]: p["basic"] for p in c.get("/api/positions").json()}["Senior Software Developer"] == 2096 * 800
+    assert {p["name"]: p["basic"] for p in c.get("/api/positions").json()}["Senior Software Developer"] == 1_600_000  # the planned salary is kept
     assert c.post("/api/positions", json={"name": "Y", "pay_group_id": rw["id"], "scale_id": SCALE_ID, "level": "M"}
                   ).json()["detail"]["code"] == "scales_unavailable"
     # Positions not on a scale have a set basic pay.
