@@ -43,7 +43,7 @@ def test_build_open_answer_and_read_the_results(kasha, simba):
         {"type": "text", "text": "Anything else to tell us?", "required": False}]}).json()
     assert edited["questions"][5]["text"] == "Anything else to tell us?" and edited["questions"][0]["id"] == "q1"
     sid = survey["id"]
-    assert answer(kasha, "a@k.rw", sid, {"q1": 4}).json()["detail"]["code"] == "survey_closed"
+    assert answer(kasha, "a@k.rw", sid, {"q1": 4}).json()["detail"]["code"] == "not_found"  # a draft is invisible to staff
     assert c.post(f"/api/surveys/{sid}/open").json()["status"] == "open"
     assert c.delete(f"/api/surveys/{sid}").json()["detail"]["code"] == "survey_not_draft"
 
