@@ -264,7 +264,8 @@ export interface PayGroup {
   weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
 }
 /** A salary scale kept by Nezal super admins: basic pay = a level's index x the index value. */
-export interface ScaleLevel { level: string; index: number }
+/** salary: what the level pays in this company (its planned salary, else index x index value); null until either is set. */
+export interface ScaleLevel { level: string; index: number; planned_salary?: number | null; from_index?: number | null; salary?: number | null }
 /** index_value: what this company pays (its own, else the platform's suggestion); null until one is set. */
 export interface SalaryScaleDef {
   id: string; country: Country; name: string; index_value: number | null; own_value: number | null; suggested_value: number | null;
@@ -282,7 +283,7 @@ export interface PositionItem { item_id: string; name?: string; kind?: ItemKind;
 export interface Position {
   id: string; name: string; pay_group_id: string; pay_group: string; currency: string; decimals: number;
   department_id: string | null; unit: string | null; scale_id: string | null; scale_name: string | null; level: string | null; index: number | null;
-  index_value: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
+  index_value: number | null; scale_salary: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
 }
 export interface PositionInput {
   name: string; pay_group_id: string; department_id: string | null; scale_id: string | null; level: string | null; base_salary: number; is_active: boolean; items: PositionItem[];
@@ -935,8 +936,8 @@ export class Api {
   salaryScales(country: Country): Observable<SalaryScales> {
     return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
   }
-  setScaleValue(scaleId: string, indexValue: number | null): Observable<{ index_value: number | null }> {
-    return this.http.put<{ index_value: number | null }>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue });
+  setScaleValue(scaleId: string, indexValue: number | null, levelSalaries: Record<string, number | null> = {}): Observable<SalaryScaleDef> {
+    return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue, level_salaries: levelSalaries });
   }
   positions(payGroupId?: string): Observable<Position[]> {
     return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });

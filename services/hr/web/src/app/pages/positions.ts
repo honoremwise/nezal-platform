@@ -24,7 +24,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
           @for (p of rows(); track p.id) {
             <tr [class.muted]="!p.is_active"><td><strong>{{ p.name }}</strong><br><small class="muted">{{ p.pay_group }}</small></td>
               <td>{{ p.unit || '–' }}</td><td>{{ p.level || '–' }}</td>
-              <td class="num">@if (p.index) { {{ p.index }} × {{ p.index_value }} } @else { – }@if (p.scale_name) { <br><small class="muted">{{ p.scale_name }}</small> }</td>
+              <td class="num">@if (p.scale_salary) { {{ i18n.t('scale.planned') }} } @else if (p.index) { {{ p.index }} × {{ p.index_value }} } @else { – }@if (p.scale_name) { <br><small class="muted">{{ p.scale_name }}</small> }</td>
               <td class="num">{{ money(p.basic, p) }}</td>
               <td><small>@for (i of p.items; track i.item_id) { {{ i.name }}: {{ i.method === 'fixed' ? money(i.amount, p) : pct(i.rate) }}@if (!$last) { · } }</small></td>
               <td class="end"><button type="button" class="btn ghost small" (click)="edit(p)">{{ i18n.t('common.edit') }}</button></td></tr>
@@ -46,7 +46,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             @for (sc of scales(); track sc.id) {
               <optgroup [label]="sc.name">
                 @for (lv of sc.levels; track lv.level) {
-                  <option [value]="sc.id + '|' + lv.level" [disabled]="!sc.index_value">{{ lv.level }} · {{ lv.index }}@if (group(); as g) { · @if (sc.index_value) { {{ money(lv.index * sc.index_value, g) }} } @else { {{ i18n.t('scale.no_value') }} } }</option>
+                  <option [value]="sc.id + '|' + lv.level" [disabled]="!lv.salary">{{ lv.level }} · {{ lv.index }}@if (group(); as g) { · @if (lv.salary) { {{ money(lv.salary, g) }} } @else { {{ i18n.t('scale.no_value') }} } }</option>
                 }
               </optgroup>
             }
@@ -126,11 +126,11 @@ export class Positions implements OnInit {
   }
 
   /** The scale and level picked, when the platform's scales are loaded. */
-  picked(): { scale: SalaryScaleDef; index: number } | null {
+  picked(): { scale: SalaryScaleDef; index: number; salary: number | null } | null {
     const [id, level] = this.pick.split('|');
     const scale = this.scales().find((x) => x.id === id);
     const lv = scale?.levels.find((x) => x.level === level);
-    return scale && lv ? { scale, index: lv.index } : null;
+    return scale && lv ? { scale, index: lv.index, salary: lv.salary ?? null } : null;
   }
 
   basicText(): string {
@@ -139,7 +139,7 @@ export class Positions implements OnInit {
     if (this.pick) {
       const p = this.picked();
       const e = this.editing();
-      const minor = p && p.scale.index_value ? p.index * p.scale.index_value : e?.scale_id ? e.basic : 0;
+      const minor = p?.salary ? p.salary : e?.scale_id ? e.basic : 0;
       return showMoney(minor, g.currency, g.decimals);
     }
     return showMoney(Math.round((Number(this.base) || 0) * 10 ** g.decimals), g.currency, g.decimals);

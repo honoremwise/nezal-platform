@@ -896,7 +896,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.title": "Salary scales",
     "scale.lead": "Levels and their index come from the Nezal platform team. You set the index value your company pays: basic pay = index × index value. Pick a level for each position.",
     "scale.index_value": "Index value",
-    "scale.index_value_hint": "The pay of one index point in your company. Every position on this scale follows it.",
+    "scale.index_value_hint": "For levels without your own salary: the pay of one index point.",
     "scale.own_value": "Own index value",
     "scale.group_value": "group's",
     "scale.no_value": "set the index value first",
@@ -1378,7 +1378,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "custom.more": "More about this person",
     "error.choice_options": "A choice needs at least two options.",
     "error.already_enrolled": "Already in this plan for these dates.",
-    "error.plan_closed": "This plan does not take requests."
+    "error.plan_closed": "This plan does not take requests.",
+    "scale.planned_hint": "Type the monthly salary your company plans for each level. Leave a level empty to pay index × index value.",
+    "scale.from_index": "Index × value",
+    "scale.your_salary": "Your salary",
+    "scale.pays": "Pays",
+    "scale.planned": "your salary",
+    "scale.save_salaries": "Save the salaries"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2266,7 +2272,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.title": "Imbonerahamwe z'imishahara",
     "scale.lead": "Inzego n'index zazo bitangwa n'itsinda rya Nezal. Mwe mushyiraho agaciro ka index ikigo cyanyu cyishyura: umushahara fatizo = index × agaciro ka index. Hitamo urwego rwa buri mwanya.",
     "scale.index_value": "Agaciro ka index",
-    "scale.index_value_hint": "Umushahara w'inota rimwe rya index mu kigo cyanyu. Imyanya yose iri kuri iyi mbonerahamwe irawukurikiza.",
+    "scale.index_value_hint": "Ku nzego zidafite umushahara wanyu: umushahara w'inota rimwe rya index.",
     "scale.own_value": "Agaciro kihariye",
     "scale.group_value": "k'itsinda",
     "scale.no_value": "banza ushyireho agaciro ka index",
@@ -2748,7 +2754,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "custom.more": "Ibindi kuri uyu muntu",
     "error.choice_options": "Guhitamo bikenera nibura amahitamo abiri.",
     "error.already_enrolled": "Asanzwe muri iyi gahunda muri ayo matariki.",
-    "error.plan_closed": "Iyi gahunda ntiyakira ubusabe."
+    "error.plan_closed": "Iyi gahunda ntiyakira ubusabe.",
+    "scale.planned_hint": "Andika umushahara w'ukwezi ikigo cyanyu giteganya kuri buri rwego. Siga ubusa ngo hishyurwe index × agaciro ka index.",
+    "scale.from_index": "Index × agaciro",
+    "scale.your_salary": "Umushahara wanyu",
+    "scale.pays": "Bihemba",
+    "scale.planned": "umushahara wanyu",
+    "scale.save_salaries": "Bika imishahara"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -3636,7 +3648,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.title": "Grilles salariales",
     "scale.lead": "Les niveaux et leur indice viennent de l'équipe de la plateforme Nezal. Vous fixez la valeur de l'indice que votre entreprise paie : salaire de base = indice × valeur de l'indice. Choisissez un niveau pour chaque poste.",
     "scale.index_value": "Valeur de l'indice",
-    "scale.index_value_hint": "La paie d'un point d'indice dans votre entreprise. Tous les postes de cette grille la suivent.",
+    "scale.index_value_hint": "Pour les niveaux sans votre propre salaire : la paie d'un point d'indice.",
     "scale.own_value": "Valeur propre",
     "scale.group_value": "celle du groupe",
     "scale.no_value": "fixez d'abord la valeur de l'indice",
@@ -4118,7 +4130,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "custom.more": "Plus sur cette personne",
     "error.choice_options": "Un choix demande au moins deux options.",
     "error.already_enrolled": "Déjà dans ce plan pour ces dates.",
-    "error.plan_closed": "Ce plan ne prend pas de demandes."
+    "error.plan_closed": "Ce plan ne prend pas de demandes.",
+    "scale.planned_hint": "Écrivez le salaire mensuel que votre entreprise prévoit pour chaque niveau. Laissez vide pour payer indice × valeur de l'indice.",
+    "scale.from_index": "Indice × valeur",
+    "scale.your_salary": "Votre salaire",
+    "scale.pays": "Payé",
+    "scale.planned": "votre salaire",
+    "scale.save_salaries": "Enregistrer les salaires"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5006,7 +5024,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.title": "Viwango vya mishahara",
     "scale.lead": "Ngazi na fahirisi zake zinatoka kwa timu ya jukwaa la Nezal. Wewe unaweka thamani ya fahirisi kampuni yako inayolipa: mshahara wa msingi = fahirisi × thamani ya fahirisi. Chagua ngazi kwa kila nafasi.",
     "scale.index_value": "Thamani ya index",
-    "scale.index_value_hint": "Malipo ya pointi moja ya fahirisi katika kampuni yako. Nafasi zote kwenye kiwango hiki zinaifuata.",
+    "scale.index_value_hint": "Kwa ngazi zisizo na mshahara wenu: malipo ya pointi moja ya fahirisi.",
     "scale.own_value": "Thamani yake",
     "scale.group_value": "ya kundi",
     "scale.no_value": "weka thamani ya fahirisi kwanza",
@@ -5488,6 +5506,12 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "custom.more": "Zaidi kuhusu mtu huyu",
     "error.choice_options": "Chaguo linahitaji angalau chaguo mbili.",
     "error.already_enrolled": "Tayari yuko kwenye mpango huu kwa tarehe hizi.",
-    "error.plan_closed": "Mpango huu haupokei maombi."
+    "error.plan_closed": "Mpango huu haupokei maombi.",
+    "scale.planned_hint": "Andika mshahara wa mwezi kampuni yako inaopanga kwa kila ngazi. Acha wazi kulipa fahirisi × thamani ya fahirisi.",
+    "scale.from_index": "Fahirisi × thamani",
+    "scale.your_salary": "Mshahara wenu",
+    "scale.pays": "Inalipa",
+    "scale.planned": "mshahara wenu",
+    "scale.save_salaries": "Hifadhi mishahara"
   },
 };

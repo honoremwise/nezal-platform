@@ -31,16 +31,23 @@ import { I18n } from '../core/i18n';
           <p class="small">@if (sc.own_value !== null) { <span class="pill">{{ i18n.t('scale.using_own', { amount: money(sc.own_value, d) }) }}</span> }
             @else if (sc.suggested_value) { <span class="pill neutral">{{ i18n.t('scale.using_suggested', { amount: money(sc.suggested_value, d) }) }}</span> }
             @else { <span class="pill off">{{ i18n.t('scale.no_value') }}</span> }</p>
+          <p class="muted small">{{ i18n.t('scale.planned_hint') }}</p>
           <div class="table-wrap"><table class="data">
             <thead><tr><th>{{ i18n.t('positions.level') }}</th><th class="num">{{ i18n.t('positions.index') }}</th>
-              <th class="num">{{ i18n.t('positions.basic') }}</th></tr></thead>
+              <th class="num">{{ i18n.t('scale.from_index') }}</th><th class="num">{{ i18n.t('scale.your_salary') }} ({{ d.currency }})</th>
+              <th class="num">{{ i18n.t('scale.pays') }}</th></tr></thead>
             <tbody>
               @for (lv of sc.levels; track lv.level) {
                 <tr><td><strong>{{ lv.level }}</strong></td><td class="num">{{ lv.index.toLocaleString('en') }}</td>
-                  <td class="num">@if (sc.index_value) { {{ money(lv.index * sc.index_value, d) }} } @else { <span class="muted">{{ i18n.t('scale.no_value') }}</span> }</td></tr>
+                  <td class="num muted">@if (lv.from_index) { {{ money(lv.from_index, d) }} } @else { – }</td>
+                  <td class="num"><input type="number" min="0" step="any" class="amount" [(ngModel)]="salaries[sc.id][lv.level]"
+                    [placeholder]="lv.from_index ? major(lv.from_index, d) : ''" [attr.aria-label]="i18n.t('scale.your_salary') + ' ' + lv.level"></td>
+                  <td class="num">@if (lv.salary) { <strong>{{ money(lv.salary, d) }}</strong>@if (lv.planned_salary) { <br><small class="pill">{{ i18n.t('scale.planned') }}</small> } }
+                    @else { <span class="muted">{{ i18n.t('scale.no_value') }}</span> }</td></tr>
               }
             </tbody>
           </table></div>
+          <div class="row"><span class="grow"></span><button type="button" class="btn" (click)="save(sc, d)">{{ i18n.t('scale.save_salaries') }}</button></div>
           @if (sc.positions) { <p class="muted small">{{ i18n.t('scale.positions_on', { count: sc.positions }) }} {{ i18n.t('scale.follow') }}</p> }
         </section>
       } @empty { <section class="panel"><p class="muted">{{ i18n.t('scale.none_for_country') }}</p></section> }
@@ -57,6 +64,7 @@ export class SalaryScale implements OnInit {
   readonly error = signal('');
   readonly saved = signal(false);
   values: Record<string, number | null> = {};
+  salaries: Record<string, Record<string, number | null>> = {};
 
   ngOnInit(): void {
     this.api.payGroups().subscribe((groups) => {
@@ -73,6 +81,8 @@ export class SalaryScale implements OnInit {
         this.data.set(r);
         this.error.set('');
         this.values = Object.fromEntries(r.scales.map((s) => [s.id, s.own_value !== null ? s.own_value / 10 ** r.decimals : null]));
+        this.salaries = Object.fromEntries(r.scales.map((s) => [s.id, Object.fromEntries(s.levels.map((lv) =>
+          [lv.level, lv.planned_salary ? lv.planned_salary / 10 ** r.decimals : null]))]));
       },
       error: () => { this.data.set(null); this.error.set(this.i18n.t('scale.unavailable')); },
     });
@@ -82,7 +92,13 @@ export class SalaryScale implements OnInit {
     const typed = this.values[sc.id];
     const value = typed === null || typed === undefined || String(typed) === '' ? null : Math.round(Number(typed) * 10 ** d.decimals);
     if (value !== null && !(value > 0)) { this.error.set(this.i18n.t('error.invalid')); return; }
-    this.api.setScaleValue(sc.id, value).subscribe({
+    const levels: Record<string, number | null> = {};
+    for (const [level, v] of Object.entries(this.salaries[sc.id] ?? {})) {
+      const amount = v === null || v === undefined || String(v) === '' ? null : Math.round(Number(v) * 10 ** d.decimals);
+      if (amount !== null && !(amount > 0)) { this.error.set(this.i18n.t('error.invalid')); return; }
+      levels[level] = amount;
+    }
+    this.api.setScaleValue(sc.id, value, levels).subscribe({
       next: () => { this.saved.set(true); this.choose(this.country()); setTimeout(() => this.saved.set(false), 3000); },
       error: (err) => this.error.set(this.i18n.t('error.' + problemCode(err).code)),
     });
