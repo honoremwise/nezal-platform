@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AccessEntry, Api, ChangeEntry, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
+import { AccessEntry, Api, ChangeEntry, Checklist, FinalPayProposal, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
@@ -80,17 +80,35 @@ function blankContract(): ContractInput {
             @if (e.status === 'active') {
               <div class="actions">
                 <button type="button" class="btn" (click)="editing.set(true)">{{ i18n.t('common.edit') }}</button>
-                <button type="button" class="btn ghost" (click)="leaving.set(!leaving())">{{ i18n.t('employee.leaves') }}</button>
+                <button type="button" class="btn ghost" (click)="leaving.set(!leaving()); loadFinal(e)">{{ i18n.t('employee.leaves') }}</button>
               </div>
             }
             @if (leaving()) {
               <div class="grid">
-                <label>{{ i18n.t('employee.left_on') }}<input type="date" [(ngModel)]="leftOn"></label>
+                <label>{{ i18n.t('employee.left_on') }}<input type="date" [(ngModel)]="leftOn" (ngModelChange)="loadFinal(e)"></label>
                 <label>{{ i18n.t('employee.left_reason') }}<input [(ngModel)]="leftReason" maxlength="200" [placeholder]="i18n.t('employee.left_example')"></label>
-                <div class="actions"><button type="button" class="btn danger-solid" (click)="markLeft(e)">{{ i18n.t('employee.confirm_left') }}</button></div>
               </div>
+              @if (session.can('pay') && final(); as fp) {
+                <h3>{{ i18n.t('final.title') }}</h3>
+                <p class="muted small">{{ i18n.t('final.leave_hint', { earned: fp.earned_days, taken: fp.taken_days, unused: fp.unused_days,
+                  rate: money(fp.daily_rate, fp.currency, fp.decimals) }) }}</p>
+                <div class="grid">
+                  <label>{{ i18n.t('final.leave_days') }}<input type="number" min="0" step="0.5" [(ngModel)]="fin.leave_days" (ngModelChange)="fin.leave_pay = round(fin.leave_days * fp.daily_rate / 10 ** fp.decimals, fp.decimals)"></label>
+                  <label>{{ i18n.t('final.leave_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.leave_pay"></label>
+                  <label>{{ i18n.t('final.notice_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.notice_pay"></label>
+                  <label>{{ i18n.t('final.other_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.other_pay"></label>
+                  <label>{{ i18n.t('final.other_note') }}<input [(ngModel)]="fin.other_pay_note" maxlength="200"></label>
+                  <label>{{ i18n.t('final.deduction') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.deduction"></label>
+                  <label>{{ i18n.t('final.deduction_note') }}<input [(ngModel)]="fin.deduction_note" maxlength="200" [placeholder]="i18n.t('final.deduction_example')"></label>
+                </div>
+                <p class="muted small">{{ i18n.t('final.tax_hint') }}</p>
+                <div class="actions"><button type="button" class="btn danger-solid" (click)="settle(e, fp)">{{ i18n.t('final.confirm') }}</button></div>
+              } @else {
+                <div class="actions"><button type="button" class="btn danger-solid" (click)="markLeft(e)">{{ i18n.t('employee.confirm_left') }}</button></div>
+              }
               <p class="muted small">{{ i18n.t('employee.left_hint') }}</p>
             }
+            <p><a [href]="'/api/employees/' + e.id + '/certificate-of-service.pdf'" target="_blank" rel="noopener">{{ i18n.t('final.certificate') }}</a></p>
           </section>
           <hr-custom-fields [employeeId]="e.id" />
         }
@@ -404,6 +422,40 @@ export class EmployeePage implements OnInit {
         this.api.contracts(e.id).subscribe((rows) => this.contracts.set(rows));
         this.api.employee(e.id).subscribe((x) => this.e.set(x));
       },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  readonly final = signal<FinalPayProposal | null>(null);
+  fin = { leave_days: 0, leave_pay: 0, notice_pay: 0, other_pay: 0, other_pay_note: '', deduction: 0, deduction_note: '' };
+
+  money(n: number, currency: string, decimals: number): string {
+    return showMoney(n, currency, decimals);
+  }
+
+  round(n: number, decimals: number): number {
+    return Math.round(n * 10 ** decimals) / 10 ** decimals;
+  }
+
+  loadFinal(e: Employee): void {
+    if (!this.session.can('pay') || !this.leftOn) return;
+    this.api.finalPayProposal(e.id, this.leftOn).subscribe({
+      next: (p) => {
+        this.final.set(p);
+        this.fin = { ...this.fin, leave_days: p.unused_days, leave_pay: p.leave_pay / 10 ** p.decimals };
+      },
+      error: () => this.final.set(null),
+    });
+  }
+
+  settle(e: Employee, p: FinalPayProposal): void {
+    const minor = (v: unknown) => Math.max(0, Math.round((Number(v) || 0) * 10 ** p.decimals));
+    if (!confirm(this.i18n.t('final.sure', { name: e.full_name }))) return;
+    this.api.settleFinalPay(e.id, { left_on: this.leftOn, reason: this.leftReason.trim() || null, leave_pay: minor(this.fin.leave_pay),
+      leave_days: Number(this.fin.leave_days) || 0, notice_pay: minor(this.fin.notice_pay), other_pay: minor(this.fin.other_pay),
+      other_pay_note: this.fin.other_pay_note.trim() || null, deduction: minor(this.fin.deduction),
+      deduction_note: this.fin.deduction_note.trim() || null }).subscribe({
+      next: () => { this.ok(); this.leaving.set(false); this.api.employee(e.id).subscribe((x) => this.e.set(x)); },
       error: (err) => this.fail(err),
     });
   }

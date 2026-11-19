@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, LeaveType, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, LeaveType, PaymentFileLayout, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -72,6 +72,47 @@ import { I18n } from '../core/i18n';
       <label class="check"><input type="checkbox" [(ngModel)]="confirmPayment"><span>{{ i18n.t('roles.confirm_payment') }}</span></label>
       <div><button type="button" class="btn" (click)="saveMoney()">{{ i18n.t('common.save') }}</button></div>
     </section>
+
+    @if (layout(); as l) {
+      <section class="panel">
+        <h2>{{ i18n.t('payfile.title') }}</h2>
+        <p class="muted small">{{ i18n.t('payfile.lead') }}</p>
+        <ol class="list">
+          @for (c of cols; track c; let i = $index) {
+            <li><span class="grow">{{ i18n.t('payfile.col_' + c) }}</span>
+              <button type="button" class="btn ghost small" [disabled]="i === 0" (click)="moveCol(i, -1)" [attr.aria-label]="i18n.t('payfile.up')">↑</button>
+              <button type="button" class="btn ghost small" [disabled]="i === cols.length - 1" (click)="moveCol(i, 1)" [attr.aria-label]="i18n.t('payfile.down')">↓</button>
+              <button type="button" class="btn ghost small" [disabled]="cols.length === 1" (click)="dropCol(i)">{{ i18n.t('common.remove') }}</button></li>
+          }
+        </ol>
+        <div class="row">
+          <select [(ngModel)]="addCol" [attr.aria-label]="i18n.t('payfile.add')">
+            <option value="">{{ i18n.t('payfile.add') }}</option>
+            @for (k of unused(l); track k) { <option [value]="k">{{ i18n.t('payfile.col_' + k) }}</option> }
+          </select>
+          <button type="button" class="btn ghost" [disabled]="!addCol" (click)="cols = [...cols, addCol]; addCol = ''">{{ i18n.t('common.add') }}</button>
+        </div>
+        <div class="row">
+          <label>{{ i18n.t('payfile.delimiter') }}
+            <select [(ngModel)]="delimiter"><option value=",">,</option><option value=";">;</option><option value="|">|</option><option value="\t">{{ i18n.t('payfile.tab') }}</option></select></label>
+          <label class="check"><input type="checkbox" [(ngModel)]="header"><span>{{ i18n.t('payfile.header') }}</span></label>
+        </div>
+        <div><button type="button" class="btn" (click)="saveLayout()">{{ i18n.t('common.save') }}</button></div>
+      </section>
+    }
+
+    @if (journal(); as j) {
+      <section class="panel">
+        <h2>{{ i18n.t('journal.title') }}</h2>
+        <p class="muted small">{{ i18n.t('journal.lead') }}</p>
+        <div class="grid">
+          @for (k of lineKeys(j); track k) {
+            <label>{{ i18n.t('journal.' + k) }}<input [(ngModel)]="accounts[k]" maxlength="40" [placeholder]="i18n.t('journal.code')"></label>
+          }
+        </div>
+        <div><button type="button" class="btn" (click)="saveJournal()">{{ i18n.t('common.save') }}</button></div>
+      </section>
+    }
 
     <section class="panel">
       <h2>{{ i18n.t('custom.title') }}</h2>
@@ -168,6 +209,13 @@ export class SettingsPage implements OnInit {
   nf: CustomFieldInput = this.blankField();
   nfOptions = '';
   newType = '';
+  readonly layout = signal<PaymentFileLayout | null>(null);
+  readonly journal = signal<JournalAccounts | null>(null);
+  cols: string[] = [];
+  addCol = '';
+  delimiter = ',';
+  header = true;
+  accounts: Record<string, string> = {};
   year = new Date().getFullYear();
   holidayDay = '';
   holidayName = '';
@@ -181,7 +229,44 @@ export class SettingsPage implements OnInit {
     this.loadHolidays();
     this.loadFields();
     this.loadRoles();
+    this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
+    this.api.journalAccounts().subscribe({ next: (j) => { this.journal.set(j); this.accounts = { ...j.accounts }; }, error: () => this.journal.set(null) });
     this.api.departments().subscribe((d) => this.departments.set(d.filter((x) => x.is_active)));
+  }
+
+  useLayout(l: PaymentFileLayout): void {
+    this.layout.set(l); this.cols = [...l.columns]; this.delimiter = l.delimiter; this.header = l.header;
+  }
+
+  unused(l: PaymentFileLayout): string[] {
+    return Object.keys(l.available).filter((k) => !this.cols.includes(k));
+  }
+
+  moveCol(i: number, by: number): void {
+    const next = [...this.cols];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    this.cols = next;
+  }
+
+  dropCol(i: number): void {
+    this.cols = this.cols.filter((_, x) => x !== i);
+  }
+
+  saveLayout(): void {
+    this.api.savePaymentFileLayout({ columns: this.cols, delimiter: this.delimiter, header: this.header })
+      .subscribe({ next: (l) => { this.useLayout(l); this.done(); }, error: (e) => this.fail(e) });
+  }
+
+  lineKeys(j: JournalAccounts): string[] {
+    return Object.keys(j.lines);
+  }
+
+  saveJournal(): void {
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(this.accounts)) if (v?.trim()) clean[k] = v.trim();
+    this.api.saveJournalAccounts(clean).subscribe({
+      next: (j) => { this.journal.set(j); this.accounts = { ...j.accounts }; this.done(); }, error: (e) => this.fail(e),
+    });
   }
 
   toggleDay(d: number): void {

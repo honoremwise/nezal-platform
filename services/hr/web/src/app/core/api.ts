@@ -70,6 +70,10 @@ export interface CustomFieldInput { label: string; kind: FieldKind; options: str
   required: boolean; visible_to_employee: boolean; editable_by_employee: boolean; position: number; is_active: boolean }
 export interface CustomField extends CustomFieldInput { id: string }
 export interface CustomValue extends CustomField { value: string | number | boolean | null; can_edit: boolean }
+export interface FinalPayProposal { left_on: string; monthly_salary: number; daily_rate: number; earned_days: number; taken_days: number;
+  unused_days: number; leave_pay: number; currency: string; decimals: number; status: string }
+export interface PaymentFileLayout { columns: string[]; delimiter: string; header: boolean; available: Record<string, string> }
+export interface JournalAccounts { accounts: Record<string, string>; lines: Record<string, string> }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
@@ -558,6 +562,31 @@ export class Api {
   }
   decidePaymentDetails(employeeId: string, decision: 'confirm' | 'reject'): Observable<Employee> {
     return this.http.post<Employee>(`/api/employees/${employeeId}/payment-details/${decision}`, {});
+  }
+  emailPayslips(runId: string): Observable<{ sent: number; without_email: string[] }> {
+    return this.http.post<{ sent: number; without_email: string[] }>(`/api/payroll/runs/${runId}/email-payslips`, {});
+  }
+  correctSlip(slipId: string, data: { kind: 'arrears' | 'recovery'; amount: number; month: string; note: string | null }): Observable<{ component: string; month: string }> {
+    return this.http.post<{ component: string; month: string }>(`/api/payroll/slips/${slipId}/correction`, data);
+  }
+  paymentFileLayout(): Observable<PaymentFileLayout> {
+    return this.http.get<PaymentFileLayout>('/api/settings/payment-file');
+  }
+  savePaymentFileLayout(data: { columns: string[]; delimiter: string; header: boolean }): Observable<PaymentFileLayout> {
+    return this.http.put<PaymentFileLayout>('/api/settings/payment-file', data);
+  }
+  journalAccounts(): Observable<JournalAccounts> {
+    return this.http.get<JournalAccounts>('/api/settings/journal-accounts');
+  }
+  saveJournalAccounts(accounts: Record<string, string>): Observable<JournalAccounts> {
+    return this.http.put<JournalAccounts>('/api/settings/journal-accounts', { accounts });
+  }
+  finalPayProposal(employeeId: string, leftOn: string): Observable<FinalPayProposal> {
+    return this.http.get<FinalPayProposal>(`/api/employees/${employeeId}/final-pay`, { params: { left_on: leftOn } });
+  }
+  settleFinalPay(employeeId: string, data: { left_on: string; reason: string | null; leave_pay: number; leave_days: number; notice_pay: number;
+                 other_pay: number; other_pay_note: string | null; deduction: number; deduction_note: string | null }): Observable<{ month: string }> {
+    return this.http.post<{ month: string }>(`/api/employees/${employeeId}/final-pay`, data);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

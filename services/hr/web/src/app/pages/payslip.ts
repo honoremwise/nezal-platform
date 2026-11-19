@@ -15,6 +15,7 @@ import { Session } from '../core/session';
         <div><p class="eyebrow">{{ i18n.t('payslip.detail') }} | <strong>{{ s.employee }}</strong></p>
           <h1>{{ period(s) }} @if (s.status === 'draft') { <span class="status" data-status="pending">{{ i18n.t('mypay.in_progress') }}</span> }</h1></div>
         <div class="row">@if (!session.canManage()) { <a class="btn ghost" routerLink="/my-pay">{{ i18n.t('nav.my_pay') }}</a> }
+          <a class="btn ghost" [href]="'/api/payslips/' + s.id + '/payslip.pdf'" target="_blank" rel="noopener">{{ i18n.t('payslip.pdf') }}</a>
           <button type="button" class="btn" (click)="print()">{{ i18n.t('payslip.print') }}</button></div>
       </div>
       <article class="payslip-ippis">

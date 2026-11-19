@@ -21,10 +21,12 @@ import { I18n } from '../core/i18n';
             <button type="button" class="btn ghost danger" (click)="remove(r)">{{ i18n.t('common.delete') }}</button>
             <button type="button" class="btn" (click)="approve(r)">{{ i18n.t('payroll.approve') }}</button>
           }
+          @if (r.status !== 'draft') { <button type="button" class="btn ghost" (click)="emailSlips(r)">{{ i18n.t('payroll.email_payslips') }}</button> }
           @if (r.status === 'approved') { <button type="button" class="btn" (click)="paid(r)">{{ i18n.t('payroll.mark_paid') }}</button> }
         </div>
       </div>
       @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+      @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
       @if (without().length) {
         <div class="alert error" role="status">{{ i18n.t('payroll.without_contract') }}
           @for (w of without(); track w.id) { <a [routerLink]="['/employees', w.id]" [queryParams]="{ tab: 'contracts' }">{{ w.name }}</a>@if (!$last) {, } }</div>
@@ -76,7 +78,18 @@ import { I18n } from '../core/i18n';
                       <div class="row-line total"><span>{{ i18n.t('payroll.employer_cost') }}</span><span>{{ money(s.employer_cost) }}</span></div></div>
                   </div>
                   <div class="row"><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('payroll.payslip') }}</a>
+                    <a class="btn ghost small" [href]="'/api/payslips/' + s.id + '/payslip.pdf'" target="_blank" rel="noopener">PDF</a>
                     <a class="btn ghost small" [routerLink]="['/employees', s.employee_id]">{{ i18n.t('payroll.open_employee') }}</a></div>
+                  @if (r.status !== 'draft') {
+                    <div class="row correction"><strong class="small">{{ i18n.t('payroll.correction') }}</strong>
+                      <select [(ngModel)]="fix.kind" [attr.aria-label]="i18n.t('payroll.correction')">
+                        <option value="arrears">{{ i18n.t('payroll.arrears') }}</option><option value="recovery">{{ i18n.t('payroll.recovery') }}</option></select>
+                      <input type="number" min="0" class="amount" [(ngModel)]="fix.amount" [placeholder]="r.pay_group.currency" [attr.aria-label]="i18n.t('charges.amount')">
+                      <input type="month" [(ngModel)]="fix.month" [attr.aria-label]="i18n.t('payroll.in_month')">
+                      <input class="grow" [(ngModel)]="fix.note" maxlength="200" [placeholder]="i18n.t('payroll.correction_note')">
+                      <button type="button" class="btn ghost small" [disabled]="!fix.amount || !fix.month" (click)="correct(s)">{{ i18n.t('common.save') }}</button></div>
+                    <p class="muted small">{{ i18n.t('payroll.correction_hint') }}</p>
+                  }
                 </td></tr>
               }
             } @empty { <tr><td colspan="10" class="muted">{{ i18n.t('payroll.no_slips') }}</td></tr> }
@@ -102,8 +115,11 @@ import { I18n } from '../core/i18n';
           <ul class="list">
             <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/declaration.csv'">{{ i18n.t(r.pay_group.country === 'US' ? 'payroll.declaration_csv_us' : 'payroll.declaration_csv') }}</a><small class="muted">CSV</small></li>
             @if (r.status !== 'draft') {
-              <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payments.csv'">{{ i18n.t('payroll.payments_csv') }}</a><small class="muted">CSV</small></li>
+              <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payment-file.csv'">{{ i18n.t('payroll.payment_file') }}</a><small class="muted">CSV</small></li>
+              <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payment-file.csv?channel=bank'">{{ i18n.t('payroll.payment_file_bank') }}</a><small class="muted">CSV</small></li>
+              <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payment-file.csv?channel=momo'">{{ i18n.t('payroll.payment_file_momo') }}</a><small class="muted">CSV</small></li>
             }
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/journal.csv'">{{ i18n.t('payroll.journal') }}</a><small class="muted">CSV</small></li>
           </ul>
           <p class="muted small">{{ i18n.t('reports.private') }}</p>
         </section>
@@ -119,6 +135,8 @@ export class PayrollRunPage implements OnInit {
   readonly run = signal<PayrollRun | null>(null);
   readonly without = signal<{ id: string; name: string }[]>([]);
   readonly error = signal('');
+  readonly notice = signal('');
+  fix = { kind: 'arrears' as 'arrears' | 'recovery', amount: null as number | null, month: '', note: '' };
   readonly show = showDate;
   hours: Record<string, number> = {};
 
@@ -181,6 +199,22 @@ export class PayrollRunPage implements OnInit {
   }
 
   readonly open = signal<Set<string>>(new Set());
+
+  emailSlips(r: PayrollRun): void {
+    this.api.emailPayslips(r.id).subscribe({
+      next: (x) => { this.error.set(''); this.notice.set(this.i18n.t('payroll.emailed', { n: x.sent }) + (x.without_email.length
+        ? ' ' + this.i18n.t('payroll.no_email', { names: x.without_email.join(', ') }) : '')); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  correct(s: Payslip): void {
+    const amount = Math.round(Number(this.fix.amount) * 10 ** this.places());
+    this.api.correctSlip(s.id, { kind: this.fix.kind, amount, month: this.fix.month, note: this.fix.note.trim() || null }).subscribe({
+      next: (x) => { this.error.set(''); this.notice.set(this.i18n.t('payroll.corrected', { month: x.month })); this.fix = { ...this.fix, amount: null, note: '' }; },
+      error: (e) => this.fail(e),
+    });
+  }
 
   flip(id: string): void {
     const next = new Set(this.open());
