@@ -91,9 +91,9 @@ function blankContract(): ContractInput {
               @if (session.can('pay') && final(); as fp) {
                 <h3>{{ i18n.t('final.title') }}</h3>
                 <p class="muted small">{{ i18n.t('final.leave_hint', { earned: fp.earned_days, taken: fp.taken_days, unused: fp.unused_days,
-                  rate: money(fp.daily_rate, fp.currency, fp.decimals) }) }}</p>
+                  rate: moneyIn(fp.daily_rate, fp.currency, fp.decimals) }) }}</p>
                 <div class="grid">
-                  <label>{{ i18n.t('final.leave_days') }}<input type="number" min="0" step="0.5" [(ngModel)]="fin.leave_days" (ngModelChange)="fin.leave_pay = round(fin.leave_days * fp.daily_rate / 10 ** fp.decimals, fp.decimals)"></label>
+                  <label>{{ i18n.t('final.leave_days') }}<input type="number" min="0" step="0.5" [(ngModel)]="fin.leave_days" (ngModelChange)="leaveDays(fp)"></label>
                   <label>{{ i18n.t('final.leave_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.leave_pay"></label>
                   <label>{{ i18n.t('final.notice_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.notice_pay"></label>
                   <label>{{ i18n.t('final.other_pay') }} ({{ fp.currency }})<input type="number" min="0" [(ngModel)]="fin.other_pay"></label>
@@ -429,12 +429,13 @@ export class EmployeePage implements OnInit {
   readonly final = signal<FinalPayProposal | null>(null);
   fin = { leave_days: 0, leave_pay: 0, notice_pay: 0, other_pay: 0, other_pay_note: '', deduction: 0, deduction_note: '' };
 
-  money(n: number, currency: string, decimals: number): string {
+  moneyIn(n: number, currency: string, decimals: number): string {
     return showMoney(n, currency, decimals);
   }
 
-  round(n: number, decimals: number): number {
-    return Math.round(n * 10 ** decimals) / 10 ** decimals;
+  leaveDays(p: FinalPayProposal): void {
+    const unit = 10 ** p.decimals;
+    this.fin.leave_pay = Math.round((Number(this.fin.leave_days) || 0) * p.daily_rate) / unit;
   }
 
   loadFinal(e: Employee): void {

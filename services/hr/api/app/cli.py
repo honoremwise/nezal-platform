@@ -4,6 +4,10 @@ Daily email reminders (docker compose runs this every few hours; each reminder g
 
     docker compose exec hr-api python -m app.cli send-reminders
 
+Erase former staff whose retention time is up (each company sets the years; also run every few hours):
+
+    docker compose exec hr-api python -m app.cli retention
+
 Demo employees for the demo companies (local machine only; run the account service's seed-demo first):
 
     docker compose exec hr-api python -m app.cli seed-demo
@@ -20,12 +24,19 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="employees, contracts and departments for the demo companies")
     commands.add_parser("send-reminders", help="the daily email reminders, for every company (safe to run often)")
+    commands.add_parser("retention", help="erase former staff whose retention time is up, for every company (safe to run often)")
     args = parser.parse_args(argv)
     if args.command == "send-reminders":
         from . import reminders
 
         sent = reminders.run()
         print(f"Reminders queued: {sum(sent.values())} for {len(sent)} companies")
+        return 0
+    if args.command == "retention":
+        from .routes.privacy import run_retention
+
+        done = run_retention()
+        print(f"Former staff erased: {sum(done.values())} in {len(done)} companies")
         return 0
     if args.command == "seed-demo":
         domain = get_settings().base_domain

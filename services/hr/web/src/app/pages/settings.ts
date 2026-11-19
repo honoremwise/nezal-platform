@@ -90,7 +90,7 @@ import { I18n } from '../core/i18n';
             <option value="">{{ i18n.t('payfile.add') }}</option>
             @for (k of unused(l); track k) { <option [value]="k">{{ i18n.t('payfile.col_' + k) }}</option> }
           </select>
-          <button type="button" class="btn ghost" [disabled]="!addCol" (click)="cols = [...cols, addCol]; addCol = ''">{{ i18n.t('common.add') }}</button>
+          <button type="button" class="btn ghost" [disabled]="!addCol" (click)="addColumn()">{{ i18n.t('common.add') }}</button>
         </div>
         <div class="row">
           <label>{{ i18n.t('payfile.delimiter') }}
@@ -246,6 +246,11 @@ export class SettingsPage implements OnInit {
     const next = [...this.cols];
     [next[i], next[i + by]] = [next[i + by], next[i]];
     this.cols = next;
+  }
+
+  addColumn(): void {
+    if (this.addCol) this.cols = [...this.cols, this.addCol];
+    this.addCol = '';
   }
 
   dropCol(i: number): void {

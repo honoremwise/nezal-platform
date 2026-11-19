@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import notify
+from ..audit import viewed
 from ..auth import Person, current_person, manager
 from ..models import Business, Contract, Employee, PayChange, PayChangeStep, Position
 from .api import clean, my_employee, problem, tenant_db, today, who
@@ -236,6 +237,7 @@ def pay_history(employee_id: uuid.UUID, person: Person = Depends(current_person)
     e = db.scalar(select(Employee).where(Employee.id == employee_id, Employee.org_id == person.org_id))
     if e is None or _relation(db, person, e) is None:
         raise problem(404, "not_found")
+    viewed(db, person, e.id, "pay_history")
     g = pay_group_of(db, e)
     reasons = {c.contract_id: c for c in db.scalars(select(PayChange).where(PayChange.employee_id == e.id, PayChange.contract_id.is_not(None)))}
     rows, previous = [], None

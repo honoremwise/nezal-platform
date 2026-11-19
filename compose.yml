@@ -162,7 +162,7 @@ services:
       HR_IDENTITY_INTERNAL_URL: http://identity:8000
       HR_SMTP_HOST: mailpit
       HR_SMTP_PORT: "1025"
-    command: ["sh", "-c", "while true; do if python -m app.cli send-reminders; then sleep 10800; else sleep 300; fi; done"]
+    command: ["sh", "-c", "while true; do if python -m app.cli send-reminders && python -m app.cli retention; then sleep 10800; else sleep 300; fi; done"]
     depends_on:
       hr-api:
         condition: service_started

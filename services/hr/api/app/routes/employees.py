@@ -57,6 +57,7 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
         "manager_id": str(e.manager_id) if e.manager_id else None, "manager": e.manager.full_name if e.manager else None,
         "hire_date": e.hire_date.isoformat(), "status": e.status,
         "left_on": e.left_on.isoformat() if e.left_on else None, "left_reason": e.left_reason,
+        "anonymised_at": e.anonymised_at.isoformat() if e.anonymised_at else None,
     }
     g = pay_group_of(db, e)
     country = g.country if g else "RW"
@@ -302,6 +303,8 @@ def decide_payment_details(employee_id: uuid.UUID, decision: Literal["confirm", 
 def update_employee(employee_id: uuid.UUID, data: EmployeeIn, person: Person = Depends(manager),
                     db: Session = Depends(tenant_db)):
     employee = get_employee(db, person, employee_id)
+    if employee.anonymised_at is not None:
+        raise problem(409, "already_erased")  # nothing comes back to an erased record
     _apply(db, person, employee, data)
     try:
         db.commit()
@@ -368,6 +371,7 @@ class ContractIn(BaseModel):
 @router.get("/employees/{employee_id}/contracts")
 def list_contracts(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     employee = get_employee(db, person, employee_id)
+    viewed(db, person, employee.id, "contracts")
     rows = db.scalars(select(Contract).where(Contract.employee_id == employee.id).order_by(Contract.start_date.desc()))
     return [contract_out(c) for c in rows]
 

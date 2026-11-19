@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..audit import viewed
 from ..auth import Person, current_person, manager
 from ..models import Checklist, ChecklistItem, Document, Employee, Task, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
@@ -135,6 +136,7 @@ def _document(db: Session, person: Person, document_id: uuid.UUID) -> Document:
 @router.get("/documents/{document_id}")
 def download_document(document_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     d = _document(db, person, document_id)
+    viewed(db, person, d.employee_id, "document")
     return Response(d.data, media_type=d.content_type, headers={
         "Content-Disposition": f'attachment; filename="{d.filename}"', "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store"})

@@ -82,6 +82,7 @@ class Business(Base):
     __tablename__ = "businesses"
     __table_args__ = (
         CheckConstraint("annual_leave_days >= 0 AND annual_leave_days <= 60", name="annual_leave_range"),
+        CheckConstraint("retention_years IS NULL OR (retention_years >= 1 AND retention_years <= 50)", name="retention_range"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -104,6 +105,8 @@ class Business(Base):
     journal_accounts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
     pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
+    # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
+    retention_years: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -163,6 +166,8 @@ class Employee(Base):
     # Values of the company's own fields (CustomField), by field id.
     custom_fields: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     left_reason: Mapped[str | None] = mapped_column(String(200))
+    # When the identity of this former employee was erased (pay amounts are kept, without the person).
+    anonymised_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     emergency_name: Mapped[str | None] = mapped_column(String(120))
     emergency_phone: Mapped[str | None] = mapped_column(String(32))
     bank_name: Mapped[str | None] = mapped_column(String(80))
