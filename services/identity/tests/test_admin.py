@@ -69,7 +69,7 @@ def test_the_owner_accepts_and_lands_on_their_applications(client, db):
         follow_redirects=False,
     )
     assert done.headers["location"] == "/home"
-    home = client.get("/home").text
+    home = client.get("/home?stay=1").text
     assert "pos.kasha.localhost" in home
 
     owner = db.scalar(select(User).where(User.email == "aline@kasha.rw"))

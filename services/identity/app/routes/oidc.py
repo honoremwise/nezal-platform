@@ -34,6 +34,9 @@ def _redirect_pattern(template: str) -> re.Pattern:
     return re.compile(f"^{pattern}$")
 
 
+LAST_APP_COOKIE = "nezal_last_app"
+
+
 def match_redirect(client: OAuthClient, redirect_uri: str) -> str | None:
     """The business short name inside an allowed redirect address, or None."""
     found = _redirect_pattern(client.redirect_uri_template).match(redirect_uri or "")
@@ -151,7 +154,11 @@ def authorize(
         )
     )
     db.commit()
-    return _back_to_client(redirect_uri, code=code, state=state)
+    response = _back_to_client(redirect_uri, code=code, state=state)
+    # Remembered so the next sign-in goes straight back into this application.
+    response.set_cookie(LAST_APP_COOKIE, client.application_code, max_age=365 * 24 * 3600, httponly=True,
+                        samesite="lax", secure=get_settings().cookie_secure, path="/")
+    return response
 
 
 def _token_error(error: str, status: int = 400) -> JSONResponse:

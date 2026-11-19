@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .. import billing, i18n, mailer
 from ..config import get_settings
 from ..db import get_db
+from .. import catalog
 from ..models import (
     Invoice,
     LoginChallenge,
@@ -402,10 +403,17 @@ def home(request: Request, db: Session = Depends(get_db)):
                     "due": billing.show_date(invoice.due_at),
                     "lock": billing.show_date(invoice.lock_at(get_settings().grace_days)),
                     "overdue": invoice.due_at <= utcnow()}
-    # Staff with a single application go straight into it (?stay=1 shows this page).
-    if (membership is not None and membership.role == "member" and len(tiles) == 1 and bill is None
-            and not request.query_params.get("stay")):
-        return redirect(tiles[0]["url"])
+    # Everyone goes straight into an application (the applications switch between themselves):
+    # the one used last, else one they were given rather than one everyone has. ?stay=1 shows this
+    # page (the "My Nezal account" button); an open invoice for owners and administrators shows it too.
+    if membership is not None and tiles and bill is None and not request.query_params.get("stay"):
+        from .oidc import LAST_APP_COOKIE
+
+        last = request.cookies.get(LAST_APP_COOKIE)
+        given = [t for t in tiles if t["code"] in membership.application_codes and t["code"] not in catalog.SELF_SERVICE]
+        others = [t for t in tiles if t["code"] not in catalog.SELF_SERVICE]
+        chosen = next((t for t in tiles if t["code"] == last), None) or (given or others or tiles)[0]
+        return redirect(chosen["url"])
     return render(request, "home.html", user=session.user, membership=membership,
                   many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended, locked=locked,
                   bill=bill)

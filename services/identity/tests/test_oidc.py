@@ -197,5 +197,5 @@ def test_userinfo_needs_a_valid_token(client):
 
 def test_home_shows_the_subscribed_applications(client, db):
     signed_in(client, db, apps=("pos", "hr"))
-    page = client.get("/home").text
+    page = client.get("/home?stay=1").text
     assert "pos.umucyo-pharmacy.localhost" in page and "hr.umucyo-pharmacy.localhost" in page

@@ -72,7 +72,7 @@ def test_the_whole_timeline(client, db):
     # The owner sees why.
     sign_in(client)
     enter_code(client)
-    home = client.get("/home").text
+    home = client.get("/home?stay=1").text
     assert "paused because an invoice is unpaid" in home and "pos.umucyo-pharmacy" not in home
 
     # A super admin confirms the payment: unlocked, trial over, next payment a month later.

@@ -20,7 +20,7 @@ def signed_in_as(client, db, email, role="owner", org="Umucyo Pharmacy", apps=("
 
 def test_owner_invites_a_cashier_who_joins(client, db):
     signed_in_as(client, db, "boss@umucyo.rw")
-    assert "Team" in client.get("/home").text
+    assert "Team" in client.get("/home?stay=1").text
     form = csrf_of(client, "/team")
     sent = client.post("/team/invite", data={"csrf": form, "full_name": "Eric Cashier", "email": "Eric@Umucyo.rw",
                                              "role": "member", "applications": ["pos"]}, follow_redirects=False)
@@ -140,3 +140,14 @@ def test_staff_can_manage_one_application(client, db):
                                    client_id="hr-web", app_role=target.app_role("hr"))
     assert tokens.read_access_token(token)["app_role"] == "manager"
     assert "Nezal HR (manager)" in client.get("/team").text or "manager" in client.get("/team").text
+
+
+def test_signing_in_goes_straight_into_an_application(client, db):
+    from app.routes.oidc import LAST_APP_COOKIE
+
+    signed_in_as(client, db, "owner9@umucyo.rw", apps=("pos", "hr"))
+    # Not the self-service one everybody has: the business application.
+    assert "pos.umucyo-pharmacy." in client.get("/home", follow_redirects=False).headers["location"]
+    client.cookies.set(LAST_APP_COOKIE, "hr", domain="account.localhost")
+    assert "hr.umucyo-pharmacy." in client.get("/home", follow_redirects=False).headers["location"]
+    assert client.get("/home?stay=1").status_code == 200  # "My Nezal account" still shows the account page

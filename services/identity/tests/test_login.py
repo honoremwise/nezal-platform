@@ -38,7 +38,7 @@ def test_password_then_emailed_code_signs_in(client, db):
 
     done = enter_code(client)
     assert done.status_code == 303 and done.headers["location"] == "/home"
-    assert "Umucyo Pharmacy" in client.get("/home").text
+    assert "Umucyo Pharmacy" in client.get("/home?stay=1").text
 
 
 def test_the_stored_code_is_a_hash_not_the_code(client, db):
@@ -98,7 +98,7 @@ def test_trusted_device_skips_the_code_next_time(client, db):
     make_user(db)
     sign_in(client)
     enter_code(client, trust="on")
-    token = csrf_of(client, "/home")
+    token = csrf_of(client, "/home?stay=1")
     client.post("/logout", data={"csrf": token})
     mailer.OUTBOX.clear()
 
@@ -112,7 +112,7 @@ def test_sign_out_ends_the_session_on_the_server(client, db):
     sign_in(client)
     enter_code(client)
     cookie = client.cookies.get(SESSION_COOKIE)
-    token = csrf_of(client, "/home")
+    token = csrf_of(client, "/home?stay=1")
     out = client.post("/logout", data={"csrf": token}, follow_redirects=False)
     assert out.headers["location"] == "/login?notice=signed_out"
     assert db.scalar(select(UserSession)).revoked_at is not None
@@ -141,4 +141,4 @@ def test_choosing_between_businesses(client, db):
         "/choose-organization", data={"organization_id": str(mine), "csrf": token}, follow_redirects=False
     )
     assert chosen.headers["location"] == "/home"
-    assert "Inzozi Cafe" in client.get("/home").text
+    assert "Inzozi Cafe" in client.get("/home?stay=1").text
