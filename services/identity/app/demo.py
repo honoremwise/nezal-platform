@@ -106,15 +106,21 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
     return password, rows
 
 
-DEMO_SCALE = "Demo scale (not official)"
+DEMO_SCALE = "Salary scale"
+OLD_DEMO_SCALES = ("Demo scale (not official)",)
 DEMO_LEVELS = [("1", 400), ("2", 560), ("3", 760), ("4", 1000), ("5", 1300), ("6", 1700)]
 
 
 def _demo_scale(db: Session) -> None:
-    """A made-up salary scale for trying positions; the real ones are typed in by a super admin."""
+    """A made-up salary scale for trying positions; the real ones are typed in by a super admin. The name stays
+    plain (it shows on HR's screens); the note in the admin console says the numbers are made up."""
+    old = db.scalar(select(SalaryScale).where(SalaryScale.country == "RW", SalaryScale.name.in_(OLD_DEMO_SCALES)))
+    if old is not None and not db.scalar(select(SalaryScale.id).where(SalaryScale.country == "RW", SalaryScale.name == DEMO_SCALE)):
+        old.name = DEMO_SCALE  # seeded before under a name that confused people
+        return
     if db.scalar(select(SalaryScale.id).where(SalaryScale.country == "RW", SalaryScale.name == DEMO_SCALE)):
         return
     scale = SalaryScale(country="RW", name=DEMO_SCALE, index_value=300, updated_by="demo seeder",
-                        note="Made-up numbers for local testing only.")
+                        note="Demo: made-up numbers for local testing only. Replace them with the real scale.")
     scale.levels = [ScaleLevel(level=level, index=index, position=i) for i, (level, index) in enumerate(DEMO_LEVELS)]
     db.add(scale)
