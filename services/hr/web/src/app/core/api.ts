@@ -104,6 +104,25 @@ export interface ApplicationInput {
 export interface PublicJob { id: string; title: string; department: string | null; location: string | null; kind: ContractKind;
   description: string; closes_on: string | null }
 
+export interface Goal { id: string; employee_id: string; employee: string; title: string; description: string | null;
+  due_date: string | null; progress: number; status: 'open' | 'done' | 'dropped'; user_name: string; overdue: boolean }
+export interface GoalInput { title: string; description: string | null; due_date: string | null; progress: number; status: string }
+export interface Cycle { id: string; name: string; questions: string[]; due_date: string | null; status: 'open' | 'closed'; created_at: string;
+  reviews?: { id: string; employee_id: string; employee: string; self_done: boolean; manager_done: boolean; manager_rating: number | null }[] }
+export interface Review { id: string; cycle: string; cycle_id: string; status: 'open' | 'closed'; due_date: string | null; questions: string[];
+  employee_id: string; employee: string; relation: 'self' | 'manager' | 'hr'; self_answers: string[] | null; self_rating: number | null;
+  self_done: boolean; manager_answers: string[] | null; manager_rating: number | null; manager_done: boolean; manager_name: string | null }
+export interface Course { id: string; name: string; description: string | null; valid_months: number | null; is_active: boolean }
+export interface Training { id: string; employee_id: string; employee: string; course_id: string; course: string; completed_on: string;
+  expires_on: string | null; note: string | null; expired: boolean; expiring: boolean }
+export interface Asset { id: string; name: string; category: string | null; serial: string | null; value: number | null;
+  purchased_on: string | null; status: 'available' | 'assigned' | 'retired'; employee_id: string | null; employee: string | null;
+  note: string | null; events?: { kind: string; employee: string | null; on: string; note: string | null; user_name: string }[] }
+export interface Announcement { id: string; title: string; body: string; pinned: boolean; user_name: string; created_at: string }
+export interface Survey { id: string; question: string; status: 'open' | 'closed'; created_at: string; answered: boolean;
+  responses?: number; score?: number; average?: number; spread?: number[]; comments?: string[] }
+export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
+
 export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
 export interface EmployeeDocument {
   id: string; employee_id: string; name: string; kind: DocumentKind; filename: string; size: number;
@@ -314,6 +333,97 @@ export class Api {
   }
   apply(jobId: string, data: ApplicationInput): Observable<{ ok: boolean }> {
     return this.http.post<{ ok: boolean }>(`/api/public/jobs/${jobId}/apply`, data);
+  }
+
+  myTeam(): Observable<{ id: string; name: string; job_title: string | null }[]> {
+    return this.http.get<{ id: string; name: string; job_title: string | null }[]>('/api/me/team');
+  }
+  goals(employeeId: string): Observable<Goal[]> {
+    return this.http.get<Goal[]>(`/api/employees/${employeeId}/goals`);
+  }
+  addGoal(employeeId: string, data: GoalInput): Observable<Goal> {
+    return this.http.post<Goal>(`/api/employees/${employeeId}/goals`, data);
+  }
+  saveGoal(id: string, data: GoalInput): Observable<Goal> {
+    return this.http.put<Goal>(`/api/goals/${id}`, data);
+  }
+  cycles(): Observable<Cycle[]> {
+    return this.http.get<Cycle[]>('/api/reviews/cycles');
+  }
+  cycle(id: string): Observable<Cycle> {
+    return this.http.get<Cycle>(`/api/reviews/cycles/${id}`);
+  }
+  startCycle(data: { name: string; questions: string[]; due_date: string | null }): Observable<Cycle> {
+    return this.http.post<Cycle>('/api/reviews/cycles', data);
+  }
+  closeCycle(id: string): Observable<Cycle> {
+    return this.http.post<Cycle>(`/api/reviews/cycles/${id}/close`, {});
+  }
+  reviews(employeeId: string): Observable<Review[]> {
+    return this.http.get<Review[]>(`/api/employees/${employeeId}/reviews`);
+  }
+  answerReview(id: string, data: { answers: string[]; rating: number; submit: boolean }): Observable<Review> {
+    return this.http.put<Review>(`/api/reviews/${id}`, data);
+  }
+  courses(): Observable<Course[]> {
+    return this.http.get<Course[]>('/api/courses');
+  }
+  createCourse(data: Omit<Course, 'id'>): Observable<Course> {
+    return this.http.post<Course>('/api/courses', data);
+  }
+  saveCourse(id: string, data: Omit<Course, 'id'>): Observable<Course> {
+    return this.http.put<Course>(`/api/courses/${id}`, data);
+  }
+  trainings(employeeId: string): Observable<Training[]> {
+    return this.http.get<Training[]>(`/api/employees/${employeeId}/trainings`);
+  }
+  addTraining(employeeId: string, data: { course_id: string; completed_on: string; note: string | null }): Observable<Training> {
+    return this.http.post<Training>(`/api/employees/${employeeId}/trainings`, data);
+  }
+  expiringTrainings(): Observable<Training[]> {
+    return this.http.get<Training[]>('/api/trainings/expiring');
+  }
+  assets(filter: { status?: string; employee_id?: string }): Observable<Asset[]> {
+    let params = new HttpParams();
+    if (filter.status) params = params.set('status', filter.status);
+    if (filter.employee_id) params = params.set('employee_id', filter.employee_id);
+    return this.http.get<Asset[]>('/api/assets', { params });
+  }
+  asset(id: string): Observable<Asset> {
+    return this.http.get<Asset>(`/api/assets/${id}`);
+  }
+  createAsset(data: Partial<Asset>): Observable<Asset> {
+    return this.http.post<Asset>('/api/assets', data);
+  }
+  saveAsset(id: string, data: Partial<Asset>): Observable<Asset> {
+    return this.http.put<Asset>(`/api/assets/${id}`, data);
+  }
+  moveAsset(id: string, data: { action: 'assign' | 'return' | 'retire'; employee_id?: string | null; note?: string | null }): Observable<Asset> {
+    return this.http.post<Asset>(`/api/assets/${id}/move`, data);
+  }
+  announcements(): Observable<Announcement[]> {
+    return this.http.get<Announcement[]>('/api/announcements');
+  }
+  postAnnouncement(data: { title: string; body: string; pinned: boolean }): Observable<Announcement> {
+    return this.http.post<Announcement>('/api/announcements', data);
+  }
+  deleteAnnouncement(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/announcements/${id}`);
+  }
+  surveys(): Observable<Survey[]> {
+    return this.http.get<Survey[]>('/api/surveys');
+  }
+  startSurvey(question: string | null): Observable<Survey> {
+    return this.http.post<Survey>('/api/surveys', question ? { question } : {});
+  }
+  closeSurvey(id: string): Observable<Survey> {
+    return this.http.post<Survey>(`/api/surveys/${id}/close`, {});
+  }
+  answerSurvey(id: string, score: number, comment: string | null): Observable<unknown> {
+    return this.http.post(`/api/surveys/${id}/answer`, { score, comment });
+  }
+  turnover(year: number): Observable<Turnover> {
+    return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });
   }
 
   sheet(day: string): Observable<Sheet> {
