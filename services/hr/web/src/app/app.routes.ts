@@ -10,6 +10,9 @@ import { SettingsPage } from './pages/settings';
 import { People } from './pages/people';
 import { Tasks } from './pages/tasks';
 import { Checklists } from './pages/checklists';
+import { Jobs } from './pages/jobs';
+import { JobPage } from './pages/job';
+import { Careers } from './pages/careers';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -22,5 +25,8 @@ export const routes: Routes = [
   { path: 'people', component: People },
   { path: 'tasks', component: Tasks, canActivate: [managersOnly] },
   { path: 'checklists', component: Checklists, canActivate: [managersOnly] },
+  { path: 'jobs', component: Jobs, canActivate: [managersOnly] },
+  { path: 'jobs/:id', component: JobPage, canActivate: [managersOnly] },
+  { path: 'careers', component: Careers },
   { path: '**', redirectTo: '' },
 ];

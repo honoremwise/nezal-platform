@@ -81,6 +81,29 @@ export interface Person {
   id: string; name: string; job_title: string | null; department: string | null; phone: string | null; email: string | null;
   manager_id: string | null; manager: string | null; hire_date: string; birthday: string | null;
 }
+export type Stage = 'new' | 'screening' | 'interview' | 'offer' | 'hired' | 'rejected';
+export interface Job {
+  id: string; title: string; department_id: string | null; department: string | null; location: string | null;
+  kind: ContractKind; description: string; openings: number; closes_on: string | null; status: 'draft' | 'open' | 'closed';
+  created_at: string; applicants: Partial<Record<Stage, number>>;
+}
+export interface JobInput {
+  title: string; department_id: string | null; location: string | null; kind: ContractKind; description: string;
+  openings: number; closes_on: string | null; status: 'draft' | 'open' | 'closed';
+}
+export interface Applicant {
+  id: string; job_id: string; job: string; first_name: string; last_name: string; name: string; email: string;
+  phone: string | null; message: string | null; source: 'careers' | 'manual'; stage: Stage; rating: number; has_cv: boolean;
+  cv_filename: string | null; employee_id: string | null; created_at: string;
+  notes?: { text: string; user_name: string; created_at: string }[];
+}
+export interface ApplicationInput {
+  first_name: string; last_name: string; email: string; phone: string | null; message: string | null;
+  cv_filename: string | null; cv_base64: string | null; website?: string | null;
+}
+export interface PublicJob { id: string; title: string; department: string | null; location: string | null; kind: ContractKind;
+  description: string; closes_on: string | null }
+
 export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
 export interface EmployeeDocument {
   id: string; employee_id: string; name: string; kind: DocumentKind; filename: string; size: number;
@@ -260,6 +283,37 @@ export class Api {
   }
   deleteTask(id: string): Observable<void> {
     return this.http.delete<void>(`/api/tasks/${id}`);
+  }
+
+  jobs(): Observable<Job[]> {
+    return this.http.get<Job[]>('/api/jobs');
+  }
+  createJob(data: JobInput): Observable<Job> {
+    return this.http.post<Job>('/api/jobs', data);
+  }
+  saveJob(id: string, data: JobInput): Observable<Job> {
+    return this.http.put<Job>(`/api/jobs/${id}`, data);
+  }
+  applicants(jobId: string): Observable<Applicant[]> {
+    return this.http.get<Applicant[]>(`/api/jobs/${jobId}/applicants`);
+  }
+  addApplicant(jobId: string, data: ApplicationInput): Observable<Applicant> {
+    return this.http.post<Applicant>(`/api/jobs/${jobId}/applicants`, data);
+  }
+  applicant(id: string): Observable<Applicant> {
+    return this.http.get<Applicant>(`/api/applicants/${id}`);
+  }
+  moveApplicant(id: string, data: { stage?: Stage | null; rating?: number | null; note?: string | null }): Observable<Applicant> {
+    return this.http.post<Applicant>(`/api/applicants/${id}`, data);
+  }
+  hire(id: string, data: { hire_date: string; job_title: string | null; checklist_id: string | null }): Observable<{ employee_id: string }> {
+    return this.http.post<{ employee_id: string }>(`/api/applicants/${id}/hire`, data);
+  }
+  publicJobs(): Observable<{ business: string; jobs: PublicJob[] }> {
+    return this.http.get<{ business: string; jobs: PublicJob[] }>('/api/public/jobs');
+  }
+  apply(jobId: string, data: ApplicationInput): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`/api/public/jobs/${jobId}/apply`, data);
   }
 
   sheet(day: string): Observable<Sheet> {

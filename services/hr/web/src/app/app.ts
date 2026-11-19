@@ -7,6 +7,9 @@ import { Session } from './core/session';
   selector: 'hr-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
+    @if (isPublic) {
+      <router-outlet />
+    } @else {
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal HR'">
         <div class="brand">
@@ -40,6 +43,9 @@ import { Session } from './core/session';
         @if (session.canManage()) {
         <a routerLink="/tasks" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span>{{ i18n.t('nav.tasks') }}
+        </a>
+        <a routerLink="/jobs" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg></span>{{ i18n.t('nav.jobs') }}
         </a>
         <a routerLink="/attendance" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>{{ i18n.t('nav.attendance') }}
@@ -83,14 +89,18 @@ import { Session } from './core/session';
         </main>
       </div>
     </div>
+    }
   `,
 })
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
 
+  /** The careers page is public: no sign-in, no menu. */
+  readonly isPublic = window.location.pathname.startsWith('/careers');
+
   ngOnInit(): void {
-    this.session.load();
+    if (!this.isPublic) this.session.load();
   }
 
   initials(name: string): string {

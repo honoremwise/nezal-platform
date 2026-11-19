@@ -261,3 +261,15 @@ form h3:first-of-type { margin-top: 0; }
 .org-card { display: inline-flex; flex-direction: column; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; min-width: 180px; }
 .org-card small { color: var(--muted); }
 .done { text-decoration: line-through; color: var(--muted); }
+.board { display: grid; grid-template-columns: repeat(6, minmax(160px, 1fr)); gap: 10px; overflow-x: auto; margin-bottom: 16px; }
+.column { background: #EEF1F6; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.column h3 { margin: 2px 4px 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.column .card { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px; font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.column .card.on { border-color: var(--navy); box-shadow: 0 0 0 2px #C7D2FE; }
+blockquote { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--line); color: var(--text); white-space: pre-wrap; }
+.span-all { grid-column: 1 / -1; }
+textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
+.careers { max-width: 860px; margin: 0 auto; padding: 32px 16px; }
+.careers header { margin-bottom: 18px; }
+.pre { white-space: pre-wrap; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
