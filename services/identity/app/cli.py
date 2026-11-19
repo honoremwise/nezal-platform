@@ -12,6 +12,10 @@ Run billing (invoices, overdue reminders, locking). The identity-billing service
 
     docker compose exec identity python -m app.cli run-billing
     docker compose exec identity python -m app.cli run-billing --today 2026-12-20
+
+Demo companies and people for a local machine (refused unless the domain is localhost):
+
+    docker compose exec identity python -m app.cli seed-demo
 """
 
 import argparse
@@ -60,7 +64,31 @@ def main(argv: list[str] | None = None) -> int:
     admin.add_argument("full_name")
     billing = commands.add_parser("run-billing", help="issue invoices, send reminders, lock unpaid companies")
     billing.add_argument("--today", type=date.fromisoformat, help="pretend it is this day (YYYY-MM-DD), at noon")
+    demo = commands.add_parser("seed-demo", help="demo companies and people, for a local machine only")
+    demo.add_argument("--password", help="password for every demo account (default: a new random one)")
     args = parser.parse_args(argv)
+    if args.command == "seed-demo":
+        from . import demo as demo_data
+
+        if get_settings().base_domain not in ("localhost", "nezal.localhost") and not get_settings().base_domain.endswith(".localhost"):
+            print("Refused: demo accounts are only for a local machine (IDENTITY_BASE_DOMAIN must be localhost).")
+            return 1
+        if args.password is not None and len(args.password) < get_settings().min_password_length:
+            print(f"Refused: the password needs at least {get_settings().min_password_length} characters.")
+            return 1
+        with SessionLocal() as db:
+            password, rows = demo_data.seed(db, args.password)
+        width = max(len(r[2]) for r in rows)
+        print(f"Demo ready. Password for every account below: {password}")
+        print("Sign in at " + get_settings().public_url + "/login (the sign-in code arrives in Mailpit).\n")
+        current = None
+        for company, label, address, apps in rows:
+            if company != current:
+                print(f"\n{company}  [{apps}]")
+                current = company
+            print(f"  {address.ljust(width)}  {label}")
+        print("\nThen add the HR demo staff:  docker compose exec hr-api python -m app.cli seed-demo")
+        return 0
     if args.command == "run-billing":
         from . import billing as billing_rules
 

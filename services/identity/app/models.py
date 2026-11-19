@@ -1,11 +1,12 @@
 """Identity data: people, the businesses (tenants) they belong to, and their sign-in state."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -466,3 +468,34 @@ class InvoiceLine(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
+
+
+class PayrollRateSet(Base):
+    """Payroll rates set by Nezal super admins, from a date (PAYE bands and RSSB contributions).
+
+    The HR application reads them; each payslip keeps a copy of the rates it was worked out with.
+    Rates are fractions: 0.06 is 6%.
+    """
+
+    __tablename__ = "payroll_rate_sets"
+    __table_args__ = (UniqueConstraint("country", "starts_on", name="uq_payroll_rate_sets_country_starts_on"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    country: Mapped[str] = mapped_column(String(2), default="RW")
+    starts_on: Mapped[date] = mapped_column(Date)
+    # [[upper limit per month or null for the last band, "rate"], ...]
+    paye_bands: Mapped[list] = mapped_column(JSONB)
+    pension_ee: Mapped[str] = mapped_column(String(8))
+    pension_er: Mapped[str] = mapped_column(String(8))
+    maternity_ee: Mapped[str] = mapped_column(String(8))
+    maternity_er: Mapped[str] = mapped_column(String(8))
+    hazards: Mapped[str] = mapped_column(String(8))
+    cbhi: Mapped[str] = mapped_column(String(8))
+    note: Mapped[str | None] = mapped_column(String(300))
+    updated_by: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    def as_dict(self) -> dict:
+        return {"starts_on": self.starts_on.isoformat(), "paye_bands": self.paye_bands, "pension_ee": self.pension_ee,
+                "pension_er": self.pension_er, "maternity_ee": self.maternity_ee, "maternity_er": self.maternity_er,
+                "hazards": self.hazards, "cbhi": self.cbhi, "note": self.note}

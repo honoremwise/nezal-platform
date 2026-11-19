@@ -33,6 +33,7 @@
     {{ nav("/admin/invoices", "Invoices", "money", path.startswith("/admin/invoices"), overdue) }}
     <p class="nav-group">Products</p>
     {{ nav("/admin/applications", "Applications & prices", "apps", path.startswith("/admin/applications") or path.startswith("/admin/plans")) }}
+    {{ nav("/admin/payroll-rates", "Payroll rates", "money", path.startswith("/admin/payroll-rates")) }}
     <p class="nav-group">Security</p>
     {{ nav("/admin/audit", "Audit log", "clock", path.startswith("/admin/audit")) }}
     <div class="me-card">

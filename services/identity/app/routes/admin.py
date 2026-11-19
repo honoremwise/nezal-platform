@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -22,6 +23,7 @@ from ..models import (
     Invoice,
     Membership,
     Organization,
+    PayrollRateSet,
     PricePlan,
     Subscription,
     User,
@@ -77,6 +79,8 @@ ACTIVITY = {
     "application.save": "Application {target} was updated",
     "request.status": "Access request from {target} was updated",
     "admin.make": "{target} became a super admin",
+    "payroll_rates.save": "Payroll rates from {target} were saved",
+    "payroll_rates.delete": "Payroll rates from {target} were removed",
 }
 
 
@@ -700,3 +704,158 @@ def audit_page(request: Request, db: Session = Depends(get_db)):
     rows = db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(200)).all()
     actors = {u.id: u for u in db.scalars(select(User).where(User.id.in_({r.actor_id for r in rows if r.actor_id})))}
     return _page(request, db, "audit.html", admin=session.user, rows=rows, actors=actors)
+
+
+# ---------- payroll rates (PAYE and RSSB), read by Nezal HR ----------
+
+RATE_FIELDS = [("pension_ee", "Pension, employee"), ("pension_er", "Pension, business"),
+               ("maternity_ee", "Maternity, employee"), ("maternity_er", "Maternity, business"),
+               ("hazards", "Occupational hazards, business"), ("cbhi", "CBHI, employee (of net pay)")]
+BAND_ROWS = 6
+
+
+def percent(fraction: str) -> str:
+    """'0.06' -> '6', '0.003' -> '0.3'"""
+    value = (Decimal(fraction) * 100).normalize()
+    return format(value, "f")
+
+
+def fraction(text: str) -> str | None:
+    """'6' or '6%' -> '0.06'; None when it is not a percentage from 0 to 100."""
+    try:
+        value = Decimal((text or "").strip().rstrip("%").replace(",", "."))
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or value < 0 or value > 100:
+        return None
+    return format((value / 100).normalize(), "f")
+
+
+def _rate_form(rates: PayrollRateSet | None) -> dict:
+    if rates is None:
+        latest = None
+    else:
+        latest = rates
+    form = {"starts_on": rates.starts_on.isoformat() if rates else "", "note": (latest.note if latest else "") or ""}
+    for key, _ in RATE_FIELDS:
+        form[key] = percent(getattr(latest, key)) if latest else ""
+    bands = [{"limit": "" if upper is None else upper, "rate": percent(rate)} for upper, rate in (latest.paye_bands if latest else [])]
+    while len(bands) < BAND_ROWS:
+        bands.append({"limit": "", "rate": ""})
+    form["bands"] = bands
+    return form
+
+
+def _rates_page(request, db, session, form, editing=None, error=None, status_code=200):
+    sets = db.scalars(select(PayrollRateSet).where(PayrollRateSet.country == "RW").order_by(PayrollRateSet.starts_on)).all()
+    today = billing.local_date(utcnow())
+    current = None
+    for r in sets:
+        if r.starts_on <= today:
+            current = r
+    return _page(request, db, "payroll_rates.html", status_code, admin=session.user, sets=sets, current=current,
+                 form=form, editing=editing, error=error, fields=RATE_FIELDS, percent=percent,
+                 notice=request.query_params.get("notice"))
+
+
+@router.get("/payroll-rates")
+def payroll_rates_page(request: Request, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    latest = db.scalar(select(PayrollRateSet).where(PayrollRateSet.country == "RW").order_by(PayrollRateSet.starts_on.desc()).limit(1))
+    form = _rate_form(latest)
+    form["starts_on"] = ""
+    return _rates_page(request, db, session, form)
+
+
+@router.get("/payroll-rates/{rate_id}")
+def edit_payroll_rates_page(request: Request, rate_id: uuid.UUID, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    rates = db.get(PayrollRateSet, rate_id)
+    if rates is None:
+        raise HTTPException(status_code=404)
+    return _rates_page(request, db, session, _rate_form(rates), editing=rates)
+
+
+@router.post("/payroll-rates")
+async def save_payroll_rates(request: Request, db: Session = Depends(get_db)):
+    data = await request.form()
+    check_csrf(request, data.get("csrf", ""))
+    session = _admin(request, db)
+    editing = None
+    if data.get("rate_id"):
+        try:
+            editing = db.get(PayrollRateSet, uuid.UUID(data["rate_id"]))
+        except ValueError:
+            editing = None
+        if editing is None:
+            raise HTTPException(status_code=404)
+
+    form = {"starts_on": (data.get("starts_on") or "").strip(), "note": (data.get("note") or "").strip()[:300]}
+    for key, _ in RATE_FIELDS:
+        form[key] = (data.get(key) or "").strip()
+    form["bands"] = [{"limit": (data.get(f"limit_{i}") or "").strip(), "rate": (data.get(f"rate_{i}") or "").strip()}
+                     for i in range(BAND_ROWS)]
+
+    error, starts_on, values, bands = None, None, {}, []
+    try:
+        starts_on = date.fromisoformat(form["starts_on"])
+        if starts_on.day != 1:
+            error = "Rates start on the first day of a month."
+    except ValueError:
+        error = "Choose the date these rates start."
+    for key, label in RATE_FIELDS:
+        values[key] = fraction(form[key])
+        if error is None and values[key] is None:
+            error = f"{label}: write a percentage from 0 to 100."
+    rows = [b for b in form["bands"] if b["limit"] or b["rate"]]
+    previous = 0
+    for i, row in enumerate(rows):
+        if error:
+            break
+        rate = fraction(row["rate"])
+        last = i == len(rows) - 1
+        if rate is None:
+            error = f"PAYE band {i + 1}: write a percentage from 0 to 100."
+        elif last and row["limit"]:
+            error = "Leave the last PAYE band without an upper limit (it covers everything above)."
+        elif not last and not row["limit"].replace(",", "").isdigit():
+            error = f"PAYE band {i + 1}: write its upper limit in RWF a month."
+        elif not last and int(row["limit"].replace(",", "")) <= previous:
+            error = "PAYE band limits must go up from one band to the next."
+        else:
+            upper = None if last else int(row["limit"].replace(",", ""))
+            bands.append([upper, rate])
+            previous = upper or previous
+    if error is None and not bands:
+        error = "Add at least one PAYE band."
+    if error is None:
+        clash = db.scalar(select(PayrollRateSet.id).where(PayrollRateSet.country == "RW", PayrollRateSet.starts_on == starts_on))
+        if clash and (editing is None or clash != editing.id):
+            error = "Rates already start on that date: edit them instead."
+    if error:
+        return _rates_page(request, db, session, form, editing=editing, error=error, status_code=400)
+
+    rates = editing or PayrollRateSet(country="RW")
+    if editing is None:
+        db.add(rates)
+    rates.starts_on, rates.paye_bands, rates.note, rates.updated_by = starts_on, bands, form["note"] or None, session.user.full_name
+    for key, _ in RATE_FIELDS:
+        setattr(rates, key, values[key])
+    audit(db, session.user, "payroll_rates.save", starts_on.isoformat(), paye_bands=bands, **values)
+    db.commit()
+    return redirect("/admin/payroll-rates?notice=saved")
+
+
+@router.post("/payroll-rates/{rate_id}/delete")
+def delete_payroll_rates(request: Request, rate_id: uuid.UUID, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    rates = db.get(PayrollRateSet, rate_id)
+    if rates is None:
+        raise HTTPException(status_code=404)
+    if db.scalar(select(func.count()).select_from(PayrollRateSet).where(PayrollRateSet.country == rates.country)) <= 1:
+        return redirect("/admin/payroll-rates?notice=keep_one")
+    audit(db, session.user, "payroll_rates.delete", rates.starts_on.isoformat())
+    db.delete(rates)
+    db.commit()
+    return redirect("/admin/payroll-rates?notice=deleted")

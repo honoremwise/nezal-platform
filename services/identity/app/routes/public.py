@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import catalog, i18n, mailer
 from ..config import get_settings
 from ..db import get_db
-from ..models import BUSINESS_TYPES, AccessRequest, Membership, User, utcnow
+from ..models import BUSINESS_TYPES, AccessRequest, Membership, PayrollRateSet, User, utcnow
 from ..security import hash_password
 from ..services import find_invitation
 from ..web import check_csrf, current_session, redirect, render, start_session
@@ -229,3 +229,11 @@ def accept_invite(
         session.organization_id = invitation.organization_id
     db.commit()
     return response
+
+
+@router.get("/api/payroll-rates")
+def payroll_rates(country: str = "RW", db: Session = Depends(get_db)):
+    """Payroll rates by start date, for Nezal HR. Public figures from tax law; nothing private here."""
+    sets = db.scalars(select(PayrollRateSet).where(PayrollRateSet.country == country.upper()[:2])
+                      .order_by(PayrollRateSet.starts_on)).all()
+    return {"country": country.upper()[:2], "sets": [r.as_dict() for r in sets]}

@@ -1,0 +1,79 @@
+"""Payroll rates kept by super admins, read by Nezal HR; the local demo seeder."""
+
+from sqlalchemy import select
+
+from app import demo
+from app.models import AuditLog, Membership, Organization, PayrollRateSet, User
+
+from .conftest import admin_signed_in, csrf_of, enter_code, make_user, sign_in
+
+
+def rate_form(client, **overrides):
+    data = {"csrf": csrf_of(client, "/admin/payroll-rates"), "starts_on": "2027-01-01", "note": "Order 086/01",
+            "limit_0": "60000", "rate_0": "0", "limit_1": "100,000", "rate_1": "10", "limit_2": "200000", "rate_2": "20",
+            "limit_3": "", "rate_3": "30", "pension_ee": "7", "pension_er": "7", "maternity_ee": "0.3",
+            "maternity_er": "0,3", "hazards": "2", "cbhi": "0.5"}
+    data.update(overrides)
+    return data
+
+
+def test_super_admin_sets_payroll_rates_and_hr_reads_them(client, db):
+    admin_signed_in(client, db)
+    saved = client.post("/admin/payroll-rates", data=rate_form(client), follow_redirects=False)
+    assert saved.status_code == 303
+    r = db.scalar(select(PayrollRateSet))
+    assert r.paye_bands == [[60000, "0"], [100000, "0.1"], [200000, "0.2"], [None, "0.3"]]
+    assert (r.pension_ee, r.maternity_er, r.cbhi, r.updated_by) == ("0.07", "0.003", "0.005", "Nezal Boss")
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "payroll_rates.save")).target == "2027-01-01"
+
+    bad = [({"starts_on": "2027-01-15"}, "first day of a month"), ({"pension_ee": "120"}, "Pension, employee"),
+           ({"limit_3": "500000"}, "last PAYE band"), ({"limit_1": "50000"}, "must go up"),
+           ({"starts_on": "2027-01-01"}, "already start")]
+    for change, message in bad:
+        page = client.post("/admin/payroll-rates", data=rate_form(client, **change))
+        assert page.status_code == 400 and message in page.text, change
+
+    edited = client.post("/admin/payroll-rates", data=rate_form(client, rate_id=str(r.id), pension_ee="8"), follow_redirects=False)
+    assert edited.status_code == 303
+    db.expire_all()
+    assert db.get(PayrollRateSet, r.id).pension_ee == "0.08"
+
+    public = client.get("/api/payroll-rates").json()
+    assert public["country"] == "RW" and public["sets"][0]["starts_on"] == "2027-01-01"
+    assert public["sets"][0]["paye_bands"][-1] == [None, "0.3"]
+
+    keep = client.post(f"/admin/payroll-rates/{r.id}/delete", data={"csrf": csrf_of(client, "/admin/payroll-rates")},
+                       follow_redirects=False)
+    assert keep.headers["location"].endswith("keep_one")
+
+
+def test_only_super_admins_edit_payroll_rates(client, db):
+    make_user(db)
+    sign_in(client)
+    enter_code(client)
+    assert client.get("/admin/payroll-rates").status_code == 404
+
+
+def test_demo_seed_is_repeatable(db):
+    password, rows = demo.seed(db, "demo-password-123")
+    again, _ = demo.seed(db, "demo-password-456")
+    assert again == "demo-password-456"
+    assert db.scalar(select(User).where(User.email == demo.SUPER_ADMIN[0])).is_platform_admin
+    orgs = {o.slug: o for o in db.scalars(select(Organization))}
+    assert len(orgs) == 5 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
+    assert sorted(orgs["simba-market"].current_applications()) == ["hr", "pos"]
+    assert orgs["umuco-consulting"].current_applications() == ["hr"]
+
+    def member(role, slug):
+        user = db.scalar(select(User).where(User.email == demo.email(role, slug)))
+        return db.scalar(select(Membership).where(Membership.user_id == user.id))
+
+    shop = member("shop-manager", "kasha-pharmacy")
+    assert shop.allows("pos") and not shop.allows("hr") and shop.app_role("pos") == "manager"
+    hr = member("hr-manager", "simba-market")
+    assert hr.allows("hr") and not hr.allows("pos") and hr.app_role("hr") == "manager"
+    worker = member("employee", "simba-market")
+    assert worker.allows("hr") and worker.app_role("hr") == "staff"
+    admin = member("sysadmin", "inzozi-restaurant")
+    assert admin.role == "admin" and admin.allows("pos") and admin.allows("hr")
+    assert len(rows) == 1 + sum(len(p) for *_, p in demo.DEMO)

@@ -1,0 +1,105 @@
+"""Demo companies and people for trying Nezal on a local machine. Never for a real server.
+
+    docker compose exec identity python -m app.cli seed-demo
+
+Company ids are fixed (derived from the short name) so Nezal HR's own demo seeder can add the same
+companies' employees without asking this service. Keep DEMO in step with services/hr/api/app/demo.py.
+"""
+
+import secrets
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import catalog
+from .models import Membership, Organization, Subscription, User, utcnow
+from .security import hash_password
+
+DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
+EMAIL_DOMAIN = "demo.rw"
+SUPER_ADMIN = ("superadmin@nezal.demo.rw", "Nezal Super Admin")
+
+# Who people are: membership role and the applications they open (":manager" = manages that application).
+ROLES = {
+    "owner": ("owner", "", "Business owner"),
+    "sysadmin": ("admin", "*", "System administrator"),
+    "shop-manager": ("member", "pos:manager", "Shop manager"),
+    "cashier": ("member", "pos", "Cashier"),
+    "hr-manager": ("member", "hr:manager", "HR manager"),
+    "employee": ("member", "hr", "Employee"),
+}
+
+# slug, name, business type, applications, people (role key, full name)
+DEMO = [
+    ("kasha-pharmacy", "Kasha Pharmacy", "pharmacy", ("pos",),
+     [("owner", "Aline Uwase"), ("shop-manager", "Jean Bosco Habimana"), ("sysadmin", "Eric Mugisha"),
+      ("cashier", "Diane Mukamana")]),
+    ("umuco-consulting", "Umuco Consulting", "other", ("hr",),
+     [("owner", "Patrick Nkurunziza"), ("hr-manager", "Grace Uwimana"), ("employee", "Olivier Niyonzima"),
+      ("sysadmin", "Claude Iradukunda")]),
+    ("inzozi-restaurant", "Inzozi Restaurant", "restaurant", ("pos", "hr"),
+     [("owner", "Josiane Ingabire"), ("shop-manager", "Fabrice Ndayisaba"), ("cashier", "Sandrine Umutoni"),
+      ("hr-manager", "Yvonne Mukeshimana"), ("employee", "Emmanuel Hakizimana"), ("sysadmin", "Kevin Shema")]),
+    ("simba-market", "Simba Market", "supermarket", ("pos", "hr"),
+     [("owner", "Theogene Bizimana"), ("shop-manager", "Christine Uwera"), ("cashier", "David Manzi"),
+      ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")]),
+    ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
+     [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),
+]
+
+
+def org_id(slug: str) -> uuid.UUID:
+    return uuid.uuid5(DEMO_NAMESPACE, slug)
+
+
+def email(role: str, slug: str) -> str:
+    return f"{role}@{slug}.{EMAIL_DOMAIN}"
+
+
+def _user(db: Session, address: str, name: str, password_hash: str) -> User:
+    user = db.scalar(select(User).where(User.email == address))
+    if user is None:
+        user = User(email=address, full_name=name)
+        db.add(user)
+    user.full_name, user.password_hash, user.is_active = name, password_hash, True
+    user.email_verified_at = user.email_verified_at or utcnow()
+    user.failed_logins, user.locked_until = 0, None
+    return user
+
+
+def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str, str, str, str]]]:
+    """Create or refresh the demo; every demo account gets the same password. Returns it and the rows to print."""
+    password = password or secrets.token_urlsafe(12)
+    hashed = hash_password(password)
+    catalog.ensure_catalog(db)
+    rows = []
+    admin = _user(db, SUPER_ADMIN[0], SUPER_ADMIN[1], hashed)
+    admin.is_platform_admin = True
+    rows.append(("Nezal platform", "Super admin", SUPER_ADMIN[0], "admin console"))
+    for slug, name, kind, apps, people in DEMO:
+        org = db.get(Organization, org_id(slug)) or db.scalar(select(Organization).where(Organization.slug == slug))
+        if org is None:
+            org = Organization(id=org_id(slug), slug=slug)
+            db.add(org)
+        org.name, org.business_type, org.country, org.status, org.locked_at = name, kind, "RW", "active", None
+        org.billing_due_at = None  # not billed
+        db.flush()
+        have = {s.application_code: s for s in db.scalars(select(Subscription).where(Subscription.organization_id == org.id))}
+        for code in apps:
+            sub = have.get(code) or Subscription(organization_id=org.id, application_code=code)
+            sub.status, sub.ends_at = "active", None
+            db.add(sub)
+        for role_key, full_name in people:
+            role, opens, label = ROLES[role_key]
+            user = _user(db, email(role_key, slug), full_name, hashed)
+            db.flush()
+            member = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.organization_id == org.id))
+            if member is None:
+                member = Membership(user_id=user.id, organization_id=org.id)
+                db.add(member)
+            member.role = role
+            member.applications = ",".join(apps) if opens == "*" else opens
+            rows.append((name, label, user.email, ", ".join(apps)))
+    db.commit()
+    return password, rows

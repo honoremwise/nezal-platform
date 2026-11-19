@@ -1,0 +1,63 @@
+{% extends "admin/base.html" %}
+{% block title %}Payroll rates{% endblock %}
+{% block main %}
+<div class="page-head"><div><h1>Payroll rates</h1><p class="crumbs">Nezal platform <span>/</span> Payroll rates</p></div></div>
+<p class="lead">Nezal HR works out PAYE and RSSB contributions with these rates, Rwanda only for now. When the law changes, add rates from the date they start. Each payslip keeps the rates it was made with, so approved months never change.</p>
+{% if notice %}<div class="alert ok" role="status">{{ {"saved": "Payroll rates saved.", "deleted": "Payroll rates removed.", "keep_one": "Keep at least one set of rates."}[notice] }}</div>{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Rwanda, by start date</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>From</th><th>PAYE bands (per month)</th><th>Pension</th><th>Maternity</th><th>Hazards</th><th>CBHI</th><th></th></tr></thead>
+    <tbody>
+    {% for r in sets %}
+      <tr>
+        <td><strong>{{ r.starts_on.strftime("%d/%m/%Y") }}</strong>{% if current and r.id == current.id %} <span class="pill active">In force</span>{% endif %}</td>
+        <td>{% for upper, rate in r.paye_bands %}{{ percent(rate) }}%{% if upper %} to {{ "{:,}".format(upper) }}{% else %} above{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+        <td>{{ percent(r.pension_ee) }}% + {{ percent(r.pension_er) }}%</td>
+        <td>{{ percent(r.maternity_ee) }}% + {{ percent(r.maternity_er) }}%</td>
+        <td>{{ percent(r.hazards) }}%</td>
+        <td>{{ percent(r.cbhi) }}%</td>
+        <td><a href="/admin/payroll-rates/{{ r.id }}">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="hint">Employee + business. CBHI is a share of the employee's net pay (after PAYE, pension and maternity); maternity leaves the transport allowance out.</p>
+</section>
+
+<form method="post" action="/admin/payroll-rates" class="panel form-panel" id="rates-form">
+  <h2>{% if editing %}Edit the rates from {{ editing.starts_on.strftime("%d/%m/%Y") }}{% else %}Add rates from a new date{% endif %}</h2>
+  {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if editing %}<input type="hidden" name="rate_id" value="{{ editing.id }}">{% endif %}
+  <div class="grid2">
+    <div class="field"><label for="starts_on">Start (first day of a month)</label><input id="starts_on" name="starts_on" type="date" value="{{ form.starts_on }}" required></div>
+    <div class="field"><label for="note">Source or note</label><input id="note" name="note" type="text" maxlength="300" value="{{ form.note }}" placeholder="e.g. Law No ... of ..."></div>
+  </div>
+  <fieldset class="field" style="border:0;margin:0;padding:0">
+    <legend>PAYE bands, per month</legend>
+    <table class="data tiers">
+      <thead><tr><th>Up to (RWF)</th><th>Rate (%)</th></tr></thead>
+      <tbody>
+      {% for b in form.bands %}
+        <tr><td><input name="limit_{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ b.limit }}" aria-label="Band {{ loop.index }} upper limit"></td>
+            <td><input name="rate_{{ loop.index0 }}" type="text" inputmode="decimal" value="{{ b.rate }}" aria-label="Band {{ loop.index }} rate"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="hint">Fill bands from the lowest. Leave the last band's limit empty: it covers everything above. Empty rows are ignored.</p>
+  </fieldset>
+  <div class="grid2">
+    {% for key, label in fields %}
+    <div class="field"><label for="{{ key }}">{{ label }} (%)</label><input id="{{ key }}" name="{{ key }}" type="text" inputmode="decimal" value="{{ form[key] }}" required></div>
+    {% endfor %}
+  </div>
+  {% if editing and current and editing.starts_on <= current.starts_on %}<p class="hint">These rates have already started. Draft payrolls pick up the change when updated; approved months keep their rates.</p>{% endif %}
+  <button type="submit" class="btn">Save payroll rates</button>
+  {% if editing %}<a href="/admin/payroll-rates" class="btn ghost">Cancel</a>{% endif %}
+</form>
+{% if editing %}
+<form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rates</button></form>
+{% endif %}
+{% endblock %}
