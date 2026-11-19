@@ -23,6 +23,7 @@ from sqlalchemy import (
     Uuid,
 )
 from sqlalchemy import false
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -34,7 +35,9 @@ NAMING = {
 }
 
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
-                 "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes")
+                 "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
+                 "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
+                 "announcements", "surveys", "survey_responses")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -405,3 +408,193 @@ class ApplicantNote(Base):
     text: Mapped[str] = mapped_column(String(2000))
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+# ---------- performance ----------
+
+class Goal(Base):
+    __tablename__ = "goals"
+    __table_args__ = (
+        CheckConstraint("progress >= 0 AND progress <= 100", name="progress_range"),
+        CheckConstraint("status IN ('open', 'done', 'dropped')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(8), default="open")
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    employee: Mapped[Employee] = relationship()
+
+
+class ReviewCycle(Base):
+    """A round of performance reviews (e.g. 2026 mid-year) with its questions."""
+
+    __tablename__ = "review_cycles"
+    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    questions: Mapped[list] = mapped_column(JSONB)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(6), default="open")
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Review(Base):
+    """One employee's review in a cycle: their own answers, then their manager's."""
+
+    __tablename__ = "reviews"
+    __table_args__ = (
+        UniqueConstraint("cycle_id", "employee_id", name="uq_reviews_cycle_employee"),
+        CheckConstraint("self_rating IS NULL OR (self_rating >= 1 AND self_rating <= 5)", name="self_rating_range"),
+        CheckConstraint("manager_rating IS NULL OR (manager_rating >= 1 AND manager_rating <= 5)", name="manager_rating_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    cycle_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("review_cycles.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    self_answers: Mapped[list | None] = mapped_column(JSONB)
+    self_rating: Mapped[int | None] = mapped_column(Integer)
+    self_done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    manager_answers: Mapped[list | None] = mapped_column(JSONB)
+    manager_rating: Mapped[int | None] = mapped_column(Integer)
+    manager_done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    manager_name: Mapped[str | None] = mapped_column(String(120))
+
+    cycle: Mapped[ReviewCycle] = relationship()
+    employee: Mapped[Employee] = relationship()
+
+
+# ---------- training ----------
+
+class Course(Base):
+    __tablename__ = "courses"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_courses_org_name"),
+        CheckConstraint("valid_months IS NULL OR valid_months > 0", name="valid_months_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(1000))
+    valid_months: Mapped[int | None] = mapped_column(Integer)  # e.g. first aid: 24; empty: never expires
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Training(Base):
+    """A course an employee completed."""
+
+    __tablename__ = "trainings"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    completed_on: Mapped[date] = mapped_column(Date)
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+
+    course: Mapped[Course] = relationship()
+    employee: Mapped[Employee] = relationship()
+
+
+# ---------- company assets ----------
+
+class Asset(Base):
+    """Something the business lends to staff: laptop, phone, motorbike, uniform..."""
+
+    __tablename__ = "assets"
+    __table_args__ = (
+        CheckConstraint("status IN ('available', 'assigned', 'retired')", name="status_known"),
+        CheckConstraint("value IS NULL OR value >= 0", name="value_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str | None] = mapped_column(String(60))
+    serial: Mapped[str | None] = mapped_column(String(80))
+    value: Mapped[int | None] = mapped_column(Integer)
+    purchased_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(9), default="available", index=True)
+    employee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"), index=True)
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee | None] = relationship()
+
+
+class AssetEvent(Base):
+    __tablename__ = "asset_events"
+    __table_args__ = (CheckConstraint("kind IN ('assigned', 'returned', 'retired')", name="kind_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assets.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    employee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"))
+    on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee | None] = relationship()
+
+
+# ---------- announcements and surveys ----------
+
+class Announcement(Base):
+    __tablename__ = "announcements"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(String(5000))
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class Survey(Base):
+    """An anonymous staff survey: a 0-10 score and a comment. Answers are not linked to people."""
+
+    __tablename__ = "surveys"
+    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(6), default="open")
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class SurveyResponse(Base):
+    __tablename__ = "survey_responses"
+    __table_args__ = (
+        UniqueConstraint("survey_id", "voter", name="uq_survey_responses_survey_voter"),
+        CheckConstraint("score >= 0 AND score <= 10", name="score_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    survey_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("surveys.id", ondelete="CASCADE"), index=True)
+    # A one-way code (keyed with the server secret) so a person answers once, without saying who.
+    voter: Mapped[str] = mapped_column(String(64))
+    score: Mapped[int] = mapped_column(Integer)
+    comment: Mapped[str | None] = mapped_column(String(2000))
+    # Only the day, not the time, so answers cannot be matched to who was online when.
+    day: Mapped[date] = mapped_column(Date)
