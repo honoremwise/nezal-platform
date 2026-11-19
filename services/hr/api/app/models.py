@@ -123,6 +123,16 @@ class Department(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # A short code (e.g. OPS) and the cost centre the accountant's journal splits salaries by.
+    code: Mapped[str | None] = mapped_column(String(20))
+    cost_centre: Mapped[str | None] = mapped_column(String(40))
+    location: Mapped[str | None] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(500))
+    # The department above this one (Operations above Kitchen), and who leads it: the head decides for
+    # everyone in it and in the departments below it, like a line manager.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    head_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL", use_alter=True,
+                                                                name="fk_departments_head_id_employees"), index=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

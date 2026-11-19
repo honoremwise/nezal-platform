@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .. import notify, pdf
 from ..auth import Person, current_person, manager
-from ..models import Business, Contract, Employee, EmployeeCharge, LeaveType, PayGroup, PayItem, PayrollRun, Payslip
+from ..models import Business, Contract, Department, Employee, EmployeeCharge, LeaveType, PayGroup, PayItem, PayrollRun, Payslip
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .leave import balances
@@ -309,6 +309,38 @@ def journal(run: PayrollRun) -> list[tuple[str, int, int]]:
     return [r for r in rows if r[1] or r[2]]
 
 
+def cost_centres(db: Session, run: PayrollRun) -> dict:
+    """Each payslip's cost centre: its person's department's, else the nearest department above that has one."""
+    depts = {d.id: d for d in db.scalars(select(Department).where(Department.org_id == run.org_id))}
+
+    def centre(dept_id):
+        seen = set()
+        while dept_id is not None and dept_id in depts and dept_id not in seen:
+            seen.add(dept_id)
+            if depts[dept_id].cost_centre:
+                return depts[dept_id].cost_centre
+            dept_id = depts[dept_id].parent_id
+        return ""
+
+    people = {e.id: e.department_id for e in db.scalars(select(Employee).where(Employee.id.in_([s.employee_id for s in run.slips])))}
+    return {s.id: centre(people.get(s.employee_id)) for s in run.slips}
+
+
+def journal_by_centre(run: PayrollRun, centres: dict) -> list[tuple[str, int, int, str]]:
+    """The journal with the expense lines (salaries, employer contributions) split by cost centre."""
+    rows = []
+    for key, debit, credit in journal(run):
+        if key in ("salaries", "employer_contributions") and any(centres.values()):
+            split: dict[str, int] = {}
+            for s in run.slips:
+                amount = s.gross if key == "salaries" else sum(x["amount"] for x in s.lines or [] if x["kind"] == "employer")
+                split[centres.get(s.id, "")] = split.get(centres.get(s.id, ""), 0) + amount
+            rows += [(key, amount, 0, c) for c, amount in sorted(split.items()) if amount]
+        else:
+            rows.append((key, debit, credit, ""))
+    return rows
+
+
 @router.get("/payroll/runs/{run_id}/journal.csv")
 def journal_csv(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     run = _run(db, person, run_id)
@@ -317,10 +349,10 @@ def journal_csv(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     out = io.StringIO()
     out.write("﻿")
     w = csv.writer(out)
-    w.writerow(["date", "account", "description", "debit", "credit", "currency"])
-    for key, debit, credit in journal(run):
+    w.writerow(["date", "account", "description", "debit", "credit", "currency", "cost_centre"])
+    for key, debit, credit, centre in journal_by_centre(run, cost_centres(db, run)):
         w.writerow([run.period_end.isoformat(), accounts.get(key, ""), f"{JOURNAL_LINES.get(key, 'Difference')} - {period_label(run)}",
-                    _amount(debit, places) if debit else "", _amount(credit, places) if credit else "", run.pay_group.currency])
+                    _amount(debit, places) if debit else "", _amount(credit, places) if credit else "", run.pay_group.currency, centre])
     name = f"nezal-journal-{run.period_start:%Y-%m-%d}.csv"
     return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

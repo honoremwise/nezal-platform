@@ -31,14 +31,18 @@ def reports_of(db: Session, mine: Employee | None) -> set[uuid.UUID]:
     if mine is None:
         return set()
     found: set = set()
-    if mine.email:  # a department head leads everyone in their departments
-        from ..models import HrRole
+    from ..models import Department, HrRole
+    from .api import below
+
+    led = set(db.scalars(select(Department.id).where(Department.org_id == mine.org_id, Department.head_id == mine.id)))
+    if mine.email:  # a department head (named on the department, or given the role) leads everyone in it
         heads = db.scalar(select(HrRole.department_ids).where(HrRole.org_id == mine.org_id, HrRole.email == mine.email.lower(),
                                                               HrRole.role == "department_head"))
-        if heads:
-            found.update(db.scalars(select(Employee.id).where(Employee.org_id == mine.org_id, Employee.status == "active",
-                                                              Employee.department_id.in_([uuid.UUID(d) for d in heads]),
-                                                              Employee.id != mine.id)))
+        led.update(uuid.UUID(d) for d in heads or [])
+    if led:
+        found.update(db.scalars(select(Employee.id).where(Employee.org_id == mine.org_id, Employee.status == "active",
+                                                          Employee.department_id.in_(below(db, mine.org_id, led)),
+                                                          Employee.id != mine.id)))
     todo = [mine.id, *found]
     while todo:
         below = db.scalars(select(Employee.id).where(Employee.manager_id.in_(todo), Employee.status == "active")).all()

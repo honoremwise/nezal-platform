@@ -77,10 +77,16 @@ def to_hr(db: Session, org_id: uuid.UUID) -> str | None:
 
 
 def manager_or_hr(db: Session, employee: Employee) -> list[str]:
-    """Who decides for this person: their line manager, and HR's address."""
+    """Who decides for this person: their line manager, their department's head, and HR's address."""
     found = []
     if employee.manager is not None and employee.manager.email and employee.manager.status == "active":
         found.append(employee.manager.email)
+    from .models import Department
+    dept = db.get(Department, employee.department_id) if employee.department_id else None
+    head = db.get(Employee, dept.head_id) if dept is not None and dept.head_id else None
+    if head is not None and head.id != employee.id and head.email and head.status == "active" \
+            and head.email.lower() not in {f.lower() for f in found}:
+        found.append(head.email)
     hr = to_hr(db, employee.org_id)
     if hr and hr.lower() not in {f.lower() for f in found}:
         found.append(hr)

@@ -163,8 +163,15 @@ def sent_emails(person: Person = Depends(manager), db: Session = Depends(tenant_
 # ---------- departments ----------
 
 class DepartmentIn(BaseModel):
+    """A change leaves out what it does not touch (turning a department off sends only name and is_active)."""
     name: str = Field(min_length=1, max_length=80)
     is_active: bool = True
+    code: str | None = Field(default=None, max_length=20)
+    cost_centre: str | None = Field(default=None, max_length=40)
+    location: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+    parent_id: uuid.UUID | None = None
+    head_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -175,22 +182,46 @@ class DepartmentIn(BaseModel):
         return v
 
 
-def _department(d: Department, count: int = 0) -> dict:
-    return {"id": str(d.id), "name": d.name, "is_active": d.is_active, "employees": count}
+def _department(d: Department, count: int = 0, names: dict | None = None, heads: dict | None = None) -> dict:
+    names = names or {}
+    heads = heads or {}
+    return {"id": str(d.id), "name": d.name, "is_active": d.is_active, "employees": count, "code": d.code,
+            "cost_centre": d.cost_centre, "location": d.location, "description": d.description,
+            "parent_id": str(d.parent_id) if d.parent_id else None, "parent": names.get(d.parent_id),
+            "head_id": str(d.head_id) if d.head_id else None, "head": heads.get(d.head_id)}
+
+
+def department_rows(db: Session, org_id) -> tuple[list[Department], dict, dict, dict]:
+    rows = db.scalars(select(Department).where(Department.org_id == org_id).order_by(Department.name)).all()
+    counts = dict(db.execute(select(Employee.department_id, func.count()).where(
+        Employee.org_id == org_id, Employee.status == "active").group_by(Employee.department_id)).all())
+    names = {d.id: d.name for d in rows}
+    head_ids = [d.head_id for d in rows if d.head_id]
+    heads = {e.id: e.full_name for e in db.scalars(select(Employee).where(Employee.id.in_(head_ids)))} if head_ids else {}
+    return rows, counts, names, heads
 
 
 @router.get("/departments")
 def list_departments(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
-    counts = dict(db.execute(select(Employee.department_id, func.count()).where(
-        Employee.org_id == person.org_id, Employee.status == "active").group_by(Employee.department_id)).all())
-    rows = db.scalars(select(Department).where(Department.org_id == person.org_id).order_by(Department.name))
-    return [_department(d, counts.get(d.id, 0)) for d in rows]
+    rows, counts, names, heads = department_rows(db, person.org_id)
+    return [_department(d, counts.get(d.id, 0), names, heads) for d in rows]
 
 
 def get_department(db: Session, person: Person, department_id: uuid.UUID) -> Department:
     found = db.scalar(select(Department).where(Department.id == department_id, Department.org_id == person.org_id))
     if found is None:
         raise problem(404, "not_found", "department_id")
+    return found
+
+
+def below(db: Session, org_id, department_ids) -> set:
+    """These departments and every department under them."""
+    found = set(department_ids)
+    todo = list(found)
+    while todo:
+        children = db.scalars(select(Department.id).where(Department.org_id == org_id, Department.parent_id.in_(todo))).all()
+        todo = [c for c in children if c not in found]
+        found.update(todo)
     return found
 
 
@@ -201,22 +232,83 @@ def _taken(db: Session, person: Person, name: str, exclude=None) -> bool:
     return db.scalar(query) is not None
 
 
+def _apply_department(db: Session, person: Person, d: Department, data: DepartmentIn) -> None:
+    if _taken(db, person, data.name, exclude=d.id):
+        raise problem(409, "name_taken", "name")
+    d.name, d.is_active = data.name, data.is_active
+    given = data.model_fields_set
+    for field in ("code", "cost_centre", "location", "description"):
+        if field in given:
+            setattr(d, field, clean(getattr(data, field)))
+    if "code" in given and d.code:
+        d.code = d.code.upper()
+        clash = db.scalar(select(Department.id).where(Department.org_id == person.org_id, func.upper(Department.code) == d.code,
+                                                      Department.id != d.id))
+        if clash:
+            raise problem(409, "code_taken", "code")
+    if "parent_id" in given:
+        if data.parent_id is not None:
+            get_department(db, person, data.parent_id)
+            if d.id is not None and data.parent_id in below(db, person.org_id, [d.id]):
+                raise problem(422, "parent_loop", "parent_id")  # a department cannot sit under itself
+        d.parent_id = data.parent_id
+    if "head_id" in given:
+        if data.head_id is not None:
+            head = db.scalar(select(Employee).where(Employee.id == data.head_id, Employee.org_id == person.org_id))
+            if head is None or head.status != "active":
+                raise problem(422, "invalid", "head_id")
+        d.head_id = data.head_id
+
+
 @router.post("/departments", status_code=201)
 def create_department(data: DepartmentIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    if _taken(db, person, data.name):
-        raise problem(409, "name_taken", "name")
     department = Department(org_id=person.org_id, name=data.name, is_active=data.is_active)
+    _apply_department(db, person, department, data)
     db.add(department)
     db.commit()
-    return _department(department)
+    rows, counts, names, heads = department_rows(db, person.org_id)
+    return _department(department, counts.get(department.id, 0), names, heads)
 
 
 @router.patch("/departments/{department_id}")
 def update_department(department_id: uuid.UUID, data: DepartmentIn, person: Person = Depends(manager),
                       db: Session = Depends(tenant_db)):
     department = get_department(db, person, department_id)
-    if _taken(db, person, data.name, exclude=department.id):
-        raise problem(409, "name_taken", "name")
-    department.name, department.is_active = data.name, data.is_active
+    _apply_department(db, person, department, data)
     db.commit()
-    return _department(department)
+    rows, counts, names, heads = department_rows(db, person.org_id)
+    return _department(department, counts.get(department.id, 0), names, heads)
+
+
+@router.get("/departments/{department_id}")
+def department_detail(department_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """One department: its people, the departments under it, its open jobs, and (for pay roles) what its people
+    cost a month on their current contracts."""
+    from ..models import Contract, Job, Position
+    from .employees import current_contract, pay_group_of
+
+    d = get_department(db, person, department_id)
+    rows, counts, names, heads = department_rows(db, person.org_id)
+    people = db.scalars(select(Employee).where(Employee.org_id == person.org_id, Employee.department_id == d.id,
+                                               Employee.status == "active").order_by(Employee.first_name, Employee.last_name)).all()
+    out = _department(d, counts.get(d.id, 0), names, heads)
+    out["people"] = [{"id": str(e.id), "name": e.full_name, "code": e.code, "job_title": e.job_title,
+                      "is_head": e.id == d.head_id} for e in people]
+    out["children"] = [_department(c, counts.get(c.id, 0), names, heads) for c in rows if c.parent_id == d.id]
+    out["jobs"] = [{"id": str(j.id), "title": j.title} for j in db.scalars(select(Job).where(
+        Job.org_id == person.org_id, Job.department_id == d.id, Job.status == "open").order_by(Job.title))]
+    out["positions"] = db.scalar(select(func.count()).select_from(Position).where(
+        Position.org_id == person.org_id, Position.department_id == d.id, Position.is_active.is_(True))) or 0
+    if person.can("read_pay"):
+        from .payroll import decimals
+
+        cost: dict[str, int] = {}
+        places: dict[str, int] = {}
+        for e in people:
+            c: Contract | None = current_contract(db, e.id)
+            g = pay_group_of(db, e)
+            if c is not None and c.pay_basis == "salary" and g is not None:
+                cost[g.currency] = cost.get(g.currency, 0) + (c.gross_salary or 0)
+                places[g.currency] = decimals(g)
+        out["monthly_cost"] = [{"currency": k, "amount": v, "decimals": places[k]} for k, v in sorted(cost.items())]
+    return out

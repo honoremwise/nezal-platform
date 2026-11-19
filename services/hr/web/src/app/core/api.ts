@@ -13,7 +13,15 @@ export interface Me {
   employee_id: string | null;
 }
 
-export interface Department { id: string; name: string; is_active: boolean; employees: number }
+export interface Department { id: string; name: string; is_active: boolean; employees: number; code?: string | null;
+  cost_centre?: string | null; location?: string | null; description?: string | null; parent_id?: string | null; parent?: string | null;
+  head_id?: string | null; head?: string | null }
+export interface DepartmentInput { name: string; is_active: boolean; code?: string | null; cost_centre?: string | null; location?: string | null;
+  description?: string | null; parent_id?: string | null; head_id?: string | null }
+export interface DepartmentDetail extends Department {
+  people: { id: string; name: string; code: string; job_title: string | null; is_head: boolean }[];
+  children: Department[]; jobs: { id: string; title: string }[]; positions: number; monthly_cost?: { currency: string; amount: number; decimals: number }[];
+}
 export interface Settings { name: string; work_days: number[]; annual_leave_days: number; emails_enabled: boolean; hr_email: string | null;
   two_person_payroll: boolean; confirm_payment_changes: boolean }
 export type HrRoleName = 'admin' | 'payroll' | 'hr' | 'auditor' | 'department_head';
@@ -607,10 +615,13 @@ export class Api {
   departments(): Observable<Department[]> {
     return this.http.get<Department[]>('/api/departments');
   }
-  createDepartment(data: { name: string; is_active: boolean }): Observable<Department> {
+  department(id: string): Observable<DepartmentDetail> {
+    return this.http.get<DepartmentDetail>(`/api/departments/${id}`);
+  }
+  createDepartment(data: DepartmentInput): Observable<Department> {
     return this.http.post<Department>('/api/departments', data);
   }
-  updateDepartment(id: string, data: { name: string; is_active: boolean }): Observable<Department> {
+  updateDepartment(id: string, data: DepartmentInput): Observable<Department> {
     return this.http.patch<Department>(`/api/departments/${id}`, data);
   }
 
