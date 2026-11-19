@@ -112,8 +112,9 @@ def test_two_payrolls_hourly_pay_and_overtime(kasha):
     assert hours["basic"] == 191_250 and hours["gross"] == 191_250 + 16_875
     approved = c.post(f"/api/payroll/runs/{run['id']}/approve").json()
     assert approved["status"] == "approved" and approved["line_totals"]["futa"] > 0
-    assert c.delete(f"/api/overtime/{c.get('/api/overtime', params={'month': start.strftime('%Y-%m')}).json()['records'][-1]['id']}"
-                    ).status_code in (204, 409)
+    locked = next(r for r in c.get("/api/overtime", params={"month": start.strftime("%Y-%m")}).json()["records"]
+                  if r["employee"] == "Sarah Davis" and r["day"] == str(start))
+    assert c.delete(f"/api/overtime/{locked['id']}").json()["detail"]["code"] == "payroll_approved"
     assert c.post("/api/overtime", json={"employee_id": sarah["id"], "day": str(start), "hours": 1}
                   ).json()["detail"]["code"] == "payroll_approved"
     declaration = c.get(f"/api/payroll/runs/{run['id']}/declaration.csv").text
