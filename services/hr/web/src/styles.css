@@ -412,3 +412,8 @@ table.amounts tr.sum td { border-top: 1px solid var(--line); color: #1E6FD9; fon
   .facts-list dt { text-align: left; }
 }
 @media print { .payslip-ippis .panel { break-inside: avoid; } }
+
+/* a card's one-line toolbar: text on the left, controls on the right */
+.toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.toolbar .grow { flex: 1 1 220px; min-width: 0; }
+.toolbar .grow p { margin: 2px 0 0; }

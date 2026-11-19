@@ -146,7 +146,9 @@ export class PayrollRunPage implements OnInit {
   }
 
   period(r: PayrollRun): string {
-    return r.pay_group.frequency === 'monthly' ? r.month : `${showDate(r.period_start)} – ${showDate(r.period_end)}`;
+    if (r.pay_group.frequency !== 'monthly') return `${showDate(r.period_start)} – ${showDate(r.period_end)}`;
+    const d = new Date(r.period_start + 'T00:00:00');
+    return d.toLocaleDateString(this.i18n.lang() === 'en' ? 'en-GB' : this.i18n.lang(), { month: 'short', year: 'numeric' });
   }
 
   declare(r: PayrollRun): { label: string; amount: number }[] {

@@ -11,8 +11,7 @@ import { I18n } from '../core/i18n';
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('payroll.title') }}</h1><p class="muted">{{ i18n.t('payroll.lead') }}</p></div>
-      <div class="row"><a class="btn ghost" routerLink="/overtime">{{ i18n.t('nav.overtime') }}</a>
-        <a class="btn ghost" routerLink="/payroll/groups">{{ i18n.t('payroll.groups') }}</a></div>
+      <a class="btn ghost" routerLink="/charges">{{ i18n.t('nav.charges') }}</a>
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (groups().length > 1) {
@@ -23,16 +22,19 @@ import { I18n } from '../core/i18n';
       </div>
     }
     @if (group(); as g) {
-      <section class="panel row wrap">
-        <span class="grow muted">{{ i18n.t('payroll.group_line', { country: i18n.t('country.' + g.country), frequency: i18n.t('payroll.frequency.' + g.frequency), n: g.employees ?? 0 }) }}</span>
-        @if (g.frequency === 'monthly') {
-          <input type="month" [(ngModel)]="month" [max]="thisMonth" min="2025-01" [attr.aria-label]="i18n.t('payroll.month')">
-        } @else {
-          <select [(ngModel)]="periodStart" [attr.aria-label]="i18n.t('payroll.period')">
-            @for (p of periods(); track p.start) { <option [value]="p.start">{{ show(p.start) }} – {{ show(p.end) }}</option> }
-          </select>
-        }
-        <button type="button" class="btn" (click)="start(g)">{{ i18n.t('payroll.start_period') }}</button>
+      <section class="panel">
+        <div class="toolbar">
+          <div class="grow"><strong>{{ g.name }}</strong>
+            <p class="muted small">{{ i18n.t('payroll.group_line', { country: i18n.t('country.' + g.country), frequency: i18n.t('payroll.frequency.' + g.frequency), n: g.employees ?? 0 }) }}</p></div>
+          @if (g.frequency === 'monthly') {
+            <input type="month" [(ngModel)]="month" [max]="thisMonth" min="2025-01" [attr.aria-label]="i18n.t('payroll.month')">
+          } @else {
+            <select [(ngModel)]="periodStart" [attr.aria-label]="i18n.t('payroll.period')">
+              @for (p of periods(); track p.start) { <option [value]="p.start">{{ show(p.start) }} – {{ show(p.end) }}</option> }
+            </select>
+          }
+          <button type="button" class="btn" (click)="start(g)">{{ i18n.t('payroll.start_period') }}</button>
+        </div>
       </section>
       <section class="panel">
         <div class="table-wrap"><table class="data">
@@ -114,7 +116,9 @@ export class Payroll implements OnInit {
   }
 
   label(r: PayrollRun): string {
-    return r.pay_group.frequency === 'monthly' ? r.month : `${showDate(r.period_start)} – ${showDate(r.period_end)}`;
+    if (r.pay_group.frequency !== 'monthly') return `${showDate(r.period_start)} – ${showDate(r.period_end)}`;
+    const d = new Date(r.period_start + 'T00:00:00');
+    return d.toLocaleDateString(this.i18n.lang() === 'en' ? 'en-GB' : this.i18n.lang(), { month: 'short', year: 'numeric' });
   }
 
   m(amount: number, g: PayGroup): string {
