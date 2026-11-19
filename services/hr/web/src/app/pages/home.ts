@@ -5,11 +5,12 @@ import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeaveForm } from './leave-form';
 import { Growth } from './growth';
+import { CustomFieldsPanel } from './custom-fields-panel';
 
 /** Owners and administrators: the business's people at a glance. Staff: their own record and leave. */
 @Component({
   selector: 'hr-home',
-  imports: [RouterLink, LeaveForm, Growth],
+  imports: [RouterLink, LeaveForm, Growth, CustomFieldsPanel],
   template: `
     @if (session.me(); as me) {
       <div class="page-head">
@@ -160,6 +161,7 @@ import { Growth } from './growth';
                 } @empty { <li class="muted">{{ i18n.t('home.none') }}</li> }
               </ul>
             </section>
+            <hr-custom-fields [employeeId]="e.id" />
             <h2 class="section-title">{{ i18n.t('home.my_growth') }}</h2>
             <hr-growth [employeeId]="e.id" />
           }

@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Holiday, LeaveType, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Holiday, LeaveType, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -43,6 +43,33 @@ import { I18n } from '../core/i18n';
           } @empty { <tr><td colspan="3" class="muted">{{ i18n.t('email.none') }}</td></tr> }</tbody>
         </table></div>
       </details>
+    </section>
+
+    <section class="panel">
+      <h2>{{ i18n.t('custom.title') }}</h2>
+      <p class="muted small">{{ i18n.t('custom.lead') }}</p>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>{{ i18n.t('custom.label') }}</th><th>{{ i18n.t('custom.kind') }}</th><th>{{ i18n.t('custom.section') }}</th><th>{{ i18n.t('custom.employee') }}</th><th></th></tr></thead>
+        <tbody>@for (f of fields(); track f.id) {
+          <tr [class.muted]="!f.is_active"><td><input [(ngModel)]="f.label" maxlength="80" [attr.aria-label]="i18n.t('custom.label')">
+              @if (f.kind === 'choice') { <br><input [ngModel]="f.options.join(', ')" (ngModelChange)="f.options = split($event)" [placeholder]="i18n.t('custom.options')" [attr.aria-label]="i18n.t('custom.options')"> }</td>
+            <td>{{ i18n.t('custom.kind.' + f.kind) }}</td>
+            <td><select [(ngModel)]="f.section" [attr.aria-label]="i18n.t('custom.section')">@for (s of sections; track s) { <option [value]="s">{{ i18n.t('custom.section.' + s) }}</option> }</select></td>
+            <td><label class="check"><input type="checkbox" [(ngModel)]="f.visible_to_employee"><span>{{ i18n.t('custom.sees') }}</span></label>
+              <label class="check"><input type="checkbox" [(ngModel)]="f.editable_by_employee" [disabled]="!f.visible_to_employee"><span>{{ i18n.t('custom.fills') }}</span></label></td>
+            <td class="end"><label class="check"><input type="checkbox" [(ngModel)]="f.is_active"><span>{{ i18n.t('common.active') }}</span></label>
+              <button type="button" class="btn ghost small" (click)="saveField(f)">{{ i18n.t('common.save') }}</button>
+              <button type="button" class="btn ghost small" (click)="dropField(f)">{{ i18n.t('common.delete') }}</button></td></tr>
+        } @empty { <tr><td colspan="5" class="muted">{{ i18n.t('custom.none') }}</td></tr> }</tbody>
+      </table></div>
+      <div class="row">
+        <input class="grow" [(ngModel)]="nf.label" maxlength="80" [placeholder]="i18n.t('custom.example')" [attr.aria-label]="i18n.t('custom.label')">
+        <select [(ngModel)]="nf.kind" [attr.aria-label]="i18n.t('custom.kind')">@for (k of kinds; track k) { <option [value]="k">{{ i18n.t('custom.kind.' + k) }}</option> }</select>
+        @if (nf.kind === 'choice') { <input [(ngModel)]="nfOptions" [placeholder]="i18n.t('custom.options')" [attr.aria-label]="i18n.t('custom.options')"> }
+        <select [(ngModel)]="nf.section" [attr.aria-label]="i18n.t('custom.section')">@for (s of sections; track s) { <option [value]="s">{{ i18n.t('custom.section.' + s) }}</option> }</select>
+        <label class="check"><input type="checkbox" [(ngModel)]="nf.editable_by_employee"><span>{{ i18n.t('custom.fills') }}</span></label>
+        <button type="button" class="btn ghost" [disabled]="!nf.label.trim()" (click)="addField()">+ {{ i18n.t('common.add') }}</button>
+      </div>
     </section>
 
     <section class="panel">
@@ -101,6 +128,11 @@ export class SettingsPage implements OnInit {
   emailsOn = true;
   hrEmail = '';
   readonly emails = signal<SentEmail[]>([]);
+  readonly fields = signal<CustomField[]>([]);
+  readonly kinds = ['text', 'number', 'date', 'choice', 'yes_no'] as const;
+  readonly sections = ['personal', 'job', 'emergency', 'other'] as const;
+  nf: CustomFieldInput = this.blankField();
+  nfOptions = '';
   newType = '';
   year = new Date().getFullYear();
   holidayDay = '';
@@ -112,6 +144,7 @@ export class SettingsPage implements OnInit {
     });
     this.loadTypes();
     this.loadHolidays();
+    this.loadFields();
   }
 
   toggleDay(d: number): void {
@@ -121,6 +154,35 @@ export class SettingsPage implements OnInit {
   saveWeek(): void {
     this.api.saveSettings({ work_days: this.workDays, annual_leave_days: Math.round(Number(this.annualDays) || 0) })
       .subscribe({ next: () => { this.done(); this.loadTypes(); }, error: (e) => this.fail(e) });
+  }
+
+  private blankField(): CustomFieldInput {
+    return { label: '', kind: 'text', options: [], section: 'other', required: false, visible_to_employee: true, editable_by_employee: false,
+             position: 0, is_active: true };
+  }
+
+  loadFields(): void {
+    this.api.customFields().subscribe((r) => this.fields.set(r));
+  }
+
+  split(text: string): string[] {
+    return text.split(',').map((x) => x.trim()).filter(Boolean);
+  }
+
+  addField(): void {
+    this.api.createCustomField({ ...this.nf, label: this.nf.label.trim(), options: this.split(this.nfOptions),
+                                 editable_by_employee: this.nf.editable_by_employee }).subscribe({
+      next: () => { this.nf = this.blankField(); this.nfOptions = ''; this.done(); this.loadFields(); }, error: (e) => this.fail(e) });
+  }
+
+  saveField(f: CustomField): void {
+    const { id, ...data } = f;
+    this.api.saveCustomField(id, { ...data, label: data.label.trim() }).subscribe({ next: () => { this.done(); this.loadFields(); }, error: (e) => this.fail(e) });
+  }
+
+  dropField(f: CustomField): void {
+    if (!confirm(this.i18n.t('custom.confirm_delete', { label: f.label }))) return;
+    this.api.deleteCustomField(f.id).subscribe({ next: () => this.loadFields(), error: (e) => this.fail(e) });
   }
 
   saveEmail(): void {

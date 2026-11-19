@@ -48,6 +48,20 @@ export interface FeedbackRequest { id: string; subject_id: string; subject: stri
 export interface FeedbackToGive { id: string; request_id: string; subject: string; relation: GiverRelation; questions: string[]; with_rating: boolean;
   message: string | null; due_date: string | null; anonymous: boolean; status: 'pending' | 'done' | 'declined'; answers: string[] | null;
   rating: number | null; open: boolean; requested_by: string }
+export type BenefitKind = 'health' | 'life' | 'pension' | 'transport' | 'meal' | 'education' | 'other';
+export interface BenefitPlanInput { name: string; pay_group_id: string; kind: BenefitKind; provider: string | null; description: string | null;
+  employee_cost: number; employer_cost: number; dependant_cost: number; deduct_in_payroll: boolean; pre_tax: boolean;
+  deduction_type: 'contribution' | 'withholding'; open_to_requests: boolean; is_active: boolean }
+export interface BenefitPlan extends BenefitPlanInput { id: string; pay_group: string; currency: string; decimals: number; members?: number }
+export interface BenefitEnrollment { id: string; plan_id: string; plan: string; kind: BenefitKind; employee_id: string; employee: string;
+  status: 'requested' | 'active' | 'ended' | 'declined'; start_date: string; end_date: string | null; dependants: number;
+  dependant_names: string | null; note: string | null; employee_monthly: number; employer_monthly: number; currency: string; decimals: number;
+  in_payroll: boolean; user_name: string }
+export type FieldKind = 'text' | 'number' | 'date' | 'choice' | 'yes_no';
+export interface CustomFieldInput { label: string; kind: FieldKind; options: string[]; section: 'personal' | 'job' | 'emergency' | 'other';
+  required: boolean; visible_to_employee: boolean; editable_by_employee: boolean; position: number; is_active: boolean }
+export interface CustomField extends CustomFieldInput { id: string }
+export interface CustomValue extends CustomField { value: string | number | boolean | null; can_edit: boolean }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
@@ -463,6 +477,53 @@ export class Api {
                                                            expires_on: string | null; valid: boolean }> {
     return this.http.get<{ business: string; employee: string; course: string; completed_on: string; expires_on: string | null; valid: boolean }>(
       `/api/public/certificates/${id}/${code}`);
+  }
+  benefitPlans(): Observable<BenefitPlan[]> {
+    return this.http.get<BenefitPlan[]>('/api/benefits/plans');
+  }
+  createBenefitPlan(data: BenefitPlanInput): Observable<BenefitPlan> {
+    return this.http.post<BenefitPlan>('/api/benefits/plans', data);
+  }
+  saveBenefitPlan(id: string, data: BenefitPlanInput): Observable<BenefitPlan> {
+    return this.http.put<BenefitPlan>(`/api/benefits/plans/${id}`, data);
+  }
+  benefitEnrollments(filter: { plan_id?: string; status?: string }): Observable<BenefitEnrollment[]> {
+    let params = new HttpParams();
+    if (filter.plan_id) params = params.set('plan_id', filter.plan_id);
+    if (filter.status) params = params.set('status', filter.status);
+    return this.http.get<BenefitEnrollment[]>('/api/benefits/enrollments', { params });
+  }
+  enrollBenefit(data: { plan_id: string; employee_id: string; start_date: string; end_date: string | null; dependants: number;
+                        dependant_names: string | null; note: string | null }): Observable<BenefitEnrollment> {
+    return this.http.post<BenefitEnrollment>('/api/benefits/enrollments', data);
+  }
+  changeBenefitEnrollment(id: string, data: { action: 'approve' | 'decline' | 'end' | 'update'; start_date?: string | null;
+                          end_date?: string | null; dependants?: number; note?: string | null }): Observable<BenefitEnrollment> {
+    return this.http.put<BenefitEnrollment>(`/api/benefits/enrollments/${id}`, data);
+  }
+  myBenefits(): Observable<{ mine: BenefitEnrollment[]; available: BenefitPlan[] }> {
+    return this.http.get<{ mine: BenefitEnrollment[]; available: BenefitPlan[] }>('/api/me/benefits');
+  }
+  askBenefit(data: { plan_id: string; start_date: string; dependants: number; dependant_names: string | null; note: string | null }): Observable<BenefitEnrollment> {
+    return this.http.post<BenefitEnrollment>('/api/me/benefits', data);
+  }
+  customFields(): Observable<CustomField[]> {
+    return this.http.get<CustomField[]>('/api/custom-fields');
+  }
+  createCustomField(data: CustomFieldInput): Observable<CustomField> {
+    return this.http.post<CustomField>('/api/custom-fields', data);
+  }
+  saveCustomField(id: string, data: CustomFieldInput): Observable<CustomField> {
+    return this.http.put<CustomField>(`/api/custom-fields/${id}`, data);
+  }
+  deleteCustomField(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/custom-fields/${id}`);
+  }
+  employeeFields(employeeId: string): Observable<CustomValue[]> {
+    return this.http.get<CustomValue[]>(`/api/employees/${employeeId}/custom-fields`);
+  }
+  saveEmployeeFields(employeeId: string, values: Record<string, unknown>): Observable<CustomValue[]> {
+    return this.http.put<CustomValue[]>(`/api/employees/${employeeId}/custom-fields`, { values });
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

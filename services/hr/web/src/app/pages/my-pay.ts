@@ -1,7 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, MyPay, PayHistory, Payslip, showDate } from '../core/api';
+import { Api, BenefitEnrollment, BenefitPlan, MyPay, PayHistory, Payslip, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
 const HIDE = 'nezal_hr_hide_pay';
@@ -9,7 +10,7 @@ const HIDE = 'nezal_hr_hide_pay';
 /** My pay: the payroll being prepared, my payslips, my payroll settings and my recorded deductions. */
 @Component({
   selector: 'hr-my-pay',
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, NgTemplateOutlet, FormsModule],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('nav.my_pay') }}</h1><p class="muted">{{ i18n.t('mypay.lead') }}</p></div>
       <button type="button" class="btn ghost" (click)="toggleHide()" [attr.aria-pressed]="hidden()">{{ i18n.t(hidden() ? 'mypay.show' : 'mypay.hide') }}</button></div>
@@ -38,6 +39,35 @@ const HIDE = 'nezal_hr_hide_pay';
           @if (p.rssb_number) { <dt>{{ i18n.t('employee.rssb') }}</dt><dd>{{ p.rssb_number }}</dd> }
         </dl><p class="muted small">{{ i18n.t('mypay.settings_hint') }}</p></section>
       }
+    }
+    @if (tab() === 'benefits') {
+      <section class="panel">
+        @if (benefitError()) { <div class="alert error" role="alert">{{ benefitError() }}</div> }
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>{{ i18n.t('ben.plan') }}</th><th>{{ i18n.t('comp.from') }}</th><th class="num">{{ i18n.t('ben.you_pay') }}</th>
+            <th class="num">{{ i18n.t('ben.company_pays') }}</th><th>{{ i18n.t('training.status') }}</th></tr></thead>
+          <tbody>@for (b of benefits().mine; track b.id) {
+            <tr><td><strong>{{ b.plan }}</strong>@if (b.dependants) { <br><small class="muted">{{ i18n.t('ben.dependants_n', { n: b.dependants }) }}</small> }</td>
+              <td>{{ show(b.start_date) }}@if (b.end_date) { → {{ show(b.end_date) }} }</td>
+              <td class="num">{{ money(b.employee_monthly, b) }}</td><td class="num">{{ money(b.employer_monthly, b) }}</td>
+              <td><span class="pill" [class.neutral]="b.status !== 'active'" [class.off]="b.status === 'declined'">{{ i18n.t('ben.status.' + b.status) }}</span></td></tr>
+          } @empty { <tr><td colspan="5" class="muted">{{ i18n.t('ben.none_mine') }}</td></tr> }</tbody>
+        </table></div>
+        @if (benefits().available.length) {
+          <h3>{{ i18n.t('ben.join') }}</h3>
+          @for (p of benefits().available; track p.id) {
+            <p><strong>{{ p.name }}</strong> <small class="muted">· {{ i18n.t('ben.kind.' + p.kind) }}@if (p.provider) { · {{ p.provider }} }</small><br>
+              <small>{{ i18n.t('ben.employee_pays', { amount: money(p.employee_cost, p) }) }}@if (p.dependant_cost) { + {{ money(p.dependant_cost, p) }} {{ i18n.t('ben.per_dependant') }} }</small>
+              @if (p.description) { <br><small class="muted">{{ p.description }}</small> }</p>
+          }
+          <div class="row"><select [(ngModel)]="ask.plan_id" [attr.aria-label]="i18n.t('ben.plan')"><option value="">{{ i18n.t('ben.plan') }}</option>
+              @for (p of benefits().available; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select>
+            <input type="date" [(ngModel)]="ask.start_date" [attr.aria-label]="i18n.t('comp.from')">
+            <input type="number" min="0" max="20" class="short" [(ngModel)]="ask.dependants" [placeholder]="i18n.t('ben.dependants')" [attr.aria-label]="i18n.t('ben.dependants')">
+            <input class="grow" [(ngModel)]="ask.dependant_names" maxlength="500" [placeholder]="i18n.t('ben.dependant_names')">
+            <button type="button" class="btn" [disabled]="!ask.plan_id || !ask.start_date" (click)="askBenefit()">{{ i18n.t('ben.ask') }}</button></div>
+        }
+      </section>
     }
     @if (tab() === 'raises') {
       @if (payHistory(); as h) {
@@ -87,8 +117,11 @@ const HIDE = 'nezal_hr_hide_pay';
 export class MyPayPage implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
-  readonly tabs = ['progress', 'history', 'settings', 'deductions', 'raises'] as const;
-  readonly tab = signal<'progress' | 'history' | 'settings' | 'deductions' | 'raises'>('progress');
+  readonly tabs = ['progress', 'history', 'settings', 'deductions', 'raises', 'benefits'] as const;
+  readonly tab = signal<'progress' | 'history' | 'settings' | 'deductions' | 'raises' | 'benefits'>('progress');
+  readonly benefits = signal<{ mine: BenefitEnrollment[]; available: BenefitPlan[] }>({ mine: [], available: [] });
+  readonly benefitError = signal('');
+  ask = { plan_id: '', start_date: '', dependants: 0, dependant_names: '' };
   readonly payHistory = signal<PayHistory | null>(null);
   readonly show = showDate;
   readonly progress = signal<Payslip[]>([]);
@@ -101,6 +134,23 @@ export class MyPayPage implements OnInit {
     this.api.myPayslips().subscribe((r) => { this.history.set(r); if (!this.progress().length && r.length) this.tab.set('history'); });
     this.api.myPay().subscribe({ next: (p) => this.pay.set(p), error: () => this.pay.set(null) });
     this.api.myRecord().subscribe({ next: (me) => this.api.payHistory(me.id).subscribe((h) => this.payHistory.set(h)), error: () => undefined });
+    this.loadBenefits();
+  }
+
+  loadBenefits(): void {
+    this.api.myBenefits().subscribe((b) => this.benefits.set(b));
+  }
+
+  money(n: number, d: { currency: string; decimals: number }): string {
+    return this.hidden() ? '•••••' : showMoney(n, d.currency, d.decimals);
+  }
+
+  askBenefit(): void {
+    this.api.askBenefit({ plan_id: this.ask.plan_id, start_date: this.ask.start_date, dependants: Math.round(Number(this.ask.dependants) || 0),
+                          dependant_names: this.ask.dependant_names.trim() || null, note: null }).subscribe({
+      next: () => { this.ask = { plan_id: '', start_date: '', dependants: 0, dependant_names: '' }; this.benefitError.set(''); this.loadBenefits(); },
+      error: (e) => this.benefitError.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
   }
 
   label(s: Payslip): string {

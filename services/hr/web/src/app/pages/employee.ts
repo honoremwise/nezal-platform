@@ -7,6 +7,7 @@ import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
 import { LeaveForm } from './leave-form';
 import { Growth } from './growth';
+import { CustomFieldsPanel } from './custom-fields-panel';
 
 function blankContract(): ContractInput {
   return { kind: 'permanent', job_title: null, start_date: isoToday(), end_date: null, probation_end: null,
@@ -16,7 +17,7 @@ function blankContract(): ContractInput {
 /** One employee: details, contracts and leave. */
 @Component({
   selector: 'hr-employee',
-  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm, Growth],
+  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm, Growth, CustomFieldsPanel],
   template: `
     @if (e(); as e) {
       <div class="page-head">
@@ -67,6 +68,7 @@ function blankContract(): ContractInput {
               <p class="muted small">{{ i18n.t('employee.left_hint') }}</p>
             }
           </section>
+          <hr-custom-fields [employeeId]="e.id" />
         }
       }
 
