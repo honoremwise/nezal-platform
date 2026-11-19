@@ -82,12 +82,14 @@ input:focus, select:focus { outline: 2px solid var(--navy); outline-offset: 1px;
 .list li { display: flex; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap; }
 .table-wrap { overflow-x: auto; }
 table.data { width: 100%; border-collapse: collapse; }
+table.data th.num { text-align: right; }
 table.data th { text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: #8A94A6; padding: 10px; border-bottom: 1px solid var(--line); }
 table.data td { padding: 12px 10px; border-bottom: 1px solid #EEF0F4; vertical-align: top; }
 table.data tr:last-child td { border-bottom: 0; }
 .num { text-align: right; white-space: nowrap; }
 .end { text-align: right; white-space: nowrap; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); }
+.pill.neutral { background: #EEF1F6; color: #475467; }
 .pill.off { background: var(--danger-soft); color: var(--danger); }
 .tag { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 5px; background: #FEF6E7; color: #B54708; }
 

@@ -28,12 +28,15 @@ import { I18n } from '../core/i18n';
               <input type="number" min="0" step="any" class="short" [(ngModel)]="values[sc.id]" [placeholder]="sc.suggested_value ? major(sc.suggested_value, d) : ''"></label>
             <button type="button" class="btn" (click)="save(sc, d)">{{ i18n.t('common.save') }}</button>
           </div>
+          <p class="small">@if (sc.own_value !== null) { <span class="pill">{{ i18n.t('scale.using_own', { amount: money(sc.own_value, d) }) }}</span> }
+            @else if (sc.suggested_value) { <span class="pill neutral">{{ i18n.t('scale.using_suggested', { amount: money(sc.suggested_value, d) }) }}</span> }
+            @else { <span class="pill off">{{ i18n.t('scale.no_value') }}</span> }</p>
           <div class="table-wrap"><table class="data">
             <thead><tr><th>{{ i18n.t('positions.level') }}</th><th class="num">{{ i18n.t('positions.index') }}</th>
               <th class="num">{{ i18n.t('positions.basic') }}</th></tr></thead>
             <tbody>
               @for (lv of sc.levels; track lv.level) {
-                <tr><td><strong>{{ lv.level }}</strong></td><td class="num">{{ lv.index }}</td>
+                <tr><td><strong>{{ lv.level }}</strong></td><td class="num">{{ lv.index.toLocaleString('en') }}</td>
                   <td class="num">@if (sc.index_value) { {{ money(lv.index * sc.index_value, d) }} } @else { <span class="muted">{{ i18n.t('scale.no_value') }}</span> }</td></tr>
               }
             </tbody>

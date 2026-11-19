@@ -892,7 +892,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.index_and_value": "Give both the index and the index value, or neither.",
     "error.component_not_in_group": "This salary component belongs to another pay group than this person's.",
     "error.component_in_use": "Charges use this component: switch it off instead of deleting it.",
-    "nav.salary_scale": "Salary scale",
+    "nav.salary_scale": "Salary scales",
     "scale.title": "Salary scales",
     "scale.lead": "Levels and their index come from the Nezal platform team. You set the index value your company pays: basic pay = index × index value. Pick a level for each position.",
     "scale.index_value": "Index value",
@@ -916,7 +916,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.suggested": "Suggested by Nezal: {amount}. Leave empty to use it.",
     "scale.value_saved": "Index value saved. Positions on this scale now use it.",
     "scale.positions_on": "{count} position(s) on this scale.",
-    "error.no_index_value": "Set your company's index value for this scale first (Payroll → Salary scales)."
+    "error.no_index_value": "Set your company's index value for this scale first (Payroll → Salary scales).",
+    "scale.using_own": "Your company pays {amount} per index point",
+    "scale.using_suggested": "Using Nezal's suggestion: {amount} per index point"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -1800,7 +1802,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.index_and_value": "Tanga index n'agaciro kayo, cyangwa ntutange na kimwe.",
     "error.component_not_in_group": "Iki gice cy'umushahara ni icy'irindi tsinda ry'imishahara.",
     "error.component_in_use": "Hari ibyanditswe bikoresha iki gice: kizimye aho kugisiba.",
-    "nav.salary_scale": "Imbonerahamwe y'imishahara",
+    "nav.salary_scale": "Imbonerahamwe z'imishahara",
     "scale.title": "Imbonerahamwe z'imishahara",
     "scale.lead": "Inzego n'index zazo bitangwa n'itsinda rya Nezal. Mwe mushyiraho agaciro ka index ikigo cyanyu cyishyura: umushahara fatizo = index × agaciro ka index. Hitamo urwego rwa buri mwanya.",
     "scale.index_value": "Agaciro ka index",
@@ -1824,7 +1826,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.suggested": "Nezal itanga: {amount}. Siga ubusa ngo gakoreshwe.",
     "scale.value_saved": "Agaciro ka index kabitswe. Imyanya iri kuri iyi mbonerahamwe ubu irakakoresha.",
     "scale.positions_on": "Imyanya {count} iri kuri iyi mbonerahamwe.",
-    "error.no_index_value": "Banza ushyireho agaciro ka index k'ikigo cyanyu kuri iyi mbonerahamwe (Imishahara → Imbonerahamwe z'imishahara)."
+    "error.no_index_value": "Banza ushyireho agaciro ka index k'ikigo cyanyu kuri iyi mbonerahamwe (Imishahara → Imbonerahamwe z'imishahara).",
+    "scale.using_own": "Ikigo cyanyu cyishyura {amount} ku nota rya index",
+    "scale.using_suggested": "Hakoreshwa ibyo Nezal itanga: {amount} ku nota rya index"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -2708,7 +2712,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.index_and_value": "Indiquez l'indice et sa valeur, ou aucun des deux.",
     "error.component_not_in_group": "Cet élément de salaire appartient à un autre groupe de paie que celui de cette personne.",
     "error.component_in_use": "Des charges utilisent cet élément : désactivez-le au lieu de le supprimer.",
-    "nav.salary_scale": "Grille salariale",
+    "nav.salary_scale": "Grilles salariales",
     "scale.title": "Grilles salariales",
     "scale.lead": "Les niveaux et leur indice viennent de l'équipe de la plateforme Nezal. Vous fixez la valeur de l'indice que votre entreprise paie : salaire de base = indice × valeur de l'indice. Choisissez un niveau pour chaque poste.",
     "scale.index_value": "Valeur de l'indice",
@@ -2732,7 +2736,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.suggested": "Suggérée par Nezal : {amount}. Laissez vide pour l'utiliser.",
     "scale.value_saved": "Valeur de l'indice enregistrée. Les postes de cette grille l'utilisent maintenant.",
     "scale.positions_on": "{count} poste(s) sur cette grille.",
-    "error.no_index_value": "Fixez d'abord la valeur de l'indice de votre entreprise pour cette grille (Paie → Grilles salariales)."
+    "error.no_index_value": "Fixez d'abord la valeur de l'indice de votre entreprise pour cette grille (Paie → Grilles salariales).",
+    "scale.using_own": "Votre entreprise paie {amount} par point d'indice",
+    "scale.using_suggested": "Suggestion de Nezal utilisée : {amount} par point d'indice"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -3616,7 +3622,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.index_and_value": "Toa index na thamani yake, au usitoe chochote.",
     "error.component_not_in_group": "Kipengele hiki ni cha kundi jingine la mishahara.",
     "error.component_in_use": "Tozo zinatumia kipengele hiki: kizime badala ya kukifuta.",
-    "nav.salary_scale": "Muundo wa mishahara",
+    "nav.salary_scale": "Viwango vya mishahara",
     "scale.title": "Viwango vya mishahara",
     "scale.lead": "Ngazi na fahirisi zake zinatoka kwa timu ya jukwaa la Nezal. Wewe unaweka thamani ya fahirisi kampuni yako inayolipa: mshahara wa msingi = fahirisi × thamani ya fahirisi. Chagua ngazi kwa kila nafasi.",
     "scale.index_value": "Thamani ya index",
@@ -3640,6 +3646,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.suggested": "Inapendekezwa na Nezal: {amount}. Acha wazi kuitumia.",
     "scale.value_saved": "Thamani ya fahirisi imehifadhiwa. Nafasi kwenye kiwango hiki sasa zinaitumia.",
     "scale.positions_on": "Nafasi {count} kwenye kiwango hiki.",
-    "error.no_index_value": "Weka kwanza thamani ya fahirisi ya kampuni yako kwa kiwango hiki (Mishahara → Viwango vya mishahara)."
+    "error.no_index_value": "Weka kwanza thamani ya fahirisi ya kampuni yako kwa kiwango hiki (Mishahara → Viwango vya mishahara).",
+    "scale.using_own": "Kampuni yako inalipa {amount} kwa kila pointi ya fahirisi",
+    "scale.using_suggested": "Inatumia pendekezo la Nezal: {amount} kwa kila pointi ya fahirisi"
   },
 };
