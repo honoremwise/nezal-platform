@@ -11,6 +11,7 @@ from .test_hr import hire
 
 
 def test_bell_for_approvals_decisions_and_announcements(kasha):
+    notify.OUTBOX.clear()
     c = client_for(kasha)
     c.put("/api/settings", json={"work_days": [1, 2, 3, 4, 5], "annual_leave_days": 18, "emails_enabled": False})  # no email at all: the bell still works
     boss = hire(c, "Diane", "Uwera", email="diane@kasha.rw")
