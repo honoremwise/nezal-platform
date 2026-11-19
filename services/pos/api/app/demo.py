@@ -257,7 +257,7 @@ def _shop(slug: str, shop: dict, owner: Till) -> int:
     # Prices: a rise from next week, and one branch's own price.
     owner.call("POST", f"/api/products/{products['RG-007']['id']}/prices", {"price": 1_700, "starts_on": str(today + timedelta(days=7))})
     owner.call("POST", f"/api/products/{products['BV-001']['id']}/prices", {"branch_id": branch_ids[-1], "price": 350,
-                                                                          "starts_on": str(first_day)})
+                                                                          "starts_on": str(today)})
     suppliers = {}
     for k, (name, cat) in enumerate(SUPPLIERS):
         suppliers[cat] = owner.call("POST", "/api/suppliers", {
