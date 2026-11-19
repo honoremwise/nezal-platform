@@ -129,7 +129,11 @@ def test_two_payrolls_hourly_pay_and_overtime(kasha):
     # Rwanda's month is separate, in RWF, with Eric's overtime: 4 h x (500,000 x 12 / (52 x 40)) x 1 (Rwanda's default)
     rwanda = c.post("/api/payroll/runs", json={"month": month.strftime("%Y-%m")}).json()
     assert [s["employee"] for s in rwanda["slips"]] == ["Eric Mugisha"] and rwanda["pay_group"]["id"] == rw["id"]
-    assert rwanda["slips"][0]["overtime_pay"] == round(4 * 500_000 * 12 / (52 * 40)), (rwanda, c.get("/api/overtime", params={"month": month.strftime("%Y-%m")}).json(), c.get(f"/api/employees/{eric['id']}").json())
+    ot = c.get("/api/overtime", params={"month": month.strftime("%Y-%m")}).json()
+    info = (rwanda["slips"][0]["overtime_hours"], rwanda["slips"][0]["contract_salary"], rwanda["pay_group"]["overtime_multiplier"],
+            [(r["employee"], r["day"], r["hours"], r["compensation"]) for r in ot["records"]],
+            c.get(f"/api/employees/{eric['id']}").json().get("overtime_eligible"))
+    assert rwanda["slips"][0]["overtime_pay"] == round(4 * 500_000 * 12 / (52 * 40)), info
     assert rwanda["slips"][0]["gross"] == 500_000 + rwanda["slips"][0]["overtime_pay"]
     totals = {r["period_start"]: r["pay_group"]["currency"] for r in c.get("/api/payroll/runs").json()}
     assert totals[str(start)] == "USD" and totals[str(month)] == "RWF"
