@@ -1605,7 +1605,12 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "sessions.just_now": "just now",
     "sessions.minutes_ago": "{n} min ago",
     "sessions.hours_ago": "{n} h ago",
-    "error.owners_only": "Only the company's owners and administrators can do this."
+    "error.owners_only": "Only the company's owners and administrators can do this.",
+    "bell.title": "Notifications",
+    "bell.read_all": "Mark all as read",
+    "bell.empty": "Nothing new.",
+    "bell.for_hr": "for HR",
+    "news.email_everyone": "Also email everyone"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -3202,7 +3207,12 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "sessions.just_now": "ubu nyine",
     "sessions.minutes_ago": "hashize iminota {n}",
     "sessions.hours_ago": "hashize amasaha {n}",
-    "error.owners_only": "Ba nyir'ikigo n'abayobozi bacyo gusa ni bo bashobora kubikora."
+    "error.owners_only": "Ba nyir'ikigo n'abayobozi bacyo gusa ni bo bashobora kubikora.",
+    "bell.title": "Amatangazo",
+    "bell.read_all": "Byose byasomwe",
+    "bell.empty": "Nta gishya.",
+    "bell.for_hr": "ku bakozi b'abakozi (HR)",
+    "news.email_everyone": "Ohereza na email kuri bose"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4799,7 +4809,12 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "sessions.just_now": "à l'instant",
     "sessions.minutes_ago": "il y a {n} min",
     "sessions.hours_ago": "il y a {n} h",
-    "error.owners_only": "Seuls les propriétaires et administrateurs de l'entreprise peuvent le faire."
+    "error.owners_only": "Seuls les propriétaires et administrateurs de l'entreprise peuvent le faire.",
+    "bell.title": "Notifications",
+    "bell.read_all": "Tout marquer comme lu",
+    "bell.empty": "Rien de nouveau.",
+    "bell.for_hr": "pour les RH",
+    "news.email_everyone": "Envoyer aussi par email à tous"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -6396,6 +6411,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "sessions.just_now": "sasa hivi",
     "sessions.minutes_ago": "dakika {n} zilizopita",
     "sessions.hours_ago": "saa {n} zilizopita",
-    "error.owners_only": "Wamiliki na wasimamizi wa kampuni pekee wanaweza kufanya hivi."
+    "error.owners_only": "Wamiliki na wasimamizi wa kampuni pekee wanaweza kufanya hivi.",
+    "bell.title": "Arifa",
+    "bell.read_all": "Weka zote zimesomwa",
+    "bell.empty": "Hakuna jipya.",
+    "bell.for_hr": "kwa HR",
+    "news.email_everyone": "Tuma pia kwa barua pepe kwa wote"
   },
 };

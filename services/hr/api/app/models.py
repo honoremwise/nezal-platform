@@ -41,7 +41,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
                  "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields",
-                 "hr_roles", "change_log", "access_log", "hr_sessions")
+                 "hr_roles", "change_log", "access_log", "hr_sessions", "notifications")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -1108,6 +1108,27 @@ class EmployeeCharge(Base):
     employee: Mapped[Employee] = relationship()
     item: Mapped[PayItem] = relationship()
 
+
+
+class Notification(Base):
+    """What shows under the bell: the same notices as the emails (things to approve, decisions, reminders,
+    announcements), kept even when the company turns emails off. For one person (their sign-in email, lower case),
+    or for "role:hr": everyone who handles HR."""
+
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_notifications_org_key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(160))
+    recipient: Mapped[str] = mapped_column(String(254), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(500))
+    link: Mapped[str] = mapped_column(String(300), default="/")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    # Read by: the person, or (for role:hr) the emails of those who opened it.
+    read_by: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
 
 
 class EmailLog(Base):

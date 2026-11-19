@@ -127,8 +127,8 @@ def run_for(org_id: str, today: date) -> int:
 
     with tenant_session(org_id) as db:
         b = db.get(Business, org_id)
-        if b is None or not b.emails_enabled:
-            return 0
+        if b is None:
+            return 0  # emails off: the reminders still go under the bell
         for c in db.scalars(select(Course).where(Course.org_id == b.id, Course.is_active.is_(True), Course.audience != "none")):
             sync(db, c)  # new joiners get their training (and its email) even if nobody opened the page
         from .models import SignDocument

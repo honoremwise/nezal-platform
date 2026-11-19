@@ -927,7 +927,7 @@ export class Api {
   announcements(): Observable<Announcement[]> {
     return this.http.get<Announcement[]>('/api/announcements');
   }
-  postAnnouncement(data: { title: string; body: string; pinned: boolean }): Observable<Announcement> {
+  postAnnouncement(data: { title: string; body: string; pinned: boolean; email?: boolean }): Observable<Announcement> {
     return this.http.post<Announcement>('/api/announcements', data);
   }
   deleteAnnouncement(id: string): Observable<void> {

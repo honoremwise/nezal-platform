@@ -28,7 +28,8 @@ import { Session } from '../core/session';
         <h2>{{ i18n.t('news.post') }}</h2>
         <label class="field">{{ i18n.t('news.headline') }}<input [(ngModel)]="title" maxlength="160"></label>
         <label class="field">{{ i18n.t('news.body') }}<textarea rows="4" maxlength="5000" [(ngModel)]="body"></textarea></label>
-        <div class="row"><label class="check grow"><input type="checkbox" [(ngModel)]="pinned"><span>{{ i18n.t('news.pin') }}</span></label>
+        <div class="row"><label class="check"><input type="checkbox" [(ngModel)]="pinned"><span>{{ i18n.t('news.pin') }}</span></label>
+          <label class="check grow"><input type="checkbox" [(ngModel)]="emailAll"><span>{{ i18n.t('news.email_everyone') }}</span></label>
           <button type="button" class="btn" (click)="post()">{{ i18n.t('news.publish') }}</button></div>
       </section>
     }
@@ -54,6 +55,7 @@ export class News implements OnInit {
   title = '';
   body = '';
   pinned = false;
+  emailAll = true;
 
   ngOnInit(): void {
     this.load();
@@ -65,7 +67,7 @@ export class News implements OnInit {
   }
 
   post(): void {
-    this.api.postAnnouncement({ title: this.title.trim(), body: this.body.trim(), pinned: this.pinned }).subscribe({
+    this.api.postAnnouncement({ title: this.title.trim(), body: this.body.trim(), pinned: this.pinned, email: this.emailAll }).subscribe({
       next: () => { this.title = ''; this.body = ''; this.pinned = false; this.error.set(''); this.load(); },
       error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
     });

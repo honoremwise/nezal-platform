@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Api } from './core/api';
 import { Presence } from './core/presence';
+import { Bell, BellService } from './core/bell';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
@@ -12,7 +13,7 @@ interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
   selector: 'hr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell],
   template: `
     @if (isPublic) {
       <router-outlet />
@@ -75,6 +76,7 @@ interface MenuSection { key: string; items: MenuItem[] }
       </aside>
       <div class="content">
         <header class="top">
+          @if (session.me()) { <hr-bell /> }
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
           @if (session.me()?.applications; as apps) {
             @if (apps.length > 1) {
@@ -111,6 +113,7 @@ export class App implements OnInit {
   private api = inject(Api);
   private router = inject(Router);
   private presence = inject(Presence);
+  private bell = inject(BellService);
   /** How many people report to the signed-in person: shows "My team". */
   readonly leads = signal(0);
   private readonly url = signal(window.location.pathname);
@@ -194,6 +197,7 @@ export class App implements OnInit {
     if (!this.isPublic) {
       this.session.load();
       this.presence.start();
+      this.bell.start();
       this.api.myTeam().subscribe({ next: (r) => this.leads.set(r.length), error: () => this.leads.set(0) });
     }
   }

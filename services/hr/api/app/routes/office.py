@@ -151,6 +151,7 @@ class AnnouncementIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     body: str = Field(min_length=1, max_length=5000)
     pinned: bool = False
+    email: bool = True  # also email everyone (it is always under everyone's bell)
 
 
 def announcement_out(a: Announcement) -> dict:
@@ -170,6 +171,18 @@ def post_announcement(data: AnnouncementIn, person: Person = Depends(manager), d
     a = Announcement(org_id=person.org_id, title=data.title.strip(), body=data.body.strip(), pinned=data.pinned,
                      user_name=who(person))
     db.add(a)
+    db.flush()
+    from .. import notify
+    from ..models import Business
+
+    slug = db.get(Business, person.org_id).slug
+    text = f"{a.body}\n\n{notify.link(slug, '/news')}"
+    for e in db.scalars(select(Employee).where(Employee.org_id == person.org_id, Employee.status == "active", Employee.email.is_not(None))):
+        key = f"announce:{a.id}:{e.id}"
+        if data.email:
+            notify.queue(db, person.org_id, e.email, f"Announcement: {a.title}", text, "announcement", key)
+        else:
+            notify.bell(db, person.org_id, e.email, f"Announcement: {a.title}", text, "announcement", key)
     db.commit()
     return announcement_out(a)
 

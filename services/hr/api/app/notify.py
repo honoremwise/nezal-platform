@@ -7,6 +7,7 @@ run as often as it likes. A company can turn emails off, and choose where HR's o
 """
 
 import logging
+import re
 import smtplib
 import uuid
 from email.message import EmailMessage
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import SessionLocal
-from .models import Business, EmailLog, Employee
+from .models import Business, EmailLog, Employee, Notification
 
 log = logging.getLogger("hr.email")
 OUTBOX: list[EmailMessage] = []  # tests read what was "sent" here
@@ -52,14 +53,19 @@ def deliver(to: str, subject: str, body: str, attachments: list[tuple[str, bytes
 
 def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: str, kind: str, key: str | None = None,
           attachments: list[tuple[str, bytes, str]] | None = None) -> bool:
-    """Send once this session's changes are saved. False when there is nobody to write to, the company
-    turned emails off, or this key was already sent."""
+    """Show it under the bell, and send it once this session's changes are saved. True when an email was queued;
+    False when there is nobody to write to, the company turned emails off, or this key was already sent.
+    to=HR (to_hr) reaches everyone who handles HR under the bell, and HR's address by email if there is one."""
     if not to:
         return False
     business = db.get(Business, org_id)
-    if business is None or not business.emails_enabled:
+    if business is None:
         return False
     key = (key or f"{kind}:{uuid.uuid4()}")[:160]
+    bell(db, org_id, ROLE_HR if to == ROLE_HR or (business.hr_email and to.lower() == business.hr_email.lower()) else to,
+         subject, body, kind, key)
+    if to == ROLE_HR or not business.emails_enabled:
+        return False
     pending = db.info.setdefault("mail", [])
     if any(p[0] == key for p in pending):
         return False
@@ -71,9 +77,28 @@ def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: st
     return True
 
 
+ROLE_HR = "role:hr"
+LINK = re.compile(r"https?://hr\.[^/\s]+(/[^\s]*)")
+
+
+def bell(db: Session, org_id: uuid.UUID, to: str, title: str, body: str, kind: str, key: str) -> None:
+    """A notification under the bell (once per key)."""
+    pending = db.info.setdefault("bell", set())
+    if key in pending or db.scalar(select(Notification.id).where(Notification.org_id == org_id, Notification.key == key)):
+        return
+    pending.add(key)
+    found = LINK.search(body)
+    text = LINK.sub("", body).strip()
+    db.add(Notification(org_id=org_id, key=key, recipient=to.lower()[:254], kind=kind[:40], title=title[:200],
+                        body=(text[:497] + "...") if len(text) > 500 else text, link=(found.group(1) if found else "/")[:300]))
+
+
 def to_hr(db: Session, org_id: uuid.UUID) -> str | None:
+    """HR's email address, or (when the company has none) HR under the bell only."""
     business = db.get(Business, org_id)
-    return business.hr_email if business else None
+    if business is None:
+        return None
+    return business.hr_email or ROLE_HR
 
 
 def manager_or_hr(db: Session, employee: Employee) -> list[str]:
@@ -95,6 +120,7 @@ def manager_or_hr(db: Session, employee: Employee) -> list[str]:
 
 @event.listens_for(SessionLocal, "after_commit")
 def _send(session: Session) -> None:
+    session.info.pop("bell", None)
     pending = session.info.pop("mail", [])
     for _key, to, subject, body, attachments in pending:
         try:
@@ -106,3 +132,4 @@ def _send(session: Session) -> None:
 @event.listens_for(SessionLocal, "after_rollback")
 def _drop(session: Session) -> None:
     session.info.pop("mail", None)
+    session.info.pop("bell", None)
