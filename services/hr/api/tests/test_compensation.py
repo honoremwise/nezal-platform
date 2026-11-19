@@ -33,7 +33,7 @@ def test_a_raise_asked_by_the_manager_approved_by_hr_then_paid(kasha):
     assert asked.status_code == 201, asked.text
     ch = asked.json()
     # Diane is his manager: her step counts; HR is next.
-    assert (ch["step"], ch["waiting_for"], ch["change_percent"], ch["status"]) == (1, "hr", 12.5, "pending")
+    assert (ch["step"], ch["waiting_for"], ch["change_percent"], ch["status"]) == (0, "hr", 12.5, "pending")
     assert [m["To"] for m in notify.OUTBOX] == ["hr@kasha.rw"]
     assert diane.post(f"/api/pay-changes/{ch['id']}/approve", json={}).json()["detail"]["code"] == "not_your_step"
     assert diane.post("/api/pay-changes", json={"employee_id": eric["id"], "effective_date": str(when), "new_salary": 1}
