@@ -31,16 +31,25 @@ import { Session } from './core/session';
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.departments') }}
         </a>
         }
+        <a routerLink="/people" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg></span>{{ i18n.t('nav.people') }}
+        </a>
         <a routerLink="/leave" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></span>{{ i18n.t('nav.leave') }}
         </a>
         @if (session.canManage()) {
+        <a routerLink="/tasks" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span>{{ i18n.t('nav.tasks') }}
+        </a>
         <a routerLink="/attendance" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>{{ i18n.t('nav.attendance') }}
         </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
         <a [href]="accountUrl('/team')">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/></svg></span>{{ i18n.t('nav.team') }}
+        </a>
+        <a routerLink="/checklists" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3M9 11l2 2 4-4M9 17h6"/></svg></span>{{ i18n.t('nav.checklists') }}
         </a>
         <a routerLink="/settings" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>{{ i18n.t('nav.settings') }}

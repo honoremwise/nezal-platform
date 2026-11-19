@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, Contract, ContractInput, Employee, EmployeeLeave, isoToday, problemCode, showDate } from '../core/api';
+import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
@@ -41,6 +41,7 @@ function blankContract(): ContractInput {
               <div><span class="label">{{ i18n.t('employee.gender') }}</span>{{ e.gender ? i18n.t('gender.' + e.gender) : '–' }}</div>
               <div><span class="label">{{ i18n.t('employee.birth') }}</span>{{ show(e.date_of_birth) }}</div>
               <div><span class="label">{{ i18n.t('employee.hire_date') }}</span>{{ show(e.hire_date) }}</div>
+              <div><span class="label">{{ i18n.t('employee.reports_to') }}</span>{{ e.manager || '–' }}</div>
               <div><span class="label">{{ i18n.t('employee.phone') }}</span>{{ e.phone || '–' }}</div>
               <div><span class="label">{{ i18n.t('employee.email') }}</span>{{ e.email || '–' }}</div>
               <div><span class="label">{{ i18n.t('employee.address') }}</span>{{ e.address || '–' }}</div>
@@ -106,6 +107,60 @@ function blankContract(): ContractInput {
         </section>
       }
 
+      @if (tab() === 'documents') {
+        <section class="panel">
+          <h2>{{ i18n.t('documents.add') }}</h2>
+          <div class="grid">
+            <label>{{ i18n.t('documents.file') }}<input type="file" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx" (change)="pick($event)"></label>
+            <label>{{ i18n.t('documents.name') }}<input [(ngModel)]="docName" maxlength="120" [placeholder]="i18n.t('documents.name_example')"></label>
+            <label>{{ i18n.t('documents.kind') }}<select [(ngModel)]="docKind">
+              @for (k of docKinds; track k) { <option [value]="k">{{ i18n.t('documents.kind.' + k) }}</option> }</select></label>
+            <label class="check"><input type="checkbox" [(ngModel)]="docShared"><span>{{ i18n.t('documents.shared') }}</span></label>
+            <div class="actions"><button type="button" class="btn" [disabled]="!file || busy()" (click)="upload(e)">{{ i18n.t('documents.upload') }}</button></div>
+          </div>
+          <p class="muted small">{{ i18n.t('documents.hint') }}</p>
+        </section>
+        <section class="panel">
+          <ul class="list">
+            @for (d of docs(); track d.id) {
+              <li><span class="grow"><a [href]="'/api/documents/' + d.id">{{ d.name }}</a>
+                <small class="muted"> · {{ i18n.t('documents.kind.' + d.kind) }} · {{ size(d.size) }} · {{ d.user_name }} · {{ show(d.created_at) }}</small></span>
+                <label class="check"><input type="checkbox" [checked]="d.shared_with_employee" (change)="toggleShare(d)"><span>{{ i18n.t('documents.shared_short') }}</span></label>
+                <button type="button" class="btn ghost small" (click)="removeDoc(d)">{{ i18n.t('common.delete') }}</button></li>
+            } @empty { <li class="muted">{{ i18n.t('documents.none') }}</li> }
+          </ul>
+        </section>
+      }
+
+      @if (tab() === 'tasks') {
+        <section class="panel">
+          <div class="row">
+            <select [(ngModel)]="checklistId" [attr.aria-label]="i18n.t('checklists.title')">
+              <option value="">{{ i18n.t('tasks.pick_checklist') }}</option>
+              @for (c of checklists(); track c.id) { <option [value]="c.id">{{ c.name }} ({{ i18n.t('tasks.kind.' + c.kind) }})</option> }
+            </select>
+            <button type="button" class="btn" [disabled]="!checklistId" (click)="startChecklist(e)">{{ i18n.t('tasks.start') }}</button>
+          </div>
+          <div class="row">
+            <input class="grow" [(ngModel)]="taskTitle" maxlength="160" [placeholder]="i18n.t('tasks.new')">
+            <select [(ngModel)]="taskFor" [attr.aria-label]="i18n.t('checklists.who')">
+              <option value="hr">{{ i18n.t('tasks.for.hr') }}</option><option value="manager">{{ i18n.t('tasks.for.manager') }}</option><option value="employee">{{ i18n.t('tasks.for.employee') }}</option></select>
+            <input type="date" [(ngModel)]="taskDue" [attr.aria-label]="i18n.t('tasks.due')">
+            <button type="button" class="btn ghost" (click)="addTask(e)">+ {{ i18n.t('tasks.add') }}</button>
+          </div>
+        </section>
+        <section class="panel">
+          <ul class="list">
+            @for (t of tasks(); track t.id) {
+              <li><label class="check grow"><input type="checkbox" [checked]="t.done" (change)="tick(t)">
+                <span [class.done]="t.done"><strong>{{ t.title }}</strong><small class="muted">{{ i18n.t('tasks.for.' + t.assignee) }}@if (t.done_by) { · {{ t.done_by }} }</small></span></label>
+                <span [class.minus]="t.overdue">{{ show(t.due_date) }}</span>
+                <button type="button" class="btn ghost small" (click)="removeTask(t)" [attr.aria-label]="i18n.t('common.delete')">×</button></li>
+            } @empty { <li class="muted">{{ i18n.t('tasks.none') }}</li> }
+          </ul>
+        </section>
+      }
+
       @if (tab() === 'leave') {
         @if (leave(); as l) {
           <div class="kpis">
@@ -140,9 +195,22 @@ export class EmployeePage implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   private route = inject(ActivatedRoute);
-  readonly tabs = ['details', 'contracts', 'leave'] as const;
+  readonly tabs = ['details', 'contracts', 'leave', 'documents', 'tasks'] as const;
+  readonly docKinds: DocumentKind[] = ['contract', 'id', 'certificate', 'cv', 'other'];
   readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'] as const;
-  readonly tab = signal<'details' | 'contracts' | 'leave'>('details');
+  readonly tab = signal<'details' | 'contracts' | 'leave' | 'documents' | 'tasks'>('details');
+  readonly docs = signal<EmployeeDocument[]>([]);
+  readonly tasks = signal<Task[]>([]);
+  readonly checklists = signal<Checklist[]>([]);
+  readonly busy = signal(false);
+  file: File | null = null;
+  docName = '';
+  docKind: DocumentKind = 'contract';
+  docShared = false;
+  checklistId = '';
+  taskTitle = '';
+  taskFor: 'hr' | 'manager' | 'employee' = 'hr';
+  taskDue = '';
   readonly e = signal<Employee | null>(null);
   readonly contracts = signal<Contract[]>([]);
   readonly leave = signal<EmployeeLeave | null>(null);
@@ -163,6 +231,66 @@ export class EmployeePage implements OnInit {
     this.api.employee(this.id).subscribe((e) => this.e.set(e));
     this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
     this.loadLeave();
+    this.loadDocs();
+    this.loadTasks();
+    this.api.checklists().subscribe((r) => this.checklists.set(r));
+  }
+
+  loadDocs(): void {
+    this.api.documents(this.id).subscribe((r) => this.docs.set(r));
+  }
+
+  loadTasks(): void {
+    this.api.employeeTasks(this.id).subscribe((r) => this.tasks.set(r));
+  }
+
+  pick(event: Event): void {
+    const files = (event.target as HTMLInputElement).files;
+    this.file = files && files.length ? files[0] : null;
+    if (this.file && !this.docName) this.docName = this.file.name.replace(/\.[^.]+$/, '');
+  }
+
+  size(bytes: number): string {
+    return bytes > 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+  }
+
+  upload(e: Employee): void {
+    if (!this.file) return;
+    this.busy.set(true);
+    this.api.uploadDocument(e.id, this.file, this.docName.trim() || this.file.name, this.docKind, this.docShared).subscribe({
+      next: () => { this.busy.set(false); this.ok(); this.file = null; this.docName = ''; this.loadDocs(); },
+      error: (err) => { this.busy.set(false); this.fail(err); },
+    });
+  }
+
+  toggleShare(d: EmployeeDocument): void {
+    this.api.updateDocument(d.id, { name: d.name, kind: d.kind, shared_with_employee: !d.shared_with_employee })
+      .subscribe(() => this.loadDocs());
+  }
+
+  removeDoc(d: EmployeeDocument): void {
+    if (window.confirm(this.i18n.t('documents.confirm_delete', { name: d.name }))) {
+      this.api.deleteDocument(d.id).subscribe(() => this.loadDocs());
+    }
+  }
+
+  startChecklist(e: Employee): void {
+    this.api.startChecklist(e.id, this.checklistId, null).subscribe({
+      next: () => { this.ok(); this.checklistId = ''; this.loadTasks(); }, error: (err) => this.fail(err) });
+  }
+
+  addTask(e: Employee): void {
+    if (!this.taskTitle.trim()) return;
+    this.api.addTask(e.id, { title: this.taskTitle.trim(), assignee: this.taskFor, due_date: this.taskDue || null }).subscribe({
+      next: () => { this.ok(); this.taskTitle = ''; this.loadTasks(); }, error: (err) => this.fail(err) });
+  }
+
+  tick(t: Task): void {
+    this.api.tickTask(t.id, !t.done).subscribe(() => this.loadTasks());
+  }
+
+  removeTask(t: Task): void {
+    this.api.deleteTask(t.id).subscribe(() => this.loadTasks());
   }
 
   loadLeave(): void {

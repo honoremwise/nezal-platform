@@ -27,7 +27,8 @@ export interface ContractInput {
 export interface EmployeeRow {
   id: string; code: string; first_name: string; last_name: string; full_name: string; gender: 'female' | 'male' | null;
   phone: string | null; email: string | null; department_id: string | null; department: string | null;
-  job_title: string | null; hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null;
+  job_title: string | null; manager_id: string | null; manager: string | null;
+  hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null;
   contract_kind?: ContractKind | null; contract_end?: string | null;
 }
 export interface Employee extends EmployeeRow {
@@ -38,7 +39,7 @@ export interface Employee extends EmployeeRow {
 export interface EmployeeInput {
   first_name: string; last_name: string; gender: 'female' | 'male' | null; date_of_birth: string | null;
   national_id: string | null; rssb_number: string | null; tin: string | null; phone: string | null; email: string | null;
-  address: string | null; department_id: string | null; job_title: string | null; hire_date: string;
+  address: string | null; department_id: string | null; job_title: string | null; manager_id: string | null; hire_date: string;
   emergency_name: string | null; emergency_phone: string | null; bank_name: string | null; bank_account: string | null;
   momo_number: string | null; note: string | null;
 }
@@ -73,6 +74,24 @@ export interface Dashboard {
   probation_ending: { employee_id: string; name: string; probation_end: string }[];
   birthdays: { id: string; name: string; day: number }[];
   attendance_today: Record<string, number>; departments: number;
+  anniversaries: { id: string; name: string; day: number; years: number }[]; overdue_tasks: number; open_tasks: number;
+}
+
+export interface Person {
+  id: string; name: string; job_title: string | null; department: string | null; phone: string | null; email: string | null;
+  manager_id: string | null; manager: string | null; hire_date: string; birthday: string | null;
+}
+export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
+export interface EmployeeDocument {
+  id: string; employee_id: string; name: string; kind: DocumentKind; filename: string; size: number;
+  shared_with_employee: boolean; user_name: string; created_at: string;
+}
+export type Assignee = 'hr' | 'manager' | 'employee';
+export interface ChecklistItem { title: string; assignee: Assignee; days: number }
+export interface Checklist { id: string; name: string; kind: 'onboarding' | 'offboarding'; items: ChecklistItem[] }
+export interface Task {
+  id: string; employee_id: string; employee: string; kind: 'onboarding' | 'offboarding' | 'other'; title: string;
+  assignee: Assignee; due_date: string | null; done: boolean; done_at: string | null; done_by: string | null; overdue: boolean;
 }
 
 /** The error code the API sends back (e.g. "name_taken"), or "invalid" / "unknown". */
@@ -193,6 +212,54 @@ export class Api {
   }
   employeeLeave(id: string, year: number): Observable<EmployeeLeave> {
     return this.http.get<EmployeeLeave>(`/api/employees/${id}/leave`, { params: { year } });
+  }
+
+  directory(): Observable<Person[]> {
+    return this.http.get<Person[]>('/api/directory');
+  }
+  documents(employeeId: string): Observable<EmployeeDocument[]> {
+    return this.http.get<EmployeeDocument[]>(`/api/employees/${employeeId}/documents`);
+  }
+  uploadDocument(employeeId: string, file: File, name: string, kind: DocumentKind, shared: boolean): Observable<EmployeeDocument> {
+    const params = new HttpParams().set('name', name).set('kind', kind).set('filename', file.name).set('shared', shared);
+    return this.http.post<EmployeeDocument>(`/api/employees/${employeeId}/documents`, file,
+      { params, headers: { 'Content-Type': 'application/octet-stream' } });
+  }
+  updateDocument(id: string, data: { name: string; kind: DocumentKind; shared_with_employee: boolean }): Observable<EmployeeDocument> {
+    return this.http.patch<EmployeeDocument>(`/api/documents/${id}`, data);
+  }
+  deleteDocument(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/documents/${id}`);
+  }
+  checklists(): Observable<Checklist[]> {
+    return this.http.get<Checklist[]>('/api/checklists');
+  }
+  createChecklist(data: Omit<Checklist, 'id'>): Observable<Checklist> {
+    return this.http.post<Checklist>('/api/checklists', data);
+  }
+  saveChecklist(id: string, data: Omit<Checklist, 'id'>): Observable<Checklist> {
+    return this.http.put<Checklist>(`/api/checklists/${id}`, data);
+  }
+  deleteChecklist(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/checklists/${id}`);
+  }
+  startChecklist(employeeId: string, checklistId: string, start: string | null): Observable<Task[]> {
+    return this.http.post<Task[]>(`/api/employees/${employeeId}/checklists`, { checklist_id: checklistId, start });
+  }
+  employeeTasks(employeeId: string): Observable<Task[]> {
+    return this.http.get<Task[]>(`/api/employees/${employeeId}/tasks`);
+  }
+  addTask(employeeId: string, data: { title: string; assignee: Assignee; due_date: string | null }): Observable<Task> {
+    return this.http.post<Task>(`/api/employees/${employeeId}/tasks`, data);
+  }
+  openTasks(assignee: string): Observable<Task[]> {
+    return this.http.get<Task[]>('/api/tasks', { params: { assignee } });
+  }
+  tickTask(id: string, done: boolean): Observable<Task> {
+    return this.http.post<Task>(`/api/tasks/${id}/${done ? 'done' : 'undo'}`, {});
+  }
+  deleteTask(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/tasks/${id}`);
   }
 
   sheet(day: string): Observable<Sheet> {

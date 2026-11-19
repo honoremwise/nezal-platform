@@ -1,11 +1,11 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Department, Employee, EmployeeInput, isoToday, problemCode } from '../core/api';
+import { Api, Department, Employee, EmployeeInput, Person, isoToday, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 function blank(): EmployeeInput {
   return { first_name: '', last_name: '', gender: null, date_of_birth: null, national_id: null, rssb_number: null, tin: null,
-           phone: null, email: null, address: null, department_id: null, job_title: null, hire_date: isoToday(),
+           phone: null, email: null, address: null, department_id: null, job_title: null, manager_id: null, hire_date: isoToday(),
            emergency_name: null, emergency_phone: null, bank_name: null, bank_account: null, momo_number: null, note: null };
 }
 
@@ -33,6 +33,9 @@ function blank(): EmployeeInput {
           <option [ngValue]="null">–</option>
           @for (d of departments(); track d.id) { @if (d.is_active || d.id === f.department_id) { <option [ngValue]="d.id">{{ d.name }}</option> } }</select></label>
         <label>{{ i18n.t('employee.job_title') }}<input name="job" [(ngModel)]="f.job_title" maxlength="80"></label>
+        <label [class.bad]="bad() === 'manager_id'">{{ i18n.t('employee.reports_to') }}<select name="mgr" [(ngModel)]="f.manager_id">
+          <option [ngValue]="null">–</option>
+          @for (p of people(); track p.id) { @if (p.id !== employee()?.id) { <option [ngValue]="p.id">{{ p.name }}</option> } }</select></label>
         <label [class.bad]="bad() === 'hire_date'">{{ i18n.t('employee.hire_date') }}<input name="hire" type="date" [(ngModel)]="f.hire_date" required></label>
       </div>
       <h3>{{ i18n.t('employee.contact') }}</h3>
@@ -65,6 +68,7 @@ export class EmployeeForm implements OnInit {
   readonly saved = output<Employee>();
   readonly cancelled = output<void>();
   readonly departments = signal<Department[]>([]);
+  readonly people = signal<Person[]>([]);
   readonly error = signal('');
   readonly bad = signal<string | undefined>(undefined);
   readonly busy = signal(false);
@@ -72,11 +76,12 @@ export class EmployeeForm implements OnInit {
 
   ngOnInit(): void {
     this.api.departments().subscribe((rows) => this.departments.set(rows));
+    this.api.directory().subscribe((rows) => this.people.set(rows));
     const e = this.employee();
     if (e) {
       this.f = { first_name: e.first_name, last_name: e.last_name, gender: e.gender, date_of_birth: e.date_of_birth,
                  national_id: e.national_id, rssb_number: e.rssb_number, tin: e.tin, phone: e.phone, email: e.email,
-                 address: e.address, department_id: e.department_id, job_title: e.job_title, hire_date: e.hire_date,
+                 address: e.address, department_id: e.department_id, job_title: e.job_title, manager_id: e.manager_id, hire_date: e.hire_date,
                  emergency_name: e.emergency_name, emergency_phone: e.emergency_phone, bank_name: e.bank_name,
                  bank_account: e.bank_account, momo_number: e.momo_number, note: e.note ?? null };
     }

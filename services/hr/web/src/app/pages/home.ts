@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Dashboard, Employee, EmployeeLeave, LeaveRequest, showDate } from '../core/api';
+import { Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Task, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeaveForm } from './leave-form';
@@ -26,6 +26,8 @@ import { LeaveForm } from './leave-form';
               @if (d.hired_this_month || d.left_this_month) { <small class="muted">+{{ d.hired_this_month }} / −{{ d.left_this_month }} {{ i18n.t('home.this_month') }}</small> }</a>
             <div class="kpi"><strong>{{ session.money(d.monthly_payroll) }}</strong><span>{{ i18n.t('home.payroll') }}</span></div>
             <a class="kpi" routerLink="/leave"><strong>{{ d.pending_leave }}</strong><span>{{ i18n.t('home.pending_leave') }}</span></a>
+            @if (d.open_tasks) { <a class="kpi" routerLink="/tasks"><strong [class.minus]="d.overdue_tasks > 0">{{ d.open_tasks }}</strong>
+              <span>{{ i18n.t('home.open_tasks') }}</span>@if (d.overdue_tasks) { <small class="minus">{{ i18n.t('home.overdue', { n: d.overdue_tasks }) }}</small> }</a> }
             <a class="kpi" routerLink="/attendance"><strong>{{ (d.attendance_today['present'] || 0) + (d.attendance_today['late'] || 0) }}</strong>
               <span>{{ i18n.t('home.at_work_today') }}</span></a>
           </div>
@@ -63,6 +65,12 @@ import { LeaveForm } from './leave-form';
                   @for (x of d.without_contract; track x.id) { <li><a [routerLink]="['/employees', x.id]">{{ x.name }}</a></li> }
                 </ul>
               }
+              @if (d.anniversaries.length) {
+                <h2>{{ i18n.t('home.anniversaries') }}</h2>
+                <ul class="list">
+                  @for (x of d.anniversaries; track x.id) { <li>{{ x.name }} <span class="muted">· {{ x.day }} · {{ i18n.t('home.years', { n: x.years }) }}</span></li> }
+                </ul>
+              }
               @if (d.birthdays.length) {
                 <h2>{{ i18n.t('home.birthdays') }}</h2>
                 <ul class="list">
@@ -93,6 +101,25 @@ import { LeaveForm } from './leave-form';
               <h2>{{ i18n.t('leave.ask') }}</h2>
               <hr-leave-form (sent)="reloadMine()" />
             </section>
+            @if (myTasks().length) {
+              <section class="panel">
+                <h2>{{ i18n.t('home.my_tasks') }}</h2>
+                <ul class="list">
+                  @for (t of myTasks(); track t.id) {
+                    <li><label class="check grow"><input type="checkbox" [checked]="t.done" (change)="tick(t)"><span>{{ t.title }}</span></label>
+                      <span [class.minus]="t.overdue">{{ show(t.due_date) }}</span></li>
+                  }
+                </ul>
+              </section>
+            }
+            @if (myDocs().length) {
+              <section class="panel">
+                <h2>{{ i18n.t('home.my_documents') }}</h2>
+                <ul class="list">
+                  @for (d of myDocs(); track d.id) { <li><a [href]="'/api/documents/' + d.id">{{ d.name }}</a></li> }
+                </ul>
+              </section>
+            }
             <section class="panel">
               <h2>{{ i18n.t('home.my_requests') }}</h2>
               <ul class="list">
@@ -119,6 +146,8 @@ export class Home implements OnInit {
   readonly mine = signal<Employee | null>(null);
   readonly leave = signal<EmployeeLeave | null>(null);
   readonly noRecord = signal(false);
+  readonly myTasks = signal<Task[]>([]);
+  readonly myDocs = signal<EmployeeDocument[]>([]);
   readonly show = showDate;
 
   ngOnInit(): void {
@@ -136,7 +165,15 @@ export class Home implements OnInit {
 
   reloadMine(): void {
     const e = this.mine();
-    if (e) this.api.employeeLeave(e.id, new Date().getFullYear()).subscribe((l) => this.leave.set(l));
+    if (e) {
+      this.api.employeeLeave(e.id, new Date().getFullYear()).subscribe((l) => this.leave.set(l));
+      this.api.employeeTasks(e.id).subscribe((t) => this.myTasks.set(t));
+      this.api.documents(e.id).subscribe((d) => this.myDocs.set(d));
+    }
+  }
+
+  tick(t: Task): void {
+    this.api.tickTask(t.id, !t.done).subscribe(() => this.reloadMine());
   }
 
   cancel(r: LeaveRequest): void {

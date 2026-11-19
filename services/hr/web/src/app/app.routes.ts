@@ -7,6 +7,9 @@ import { Departments } from './pages/departments';
 import { Leave } from './pages/leave';
 import { AttendancePage } from './pages/attendance';
 import { SettingsPage } from './pages/settings';
+import { People } from './pages/people';
+import { Tasks } from './pages/tasks';
+import { Checklists } from './pages/checklists';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -16,5 +19,8 @@ export const routes: Routes = [
   { path: 'leave', component: Leave },
   { path: 'attendance', component: AttendancePage, canActivate: [managersOnly] },
   { path: 'settings', component: SettingsPage, canActivate: [managersOnly] },
+  { path: 'people', component: People },
+  { path: 'tasks', component: Tasks, canActivate: [managersOnly] },
+  { path: 'checklists', component: Checklists, canActivate: [managersOnly] },
   { path: '**', redirectTo: '' },
 ];
