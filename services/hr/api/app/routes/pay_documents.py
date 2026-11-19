@@ -99,7 +99,7 @@ def payslip_pdf(db: Session, s: Payslip) -> bytes:
              for x in lines if x["kind"] in ("tax", "deduction") and x["amount"]]
     employer = [(line_name(x), x["amount"]) for x in lines if x["kind"] == "employer" and x["amount"]]
     y = table("Earnings", earnings, "Gross pay", s.gross, y)
-    y = table("Taxes and deductions", yours, "Total taken", s.taxes_ee + s.deductions_all, y)
+    y = table("Taxes and deductions", yours, "Total taken", sum(amount for _, amount in yours), y)
     p.color(0.043, 0.478, 0.361).rect(40, y - 4, 515, 30, fill=True)
     p.color(1, 1, 1).text(52, y + 15, "NET PAY", 12, bold=True)
     p.text(543, y + 15, f"{_money(s.net, places)} {cur}", 13, bold=True, align="right")
