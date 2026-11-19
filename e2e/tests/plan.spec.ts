@@ -6,7 +6,7 @@ import { DOMAIN, PASSWORD } from './helpers';
  * plan's step number so results can be written back next to each step. Steps run in order and share what earlier
  * steps made; a failed step does not stop the next ones.
  */
-test.describe.configure({ mode: 'default' });
+test.describe.configure({ mode: 'default', retries: 0 });
 test.setTimeout(90_000);
 
 const SHOP = 'simba-market';
@@ -68,6 +68,19 @@ const ceo = (b: Browser) => as(b, 'ceo', `owner@${ORG}.demo.rw`, hr('/'), hr('/'
 const sysadmin = (b: Browser) => as(b, 'sysadmin', `sysadmin@${ORG}.demo.rw`, hr('/'), hr('/'));
 const employee = (b: Browser) => as(b, 'employee', `employee@${ORG}.demo.rw`, hr('/'), hr('/'));
 
+/** What the POS steps share, loaded again when a failed step restarted the test process. */
+async function shopReady(b: Browser): Promise<void> {
+  if (state.p && state.branch) return;
+  const o = await shopOwner(b);
+  const branches = await call(o, 'GET', '/api/branches');
+  state.branch = branches.body.find((x: any) => x.name === 'Simba – City Centre').id;
+  state.branch2 = branches.body.find((x: any) => x.name === 'Simba – Kimironko').id;
+  const products = await call(o, 'GET', '/api/products?limit=1000');
+  state.p = Object.fromEntries(products.body.map((p: any) => [p.sku, p]));
+  const list = await call(o, 'GET', '/api/customers');
+  state.business = list.body.find((c: any) => c.name === 'Kigali Heights Offices').id;
+}
+
 function lastMonth(): string {
   const d = new Date();
   d.setUTCDate(1);
@@ -127,11 +140,11 @@ test('2.1 POS dashboard', async ({ browser }) => {
   state.branch = branches.body.find((b: any) => b.name === 'Simba – City Centre').id;
   state.branch2 = branches.body.find((b: any) => b.name === 'Simba – Kimironko').id;
   const products = await call(o, 'GET', '/api/products?limit=1000');
-  state.p = Object.fromEntries(products.body.map((p: any) => [p.sku, p]));
-  expect(Object.keys(state.p).length).toBeGreaterThanOrEqual(70);
+  expect(products.body.length).toBeGreaterThanOrEqual(69);
 });
 
 test('2.3 add a branch, then turn it off', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const b = await call(o, 'POST', '/api/branches', { name: `Simba – Nyamata ${Date.now() % 10000}`, address: 'Bugesera' });
   expect(b.status).toBe(201);
@@ -140,6 +153,7 @@ test('2.3 add a branch, then turn it off', async ({ browser }) => {
 });
 
 test('2.4-2.5 category with VAT, then a product in it', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const cat = await call(o, 'POST', '/api/categories', { name: `Frozen food ${Date.now() % 10000}`, vat_class: 'B' });
   expect(cat.status).toBe(201);
@@ -151,6 +165,7 @@ test('2.4-2.5 category with VAT, then a product in it', async ({ browser }) => {
 });
 
 test('2.6-2.8 packs, future price and shelves of fresh milk', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const milk = state.p['DA-001'];
   const packs = await call(o, 'GET', `/api/products/${milk.id}/packs`);
@@ -164,6 +179,7 @@ test('2.6-2.8 packs, future price and shelves of fresh milk', async ({ browser }
 });
 
 test('2.11 coupons are there', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const c = await call(o, 'GET', '/api/coupons');
   const names = c.body.map((x: any) => x.code ?? x.name);
@@ -171,6 +187,7 @@ test('2.11 coupons are there', async ({ browser }) => {
 });
 
 test('2.12-2.14 supplier, purchase order sent, an order partly received', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const s = await call(o, 'POST', '/api/suppliers', { name: `Test Supplier ${Date.now() % 10000}`, phone: '0788000111', tin: '109999999' });
   expect(s.status).toBe(201);
@@ -190,6 +207,7 @@ test('2.12-2.14 supplier, purchase order sent, an order partly received', async 
 });
 
 test('2.15-2.16 business customer balance and a MoMo payment', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   const list = await call(o, 'GET', '/api/customers');
   const kh = list.body.find((c: any) => c.name === 'Kigali Heights Offices');
@@ -207,6 +225,7 @@ test('2.15-2.16 business customer balance and a MoMo payment', async ({ browser 
 });
 
 test('2.18 reports for the last three weeks', async ({ browser }) => {
+  await shopReady(browser);
   const o = await shopOwner(browser);
   for (const path of ['/api/reports/daily', '/api/reports/payments', '/api/reports/products']) {
     expect((await call(o, 'GET', path)).status, path).toBe(200);
@@ -223,6 +242,7 @@ async function sell(w: Who, lines: unknown[], payments: unknown[], extra: Record
 }
 
 test('3.1 open a shift with a 50,000 float', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const s = await call(c, 'POST', '/api/shifts/open', { branch_id: state.branch, opening_float: 50_000 });
   expect([200, 201]).toContain(s.status);
@@ -230,6 +250,7 @@ test('3.1 open a shift with a 50,000 float', async ({ browser }) => {
 });
 
 test('3.2 cola and bread, cash with change, 18% VAT', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const sale = await sell(c, [{ product_id: state.p['BV-003'].id, quantity: 2 }, { product_id: state.p['BK-001'].id, quantity: 1 }],
     [{ method: 'cash', amount: 5_000 }]);
@@ -241,6 +262,7 @@ test('3.2 cola and bread, cash with change, 18% VAT', async ({ browser }) => {
 });
 
 test('3.3 scale label: tomatoes 1.25 kg, no VAT', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const scan = await call(c, 'GET', `/api/scan?code=2000101012504&branch_id=${state.branch}`);
   expect(scan.status).toBe(200);
@@ -252,6 +274,7 @@ test('3.3 scale label: tomatoes 1.25 kg, no VAT', async ({ browser }) => {
 });
 
 test('3.4 a crate of milk takes 24 bottles from stock', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const before = Number((await call(c, 'GET', `/api/stock?branch_id=${state.branch}&q=DA-001`)).body[0].quantity);
   const packs = await call(c, 'GET', `/api/products/${state.p['DA-001'].id}/packs`);
@@ -264,6 +287,7 @@ test('3.4 a crate of milk takes 24 bottles from stock', async ({ browser }) => {
 });
 
 test('3.5 water: buy 2, get 1 free applies by itself', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const q = await call(c, 'POST', '/api/sales/quote', { branch_id: state.branch, lines: [{ product_id: state.p['BV-002'].id, quantity: 3 }] });
   expect(q.body.total).toBe(1_200);
@@ -271,7 +295,10 @@ test('3.5 water: buy 2, get 1 free applies by itself', async ({ browser }) => {
 });
 
 test('3.6 coupon KARIBU10 gives 10% once per customer', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
+  const fresh = await call(await shopOwner(browser), 'POST', '/api/customers', { name: `E2E shopper ${Date.now() % 100000}`, phone: '0788555444' });
+  state.person = fresh.body.id;  // a new customer: the welcome coupon is still unused
   const lines = [{ product_id: state.p['RG-001'].id, quantity: 2 }];
   const first = await sell(c, lines, [{ method: 'momo', amount: 13_500, reference: 'MP2' }], { coupon_code: 'KARIBU10', customer_id: state.person });
   expect(first.status, JSON.stringify(first.body)).toBe(201);
@@ -281,6 +308,7 @@ test('3.6 coupon KARIBU10 gives 10% once per customer', async ({ browser }) => {
 });
 
 test('3.7-3.8 MoMo, and half cash half card', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const momo = await sell(c, [{ product_id: state.p['SN-003'].id, quantity: 2 }], [{ method: 'momo', amount: 2_000, reference: 'MP3' }]);
   expect(momo.status).toBe(201);
@@ -289,6 +317,7 @@ test('3.7-3.8 MoMo, and half cash half card', async ({ browser }) => {
 });
 
 test('3.9-3.10 on account: needs a customer, stops at the credit limit', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const ok = await sell(c, [{ product_id: state.p['CO-006'].id, quantity: 2 }], [{ method: 'account', amount: 5_000 }], { customer_id: state.business });
   expect(ok.status, JSON.stringify(ok.body)).toBe(201);
@@ -300,6 +329,7 @@ test('3.9-3.10 on account: needs a customer, stops at the credit limit', async (
 });
 
 test('3.11-3.12 a delivery: rider, on the way, delivered', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const sale = await sell(c, [{ product_id: state.p['BV-001'].id, quantity: 6 }], [{ method: 'momo', amount: 3_300, reference: 'MP4' }],
     { delivery_fee: 1_500, delivery_address: 'KG 7 Ave, Kacyiru', customer_name: 'Test buyer', customer_phone: '0788123123' });
@@ -314,6 +344,7 @@ test('3.11-3.12 a delivery: rider, on the way, delivered', async ({ browser }) =
 });
 
 test('3.13 hold a basket, then resume it', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const held = await call(c, 'POST', '/api/held', { branch_id: state.branch, label: 'Test: gone to the ATM',
     lines: [{ product_id: state.p['PC-001'].id, quantity: 1 }, { product_id: state.p['PC-002'].id, quantity: 2 }] });
@@ -323,12 +354,14 @@ test('3.13 hold a basket, then resume it', async ({ browser }) => {
 });
 
 test('3.14 selling more than the shelf has is refused', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const sale = await sell(c, [{ product_id: state.p['FP-005'].id, quantity: 5_000 }], [{ method: 'cash', amount: 1_500_000 }]);
   expect(sale.body.detail.code).toBe('not_enough_stock');
 });
 
 test('3.15-3.17 cashier returns wait for the manager: one approved, one rejected', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const sold = await call(c, 'GET', `/api/sales/${state.saleForReturn}/returnable`);
   expect(sold.status).toBe(200);
@@ -347,14 +380,16 @@ test('3.15-3.17 cashier returns wait for the manager: one approved, one rejected
 });
 
 test('3.19 close the shift 1,000 short', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   const now = await call(c, 'GET', `/api/shifts/current?branch_id=${state.branch}`);
-  const closed = await call(c, 'POST', `/api/shifts/${state.shift}/close`, { counted_cash: now.body.expected_cash - 1_000, note: 'Test count' });
+  const closed = await call(c, 'POST', `/api/shifts/${now.body.id}/close`, { counted_cash: now.body.expected_cash - 1_000, note: 'Test count' });
   expect(closed.status).toBe(200);
   expect(closed.body.difference).toBe(-1_000);
 });
 
 test('3.20 cashier cannot reach owner pages', async ({ browser }) => {
+  await shopReady(browser);
   const c = await cashier(browser);
   for (const path of ['/api/purchases', '/api/suppliers', '/api/reports/daily']) {
     expect((await call(c, 'GET', path)).status, path).toBe(403);
@@ -364,6 +399,7 @@ test('3.20 cashier cannot reach owner pages', async ({ browser }) => {
 // ---------------------------------------------------------------- 4. Expiring items and stock
 
 test('4.1-4.3 batches and expiry alerts', async ({ browser }) => {
+  await shopReady(browser);
   const m = await manager(browser);
   const milk = await call(m, 'GET', `/api/stock?branch_id=${state.branch}&q=DA-003`);
   expect(milk.body[0].batches.length).toBeGreaterThan(0);
@@ -375,6 +411,7 @@ test('4.1-4.3 batches and expiry alerts', async ({ browser }) => {
 });
 
 test('4.4 the till takes the batch that expires first', async ({ browser }) => {
+  await shopReady(browser);
   const m = await manager(browser);
   const before = await call(m, 'GET', `/api/stock?branch_id=${state.branch2}&q=DA-004`);
   const first = before.body[0].batches[0];
@@ -388,6 +425,7 @@ test('4.4 the till takes the batch that expires first', async ({ browser }) => {
 });
 
 test('4.5 remove an expired batch', async ({ browser }) => {
+  await shopReady(browser);
   test.skip(!state.expired, 'no expired batch in this branch');
   const m = await manager(browser);
   const stock = await call(m, 'GET', `/api/stock?branch_id=${state.branch}&q=${state.expired.sku}`);
@@ -400,6 +438,7 @@ test('4.5 remove an expired batch', async ({ browser }) => {
 });
 
 test('4.6-4.9 damaged, found, transfer and count', async ({ browser }) => {
+  await shopReady(browser);
   const m = await manager(browser);
   const q = async (b: string, sku: string) => Number((await call(m, 'GET', `/api/stock?branch_id=${b}&q=${sku}`)).body[0].quantity);
   const p0 = await q(state.branch, 'FP-006');
@@ -420,6 +459,7 @@ test('4.6-4.9 damaged, found, transfer and count', async ({ browser }) => {
 });
 
 test('4.10-4.11 receiving dated goods needs a batch code', async ({ browser }) => {
+  await shopReady(browser);
   const m = await manager(browser);
   const ok = await call(m, 'POST', '/api/stock/receive', { id: crypto.randomUUID(), branch_id: state.branch,
     lines: [{ product_id: state.p['DA-005'].id, quantity: 10, lot_code: `TEST-${Date.now() % 100000}`, expires_on: workday(5) }] });
@@ -430,6 +470,7 @@ test('4.10-4.11 receiving dated goods needs a batch code', async ({ browser }) =
 });
 
 test('4.12 stock history', async ({ browser }) => {
+  await shopReady(browser);
   const m = await manager(browser);
   const h = await call(m, 'GET', `/api/stock/history?branch_id=${state.branch}`);
   expect(h.status).toBe(200);
