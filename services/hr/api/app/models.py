@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -598,3 +598,72 @@ class SurveyResponse(Base):
     comment: Mapped[str | None] = mapped_column(String(2000))
     # Only the day, not the time, so answers cannot be matched to who was online when.
     day: Mapped[date] = mapped_column(Date)
+
+
+# ---------- payroll ----------
+
+class PayrollRun(Base):
+    """One month's pay for the whole business: a draft to check, then approved (locked), then paid."""
+
+    __tablename__ = "payroll_runs"
+    __table_args__ = (
+        UniqueConstraint("org_id", "month", name="uq_payroll_runs_org_month"),
+        CheckConstraint("status IN ('draft', 'approved', 'paid')", name="status_known"),
+        CheckConstraint("EXTRACT(DAY FROM month) = 1", name="first_of_month"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    month: Mapped[date] = mapped_column(Date)  # the first day of the month
+    status: Mapped[str] = mapped_column(String(8), default="draft")
+    user_name: Mapped[str] = mapped_column(String(120))
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    slips: Mapped[list["Payslip"]] = relationship(back_populates="run", cascade="all, delete-orphan",
+                                                  order_by="Payslip.employee_name")
+
+
+class Payslip(Base):
+    """One employee's pay for the month. Amounts are whole RWF; the rates used are kept with it."""
+
+    __tablename__ = "payslips"
+    __table_args__ = (
+        UniqueConstraint("run_id", "employee_id", name="uq_payslips_run_employee"),
+        CheckConstraint("basic >= 0 AND transport >= 0 AND housing >= 0 AND other_allowances >= 0 "
+                        "AND other_deductions >= 0", name="amounts_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payroll_runs.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="RESTRICT"), index=True)
+    # Copied when the slip is made, so a payslip still reads right after the record changes.
+    employee_name: Mapped[str] = mapped_column(String(170))
+    employee_code: Mapped[str] = mapped_column(String(12))
+    job_title: Mapped[str | None] = mapped_column(String(80))
+    days_paid: Mapped[int] = mapped_column(Integer)
+    days_in_month: Mapped[int] = mapped_column(Integer)
+    contract_salary: Mapped[int] = mapped_column(Integer)
+    basic: Mapped[int] = mapped_column(Integer)
+    transport: Mapped[int] = mapped_column(Integer, default=0)
+    housing: Mapped[int] = mapped_column(Integer, default=0)
+    other_allowances: Mapped[int] = mapped_column(Integer, default=0)
+    other_deductions: Mapped[int] = mapped_column(Integer, default=0)
+    deduction_note: Mapped[str | None] = mapped_column(String(200))
+    gross: Mapped[int] = mapped_column(Integer)
+    paye: Mapped[int] = mapped_column(Integer)
+    pension_ee: Mapped[int] = mapped_column(Integer)
+    pension_er: Mapped[int] = mapped_column(Integer)
+    maternity_ee: Mapped[int] = mapped_column(Integer)
+    maternity_er: Mapped[int] = mapped_column(Integer)
+    hazards_er: Mapped[int] = mapped_column(Integer)
+    cbhi: Mapped[int] = mapped_column(Integer)
+    net: Mapped[int] = mapped_column(Integer)
+    employer_cost: Mapped[int] = mapped_column(Integer)
+    rates: Mapped[dict] = mapped_column(JSONB)
+
+    run: Mapped[PayrollRun] = relationship(back_populates="slips")
+    employee: Mapped[Employee] = relationship()
