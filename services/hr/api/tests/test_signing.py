@@ -45,8 +45,8 @@ def test_a_policy_for_everyone_and_a_contract_to_sign(kasha):
     assert me.post(f"/api/me/signing/{sid}/sign", json={"name": "Someone Else", "agree": True}).json()["detail"]["code"] == "name_mismatch"
     assert me.post(f"/api/me/signing/{sid}/decline", json={"reason": "no"}).json()["detail"]["code"] == "cannot_decline"
     signed = me.post(f"/api/me/signing/{sid}/sign", json={"name": "  eric   MUGISHA ", "agree": True},
-                     headers={"User-Agent": "Test browser", "X-Forwarded-For": "41.186.1.2"}).json()
-    assert (signed["status"], signed["signed_name"], signed["ip"]) == ("signed", "eric MUGISHA", "41.186.1.2")
+                     headers={"User-Agent": "Test browser"}).json()
+    assert (signed["status"], signed["signed_name"]) == ("signed", "eric MUGISHA") and signed["ip"]
     record = me.get(f"/api/signing/signatures/{sid}/record.pdf")
     assert record.status_code == 200 and record.content.startswith(b"%PDF")
     docs = me.get(f"/api/employees/{eric['id']}/documents").json()

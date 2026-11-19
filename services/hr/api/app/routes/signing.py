@@ -297,8 +297,8 @@ class SignIn(BaseModel):
 
 
 def _client(request: Request) -> tuple[str | None, str | None]:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    ip = forwarded.split(",")[0].strip() or (request.client.host if request.client else None)
+    # The server runs behind the proxy with --proxy-headers, which puts the real address in request.client.
+    ip = request.client.host if request.client else None
     return (ip or None), (request.headers.get("user-agent") or "")[:300] or None
 
 
