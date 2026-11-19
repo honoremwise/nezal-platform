@@ -11,6 +11,7 @@ export interface Me {
   permissions?: ('people' | 'pay' | 'read_pay' | 'settings' | 'write')[];
   applications?: { code: string; url: string; current: boolean }[];
   employee_id: string | null;
+  photo?: string | null;
 }
 
 export interface Department { id: string; name: string; is_active: boolean; employees: number; code?: string | null;
@@ -101,7 +102,7 @@ export interface EmployeeRow {
   id: string; code: string; first_name: string; last_name: string; full_name: string; gender: 'female' | 'male' | null;
   phone: string | null; email: string | null; department_id: string | null; department: string | null;
   job_title: string | null; manager_id: string | null; manager: string | null;
-  hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null; anonymised_at?: string | null;
+  hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null; anonymised_at?: string | null; photo?: string | null;
   contract_kind?: ContractKind | null; contract_end?: string | null;
   pay_group_id: string | null; pay_group: string | null; country: Country; currency: string; decimals: number;
 }
@@ -161,7 +162,7 @@ export interface Dashboard {
 
 export interface Person {
   id: string; name: string; job_title: string | null; department: string | null; phone: string | null; email: string | null;
-  manager_id: string | null; manager: string | null; hire_date: string; birthday: string | null;
+  manager_id: string | null; manager: string | null; hire_date: string; birthday: string | null; photo?: string | null;
 }
 export type Stage = 'new' | 'screening' | 'interview' | 'offer' | 'hired' | 'rejected';
 export interface Job {
@@ -604,6 +605,18 @@ export class Api {
   }
   eraseEmployee(id: string, confirm: string): Observable<{ name: string }> {
     return this.http.post<{ name: string }>(`/api/employees/${id}/erase`, { confirm });
+  }
+  setMyPhoto(file: File): Observable<{ photo: string }> {
+    return this.http.put<{ photo: string }>('/api/me/photo', file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } });
+  }
+  removeMyPhoto(): Observable<void> {
+    return this.http.delete<void>('/api/me/photo');
+  }
+  setPhoto(employeeId: string, file: File): Observable<{ photo: string }> {
+    return this.http.put<{ photo: string }>(`/api/employees/${employeeId}/photo`, file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } });
+  }
+  removePhoto(employeeId: string): Observable<void> {
+    return this.http.delete<void>(`/api/employees/${employeeId}/photo`);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

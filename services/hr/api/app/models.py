@@ -176,6 +176,9 @@ class Employee(Base):
     # Values of the company's own fields (CustomField), by field id.
     custom_fields: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     left_reason: Mapped[str | None] = mapped_column(String(200))
+    # Profile picture: a small JPEG made from what was uploaded (location and camera details removed).
+    photo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    photo_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # When the identity of this former employee was erased (pay amounts are kept, without the person).
     anonymised_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     emergency_name: Mapped[str | None] = mapped_column(String(120))
@@ -198,7 +201,7 @@ class Employee(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
-    department: Mapped[Department | None] = relationship()
+    department: Mapped[Department | None] = relationship(foreign_keys=[department_id])
     pay_group: Mapped["PayGroup | None"] = relationship()
     manager: Mapped["Employee | None"] = relationship(remote_side="Employee.id")
 

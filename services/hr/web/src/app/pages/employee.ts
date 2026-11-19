@@ -21,10 +21,20 @@ function blankContract(): ContractInput {
   template: `
     @if (e(); as e) {
       <div class="page-head">
-        <div>
+        <div class="who-head">
+          <div class="photo-box">
+            @if (e.photo) { <img class="avatar big" [src]="e.photo" alt=""> } @else { <span class="avatar big">{{ initialsOf(e.full_name) }}</span> }
+            @if (session.can('people') && !e.anonymised_at) {
+              <label class="btn ghost small">{{ i18n.t(e.photo ? 'photo.change' : 'photo.add') }}
+                <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" (change)="photo(e, $event)"></label>
+              @if (e.photo) { <button type="button" class="btn ghost small" (click)="removePhoto(e)">{{ i18n.t('common.remove') }}</button> }
+            }
+          </div>
+          <div>
           <h1>{{ e.full_name }} @if (e.status === 'left') { <span class="pill off">{{ i18n.t('employees.left') }}</span> }
             @if (e.anonymised_at) { <span class="pill off">{{ i18n.t('privacy.erased') }}</span> }</h1>
           <p class="muted"><a routerLink="/employees">{{ i18n.t('employees.title') }}</a> · {{ e.code }} · {{ e.job_title || '–' }}@if (e.department) { · {{ e.department }} }</p>
+          </div>
         </div>
         <div class="tabs">
           @for (t of tabs(); track t) { <button type="button" [attr.aria-pressed]="tab() === t" (click)="tab.set(t)">{{ i18n.t('employee.tab.' + t) }}</button> }
@@ -496,6 +506,22 @@ export class EmployeePage implements OnInit {
   }
 
   eraseCode = '';
+
+  initialsOf(name: string): string {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+  }
+
+  photo(e: Employee, ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.api.setPhoto(e.id, file).subscribe({ next: (x) => this.e.set({ ...e, photo: x.photo }), error: (err) => this.fail(err) });
+  }
+
+  removePhoto(e: Employee): void {
+    this.api.removePhoto(e.id).subscribe({ next: () => this.e.set({ ...e, photo: null }), error: (err) => this.fail(err) });
+  }
 
   erase(e: Employee): void {
     this.api.eraseEmployee(e.id, this.eraseCode.trim()).subscribe({

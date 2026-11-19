@@ -18,6 +18,7 @@ from ..auth import Person, current_person, manager
 from ..models import Contract, Employee, PayGroup, Position, utcnow
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
+from .photos import photo_url
 
 router = APIRouter(prefix="/api")
 
@@ -59,7 +60,7 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
         "manager_id": str(e.manager_id) if e.manager_id else None, "manager": e.manager.full_name if e.manager else None,
         "hire_date": e.hire_date.isoformat(), "status": e.status,
         "left_on": e.left_on.isoformat() if e.left_on else None, "left_reason": e.left_reason,
-        "anonymised_at": e.anonymised_at.isoformat() if e.anonymised_at else None,
+        "anonymised_at": e.anonymised_at.isoformat() if e.anonymised_at else None, "photo": photo_url(e),
     }
     g = pay_group_of(db, e)
     country = g.country if g else "RW"

@@ -1572,7 +1572,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "departments.open_jobs": "Open jobs",
     "departments.no_jobs": "No open jobs.",
     "error.code_taken": "Another department already uses this code.",
-    "error.parent_loop": "A department cannot sit under itself or under one of its own departments."
+    "error.parent_loop": "A department cannot sit under itself or under one of its own departments.",
+    "photo.change_mine": "Change your photo",
+    "photo.change": "Change photo",
+    "photo.add": "Add photo",
+    "error.photo_type": "Use a JPEG, PNG or WebP picture (up to 8 MB)."
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -3136,7 +3140,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "departments.open_jobs": "Imyanya ifunguye",
     "departments.no_jobs": "Nta myanya ifunguye.",
     "error.code_taken": "Iyi kode isanzwe ikoreshwa n'irindi shami.",
-    "error.parent_loop": "Ishami ntirishobora kuba munsi yaryo ubwaryo cyangwa munsi y'irimwe mu mashami yaryo."
+    "error.parent_loop": "Ishami ntirishobora kuba munsi yaryo ubwaryo cyangwa munsi y'irimwe mu mashami yaryo.",
+    "photo.change_mine": "Hindura ifoto yawe",
+    "photo.change": "Hindura ifoto",
+    "photo.add": "Shyiraho ifoto",
+    "error.photo_type": "Koresha ifoto ya JPEG, PNG cyangwa WebP (itarenze MB 8)."
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4700,7 +4708,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "departments.open_jobs": "Postes ouverts",
     "departments.no_jobs": "Aucun poste ouvert.",
     "error.code_taken": "Un autre département utilise déjà ce code.",
-    "error.parent_loop": "Un département ne peut pas être sous lui-même ou sous un de ses propres départements."
+    "error.parent_loop": "Un département ne peut pas être sous lui-même ou sous un de ses propres départements.",
+    "photo.change_mine": "Changer votre photo",
+    "photo.change": "Changer la photo",
+    "photo.add": "Ajouter une photo",
+    "error.photo_type": "Utilisez une image JPEG, PNG ou WebP (8 Mo au plus)."
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -6264,6 +6276,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "departments.open_jobs": "Nafasi za kazi zilizo wazi",
     "departments.no_jobs": "Hakuna nafasi zilizo wazi.",
     "error.code_taken": "Idara nyingine tayari inatumia msimbo huu.",
-    "error.parent_loop": "Idara haiwezi kuwa chini yake yenyewe au chini ya moja ya idara zake."
+    "error.parent_loop": "Idara haiwezi kuwa chini yake yenyewe au chini ya moja ya idara zake.",
+    "photo.change_mine": "Badilisha picha yako",
+    "photo.change": "Badilisha picha",
+    "photo.add": "Ongeza picha",
+    "error.photo_type": "Tumia picha ya JPEG, PNG au WebP (hadi MB 8)."
   },
 };

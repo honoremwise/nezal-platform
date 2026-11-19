@@ -22,6 +22,7 @@ from ..audit import viewed
 from ..auth import Person, current_person, manager
 from ..models import Checklist, ChecklistItem, Document, Employee, Task, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
+from .photos import photo_url
 from .employees import get_employee
 
 router = APIRouter(prefix="/api")
@@ -35,7 +36,7 @@ def _card(e: Employee) -> dict:
             "department": e.department.name if e.department else None, "phone": e.phone, "email": e.email,
             "manager_id": str(e.manager_id) if e.manager_id else None,
             "manager": e.manager.full_name if e.manager else None, "hire_date": e.hire_date.isoformat(),
-            "birthday": e.date_of_birth.strftime("%m-%d") if e.date_of_birth else None}
+            "birthday": e.date_of_birth.strftime("%m-%d") if e.date_of_birth else None, "photo": photo_url(e)}
 
 
 @router.get("/directory")

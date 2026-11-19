@@ -199,6 +199,7 @@ def erase(db: Session, e: Employee) -> None:
         setattr(e, field, None)
     e.first_name, e.last_name = alias_first, alias_last
     e.custom_fields = {}
+    e.photo, e.photo_at = None, None
     e.w4_step2, e.w4_credits, e.w4_other_income, e.w4_deductions, e.w4_extra = False, 0, 0, 0, 0
     e.anonymised_at = utcnow()
     org, eid = e.org_id, e.id

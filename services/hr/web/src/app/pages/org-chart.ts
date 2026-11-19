@@ -27,7 +27,8 @@ interface Node { p: Person; children: Node[]; size: number }
           @for (n of nodes; track n.p.id) {
             <li>
               <div class="node" [class.hit]="hit() === n.p.id" [class.faded]="department && n.p.department !== department" [id]="'p-' + n.p.id">
-                <span class="avatar" [class.away]="away().has(n.p.id)">{{ initials(n.p.name) }}</span>
+                @if (n.p.photo) { <img class="avatar" [class.away]="away().has(n.p.id)" [src]="n.p.photo" alt=""> }
+                @else { <span class="avatar" [class.away]="away().has(n.p.id)">{{ initials(n.p.name) }}</span> }
                 <strong>{{ n.p.name }}</strong>
                 <small>{{ n.p.job_title || '–' }}</small>
                 @if (n.p.department) { <small class="muted">{{ n.p.department }}</small> }

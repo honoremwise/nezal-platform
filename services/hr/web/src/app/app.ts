@@ -58,8 +58,14 @@ interface MenuSection { key: string; items: MenuItem[] }
         }
         @if (session.me(); as me) {
           <div class="me">
-            <span class="avatar">{{ initials(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small></span>
+            @if (me.employee_id) {
+              <label class="avatar photo-pick" [title]="i18n.t('photo.change_mine')">
+                @if (me.photo) { <img [src]="me.photo" alt=""> } @else { {{ initials(me.user.name) }} }
+                <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" [attr.aria-label]="i18n.t('photo.change_mine')" (change)="myPhoto($event)">
+              </label>
+            } @else { <span class="avatar">{{ initials(me.user.name) }}</span> }
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small>
+              @if (photoError()) { <small class="bad-text">{{ i18n.t('error.photo_type') }}</small> }</span>
             <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
@@ -185,6 +191,19 @@ export class App implements OnInit {
       this.session.load();
       this.api.myTeam().subscribe({ next: (r) => this.leads.set(r.length), error: () => this.leads.set(0) });
     }
+  }
+
+  readonly photoError = signal(false);
+
+  myPhoto(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.api.setMyPhoto(file).subscribe({
+      next: () => this.session.load(),
+      error: () => { this.photoError.set(true); setTimeout(() => this.photoError.set(false), 6000); },
+    });
   }
 
   initials(name: string): string {

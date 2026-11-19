@@ -95,6 +95,7 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
         "hr_role": person.hr_role or person.base_role,
         "permissions": [p for p in ("people", "pay", "read_pay", "settings", "write") if person.can(p)],
         "employee_id": str(employee.id) if employee else None,
+        "photo": f"/api/employees/{employee.id}/photo?v={int(employee.photo_at.timestamp())}" if employee and employee.photo_at else None,
         "expires": person.expires,
     }
 

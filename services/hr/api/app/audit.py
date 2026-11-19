@@ -46,7 +46,7 @@ TRACKED = {
     ScaleValue: "salary_scale", PayrollRun: "payroll", CustomField: "custom_field", HrRole: "hr_role", Department: "department",
     LeaveType: "leave_type", Business: "settings", PayChange: "pay_change",
 }
-SKIP = {"created_at", "updated_at", "data", "cv_data", "id", "org_id"}
+SKIP = {"created_at", "updated_at", "data", "cv_data", "photo", "id", "org_id"}
 MASK = {"bank_account", "momo_number", "national_id", "tin", "rssb_number"}
 # Entities and fields about pay: shown only to people who may see pay.
 PAY_ENTITIES = {"contract", "position", "position_component", "pay_component", "pay_group", "charge", "benefit_plan",

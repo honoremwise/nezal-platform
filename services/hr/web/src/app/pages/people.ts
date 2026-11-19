@@ -24,7 +24,7 @@ interface Node { p: Person; children: Node[] }
         <div class="cards">
           @for (p of filtered(); track p.id) {
             <article class="person">
-              <span class="avatar">{{ initials(p.name) }}</span>
+              @if (p.photo) { <img class="avatar" [src]="p.photo" alt=""> } @else { <span class="avatar">{{ initials(p.name) }}</span> }
               <div><strong>{{ p.name }}</strong>
                 <small class="muted">{{ p.job_title || '–' }}@if (p.department) { · {{ p.department }} }</small>
                 @if (p.phone) { <a [href]="'tel:' + p.phone">{{ p.phone }}</a> }

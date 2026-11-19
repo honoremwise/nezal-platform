@@ -525,3 +525,13 @@ details.erase summary { cursor: pointer; color: var(--danger); font-weight: 600;
 .row.correction { margin-top: 8px; flex-wrap: wrap; }
 .readonly-field { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
 .readonly-field strong { padding: 10px 12px; border-radius: 10px; background: var(--green-soft); color: var(--green); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+img.avatar { object-fit: cover; padding: 0; }
+.photo-pick { position: relative; cursor: pointer; overflow: hidden; }
+.photo-pick img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.photo-pick::after { content: "✎"; position: absolute; right: -2px; bottom: -2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--green); color: #fff; font-size: 10px; display: grid; place-items: center; }
+.who-head { display: flex; gap: 16px; align-items: center; }
+.photo-box { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.avatar.big { width: 72px; height: 72px; font-size: 22px; border-radius: 50%; }
+.bad-text { color: var(--danger); }
