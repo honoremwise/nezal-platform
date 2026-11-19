@@ -13,7 +13,7 @@ from datetime import date
 from sqlalchemy import func, select
 
 from .db import tenant_session
-from .models import Contract, Department, Employee
+from .models import Contract, Department, Employee, PayGroup
 from .routes.signin import ensure_business
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
@@ -45,6 +45,11 @@ DEMO = [
       ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")],
      [("Bosco Ntawukuriryayo", "Storekeeper", 280_000), ("Vestine Uwizeyimana", "Cashier", 250_000)]),
 ]
+
+
+# On Simba Market's US payroll (cents): name, job, pay basis, monthly salary or hourly rate, exempt from overtime, W-4 status
+US_STAFF = [("Michael Johnson", "Purchasing manager", "salary", 650_000, True, "married"),
+            ("Sarah Davis", "Sales associate", "hourly", 2_250, False, "single")]
 
 
 def org_id(slug: str) -> uuid.UUID:
@@ -84,6 +89,24 @@ def seed() -> list[tuple[str, int]]:
                 if key:
                     made[key] = e
                 bosses.append((e, boss))
+            if slug == "simba-market":  # a few people on a US payroll, to try a second country
+                us = PayGroup(org_id=org, name="USA payroll", country="US", currency="USD", frequency="biweekly",
+                              anchor=date(2026, 1, 5), weekly_hours=40, overtime_multiplier="1.5", is_active=True)
+                db.add(us)
+                db.flush()
+                for i, (full, job, basis, amount, exempt, status) in enumerate(US_STAFF, start=len(rows) + 1):
+                    first, last = full.rsplit(" ", 1)
+                    e = Employee(org_id=org, number=i, first_name=first, last_name=last, job_title=job,
+                                 department_id=departments["Operations"].id, hire_date=date(2025, 6, 2), status="active",
+                                 pay_group_id=us.id, overtime_eligible=not exempt, w4_filing_status=status,
+                                 bank_name="Chase", bank_account=f"00{i:08d}")
+                    db.add(e)
+                    db.flush()
+                    db.add(Contract(org_id=org, employee_id=e.id, kind="permanent", job_title=job, start_date=e.hire_date,
+                                    pay_basis=basis, gross_salary=amount if basis == "salary" else 0,
+                                    hourly_rate=amount if basis == "hourly" else None, hours_per_week=40,
+                                    user_name="Nezal demo"))
+                    rows.append((None, full, job, "Operations", amount, None, None))
             for e, boss_key in bosses:  # once everyone exists
                 boss = made.get(boss_key or "")
                 if boss is not None and boss.id != e.id:

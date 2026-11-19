@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from ..auth import Person, manager
 from ..models import Review, ReviewCycle, Applicant, Attendance, Contract, Department, Employee, Job, LeaveRequest, Task
 from .api import tenant_db, today
-from .employees import current_contract
+from ..payroll import COUNTRIES
+from .employees import current_contract, pay_group_of
 from .growth import expiring
 from .leave import holidays_between, on_leave
 
@@ -26,13 +27,21 @@ def dashboard(person: Person = Depends(manager), db: Session = Depends(tenant_db
         key = e.department.name if e.department else None
         by_department[key] = by_department.get(key, 0) + 1
 
-    payroll, without_contract = 0, []
+    payroll, without_contract, by_currency = 0, [], {}
     for e in active:
         c = current_contract(db, e.id)
         if c is None:
             without_contract.append({"id": str(e.id), "name": e.full_name})
-        else:
-            payroll += c.gross_salary
+            continue
+        group = pay_group_of(db, e)
+        country = group.country if group else "RW"
+        # Hourly pay: the contract's weekly hours, a month's worth.
+        monthly = c.gross_salary if c.pay_basis == "salary" else round((c.hourly_rate or 0) * c.hours_per_week * 52 / 12)
+        currency = COUNTRIES[country]["currency"]
+        by_currency.setdefault(currency, {"currency": currency, "decimals": COUNTRIES[country]["decimals"], "amount": 0})
+        by_currency[currency]["amount"] += monthly
+        if currency == "RWF":
+            payroll += monthly
 
     ending = db.execute(select(Contract, Employee).join(Employee, Employee.id == Contract.employee_id).where(
         Contract.org_id == org, Employee.status == "active", Contract.end_date >= now, Contract.end_date <= soon)
@@ -55,6 +64,7 @@ def dashboard(person: Person = Depends(manager), db: Session = Depends(tenant_db
         "headcount": len(active), "hired_this_month": hires, "left_this_month": int(left or 0),
         "by_department": [{"department": k, "employees": v} for k, v in sorted(by_department.items(), key=lambda x: -x[1])],
         "monthly_payroll": payroll,
+        "payroll_by_currency": sorted(by_currency.values(), key=lambda x: x["currency"] != "RWF"),
         "without_contract": without_contract,
         "pending_leave": int(db.scalar(select(func.count()).select_from(LeaveRequest).where(
             LeaveRequest.org_id == org, LeaveRequest.status == "pending")) or 0),

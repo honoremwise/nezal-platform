@@ -15,7 +15,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Contract, Employee
+from ..models import Contract, Employee, PayGroup
+from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
 
 router = APIRouter(prefix="/api")
@@ -42,7 +43,8 @@ def contract_out(c: Contract, on: date | None = None) -> dict:
     return {"id": str(c.id), "kind": c.kind, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
             "end_date": c.end_date.isoformat() if c.end_date else None,
             "probation_end": c.probation_end.isoformat() if c.probation_end else None,
-            "gross_salary": c.gross_salary, "hours_per_week": c.hours_per_week, "note": c.note,
+            "pay_basis": c.pay_basis, "gross_salary": c.gross_salary, "hourly_rate": c.hourly_rate,
+            "hours_per_week": c.hours_per_week, "note": c.note,
             "user_name": c.user_name, "current": c.start_date <= on and (c.end_date is None or c.end_date >= on)}
 
 
@@ -56,13 +58,19 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
         "hire_date": e.hire_date.isoformat(), "status": e.status,
         "left_on": e.left_on.isoformat() if e.left_on else None, "left_reason": e.left_reason,
     }
+    g = pay_group_of(db, e)
+    country = g.country if g else "RW"
+    data.update({"pay_group_id": str(g.id) if g else None, "pay_group": g.name if g else None, "country": country,
+                 "currency": COUNTRIES[country]["currency"], "decimals": COUNTRIES[country]["decimals"]})
     if private:
         contract = current_contract(db, e.id)
         data.update({
             "date_of_birth": e.date_of_birth.isoformat() if e.date_of_birth else None, "national_id": e.national_id,
             "rssb_number": e.rssb_number, "tin": e.tin, "address": e.address, "emergency_name": e.emergency_name,
             "emergency_phone": e.emergency_phone, "bank_name": e.bank_name, "bank_account": e.bank_account,
-            "momo_number": e.momo_number, "note": e.note,
+            "momo_number": e.momo_number, "note": e.note, "overtime_eligible": e.overtime_eligible,
+            "w4_filing_status": e.w4_filing_status, "w4_step2": e.w4_step2, "w4_credits": e.w4_credits,
+            "w4_other_income": e.w4_other_income, "w4_deductions": e.w4_deductions, "w4_extra": e.w4_extra,
             "contract": contract_out(contract) if contract else None,
         })
     return data
@@ -89,6 +97,15 @@ class EmployeeIn(BaseModel):
     bank_account: str | None = Field(default=None, max_length=40)
     momo_number: str | None = Field(default=None, max_length=32)
     note: str | None = Field(default=None, max_length=500)
+    pay_group_id: uuid.UUID | None = None
+    overtime_eligible: bool = True
+    # US Form W-4; money in cents.
+    w4_filing_status: Literal["single", "married", "head"] | None = None
+    w4_step2: bool = False
+    w4_credits: int = Field(default=0, ge=0, le=100_000_000)
+    w4_other_income: int = Field(default=0, ge=0, le=1_000_000_000)
+    w4_deductions: int = Field(default=0, ge=0, le=1_000_000_000)
+    w4_extra: int = Field(default=0, ge=0, le=100_000_000)
 
     @field_validator("first_name", "last_name")
     @classmethod
@@ -136,6 +153,23 @@ def _apply(db: Session, person: Person, e: Employee, data: EmployeeIn) -> None:
     e.emergency_name, e.emergency_phone = clean(data.emergency_name), clean(data.emergency_phone)
     e.bank_name, e.bank_account, e.momo_number = clean(data.bank_name), clean(data.bank_account), clean(data.momo_number)
     e.note = clean(data.note)
+    if data.pay_group_id is not None:
+        group = db.scalar(select(PayGroup).where(PayGroup.id == data.pay_group_id, PayGroup.org_id == person.org_id))
+        if group is None:
+            raise problem(404, "not_found", "pay_group_id")
+        e.pay_group_id, e.pay_group = group.id, group
+    else:
+        e.pay_group_id, e.pay_group = None, None
+    e.overtime_eligible = data.overtime_eligible
+    e.w4_filing_status, e.w4_step2, e.w4_credits = data.w4_filing_status, data.w4_step2, data.w4_credits
+    e.w4_other_income, e.w4_deductions, e.w4_extra = data.w4_other_income, data.w4_deductions, data.w4_extra
+
+
+def pay_group_of(db: Session, e: Employee) -> PayGroup | None:
+    """The person's pay group, or the business's first one."""
+    if e.pay_group is not None:
+        return e.pay_group
+    return db.scalar(select(PayGroup).where(PayGroup.org_id == e.org_id).order_by(PayGroup.created_at, PayGroup.id).limit(1))
 
 
 def get_employee(db: Session, person: Person, employee_id: uuid.UUID) -> Employee:
@@ -248,7 +282,9 @@ class ContractIn(BaseModel):
     start_date: date
     end_date: date | None = None
     probation_end: date | None = None
-    gross_salary: int = Field(ge=0, le=1_000_000_000)
+    pay_basis: Literal["salary", "hourly"] = "salary"
+    gross_salary: int = Field(default=0, ge=0, le=2_000_000_000)  # salary per month, in the pay group's smallest unit
+    hourly_rate: int | None = Field(default=None, gt=0, le=100_000_000)
     hours_per_week: int = Field(default=45, ge=1, le=84)
     note: str | None = Field(default=None, max_length=500)
 
@@ -275,6 +311,8 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
         raise problem(422, "end_date_required", "end_date")
     if data.probation_end is not None and data.probation_end < data.start_date:
         raise problem(422, "dates_in_order", "probation_end")
+    if data.pay_basis == "hourly" and not data.hourly_rate:
+        raise problem(422, "hourly_rate_required", "hourly_rate")
     previous = db.scalars(select(Contract).where(Contract.employee_id == employee.id)).all()
     for c in previous:
         if c.start_date >= data.start_date:
@@ -283,7 +321,9 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
             c.end_date = data.start_date - timedelta(days=1)
     contract = Contract(org_id=person.org_id, employee_id=employee.id, kind=data.kind, job_title=clean(data.job_title),
                         start_date=data.start_date, end_date=data.end_date, probation_end=data.probation_end,
-                        gross_salary=data.gross_salary, hours_per_week=data.hours_per_week, note=clean(data.note),
+                        pay_basis=data.pay_basis, gross_salary=data.gross_salary if data.pay_basis == "salary" else 0,
+                        hourly_rate=data.hourly_rate if data.pay_basis == "hourly" else None,
+                        hours_per_week=data.hours_per_week, note=clean(data.note),
                         user_name=who(person))
     db.add(contract)
     if contract.job_title:

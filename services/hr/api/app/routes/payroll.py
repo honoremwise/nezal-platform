@@ -1,32 +1,176 @@
-"""Monthly payroll: draft from contracts, adjust allowances and deductions, approve, mark paid.
-Payslips for staff, the PAYE/RSSB declaration figures and the payment list for bank or MoMo."""
+"""Payroll by pay group (Rwanda monthly, USA weekly/biweekly/semimonthly/monthly...): draft from contracts
+and overtime, adjust allowances, deductions and hours, approve, mark paid. Payslips for staff, the
+declaration figures for each country and the payment list. Overtime is recorded by hand."""
 
 import calendar
 import uuid
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import or_, select
+from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Employee, PayrollRun, Payslip, utcnow
-from ..payroll import rates_for, work_out
+from ..models import Employee, Overtime, PayGroup, PayrollRun, Payslip, utcnow
+from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, rates_for, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
-from .employees import current_contract
+from .employees import current_contract, get_employee
 from .office import _csv
 
 router = APIRouter(prefix="/api")
 
-TOTALS = ("basic", "transport", "housing", "other_allowances", "gross", "paye", "pension_ee", "pension_er",
-          "maternity_ee", "maternity_er", "hazards_er", "cbhi", "other_deductions", "net", "employer_cost")
+TOTALS = ("basic", "transport", "housing", "other_allowances", "overtime_pay", "gross", "paye", "pension_ee", "pension_er",
+          "maternity_ee", "maternity_er", "hazards_er", "cbhi", "other_deductions", "taxes_ee", "taxes_er", "net",
+          "employer_cost")
 
 
-def month_range(month: date) -> tuple[date, date, int]:
-    days = calendar.monthrange(month.year, month.month)[1]
-    return month, month.replace(day=days), days
+# ---------- pay groups ----------
 
+def decimals(group: PayGroup) -> int:
+    return COUNTRIES[group.country]["decimals"]
+
+
+def group_out(g: PayGroup, employees: int | None = None) -> dict:
+    data = {"id": str(g.id), "name": g.name, "country": g.country, "currency": g.currency, "decimals": decimals(g),
+            "frequency": g.frequency, "anchor": g.anchor.isoformat() if g.anchor else None, "weekly_hours": g.weekly_hours,
+            "overtime_multiplier": g.overtime_multiplier, "is_active": g.is_active}
+    if employees is not None:
+        data["employees"] = employees
+    return data
+
+
+def default_group(db: Session, org_id) -> PayGroup | None:
+    """The business's first pay group: it pays everyone not given another one."""
+    return db.scalar(select(PayGroup).where(PayGroup.org_id == org_id).order_by(PayGroup.created_at, PayGroup.id).limit(1))
+
+
+def group_of(db: Session, e: Employee) -> PayGroup | None:
+    return e.pay_group or default_group(db, e.org_id)
+
+
+def get_group(db: Session, person: Person, group_id: uuid.UUID) -> PayGroup:
+    g = db.scalar(select(PayGroup).where(PayGroup.id == group_id, PayGroup.org_id == person.org_id))
+    if g is None:
+        raise problem(404, "not_found", "pay_group_id")
+    return g
+
+
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    country: Literal["RW", "US"]
+    frequency: Literal["monthly", "semimonthly", "biweekly", "weekly"] = "monthly"
+    anchor: date | None = None
+    weekly_hours: int = Field(default=40, ge=1, le=84)
+    overtime_multiplier: str = Field(default="1.5", max_length=6)
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+        return v
+
+
+def _apply_group(db: Session, person: Person, g: PayGroup, data: GroupIn) -> None:
+    if data.frequency not in COUNTRIES[data.country]["frequencies"]:
+        raise problem(422, "frequency_not_allowed", "frequency")
+    if data.frequency in ("weekly", "biweekly") and data.anchor is None:
+        raise problem(422, "anchor_required", "anchor")
+    try:
+        multiplier = Decimal(data.overtime_multiplier.replace(",", "."))
+    except InvalidOperation:
+        raise problem(422, "invalid", "overtime_multiplier") from None
+    if not (Decimal(1) <= multiplier <= Decimal(4)):
+        raise problem(422, "invalid", "overtime_multiplier")
+    clash = db.scalar(select(PayGroup.id).where(PayGroup.org_id == person.org_id, func.lower(PayGroup.name) == data.name.lower()))
+    if clash and clash != g.id:
+        raise problem(409, "name_taken", "name")
+    if g.id is not None and g.country != data.country and db.scalar(select(PayrollRun.id).where(PayrollRun.pay_group_id == g.id).limit(1)):
+        raise problem(409, "group_has_payrolls", "country")  # its payslips were made with the old country's rules
+    g.name, g.country, g.currency, g.frequency = data.name, data.country, COUNTRIES[data.country]["currency"], data.frequency
+    g.anchor = data.anchor if data.frequency in ("weekly", "biweekly") else None
+    g.weekly_hours, g.overtime_multiplier, g.is_active = data.weekly_hours, format(multiplier.normalize(), "f"), data.is_active
+
+
+@router.get("/payroll/groups")
+def list_groups(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    groups = db.scalars(select(PayGroup).where(PayGroup.org_id == person.org_id).order_by(PayGroup.created_at, PayGroup.id)).all()
+    first = groups[0].id if groups else None
+    counts = dict(db.execute(select(func.coalesce(Employee.pay_group_id, first), func.count()).where(
+        Employee.org_id == person.org_id, Employee.status == "active").group_by(func.coalesce(Employee.pay_group_id, first))).all())
+    return [group_out(g, int(counts.get(g.id, 0))) for g in groups]
+
+
+@router.post("/payroll/groups", status_code=201)
+def create_group(data: GroupIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    g = PayGroup(org_id=person.org_id)
+    _apply_group(db, person, g, data)
+    db.add(g)
+    db.commit()
+    return group_out(g, 0)
+
+
+@router.put("/payroll/groups/{group_id}")
+def update_group(group_id: uuid.UUID, data: GroupIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    g = get_group(db, person, group_id)
+    _apply_group(db, person, g, data)
+    db.commit()
+    return group_out(g)
+
+
+# ---------- pay periods ----------
+
+def period_for(g: PayGroup, start: date) -> date:
+    """The last day of the period starting on this day, or raise if no period starts then."""
+    if g.frequency == "monthly":
+        if start.day != 1:
+            raise problem(422, "bad_period", "period_start")
+        return start.replace(day=calendar.monthrange(start.year, start.month)[1])
+    if g.frequency == "semimonthly":
+        if start.day == 1:
+            return start.replace(day=15)
+        if start.day == 16:
+            return start.replace(day=calendar.monthrange(start.year, start.month)[1])
+        raise problem(422, "bad_period", "period_start")
+    step = 7 if g.frequency == "weekly" else 14
+    if (start - g.anchor).days % step:
+        raise problem(422, "bad_period", "period_start")
+    return start + timedelta(days=step - 1)
+
+
+def periods_of(g: PayGroup, around: date, count: int = 6) -> list[dict]:
+    """Recent periods (newest first) up to the one containing this day, to choose from."""
+    out, start = [], None
+    if g.frequency == "monthly":
+        start = around.replace(day=1)
+    elif g.frequency == "semimonthly":
+        start = around.replace(day=1 if around.day <= 15 else 16)
+    else:
+        step = 7 if g.frequency == "weekly" else 14
+        start = around - timedelta(days=(around - g.anchor).days % step)
+    while len(out) < count:
+        end = period_for(g, start)
+        out.append({"start": start.isoformat(), "end": end.isoformat()})
+        if g.frequency == "monthly":
+            start = (start - timedelta(days=1)).replace(day=1)
+        elif g.frequency == "semimonthly":
+            start = start.replace(day=1) if start.day == 16 else (start - timedelta(days=1)).replace(day=16)
+        else:
+            start -= timedelta(days=7 if g.frequency == "weekly" else 14)
+    return out
+
+
+@router.get("/payroll/groups/{group_id}/periods")
+def group_periods(group_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    return periods_of(get_group(db, person, group_id), today())
+
+
+# ---------- payslips ----------
 
 def parse_month(text: str) -> date:
     try:
@@ -37,43 +181,85 @@ def parse_month(text: str) -> date:
 
 
 def slip_out(s: Payslip) -> dict:
+    run, g = s.run, s.run.pay_group
     data = {k: getattr(s, k) for k in TOTALS}
-    data.update({"id": str(s.id), "run_id": str(s.run_id), "month": s.run.month.strftime("%Y-%m"), "status": s.run.status,
-                 "employee_id": str(s.employee_id), "employee": s.employee_name, "code": s.employee_code,
+    data.update({"id": str(s.id), "run_id": str(s.run_id), "month": run.period_start.strftime("%Y-%m"),
+                 "period_start": run.period_start.isoformat(), "period_end": run.period_end.isoformat(),
+                 "status": run.status, "country": g.country, "currency": g.currency, "decimals": decimals(g),
+                 "pay_group": g.name, "employee_id": str(s.employee_id), "employee": s.employee_name, "code": s.employee_code,
                  "job_title": s.job_title, "days_paid": s.days_paid, "days_in_month": s.days_in_month,
-                 "contract_salary": s.contract_salary, "deduction_note": s.deduction_note, "rates": s.rates})
+                 "contract_salary": s.contract_salary, "pay_basis": s.pay_basis, "hourly_rate": s.hourly_rate,
+                 "regular_hours": s.regular_hours / 100, "overtime_hours": s.overtime_hours / 100,
+                 "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates})
     return data
 
 
 def run_out(run: PayrollRun, with_slips: bool = True) -> dict:
-    data = {"id": str(run.id), "month": run.month.strftime("%Y-%m"), "status": run.status, "user_name": run.user_name,
-            "approved_by": run.approved_by, "approved_at": run.approved_at.isoformat() if run.approved_at else None,
+    line_totals: dict[str, int] = {}
+    for s in run.slips:
+        for line in s.lines or []:
+            key = line["code"]
+            line_totals[key] = line_totals.get(key, 0) + line["amount"]
+            if "base" in line:
+                line_totals[key + ":base"] = line_totals.get(key + ":base", 0) + line["base"]
+    data = {"id": str(run.id), "month": run.period_start.strftime("%Y-%m"), "period_start": run.period_start.isoformat(),
+            "period_end": run.period_end.isoformat(), "pay_group": group_out(run.pay_group), "status": run.status,
+            "user_name": run.user_name, "approved_by": run.approved_by,
+            "approved_at": run.approved_at.isoformat() if run.approved_at else None,
             "paid_at": run.paid_at.isoformat() if run.paid_at else None, "employees": len(run.slips),
-            "totals": {k: sum(getattr(s, k) for s in run.slips) for k in TOTALS}}
+            "totals": {k: sum(getattr(s, k) for s in run.slips) for k in TOTALS}, "line_totals": line_totals}
     if with_slips:
         data["slips"] = [slip_out(s) for s in run.slips]
     return data
 
 
-def recompute(s: Payslip) -> None:
-    pay = work_out(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates)
-    for field in ("gross", "paye", "pension_ee", "pension_er", "maternity_ee", "maternity_er", "hazards_er", "cbhi",
-                  "net", "employer_cost"):
-        setattr(s, field, getattr(pay, field))
+def year_to_date(db: Session, s: Payslip) -> int:
+    """Wages already paid to this person in the calendar year of this period's pay date (approved periods)."""
+    run = s.run
+    return int(db.scalar(select(func.coalesce(func.sum(Payslip.gross), 0)).join(PayrollRun).where(
+        Payslip.employee_id == s.employee_id, PayrollRun.status != "draft", PayrollRun.id != run.id,
+        extract("year", PayrollRun.period_end) == run.period_end.year, PayrollRun.period_end < run.period_start)) or 0)
 
 
-def fill(db: Session, person: Person, run: PayrollRun) -> list[dict]:
-    """Make or update a slip for everyone employed in the month with a contract. Returns who was left out."""
-    first, last, days = month_range(run.month)
-    rates = rates_for(run.month)
+def recompute(db: Session, s: Payslip) -> None:
+    run, g, e = s.run, s.run.pay_group, s.employee
+    if s.pay_basis == "hourly":
+        s.basic = round(s.hourly_rate * s.regular_hours / 100)
+    if g.country == "US":
+        w4 = W4(e.w4_filing_status or "single", e.w4_step2, e.w4_credits, e.w4_other_income, e.w4_deductions, e.w4_extra)
+        pay = work_out_us(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay,
+                          periods=PERIODS_PER_YEAR[g.frequency], w4=w4, ytd=year_to_date(db, s))
+    else:
+        pay = work_out(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay)
+    for name in ("gross", "paye", "pension_ee", "pension_er", "maternity_ee", "maternity_er", "hazards_er", "cbhi",
+                 "net", "employer_cost", "taxes_ee", "taxes_er", "lines"):
+        setattr(s, name, getattr(pay, name))
+
+
+def members(db: Session, g: PayGroup):
+    query = select(Employee).where(Employee.org_id == g.org_id)
+    first = default_group(db, g.org_id)
+    if first is not None and first.id == g.id:
+        query = query.where(or_(Employee.pay_group_id == g.id, Employee.pay_group_id.is_(None)))
+    else:
+        query = query.where(Employee.pay_group_id == g.id)
+    return query
+
+
+def fill(db: Session, run: PayrollRun) -> list[dict]:
+    """Make or update a slip for everyone in the pay group employed in the period with a contract."""
+    g = run.pay_group
+    first, last = run.period_start, run.period_end
+    days = (last - first).days + 1
+    periods = PERIODS_PER_YEAR[g.frequency]
+    rates = rates_for(last, country=g.country)
     have = {s.employee_id: s for s in run.slips}
-    previous = db.scalar(select(PayrollRun).where(PayrollRun.org_id == person.org_id, PayrollRun.month < run.month)
-                         .order_by(PayrollRun.month.desc()).limit(1))
+    previous = db.scalar(select(PayrollRun).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start < first)
+                         .order_by(PayrollRun.period_start.desc()).limit(1))
     before = {s.employee_id: s for s in previous.slips} if previous else {}
     skipped = []
-    people = db.scalars(select(Employee).where(
-        Employee.org_id == person.org_id, Employee.hire_date <= last,
-        or_(Employee.left_on.is_(None), Employee.left_on >= first)).order_by(Employee.first_name, Employee.last_name))
+    people = db.scalars(members(db, g).where(Employee.hire_date <= last, or_(Employee.left_on.is_(None), Employee.left_on >= first))
+                        .order_by(Employee.first_name, Employee.last_name)).all()
     for e in people:
         start, end = max(first, e.hire_date), min(last, e.left_on or last)
         contract = current_contract(db, e.id, end) or current_contract(db, e.id, start)
@@ -81,17 +267,34 @@ def fill(db: Session, person: Person, run: PayrollRun) -> list[dict]:
             skipped.append({"id": str(e.id), "name": e.full_name})
             continue
         worked = (end - start).days + 1
-        basic = contract.gross_salary if worked == days else round(contract.gross_salary * worked / days)
+        share = Decimal(worked) / Decimal(days)
         s = have.get(e.id)
-        if s is None:
-            last_slip = before.get(e.id)  # allowances usually repeat from month to month
-            s = Payslip(org_id=person.org_id, employee_id=e.id, transport=last_slip.transport if last_slip else 0,
+        new = s is None
+        if new:
+            last_slip = before.get(e.id)  # allowances usually repeat from one period to the next
+            s = Payslip(org_id=run.org_id, employee_id=e.id, employee=e, transport=last_slip.transport if last_slip else 0,
                         housing=last_slip.housing if last_slip else 0,
                         other_allowances=last_slip.other_allowances if last_slip else 0, other_deductions=0)
             run.slips.append(s)
         s.employee_name, s.employee_code, s.job_title = e.full_name, e.code, contract.job_title or e.job_title
-        s.days_paid, s.days_in_month, s.contract_salary, s.basic, s.rates = worked, days, contract.gross_salary, basic, rates
-        recompute(s)
+        s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, contract.gross_salary, rates
+        if contract.pay_basis == "hourly":
+            if new or s.pay_basis != "hourly":
+                s.regular_hours = int((Decimal(contract.hours_per_week * 100 * 52) / periods * share).quantize(Decimal(1)))
+            s.pay_basis, s.hourly_rate = "hourly", contract.hourly_rate
+            hourly = Decimal(contract.hourly_rate)
+        else:
+            per_period = Decimal(contract.gross_salary * 12) / periods
+            s.pay_basis, s.hourly_rate, s.regular_hours = "salary", 0, 0
+            s.basic = int((per_period * share).quantize(Decimal(1)))
+            hourly = Decimal(contract.gross_salary * 12) / (52 * contract.hours_per_week)  # the basic pay of one hour
+        hours = 0
+        if e.overtime_eligible:
+            hours = int(db.scalar(select(func.coalesce(func.sum(Overtime.hours), 0)).where(
+                Overtime.employee_id == e.id, Overtime.compensation == "pay", Overtime.day >= first, Overtime.day <= last)) or 0)
+        s.overtime_hours = hours
+        s.overtime_pay = int((hourly * hours / 100 * Decimal(g.overtime_multiplier)).quantize(Decimal(1)))
+        recompute(db, s)
     return skipped
 
 
@@ -109,32 +312,48 @@ def _draft(run: PayrollRun) -> None:
 
 
 @router.get("/payroll/rates")
-def current_rates(month: str | None = None, person: Person = Depends(manager)):
-    """The rates a payroll for this month (default: this month) would use, and where they come from."""
-    return rates_for(parse_month(month) if month else today().replace(day=1))
+def current_rates(pay_group_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """The rates a payroll paid today would use for this pay group (default: the first), and where they come from."""
+    g = get_group(db, person, pay_group_id) if pay_group_id else default_group(db, person.org_id)
+    return rates_for(today(), country=g.country if g else "RW")
 
 
 class RunIn(BaseModel):
-    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    pay_group_id: uuid.UUID | None = None
+    month: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")  # monthly pay groups
+    period_start: date | None = None
 
 
 @router.get("/payroll/runs")
-def list_runs(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    runs = db.scalars(select(PayrollRun).where(PayrollRun.org_id == person.org_id).order_by(PayrollRun.month.desc()))
-    return [run_out(r, with_slips=False) for r in runs]
+def list_runs(pay_group_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    query = select(PayrollRun).where(PayrollRun.org_id == person.org_id)
+    if pay_group_id:
+        query = query.where(PayrollRun.pay_group_id == pay_group_id)
+    return [run_out(r, with_slips=False) for r in db.scalars(query.order_by(PayrollRun.period_start.desc(), PayrollRun.id))]
 
 
 @router.post("/payroll/runs", status_code=201)
 def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    month = parse_month(data.month)
-    now = today()
-    if month > now.replace(day=1) or month.year < 2025:
-        raise problem(422, "bad_month", "month")  # this month or earlier, from 2025 (rates known)
-    if db.scalar(select(PayrollRun.id).where(PayrollRun.org_id == person.org_id, PayrollRun.month == month)):
+    g = get_group(db, person, data.pay_group_id) if data.pay_group_id else default_group(db, person.org_id)
+    if g is None or not g.is_active:
+        raise problem(422, "invalid", "pay_group_id")
+    if data.period_start is not None:
+        start = data.period_start
+    elif data.month is not None:
+        start = parse_month(data.month)
+        if g.frequency != "monthly":
+            raise problem(422, "bad_period", "period_start")
+    else:
+        raise problem(422, "bad_period", "period_start")
+    end = period_for(g, start)
+    if start > today() or start.year < 2025:
+        raise problem(422, "bad_month", "month")  # a period that has started, from 2025 (rates known)
+    if db.scalar(select(PayrollRun.id).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start == start)):
         raise problem(409, "payroll_exists", "month")
-    run = PayrollRun(org_id=person.org_id, month=month, status="draft", user_name=who(person))
+    run = PayrollRun(org_id=person.org_id, pay_group_id=g.id, pay_group=g, period_start=start, period_end=end,
+                     status="draft", user_name=who(person))
     db.add(run)
-    skipped = fill(db, person, run)
+    skipped = fill(db, run)
     db.commit()
     return {**run_out(run), "without_contract": skipped}
 
@@ -146,10 +365,10 @@ def get_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = 
 
 @router.post("/payroll/runs/{run_id}/refresh")
 def refresh_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """Pick up new people and salary changes; the allowances and deductions typed in are kept."""
+    """Pick up new people, salary changes, overtime and rates; allowances, deductions and hours typed in are kept."""
     run = _run(db, person, run_id, lock=True)
     _draft(run)
-    skipped = fill(db, person, run)
+    skipped = fill(db, run)
     db.commit()
     return {**run_out(run), "without_contract": skipped}
 
@@ -170,6 +389,9 @@ def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
         raise problem(409, "payroll_empty")
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
+    # Earlier periods of the same people may have been approved since this draft was worked out.
+    for s in run.slips:
+        recompute(db, s)
     run.status, run.approved_by, run.approved_at = "approved", who(person), utcnow()
     db.commit()
     return run_out(run)
@@ -186,11 +408,12 @@ def mark_paid(run_id: uuid.UUID, person: Person = Depends(manager), db: Session 
 
 
 class SlipIn(BaseModel):
-    transport: int = Field(default=0, ge=0, le=100_000_000)
-    housing: int = Field(default=0, ge=0, le=100_000_000)
-    other_allowances: int = Field(default=0, ge=0, le=100_000_000)
-    other_deductions: int = Field(default=0, ge=0, le=100_000_000)
+    transport: int = Field(default=0, ge=0, le=1_000_000_000)
+    housing: int = Field(default=0, ge=0, le=1_000_000_000)
+    other_allowances: int = Field(default=0, ge=0, le=1_000_000_000)
+    other_deductions: int = Field(default=0, ge=0, le=1_000_000_000)
     deduction_note: str | None = Field(default=None, max_length=200)
+    regular_hours: float | None = Field(default=None, ge=0, le=744)  # hourly pay only
 
     @field_validator("deduction_note")
     @classmethod
@@ -206,7 +429,9 @@ def update_slip(slip_id: uuid.UUID, data: SlipIn, person: Person = Depends(manag
     _draft(s.run)
     s.transport, s.housing, s.other_allowances = data.transport, data.housing, data.other_allowances
     s.other_deductions, s.deduction_note = data.other_deductions, data.deduction_note
-    recompute(s)
+    if s.pay_basis == "hourly" and data.regular_hours is not None:
+        s.regular_hours = round(data.regular_hours * 100)
+    recompute(db, s)
     if s.net < 0:
         db.rollback()
         raise problem(422, "negative_net", "other_deductions")
@@ -222,7 +447,7 @@ def my_payslips(person: Person = Depends(current_person), db: Session = Depends(
     if e is None:
         return []
     rows = db.scalars(select(Payslip).join(PayrollRun).where(
-        Payslip.employee_id == e.id, PayrollRun.status != "draft").order_by(PayrollRun.month.desc()))
+        Payslip.employee_id == e.id, PayrollRun.status != "draft").order_by(PayrollRun.period_end.desc()))
     return [slip_out(s) for s in rows]
 
 
@@ -241,24 +466,44 @@ def get_payslip(slip_id: uuid.UUID, person: Person = Depends(current_person), db
             "paid_to": e.bank_account and f"{e.bank_name or ''} {e.bank_account}".strip() or e.momo_number}
 
 
-# ---------- files for RRA, RSSB and the bank ----------
+# ---------- files for tax offices, social security and the bank ----------
+
+def _amount(value: int, places: int) -> str:
+    return str(value) if places == 0 else f"{Decimal(value) / (10 ** places):.{places}f}"
+
+
+def _line(s: Payslip, code: str, key: str = "amount") -> int:
+    return sum(line.get(key, 0) for line in s.lines or [] if line["code"] == code)
+
 
 @router.get("/payroll/runs/{run_id}/declaration.csv")
 def declaration_csv(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """The figures to copy into the RRA e-Tax PAYE declaration and the RSSB contributions declaration."""
+    """Rwanda: the figures for the RRA PAYE and RSSB declarations. USA: the federal figures (Form 941 / 940)."""
     run = _run(db, person, run_id)
+    g, places = run.pay_group, decimals(run.pay_group)
+    name = f"nezal-declaration-{g.country.lower()}-{run.period_start:%Y-%m-%d}"
+    if g.country == "US":
+        columns = [("gross", None), ("federal_income_tax", "amount"), ("social_security", "base"), ("social_security", "amount"),
+                   ("social_security_er", "amount"), ("medicare", "base"), ("medicare", "amount"),
+                   ("additional_medicare", "amount"), ("medicare_er", "amount"), ("futa", "base"), ("futa", "amount")]
+        rows = [[s.employee_code, s.employee_name] +
+                [_amount(s.gross if code == "gross" else _line(s, code, key), places) for code, key in columns] for s in run.slips]
+        rows.append(["", "TOTAL"] + [_amount(sum(s.gross if code == "gross" else _line(s, code, key) for s in run.slips), places)
+                                     for code, key in columns])
+        return _csv(name, ["code", "employee", "wages", "federal_income_tax", "social_security_wages",
+                           "social_security_employee", "social_security_employer", "medicare_wages", "medicare_employee",
+                           "additional_medicare", "medicare_employer", "futa_wages", "futa"], rows)
     rows = [[s.employee_code, s.employee_name, s.employee.national_id or "", s.employee.rssb_number or "",
-             s.employee.tin or "", s.days_paid, s.basic, s.transport, s.housing, s.other_allowances, s.gross, s.paye,
-             s.pension_ee, s.pension_er, s.pension_ee + s.pension_er, s.maternity_ee, s.maternity_er,
+             s.employee.tin or "", s.days_paid, s.basic, s.transport, s.housing, s.other_allowances, s.overtime_pay, s.gross,
+             s.paye, s.pension_ee, s.pension_er, s.pension_ee + s.pension_er, s.maternity_ee, s.maternity_er,
              s.maternity_ee + s.maternity_er, s.hazards_er, s.cbhi] for s in run.slips]
     t = run_out(run, with_slips=False)["totals"]
-    rows.append(["", "TOTAL", "", "", "", "", t["basic"], t["transport"], t["housing"], t["other_allowances"], t["gross"],
-                 t["paye"], t["pension_ee"], t["pension_er"], t["pension_ee"] + t["pension_er"], t["maternity_ee"],
+    rows.append(["", "TOTAL", "", "", "", "", t["basic"], t["transport"], t["housing"], t["other_allowances"], t["overtime_pay"],
+                 t["gross"], t["paye"], t["pension_ee"], t["pension_er"], t["pension_ee"] + t["pension_er"], t["maternity_ee"],
                  t["maternity_er"], t["maternity_ee"] + t["maternity_er"], t["hazards_er"], t["cbhi"]])
-    return _csv(f"nezal-declaration-{run.month:%Y-%m}",
-                ["code", "employee", "national_id", "rssb_number", "tin", "days", "basic", "transport", "housing",
-                 "other_allowances", "gross", "paye", "pension_employee", "pension_employer", "pension_total",
-                 "maternity_employee", "maternity_employer", "maternity_total", "occupational_hazards", "cbhi"], rows)
+    return _csv(name, ["code", "employee", "national_id", "rssb_number", "tin", "days", "basic", "transport", "housing",
+                       "other_allowances", "overtime", "gross", "paye", "pension_employee", "pension_employer", "pension_total",
+                       "maternity_employee", "maternity_employer", "maternity_total", "occupational_hazards", "cbhi"], rows)
 
 
 @router.get("/payroll/runs/{run_id}/payments.csv")
@@ -267,10 +512,90 @@ def payments_csv(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessi
     run = _run(db, person, run_id)
     if run.status == "draft":
         raise problem(409, "approve_first")
-    rows = []
+    rows, places = [], decimals(run.pay_group)
     for s in run.slips:
         e = s.employee
         how = "bank" if e.bank_account else ("momo" if e.momo_number else "")
         rows.append([s.employee_code, s.employee_name, how, (e.bank_name or "") if how == "bank" else "",
-                     e.bank_account if how == "bank" else (e.momo_number or ""), s.net])
-    return _csv(f"nezal-payments-{run.month:%Y-%m}", ["code", "employee", "method", "bank", "account_or_number", "net_pay"], rows)
+                     e.bank_account if how == "bank" else (e.momo_number or ""), _amount(s.net, places), run.pay_group.currency])
+    return _csv(f"nezal-payments-{run.pay_group.country.lower()}-{run.period_start:%Y-%m-%d}",
+                ["code", "employee", "method", "bank", "account_or_number", "net_pay", "currency"], rows)
+
+
+# ---------- overtime, recorded by hand ----------
+
+class OvertimeIn(BaseModel):
+    employee_id: uuid.UUID
+    day: date
+    hours: float = Field(gt=0, le=24)
+    compensation: Literal["pay", "time_off"] = "pay"
+    note: str | None = Field(default=None, max_length=300)
+
+
+def overtime_out(o: Overtime) -> dict:
+    return {"id": str(o.id), "employee_id": str(o.employee_id), "employee": o.employee.full_name, "day": o.day.isoformat(),
+            "hours": o.hours / 100, "compensation": o.compensation, "note": o.note, "user_name": o.user_name}
+
+
+def _closed(db: Session, e: Employee, day: date) -> bool:
+    """An approved payroll of this person's pay group already covers the day."""
+    g = group_of(db, e)
+    return g is not None and db.scalar(select(PayrollRun.id).where(
+        PayrollRun.pay_group_id == g.id, PayrollRun.status != "draft",
+        PayrollRun.period_start <= day, PayrollRun.period_end >= day).limit(1)) is not None
+
+
+@router.get("/overtime")
+def list_overtime(month: str | None = None, employee_id: uuid.UUID | None = None, person: Person = Depends(manager),
+                  db: Session = Depends(tenant_db)):
+    first = parse_month(month) if month else today().replace(day=1)
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    query = select(Overtime).where(Overtime.org_id == person.org_id, Overtime.day >= first, Overtime.day <= last)
+    if employee_id:
+        query = query.where(Overtime.employee_id == employee_id)
+    rows = db.scalars(query.order_by(Overtime.day.desc(), Overtime.created_at.desc())).all()
+    totals: dict[str, dict] = {}
+    for o in rows:
+        t = totals.setdefault(str(o.employee_id), {"employee_id": str(o.employee_id), "employee": o.employee.full_name,
+                                                   "pay": 0.0, "time_off": 0.0})
+        t[o.compensation] += o.hours / 100
+    return {"month": first.strftime("%Y-%m"), "records": [overtime_out(o) for o in rows],
+            "totals": sorted(totals.values(), key=lambda t: t["employee"])}
+
+
+@router.post("/overtime", status_code=201)
+def add_overtime(data: OvertimeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    e = get_employee(db, person, data.employee_id)
+    if data.day > today():
+        raise problem(422, "future_day", "day")
+    if data.day < e.hire_date or (e.left_on and data.day > e.left_on):
+        raise problem(422, "not_employed_that_day", "day")
+    if data.compensation == "pay" and not e.overtime_eligible:
+        raise problem(409, "not_overtime_eligible", "employee_id")
+    if _closed(db, e, data.day):
+        raise problem(409, "payroll_approved", "day")
+    o = Overtime(org_id=person.org_id, employee_id=e.id, employee=e, day=data.day, hours=round(data.hours * 100),
+                 compensation=data.compensation, note=clean(data.note), user_name=who(person))
+    db.add(o)
+    db.commit()
+    return overtime_out(o)
+
+
+@router.delete("/overtime/{overtime_id}", status_code=204)
+def delete_overtime(overtime_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    o = db.scalar(select(Overtime).where(Overtime.id == overtime_id, Overtime.org_id == person.org_id))
+    if o is None:
+        raise problem(404, "not_found")
+    if _closed(db, o.employee, o.day):
+        raise problem(409, "payroll_approved")
+    db.delete(o)
+    db.commit()
+
+
+@router.get("/me/overtime")
+def my_overtime(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    e = my_employee(db, person)
+    if e is None:
+        return []
+    rows = db.scalars(select(Overtime).where(Overtime.employee_id == e.id).order_by(Overtime.day.desc()).limit(60))
+    return [overtime_out(o) for o in rows]

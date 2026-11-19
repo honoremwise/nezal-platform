@@ -1,20 +1,26 @@
-"""Rwanda payroll arithmetic: PAYE and RSSB contributions for one month's pay.
+"""Payroll arithmetic for each country a pay group can follow.
 
-Sources (checked November 2026):
-- PAYE bands: Rwanda Revenue Authority, "Calculate your Employment tax (PAYE)"
-  https://www.rra.gov.rw/en/domestic-tax-services/employment-tax-paye/calculate-paye
-- Pension 6% + 6% from 1 January 2025, rising by 1% + 1% each 1 January from 2027 to 20% in 2030:
+Rwanda (amounts in RWF), sources checked November 2026:
+- PAYE bands: Rwanda Revenue Authority, "Calculate your Employment tax (PAYE)".
+- Pension 6% + 6% from 1 January 2025, rising by 1% + 1% each 1 January from 2027 to 10% + 10% in 2030:
   Presidential Order No 086/01 of 13 December 2024 (EY Global Tax News; PwC Worldwide Tax Summaries).
 - Maternity 0.3% + 0.3%, occupational hazards 2% (employer), CBHI 0.5% of net pay (employee):
   PwC Worldwide Tax Summaries, Rwanda, Other taxes, and its sample calculation.
 
+United States (amounts in cents), federal rules only, sources checked November 2026:
+- Federal income tax withholding: IRS Publication 15-T (2026), Worksheet 1A, annual percentage method
+  for Form W-4 2020 or later.
+- Social Security 6.2% + 6.2% up to $184,500 a year; Medicare 1.45% + 1.45%; Additional Medicare 0.9%
+  (employee) on wages over $200,000 in the year; FUTA 0.6% on the first $7,000 (SSA, IRS).
+- State and local taxes are not worked out.
+
 Rates change by law, so Nezal super admins keep them in the account service (Admin > Payroll rates)
 and this service reads them from there. Each payslip keeps the rates it was worked out with, so a
-closed month never changes.
+closed period never changes.
 """
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -31,50 +37,102 @@ BUILT_IN: list[dict] = [
     for year, p in ((2025, "0.06"), (2027, "0.07"), (2028, "0.08"), (2029, "0.09"), (2030, "0.10"))
 ]
 RATE_KEYS = ("pension_ee", "pension_er", "maternity_ee", "maternity_er", "hazards", "cbhi")
+US_PCT = ("ss_rate", "medicare_rate", "addl_medicare_rate", "futa_rate")
+US_USD = ("ss_wage_base", "addl_medicare_threshold", "futa_wage_base")
+BUILT_IN_US: list[dict] = [{"starts_on": "2026-01-01", "rules": {
+    "ss_rate": "0.062", "ss_wage_base": 184500, "medicare_rate": "0.0145", "addl_medicare_rate": "0.009",
+    "addl_medicare_threshold": 200000, "futa_rate": "0.006", "futa_wage_base": 7000,
+    "line_1g": {"married": 12900, "other": 8600},
+    "brackets": {
+        "standard": {
+            "married": [[0, "0"], [19300, "0.10"], [44100, "0.12"], [120100, "0.22"], [230700, "0.24"],
+                        [422850, "0.32"], [531750, "0.35"], [788000, "0.37"]],
+            "single": [[0, "0"], [7500, "0.10"], [19900, "0.12"], [57900, "0.22"], [113200, "0.24"],
+                       [209275, "0.32"], [263725, "0.35"], [648100, "0.37"]],
+            "head": [[0, "0"], [15550, "0.10"], [33250, "0.12"], [83000, "0.22"], [121250, "0.24"],
+                     [217300, "0.32"], [271750, "0.35"], [656150, "0.37"]]},
+        "step2": {
+            "married": [[0, "0"], [16100, "0.10"], [28500, "0.12"], [66500, "0.22"], [121800, "0.24"],
+                        [217875, "0.32"], [272325, "0.35"], [400450, "0.37"]],
+            "single": [[0, "0"], [8050, "0.10"], [14250, "0.12"], [33250, "0.22"], [60900, "0.24"],
+                       [108938, "0.32"], [136163, "0.35"], [328350, "0.37"]],
+            "head": [[0, "0"], [12075, "0.10"], [20925, "0.12"], [45800, "0.22"], [64925, "0.24"],
+                     [112950, "0.32"], [140175, "0.35"], [332375, "0.37"]]}}}}]
+
+# What each country a pay group can follow needs.
+COUNTRIES = {
+    "RW": {"currency": "RWF", "decimals": 0, "frequencies": ("monthly",)},
+    "US": {"currency": "USD", "decimals": 2, "frequencies": ("weekly", "biweekly", "semimonthly", "monthly")},
+}
+PERIODS_PER_YEAR = {"weekly": 52, "biweekly": 26, "semimonthly": 24, "monthly": 12}
 CACHE_SECONDS = 300
-_cache: dict = {"sets": None, "at": 0.0}
+_cache: dict[str, dict] = {}
 
 
-def _fetch() -> list[dict]:
-    settings = get_settings()
-    answer = httpx.get(f"{settings.identity_internal_url}/api/payroll-rates", params={"country": "RW"}, timeout=3)
-    answer.raise_for_status()
-    sets = answer.json()["sets"]
-    for s in sets:  # refuse anything malformed rather than paying people with it
-        date.fromisoformat(s["starts_on"])
-        for key in RATE_KEYS:
-            Decimal(s[key])
-        assert s["paye_bands"] and s["paye_bands"][-1][0] is None
+def _check(country: str, sets: list[dict]) -> None:
+    """Refuse anything malformed rather than paying people with it."""
     if not sets:
         raise ValueError("no payroll rates")
+    for s in sets:
+        date.fromisoformat(s["starts_on"])
+        if country == "RW":
+            for key in RATE_KEYS:
+                Decimal(s[key])
+            assert s["paye_bands"] and s["paye_bands"][-1][0] is None
+        else:
+            rules = s["rules"]
+            for key in US_PCT:
+                Decimal(rules[key])
+            for key in US_USD:
+                int(rules[key])
+            for schedule in ("standard", "step2"):
+                for status in ("married", "single", "head"):
+                    rows = rules["brackets"][schedule][status]
+                    assert rows and rows[0][0] == 0
+                    for _over, rate in rows:
+                        Decimal(rate)
+            int(rules["line_1g"]["married"]), int(rules["line_1g"]["other"])
+
+
+def _fetch(country: str = "RW") -> list[dict]:
+    settings = get_settings()
+    answer = httpx.get(f"{settings.identity_internal_url}/api/payroll-rates", params={"country": country}, timeout=3)
+    answer.raise_for_status()
+    sets = answer.json()["sets"]
+    _check(country, sets)
     return sets
 
 
-def rate_sets() -> tuple[list[dict], str]:
+def rate_sets(country: str = "RW") -> tuple[list[dict], str]:
     """The rate sets and where they came from: 'platform' or 'built-in'."""
     now = time.monotonic()
-    if _cache["sets"] is None or now - _cache["at"] > CACHE_SECONDS:
+    cache = _cache.setdefault(country, {"sets": None, "at": 0.0})
+    if cache["sets"] is None or now - cache["at"] > CACHE_SECONDS:
         try:
-            _cache["sets"], _cache["at"] = _fetch(), now
+            cache["sets"], cache["at"] = _fetch(country), now
         except (httpx.HTTPError, KeyError, ValueError, TypeError, AssertionError, InvalidOperation):
-            _cache["at"] = now  # try again later; keep the last good answer meanwhile
-    if _cache["sets"] is None:
-        return BUILT_IN, "built-in"
-    return _cache["sets"], "platform"
+            cache["at"] = now  # try again later; keep the last good answer meanwhile
+    if cache["sets"] is None:
+        return (BUILT_IN if country == "RW" else BUILT_IN_US), "built-in"
+    return cache["sets"], "platform"
 
 
-def rates_for(month: date, sets: list[dict] | None = None) -> dict:
+def rates_for(day: date, sets: list[dict] | None = None, country: str = "RW") -> dict:
+    """The rates in force on this day (the period's pay date)."""
     source = "given"
     if sets is None:
-        sets, source = rate_sets()
+        sets, source = rate_sets(country)
     ordered = sorted(sets, key=lambda s: s["starts_on"])
     chosen = ordered[0]
     for s in ordered:
-        if date.fromisoformat(s["starts_on"]) <= month:
+        if date.fromisoformat(s["starts_on"]) <= day:
             chosen = s
-    rates = {key: str(chosen[key]) for key in RATE_KEYS}
-    rates["paye_bands"] = [[upper, str(rate)] for upper, rate in chosen["paye_bands"]]
-    rates["starts_on"], rates["source"] = chosen["starts_on"], source
+    if country == "RW":
+        rates = {key: str(chosen[key]) for key in RATE_KEYS}
+        rates["paye_bands"] = [[upper, str(rate)] for upper, rate in chosen["paye_bands"]]
+    else:
+        rates = {"rules": chosen["rules"]}
+    rates["country"], rates["starts_on"], rates["source"] = country, chosen["starts_on"], source
     return rates
 
 
@@ -109,14 +167,26 @@ class Pay:
     other_deductions: int
     net: int
     employer_cost: int
+    taxes_ee: int = 0
+    taxes_er: int = 0
+    lines: list = field(default_factory=list)
+
+
+def _earnings(basic: int, transport: int, housing: int, other_allowances: int, overtime: int) -> list[dict]:
+    lines = [{"code": "basic", "kind": "earning", "amount": basic}]
+    for code, amount in (("transport", transport), ("housing", housing), ("other_allowances", other_allowances),
+                         ("overtime", overtime)):
+        if amount:
+            lines.append({"code": code, "kind": "earning", "amount": amount})
+    return lines
 
 
 def work_out(basic: int, transport: int, housing: int, other_allowances: int, other_deductions: int,
-             rates: dict[str, str]) -> Pay:
-    """One employee's month. All cash pay is taxable; maternity leaves out the transport allowance."""
+             rates: dict, overtime: int = 0) -> Pay:
+    """Rwanda: one employee's month. All cash pay is taxable; maternity leaves out the transport allowance."""
     # Payslips made before rates came from the platform have one "maternity" rate for both sides.
     r = {k: Decimal(str(rates.get(k, rates.get("maternity")))) for k in RATE_KEYS}
-    gross = basic + transport + housing + other_allowances
+    gross = basic + transport + housing + other_allowances + overtime
     tax = paye(gross, rates.get("paye_bands"))
     pension_ee, pension_er = rwf(gross * r["pension_ee"]), rwf(gross * r["pension_er"])
     maternity_base = gross - transport
@@ -125,7 +195,94 @@ def work_out(basic: int, transport: int, housing: int, other_allowances: int, ot
     before_cbhi = gross - tax - pension_ee - maternity_ee
     cbhi = rwf(max(before_cbhi, 0) * r["cbhi"])
     net = before_cbhi - cbhi - other_deductions
+    lines = _earnings(basic, transport, housing, other_allowances, overtime) + [
+        {"code": "paye", "kind": "tax", "amount": tax, "base": gross},
+        {"code": "pension", "kind": "tax", "amount": pension_ee, "rate": str(r["pension_ee"]), "base": gross},
+        {"code": "maternity", "kind": "tax", "amount": maternity_ee, "rate": str(r["maternity_ee"]), "base": maternity_base},
+        {"code": "cbhi", "kind": "tax", "amount": cbhi, "rate": str(r["cbhi"]), "base": max(before_cbhi, 0)},
+        {"code": "other_deductions", "kind": "deduction", "amount": other_deductions},
+        {"code": "pension_er", "kind": "employer", "amount": pension_er, "rate": str(r["pension_er"]), "base": gross},
+        {"code": "maternity_er", "kind": "employer", "amount": maternity_er, "rate": str(r["maternity_er"]), "base": maternity_base},
+        {"code": "hazards", "kind": "employer", "amount": hazards, "rate": str(r["hazards"]), "base": gross},
+    ]
     return Pay(gross=gross, taxable=gross, paye=tax, pension_ee=pension_ee, pension_er=pension_er,
                maternity_ee=maternity_ee, maternity_er=maternity_er, hazards_er=hazards, cbhi=cbhi,
                other_deductions=other_deductions, net=net,
-               employer_cost=gross + pension_er + maternity_er + hazards)
+               employer_cost=gross + pension_er + maternity_er + hazards,
+               taxes_ee=tax + pension_ee + maternity_ee + cbhi, taxes_er=pension_er + maternity_er + hazards,
+               lines=lines)
+
+
+# ---------- United States (federal) ----------
+
+@dataclass
+class W4:
+    """Form W-4 (2020 or later). Money in cents: credits, other income and deductions a year; extra a pay period."""
+    filing_status: str = "single"  # single (or married filing separately), married (jointly), head (of household)
+    step2: bool = False
+    credits: int = 0
+    other_income: int = 0
+    deductions: int = 0
+    extra: int = 0
+
+
+def cents(amount: Decimal) -> int:
+    return int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def federal_withholding(wages: int, periods: int, w4: W4, rules: dict) -> int:
+    """Pub 15-T Worksheet 1A (annual percentage method). Wages and the result in cents."""
+    dollars = Decimal(wages) / 100
+    annual = dollars * periods + Decimal(w4.other_income) / 100                            # 1c + 1d = 1e
+    status = w4.filing_status if w4.filing_status in ("single", "married", "head") else "single"
+    line_1g = 0 if w4.step2 else rules["line_1g"]["married" if status == "married" else "other"]
+    adjusted = max(annual - (Decimal(w4.deductions) / 100 + Decimal(line_1g)), Decimal(0))  # 1i
+    table = rules["brackets"]["step2" if w4.step2 else "standard"][status]
+    tentative = Decimal(0)
+    for i, (over, rate) in enumerate(table):
+        top = Decimal(table[i + 1][0]) if i + 1 < len(table) else None
+        if adjusted <= over:
+            break
+        upper = adjusted if top is None else min(adjusted, top)
+        tentative += (upper - Decimal(over)) * Decimal(str(rate))                       # 2c-2g
+    per_period = tentative / periods                                                    # 2h
+    per_period = max(per_period - Decimal(w4.credits) / 100 / periods, Decimal(0))      # 3a-3c
+    return cents(per_period * 100) + w4.extra                                           # 4a-4b
+
+
+def work_out_us(basic: int, transport: int, housing: int, other_allowances: int, other_deductions: int,
+                rates: dict, overtime: int = 0, *, periods: int, w4: W4, ytd: int = 0) -> Pay:
+    """One employee's pay period, federal rules. All amounts in cents; ytd = wages paid earlier this calendar year."""
+    rules = rates["rules"]
+    gross = basic + transport + housing + other_allowances + overtime
+    fit = federal_withholding(gross, periods, w4, rules)
+    ss_left = max(rules["ss_wage_base"] * 100 - ytd, 0)
+    ss_wages = min(gross, ss_left)
+    ss_rate, medicare_rate = Decimal(str(rules["ss_rate"])), Decimal(str(rules["medicare_rate"]))
+    ss_ee = ss_er = cents(ss_wages * ss_rate)
+    medicare_ee = medicare_er = cents(gross * medicare_rate)
+    threshold = rules["addl_medicare_threshold"] * 100
+    addl_wages = max(ytd + gross - threshold, 0) - max(ytd - threshold, 0)
+    addl = cents(addl_wages * Decimal(str(rules["addl_medicare_rate"])))
+    futa_wages = min(gross, max(rules["futa_wage_base"] * 100 - ytd, 0))
+    futa = cents(futa_wages * Decimal(str(rules["futa_rate"])))
+    taxes_ee = fit + ss_ee + medicare_ee + addl
+    net = gross - taxes_ee - other_deductions
+    lines = _earnings(basic, transport, housing, other_allowances, overtime) + [
+        {"code": "federal_income_tax", "kind": "tax", "amount": fit, "base": gross},
+        {"code": "social_security", "kind": "tax", "amount": ss_ee, "rate": str(ss_rate), "base": ss_wages},
+        {"code": "medicare", "kind": "tax", "amount": medicare_ee, "rate": str(medicare_rate), "base": gross},
+    ]
+    if addl:
+        lines.append({"code": "additional_medicare", "kind": "tax", "amount": addl,
+                      "rate": str(rules["addl_medicare_rate"]), "base": addl_wages})
+    lines += [
+        {"code": "other_deductions", "kind": "deduction", "amount": other_deductions},
+        {"code": "social_security_er", "kind": "employer", "amount": ss_er, "rate": str(ss_rate), "base": ss_wages},
+        {"code": "medicare_er", "kind": "employer", "amount": medicare_er, "rate": str(medicare_rate), "base": gross},
+        {"code": "futa", "kind": "employer", "amount": futa, "rate": str(rules["futa_rate"]), "base": futa_wages},
+    ]
+    return Pay(gross=gross, taxable=gross, paye=0, pension_ee=0, pension_er=0, maternity_ee=0, maternity_er=0,
+               hazards_er=0, cbhi=0, other_deductions=other_deductions, net=net,
+               employer_cost=gross + ss_er + medicare_er + futa, taxes_ee=taxes_ee, taxes_er=ss_er + medicare_er + futa,
+               lines=lines)

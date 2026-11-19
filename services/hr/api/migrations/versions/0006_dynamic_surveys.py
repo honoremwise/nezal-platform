@@ -16,9 +16,17 @@ branch_labels = None
 depends_on = None
 
 TZ = sa.DateTime(timezone=True)
+TABLES = ("surveys", "survey_responses")
+
+
+def _owner_sees_all(on: bool) -> None:
+    """Row-level security is forced even on the tables' owner; lift it while existing rows are copied."""
+    for table in TABLES:
+        op.execute(f"ALTER TABLE {table} {'NO FORCE' if on else 'FORCE'} ROW LEVEL SECURITY")
 
 
 def upgrade() -> None:
+    _owner_sees_all(True)
     op.add_column("surveys", sa.Column("title", sa.String(160), nullable=True))
     op.add_column("surveys", sa.Column("description", sa.String(1000), nullable=True))
     op.add_column("surveys", sa.Column("questions", JSONB(), nullable=True))
@@ -48,9 +56,11 @@ def upgrade() -> None:
     op.drop_constraint("ck_survey_responses_score_range", "survey_responses", type_="check")
     op.drop_column("survey_responses", "score")
     op.drop_column("survey_responses", "comment")
+    _owner_sees_all(False)
 
 
 def downgrade() -> None:
+    _owner_sees_all(True)
     op.add_column("survey_responses", sa.Column("score", sa.Integer(), nullable=True))
     op.add_column("survey_responses", sa.Column("comment", sa.String(2000), nullable=True))
     op.execute("""
@@ -71,3 +81,4 @@ def downgrade() -> None:
     op.alter_column("surveys", "question", nullable=False)
     for column in ("closed_at", "opened_at", "closes_on", "by_department", "questions", "description", "title"):
         op.drop_column("surveys", column)
+    _owner_sees_all(False)

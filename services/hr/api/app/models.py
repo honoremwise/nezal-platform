@@ -22,7 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
-from sqlalchemy import false
+from sqlalchemy import false, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -116,6 +116,7 @@ class Employee(Base):
         UniqueConstraint("org_id", "national_id", name="uq_employees_org_national_id"),
         CheckConstraint("gender IS NULL OR gender IN ('female', 'male')", name="gender_known"),
         CheckConstraint("status IN ('active', 'left')", name="status_known"),
+        CheckConstraint("w4_filing_status IS NULL OR w4_filing_status IN ('single', 'married', 'head')", name="w4_status_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -144,10 +145,22 @@ class Employee(Base):
     bank_account: Mapped[str | None] = mapped_column(String(40))
     momo_number: Mapped[str | None] = mapped_column(String(32))
     note: Mapped[str | None] = mapped_column(String(500))
+    # Which payroll pays this person (Rwanda, USA...); empty = the business's first pay group.
+    pay_group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pay_groups.id", ondelete="SET NULL"), index=True)
+    # Paid for overtime (US: "non-exempt"). Managers in the US are often exempt.
+    overtime_eligible: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # US Form W-4 (2020 or later). Amounts in cents: Step 3 credits and Step 4(a)/(b) a year, Step 4(c) a pay period.
+    w4_filing_status: Mapped[str | None] = mapped_column(String(7))
+    w4_step2: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    w4_credits: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    w4_other_income: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    w4_deductions: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    w4_extra: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     department: Mapped[Department | None] = relationship()
+    pay_group: Mapped["PayGroup | None"] = relationship()
     manager: Mapped["Employee | None"] = relationship(remote_side="Employee.id")
 
     @property
@@ -168,6 +181,8 @@ class Contract(Base):
         CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
         CheckConstraint("gross_salary >= 0", name="salary_not_negative"),
         CheckConstraint("hours_per_week > 0 AND hours_per_week <= 84", name="hours_range"),
+        CheckConstraint("pay_basis IN ('salary', 'hourly')", name="pay_basis_known"),
+        CheckConstraint("pay_basis = 'salary' OR hourly_rate > 0", name="hourly_rate_set"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -178,7 +193,10 @@ class Contract(Base):
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     probation_end: Mapped[date | None] = mapped_column(Date)
-    gross_salary: Mapped[int] = mapped_column(Integer)  # per month, whole RWF
+    # Amounts are in the smallest unit of the pay group's currency (RWF; US cents).
+    pay_basis: Mapped[str] = mapped_column(String(6), default="salary", server_default="salary")
+    gross_salary: Mapped[int] = mapped_column(Integer)  # salary: per month
+    hourly_rate: Mapped[int | None] = mapped_column(Integer)  # hourly: per hour
     hours_per_week: Mapped[int] = mapped_column(Integer, default=45)
     note: Mapped[str | None] = mapped_column(String(500))
     user_name: Mapped[str] = mapped_column(String(120))
@@ -616,14 +634,16 @@ class PayrollRun(Base):
 
     __tablename__ = "payroll_runs"
     __table_args__ = (
-        UniqueConstraint("org_id", "month", name="uq_payroll_runs_org_month"),
+        UniqueConstraint("pay_group_id", "period_start", name="uq_payroll_runs_pay_group_period_start"),
         CheckConstraint("status IN ('draft', 'approved', 'paid')", name="status_known"),
-        CheckConstraint("EXTRACT(DAY FROM month) = 1", name="first_of_month"),
+        CheckConstraint("period_end >= period_start", name="period_in_order"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
-    month: Mapped[date] = mapped_column(Date)  # the first day of the month
+    pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="RESTRICT"), index=True)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)  # also the pay date used for the tax year
     status: Mapped[str] = mapped_column(String(8), default="draft")
     user_name: Mapped[str] = mapped_column(String(120))
     approved_by: Mapped[str | None] = mapped_column(String(120))
@@ -633,6 +653,7 @@ class PayrollRun(Base):
 
     slips: Mapped[list["Payslip"]] = relationship(back_populates="run", cascade="all, delete-orphan",
                                                   order_by="Payslip.employee_name")
+    pay_group: Mapped["PayGroup"] = relationship()
 
 
 class Payslip(Base):
@@ -672,7 +693,64 @@ class Payslip(Base):
     cbhi: Mapped[int] = mapped_column(Integer)
     net: Mapped[int] = mapped_column(Integer)
     employer_cost: Mapped[int] = mapped_column(Integer)
+    # Hourly pay and overtime. Hours are kept in hundredths (7.5 h = 750).
+    pay_basis: Mapped[str] = mapped_column(String(6), default="salary", server_default="salary")
+    hourly_rate: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    regular_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    overtime_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    overtime_pay: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Every amount on the payslip, whatever the country: [{"code", "kind": earning|tax|deduction|employer, "amount", ...}]
+    lines: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    taxes_ee: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    taxes_er: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     rates: Mapped[dict] = mapped_column(JSONB)
 
     run: Mapped[PayrollRun] = relationship(back_populates="slips")
+    employee: Mapped[Employee] = relationship()
+
+
+class PayGroup(Base):
+    """A payroll with its own country rules, currency and pay frequency (e.g. Rwanda monthly, USA biweekly)."""
+
+    __tablename__ = "pay_groups"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_pay_groups_org_name"),
+        CheckConstraint("country IN ('RW', 'US')", name="country_known"),
+        CheckConstraint("frequency IN ('monthly', 'semimonthly', 'biweekly', 'weekly')", name="frequency_known"),
+        CheckConstraint("weekly_hours > 0 AND weekly_hours <= 84", name="weekly_hours_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    country: Mapped[str] = mapped_column(String(2))
+    currency: Mapped[str] = mapped_column(String(3))
+    frequency: Mapped[str] = mapped_column(String(11), default="monthly")
+    # Biweekly and weekly periods are counted from this date (the start of a pay period).
+    anchor: Mapped[date | None] = mapped_column(Date)
+    weekly_hours: Mapped[int] = mapped_column(Integer, default=40)
+    overtime_multiplier: Mapped[str] = mapped_column(String(6), default="1.5")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Overtime(Base):
+    """Overtime worked, recorded by hand: paid in the payroll of its period, or given back as time off."""
+
+    __tablename__ = "overtime"
+    __table_args__ = (
+        CheckConstraint("hours > 0 AND hours <= 2400", name="hours_range"),
+        CheckConstraint("compensation IN ('pay', 'time_off')", name="compensation_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    hours: Mapped[int] = mapped_column(Integer)  # hundredths of an hour
+    compensation: Mapped[str] = mapped_column(String(8), default="pay")
+    note: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
     employee: Mapped[Employee] = relationship()

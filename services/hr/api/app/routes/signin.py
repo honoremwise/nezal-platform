@@ -13,7 +13,7 @@ from sqlalchemy import select
 from .. import auth
 from ..config import get_settings
 from ..db import tenant_session
-from ..models import Business, Checklist, ChecklistItem, LeaveType
+from ..models import Business, Checklist, ChecklistItem, LeaveType, PayGroup
 
 router = APIRouter(prefix="/auth")
 
@@ -90,6 +90,9 @@ def ensure_business(org_id, slug: str, name: str) -> None:
         if db.scalar(select(LeaveType.id).where(LeaveType.org_id == org_id).limit(1)) is None:
             for leave_name, annual, paid in DEFAULT_LEAVE:
                 db.add(LeaveType(org_id=org_id, name=leave_name, is_annual=annual, paid=paid, is_active=True))
+        if db.scalar(select(PayGroup.id).where(PayGroup.org_id == org_id).limit(1)) is None:
+            db.add(PayGroup(org_id=org_id, name="Rwanda payroll", country="RW", currency="RWF", frequency="monthly",
+                            weekly_hours=40, overtime_multiplier="1", is_active=True))
         business = db.get(Business, org_id)
         if not business.checklists_added:
             add_starter_checklists(db, org_id)

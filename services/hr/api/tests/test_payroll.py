@@ -16,9 +16,9 @@ RATES_2026 = rates_for(date(2026, 11, 1), BUILT_IN)
 
 @pytest.fixture(autouse=True)
 def no_cached_rates():
-    payroll._cache.update(sets=None, at=0.0)
+    payroll._cache.clear()
     yield
-    payroll._cache.update(sets=None, at=0.0)
+    payroll._cache.clear()
 
 
 def test_paye_bands():
@@ -43,9 +43,9 @@ def test_a_regular_salary_and_the_transport_allowance():
 
 def test_rates_come_from_the_platform_and_fall_back_when_it_is_down(kasha, monkeypatch):
     assert payroll.rate_sets()[1] == "built-in"  # nothing answers in the tests
-    payroll._cache.update(sets=None, at=0.0)
+    payroll._cache.clear()
     platform = [{**BUILT_IN[0], "pension_ee": "0.05", "paye_bands": [[100_000, "0"], [None, "0.25"]]}]
-    monkeypatch.setattr(payroll, "_fetch", lambda: platform)
+    monkeypatch.setattr(payroll, "_fetch", lambda country="RW": platform)
     rates = rates_for(date(2026, 11, 1))
     assert rates["source"] == "platform" and rates["pension_ee"] == "0.05"
     assert paye(300_000, rates["paye_bands"]) == 50_000
@@ -58,10 +58,10 @@ def test_rates_come_from_the_platform_and_fall_back_when_it_is_down(kasha, monke
     slip = run["slips"][0]
     assert (slip["paye"], slip["pension_ee"], slip["rates"]["source"]) == (50_000, 15_000, "platform")
 
-    def down():
+    def down(country="RW"):
         raise payroll.httpx.ConnectError("down")
     monkeypatch.setattr(payroll, "_fetch", down)
-    payroll._cache["at"] = -1e9  # time to ask again: the last good answer is kept
+    payroll._cache["RW"]["at"] = -1e9  # time to ask again: the last good answer is kept
     assert payroll.rate_sets() == (platform, "platform")
 
 
@@ -141,7 +141,7 @@ def test_demo_staff_seed():
     from app.models import Employee
 
     added = dict(demo.seed())
-    assert added["Simba Market"] == 8 and dict(demo.seed())["Simba Market"] == 0  # once only
+    assert added["Simba Market"] == 10 and dict(demo.seed())["Simba Market"] == 0  # once only
     org = demo.org_id("simba-market")
     with tenant_session(org) as db:
         people = {e.email: e for e in db.query(Employee).filter(Employee.org_id == org)}
