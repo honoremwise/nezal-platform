@@ -22,7 +22,8 @@ function blankContract(): ContractInput {
     @if (e(); as e) {
       <div class="page-head">
         <div>
-          <h1>{{ e.full_name }} @if (e.status === 'left') { <span class="pill off">{{ i18n.t('employees.left') }}</span> }</h1>
+          <h1>{{ e.full_name }} @if (e.status === 'left') { <span class="pill off">{{ i18n.t('employees.left') }}</span> }
+            @if (e.anonymised_at) { <span class="pill off">{{ i18n.t('privacy.erased') }}</span> }</h1>
           <p class="muted"><a routerLink="/employees">{{ i18n.t('employees.title') }}</a> · {{ e.code }} · {{ e.job_title || '–' }}@if (e.department) { · {{ e.department }} }</p>
         </div>
         <div class="tabs">
@@ -108,7 +109,22 @@ function blankContract(): ContractInput {
               }
               <p class="muted small">{{ i18n.t('employee.left_hint') }}</p>
             }
-            <p><a [href]="'/api/employees/' + e.id + '/certificate-of-service.pdf'" target="_blank" rel="noopener">{{ i18n.t('final.certificate') }}</a></p>
+            <p class="row">
+              @if (!e.anonymised_at) { <a [href]="'/api/employees/' + e.id + '/certificate-of-service.pdf'" target="_blank" rel="noopener">{{ i18n.t('final.certificate') }}</a> }
+              @if (session.can('people')) { <a [href]="'/api/employees/' + e.id + '/personal-data.json'">{{ i18n.t('privacy.export_person') }}</a> }
+            </p>
+            @if (e.status === 'left' && !e.anonymised_at && session.can('settings')) {
+              <details class="erase">
+                <summary>{{ i18n.t('privacy.erase_title') }}</summary>
+                <p class="muted small">{{ i18n.t('privacy.erase_hint') }}</p>
+                <div class="row">
+                  <input [(ngModel)]="eraseCode" maxlength="20" [placeholder]="e.code" [attr.aria-label]="i18n.t('privacy.type_code', { code: e.code })">
+                  <button type="button" class="btn danger-solid" [disabled]="eraseCode.trim().toUpperCase() !== e.code" (click)="erase(e)">{{ i18n.t('privacy.erase_now') }}</button>
+                </div>
+                <p class="muted small">{{ i18n.t('privacy.type_code', { code: e.code }) }}</p>
+              </details>
+            }
+            @if (e.anonymised_at) { <p class="muted small">{{ i18n.t('privacy.erased_on', { date: show(e.anonymised_at.slice(0, 10)) }) }}</p> }
           </section>
           <hr-custom-fields [employeeId]="e.id" />
         }
@@ -457,6 +473,15 @@ export class EmployeePage implements OnInit {
       other_pay_note: this.fin.other_pay_note.trim() || null, deduction: minor(this.fin.deduction),
       deduction_note: this.fin.deduction_note.trim() || null }).subscribe({
       next: () => { this.ok(); this.leaving.set(false); this.api.employee(e.id).subscribe((x) => this.e.set(x)); },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  eraseCode = '';
+
+  erase(e: Employee): void {
+    this.api.eraseEmployee(e.id, this.eraseCode.trim()).subscribe({
+      next: () => { this.eraseCode = ''; this.ok(); this.api.employee(e.id).subscribe((x) => this.e.set(x)); },
       error: (err) => this.fail(err),
     });
   }

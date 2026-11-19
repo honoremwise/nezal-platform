@@ -519,3 +519,7 @@ ul.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direct
 ul.history li { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 ul.history li:last-child { border-bottom: 0; }
 ul.history s { color: var(--muted); }
+.alert.warn { background: #FFFAEB; color: #93370D; }
+details.erase { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--danger-soft); border-radius: 12px; }
+details.erase summary { cursor: pointer; color: var(--danger); font-weight: 600; }
+.row.correction { margin-top: 8px; flex-wrap: wrap; }

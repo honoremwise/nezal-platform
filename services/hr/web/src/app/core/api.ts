@@ -93,7 +93,7 @@ export interface EmployeeRow {
   id: string; code: string; first_name: string; last_name: string; full_name: string; gender: 'female' | 'male' | null;
   phone: string | null; email: string | null; department_id: string | null; department: string | null;
   job_title: string | null; manager_id: string | null; manager: string | null;
-  hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null;
+  hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null; anonymised_at?: string | null;
   contract_kind?: ContractKind | null; contract_end?: string | null;
   pay_group_id: string | null; pay_group: string | null; country: Country; currency: string; decimals: number;
 }
@@ -587,6 +587,15 @@ export class Api {
   settleFinalPay(employeeId: string, data: { left_on: string; reason: string | null; leave_pay: number; leave_days: number; notice_pay: number;
                  other_pay: number; other_pay_note: string | null; deduction: number; deduction_note: string | null }): Observable<{ month: string }> {
     return this.http.post<{ month: string }>(`/api/employees/${employeeId}/final-pay`, data);
+  }
+  privacy(): Observable<{ retention_years: number | null; due: number }> {
+    return this.http.get<{ retention_years: number | null; due: number }>('/api/settings/privacy');
+  }
+  savePrivacy(retention_years: number | null): Observable<{ retention_years: number | null; due: number }> {
+    return this.http.put<{ retention_years: number | null; due: number }>('/api/settings/privacy', { retention_years });
+  }
+  eraseEmployee(id: string, confirm: string): Observable<{ name: string }> {
+    return this.http.post<{ name: string }>(`/api/employees/${id}/erase`, { confirm });
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

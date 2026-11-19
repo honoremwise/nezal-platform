@@ -371,6 +371,7 @@ class ContractIn(BaseModel):
 @router.get("/employees/{employee_id}/contracts")
 def list_contracts(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     employee = get_employee(db, person, employee_id)
+    from ..audit import viewed
     viewed(db, person, employee.id, "contracts")
     rows = db.scalars(select(Contract).where(Contract.employee_id == employee.id).order_by(Contract.start_date.desc()))
     return [contract_out(c) for c in rows]

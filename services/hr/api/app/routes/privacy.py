@@ -149,7 +149,7 @@ def person_data(employee_id: uuid.UUID, person: Person = Depends(manager), db: S
     e = db.scalar(select(Employee).where(Employee.id == employee_id, Employee.org_id == person.org_id))
     if e is None:
         raise problem(404, "not_found")
-    viewed(db, person, e.id, "data_export")
+    viewed(db, person, e.id, "export")
     return _download(export(db, e, with_pay=person.can("read_pay"), as_subject=False), e)
 
 

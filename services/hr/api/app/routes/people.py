@@ -136,7 +136,7 @@ def _document(db: Session, person: Person, document_id: uuid.UUID) -> Document:
 @router.get("/documents/{document_id}")
 def download_document(document_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     d = _document(db, person, document_id)
-    viewed(db, person, d.employee_id, "document")
+    viewed(db, person, d.employee_id, "documents")
     return Response(d.data, media_type=d.content_type, headers={
         "Content-Disposition": f'attachment; filename="{d.filename}"', "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store"})

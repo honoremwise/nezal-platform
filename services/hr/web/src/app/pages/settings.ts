@@ -73,6 +73,18 @@ import { I18n } from '../core/i18n';
       <div><button type="button" class="btn" (click)="saveMoney()">{{ i18n.t('common.save') }}</button></div>
     </section>
 
+    <section class="panel">
+      <h2>{{ i18n.t('privacy.title') }}</h2>
+      <p class="muted small">{{ i18n.t('privacy.lead') }}</p>
+      <div class="row">
+        <label class="check"><input type="checkbox" [(ngModel)]="retainOn"><span>{{ i18n.t('privacy.retain_on') }}</span></label>
+        @if (retainOn) { <label>{{ i18n.t('privacy.years') }}<input type="number" min="1" max="50" class="amount" [(ngModel)]="retainYears"></label> }
+      </div>
+      <p class="muted small">{{ i18n.t('privacy.law_hint') }}</p>
+      @if (dueNow() > 0) { <p class="alert warn small">{{ i18n.t('privacy.due', { n: dueNow() }) }}</p> }
+      <div><button type="button" class="btn" (click)="savePrivacy()">{{ i18n.t('common.save') }}</button></div>
+    </section>
+
     @if (layout(); as l) {
       <section class="panel">
         <h2>{{ i18n.t('payfile.title') }}</h2>
@@ -216,6 +228,9 @@ export class SettingsPage implements OnInit {
   delimiter = ',';
   header = true;
   accounts: Record<string, string> = {};
+  retainOn = false;
+  retainYears = 10;
+  readonly dueNow = signal(0);
   year = new Date().getFullYear();
   holidayDay = '';
   holidayName = '';
@@ -229,9 +244,21 @@ export class SettingsPage implements OnInit {
     this.loadHolidays();
     this.loadFields();
     this.loadRoles();
+    this.api.privacy().subscribe({ next: (p) => this.usePrivacy(p), error: () => undefined });
     this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
     this.api.journalAccounts().subscribe({ next: (j) => { this.journal.set(j); this.accounts = { ...j.accounts }; }, error: () => this.journal.set(null) });
     this.api.departments().subscribe((d) => this.departments.set(d.filter((x) => x.is_active)));
+  }
+
+  usePrivacy(p: { retention_years: number | null; due: number }): void {
+    this.retainOn = p.retention_years !== null;
+    if (p.retention_years) this.retainYears = p.retention_years;
+    this.dueNow.set(p.due);
+  }
+
+  savePrivacy(): void {
+    const years = this.retainOn ? Math.min(50, Math.max(1, Math.round(Number(this.retainYears) || 1))) : null;
+    this.api.savePrivacy(years).subscribe({ next: (p) => { this.usePrivacy(p); this.done(); }, error: (e) => this.fail(e) });
   }
 
   useLayout(l: PaymentFileLayout): void {

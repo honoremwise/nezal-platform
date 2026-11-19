@@ -8,7 +8,8 @@ import { I18n } from '../core/i18n';
   selector: 'hr-my-documents',
   imports: [FormsModule],
   template: `
-    <div class="page-head"><div><h1>{{ i18n.t('nav.my_documents') }}</h1><p class="muted">{{ i18n.t('mydocs.lead') }}</p></div></div>
+    <div class="page-head"><div><h1>{{ i18n.t('nav.my_documents') }}</h1><p class="muted">{{ i18n.t('mydocs.lead') }}</p></div>
+      <a class="btn ghost" href="/api/me/personal-data.json">{{ i18n.t('privacy.export_mine') }}</a></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
     @for (s of rows(); track s.id) {
