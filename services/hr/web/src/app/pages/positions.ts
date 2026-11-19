@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Department, PayGroup, PayItem, Position, PositionInput, problemCode, showMoney } from '../core/api';
+import { Api, Department, Grade, PayGroup, PayItem, Position, PositionInput, problemCode, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
 interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: number; rate: number }
@@ -24,7 +24,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
           @for (p of rows(); track p.id) {
             <tr [class.muted]="!p.is_active"><td><strong>{{ p.name }}</strong><br><small class="muted">{{ p.pay_group }}</small></td>
               <td>{{ p.unit || '–' }}</td><td>{{ p.level || '–' }}</td>
-              <td class="num">@if (p.index) { {{ p.index }} × {{ p.index_value }} } @else { – }</td>
+              <td class="num">@if (p.index) { {{ p.index }} × {{ p.index_value }} } @else { – }@if (p.grade_id) { <br><small class="muted">{{ i18n.t('scale.on_scale') }}</small> }</td>
               <td class="num">{{ money(p.basic, p) }}</td>
               <td><small>@for (i of p.items; track i.item_id) { {{ i.name }}: {{ i.method === 'fixed' ? money(i.amount, p) : pct(i.rate) }}@if (!$last) { · } }</small></td>
               <td class="end"><button type="button" class="btn ghost small" (click)="edit(p)">{{ i18n.t('common.edit') }}</button></td></tr>
@@ -41,10 +41,17 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             @for (g of groups(); track g.id) { <option [value]="g.id">{{ g.name }} ({{ g.currency }})</option> }</select></label>
           <label>{{ i18n.t('positions.unit') }}<select [(ngModel)]="f.department_id">
             <option [ngValue]="null">–</option>@for (d of units(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label>
-          <label>{{ i18n.t('positions.level') }}<input [(ngModel)]="f.level" maxlength="20" placeholder="3.VI"></label>
-          <label>{{ i18n.t('positions.index') }}<input type="number" min="1" [(ngModel)]="f.index"></label>
-          <label>{{ i18n.t('positions.index_value') }}<input type="number" min="1" [(ngModel)]="f.index_value"></label>
-          @if (!f.index || !f.index_value) {
+          <label>{{ i18n.t('scale.level_from_scale') }}<select [(ngModel)]="f.grade_id">
+            <option [ngValue]="null">{{ i18n.t('scale.not_on_scale') }}</option>
+            @for (gr of scale(); track gr.id) { @if (gr.is_active || gr.id === f.grade_id) {
+              <option [ngValue]="gr.id">{{ gr.level }} · {{ gr.index }}@if (gr.basic !== null && group(); as g) { · {{ money(gr.basic, g) }} }</option> } }
+          </select><small class="muted"><a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a></small></label>
+          @if (!f.grade_id) {
+            <label>{{ i18n.t('positions.level') }}<input [(ngModel)]="f.level" maxlength="20" placeholder="3.VI"></label>
+            <label>{{ i18n.t('positions.index') }}<input type="number" min="1" [(ngModel)]="f.index"></label>
+            <label>{{ i18n.t('positions.index_value') }}<input type="number" min="1" [(ngModel)]="f.index_value"></label>
+          }
+          @if (!f.grade_id && (!f.index || !f.index_value)) {
             <label>{{ i18n.t('positions.base_salary') }} ({{ group()?.currency }})<input type="number" min="0" [(ngModel)]="base"></label>
           }
           <label class="check"><input type="checkbox" [(ngModel)]="f.is_active"><span>{{ i18n.t('common.active') }}</span></label>
@@ -80,6 +87,7 @@ export class Positions implements OnInit {
   readonly open = signal(false);
   readonly editing = signal<Position | null>(null);
   readonly error = signal('');
+  readonly scale = signal<Grade[]>([]);
   f: PositionInput = this.blank('');
   base = 0;
   comp: Row[] = [];
@@ -95,7 +103,7 @@ export class Positions implements OnInit {
   }
 
   blank(groupId: string): PositionInput {
-    return { name: '', pay_group_id: groupId, department_id: null, level: null, index: null, index_value: null, base_salary: 0,
+    return { name: '', pay_group_id: groupId, department_id: null, grade_id: null, level: null, index: null, index_value: null, base_salary: 0,
              is_active: true, items: [] };
   }
 
@@ -114,6 +122,8 @@ export class Positions implements OnInit {
   basicText(): string {
     const g = this.group();
     if (!g) return '';
+    const gr = this.scale().find((x) => x.id === this.f.grade_id);
+    if (gr) return gr.basic !== null ? showMoney(gr.basic, g.currency, g.decimals) : this.i18n.t('scale.no_value');
     const minor = this.f.index && this.f.index_value ? Number(this.f.index) * Number(this.f.index_value)
       : Math.round((Number(this.base) || 0) * 10 ** g.decimals);
     return showMoney(minor, g.currency, g.decimals);
@@ -129,7 +139,7 @@ export class Positions implements OnInit {
 
   edit(p: Position): void {
     this.editing.set(p);
-    this.f = { name: p.name, pay_group_id: p.pay_group_id, department_id: p.department_id, level: p.level, index: p.index,
+    this.f = { name: p.name, pay_group_id: p.pay_group_id, department_id: p.department_id, grade_id: p.grade_id, level: p.level, index: p.index,
                index_value: p.index_value, base_salary: p.base_salary, is_active: p.is_active, items: p.items };
     this.base = p.base_salary / 10 ** p.decimals;
     this.open.set(true);
@@ -139,6 +149,8 @@ export class Positions implements OnInit {
   groupChanged(): void {
     const g = this.group();
     if (!g) return;
+    this.api.grades(g.id).subscribe((r) => this.scale.set(r));
+    if (this.f.grade_id && this.editing()?.pay_group_id !== g.id) this.f.grade_id = null;  // each pay group has its own scale
     const chosen = new Map(this.f.items.map((i) => [i.item_id, i]));
     this.api.payItems(g.id).subscribe((items) => {
       this.comp = items.filter((i) => i.is_active).map((item) => {

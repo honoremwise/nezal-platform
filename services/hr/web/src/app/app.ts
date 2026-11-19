@@ -109,6 +109,7 @@ export class App implements OnInit {
       { key: 'payroll', items: [
         { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true },
         { key: 'nav.charges', path: '/charges', manager: true }, { key: 'nav.positions', path: '/positions', manager: true },
+        { key: 'nav.salary_scale', path: '/payroll/scale', manager: true },
         { key: 'nav.pay_groups', path: '/payroll/groups', manager: true }, { key: 'nav.my_pay', path: '/my-pay' }] },
       { key: 'hiring', items: [
         { key: 'nav.jobs', path: '/jobs', manager: true }, { key: 'nav.tasks', path: '/tasks', manager: true },

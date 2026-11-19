@@ -27,6 +27,7 @@ import { OvertimePage } from './pages/overtime';
 import { Positions } from './pages/positions';
 import { Charges } from './pages/charges';
 import { MyPayPage } from './pages/my-pay';
+import { SalaryScale } from './pages/salary-scale';
 import { Surveys } from './pages/surveys';
 import { SurveyEdit } from './pages/survey-edit';
 import { SurveyAnswer } from './pages/survey-answer';
@@ -54,6 +55,7 @@ export const routes: Routes = [
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'payroll', component: Payroll, canActivate: [managersOnly] },
   { path: 'payroll/groups', component: PayGroups, canActivate: [managersOnly] },
+  { path: 'payroll/scale', component: SalaryScale, canActivate: [managersOnly] },
   { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
   { path: 'overtime', component: OvertimePage, canActivate: [managersOnly] },
   { path: 'positions', component: Positions, canActivate: [managersOnly] },
