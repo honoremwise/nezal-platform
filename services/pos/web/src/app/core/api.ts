@@ -8,6 +8,7 @@ export interface Me {
               modules?: { insurance: boolean; restaurant: boolean; scale: boolean } };
   role: 'owner' | 'admin' | 'member';
   can_manage: boolean;
+  applications?: { code: string; url: string; current: boolean }[];
 }
 
 export interface Branch { id: string; name: string; address: string | null; is_active: boolean }

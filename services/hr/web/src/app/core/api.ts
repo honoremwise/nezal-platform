@@ -7,6 +7,7 @@ export interface Me {
   business: { id: string; name: string; slug: string };
   role: 'owner' | 'admin' | 'member';
   can_manage: boolean;
+  applications?: { code: string; url: string; current: boolean }[];
   employee_id: string | null;
 }
 

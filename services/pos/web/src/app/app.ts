@@ -108,11 +108,22 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
-          <nav class="langs" [attr.aria-label]="i18n.t('nav.language')">
-            @for (l of i18n.languages; track l.code) {
-              <button type="button" [attr.aria-pressed]="l.code === i18n.lang()" (click)="i18n.use(l.code)">{{ l.label }}</button>
+          @if (session.me()?.applications; as apps) {
+            @if (apps.length > 1) {
+              <label class="switch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <select [attr.aria-label]="i18n.t('nav.switch_app')" (change)="openApp($event)">
+                  @for (a of apps; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+                </select>
+              </label>
             }
-          </nav>
+          }
+          <label class="switch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" [value]="i18n.lang()" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
         </header>
         <main>
           @if (session.me()) {
@@ -141,5 +152,24 @@ export class App implements OnInit {
   accountUrl(page = '/home?stay=1'): string {
     const parts = window.location.hostname.split('.');
     return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
+  }
+
+  /** Languages in their own names, so anyone can find theirs. */
+  languageName(code: string): string {
+    return ({ en: 'English', rw: 'Kinyarwanda', fr: 'Français', sw: 'Kiswahili' } as Record<string, string>)[code] ?? code;
+  }
+
+  useLanguage(event: Event): void {
+    this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
+  }
+
+  appName(code: string): string {
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR' } as Record<string, string>)[code] ?? code.toUpperCase();
+  }
+
+  /** Another Nezal application of this business: the Nezal sign-in is shared, so no new password. */
+  openApp(event: Event): void {
+    const url = (event.target as HTMLSelectElement).value;
+    if (url && !url.startsWith(window.location.origin)) window.location.href = url;
   }
 }

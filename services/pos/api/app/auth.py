@@ -12,7 +12,7 @@ import hashlib
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 import httpx
@@ -42,6 +42,8 @@ class Person:
     locale: str
     expires: int
     app_role: str = "staff"  # "manager": staff made manager of this application only
+    # The Nezal applications this person may open in this business (for the application switcher).
+    my_apps: list[str] = field(default_factory=list)
 
     @property
     def can_manage(self) -> bool:
@@ -134,6 +136,7 @@ def person_from_claims(claims: dict) -> Person:
         org_name=claims.get("org_name") or claims["org_slug"], role=claims["role"],
         name=claims.get("name") or "", email=claims.get("email") or "", locale=claims.get("locale") or "en",
         expires=int(claims["exp"]), app_role=claims.get("app_role") or "staff",
+        my_apps=[str(code) for code in claims.get("my_apps") or [get_settings().application_code]][:20],
     )
 
 

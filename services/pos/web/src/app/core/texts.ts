@@ -692,7 +692,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.ingredient_has_recipe": "An ingredient cannot have its own recipe.",
     "error.used_as_ingredient": "This is used as an ingredient elsewhere.",
     "error.plu_taken": "Another product has this PLU.",
-    "error.choose_products": "Choose products or a category."
+    "error.choose_products": "Choose products or a category.",
+    "nav.switch_app": "Switch application"
   },
   rw: {
     "role.app_manager": "Umuyobozi w'iduka",
@@ -1376,7 +1377,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.ingredient_has_recipe": "Ikigize ntigishobora kugira uburyo bwacyo.",
     "error.used_as_ingredient": "Iki gikoreshwa nk'ikigize ahandi.",
     "error.plu_taken": "Hari ikindi gicuruzwa gifite iyi PLU.",
-    "error.choose_products": "Hitamo ibicuruzwa cyangwa icyiciro."
+    "error.choose_products": "Hitamo ibicuruzwa cyangwa icyiciro.",
+    "nav.switch_app": "Hindura porogaramu"
   },
   fr: {
     "role.app_manager": "Responsable de la boutique",
@@ -2060,7 +2062,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.ingredient_has_recipe": "Un ingrédient ne peut pas avoir sa propre recette.",
     "error.used_as_ingredient": "Ceci sert d'ingrédient ailleurs.",
     "error.plu_taken": "Un autre produit a ce PLU.",
-    "error.choose_products": "Choisissez des produits ou une catégorie."
+    "error.choose_products": "Choisissez des produits ou une catégorie.",
+    "nav.switch_app": "Changer d'application"
   },
   sw: {
     "role.app_manager": "Meneja wa duka",
@@ -2744,6 +2747,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.ingredient_has_recipe": "Kiungo hakiwezi kuwa na pishi lake.",
     "error.used_as_ingredient": "Hiki kinatumika kama kiungo mahali pengine.",
     "error.plu_taken": "Bidhaa nyingine ina PLU hii.",
-    "error.choose_products": "Chagua bidhaa au kundi."
+    "error.choose_products": "Chagua bidhaa au kundi.",
+    "nav.switch_app": "Badilisha programu"
   },
 };

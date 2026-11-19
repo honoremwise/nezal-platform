@@ -73,7 +73,7 @@ def issuer() -> str:
 
 
 def access_token(*, user, organization, role: str, application_code: str, client_id: str,
-                 app_role: str = "staff") -> tuple[str, int]:
+                 app_role: str = "staff", my_apps: list[str] | None = None) -> tuple[str, int]:
     lifetime = get_settings().access_token_minutes * 60
     now = utcnow()
     claims = {
@@ -90,6 +90,8 @@ def access_token(*, user, organization, role: str, application_code: str, client
         "role": role,
         "app_role": app_role,  # manager or staff, in this application
         "apps": organization.current_applications(now),
+        # The applications this person may open in this business: the application switcher shows these.
+        "my_apps": my_apps if my_apps is not None else [application_code],
         "name": user.full_name,
         "email": user.email,
         "locale": user.locale,

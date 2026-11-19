@@ -143,7 +143,7 @@ def test_a_salary_scale_drives_positions_and_pay(kasha):
     pos = c.post("/api/positions", json={"name": "Senior Software Developer", "pay_group_id": rw["id"], "grade_id": g36["id"],
                                          "level": "ignored", "index": 1, "index_value": 1}).json()
     assert (pos["level"], pos["index"], pos["index_value"], pos["basic"]) == ("3.VI", 2096, 700, 1_467_200)
-    assert [x["positions"] for x in c.get(f"/api/payroll/groups/{rw['id']}/grades").json()] == [1, 0]
+    assert {x["level"]: x["positions"] for x in c.get(f"/api/payroll/groups/{rw['id']}/grades").json()} == {"3.VI": 1, "M": 0}
 
     me = hire(c)
     c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": pos["id"]})

@@ -906,7 +906,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.follow": "Draft payrolls follow changes when they are updated; approved payslips keep their amounts.",
     "scale.level_from_scale": "Level (salary scale)",
     "scale.not_on_scale": "Not on the scale: type it below",
-    "error.grade_not_in_group": "This level belongs to another pay group's scale."
+    "error.grade_not_in_group": "This level belongs to another pay group's scale.",
+    "nav.switch_app": "Switch application"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -1804,7 +1805,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.follow": "Imishahara itaremezwa ikurikiza impinduka iyo ivuguruwe; impapuro zemejwe zigumana amafaranga yazo.",
     "scale.level_from_scale": "Urwego (imbonerahamwe)",
     "scale.not_on_scale": "Si ku mbonerahamwe: andika hasi",
-    "error.grade_not_in_group": "Uru rwego ni urw'imbonerahamwe y'irindi tsinda."
+    "error.grade_not_in_group": "Uru rwego ni urw'imbonerahamwe y'irindi tsinda.",
+    "nav.switch_app": "Hindura porogaramu"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -2702,7 +2704,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.follow": "Les brouillons de paie suivent les changements quand ils sont mis à jour ; les bulletins approuvés gardent leurs montants.",
     "scale.level_from_scale": "Niveau (grille salariale)",
     "scale.not_on_scale": "Hors grille : saisir ci-dessous",
-    "error.grade_not_in_group": "Ce niveau appartient à la grille d'un autre groupe de paie."
+    "error.grade_not_in_group": "Ce niveau appartient à la grille d'un autre groupe de paie.",
+    "nav.switch_app": "Changer d'application"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -3600,6 +3603,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.follow": "Rasimu za mishahara hufuata mabadiliko zikisasishwa; hati zilizoidhinishwa hubaki na kiasi chake.",
     "scale.level_from_scale": "Daraja (muundo wa mishahara)",
     "scale.not_on_scale": "Si kwenye muundo: andika hapa chini",
-    "error.grade_not_in_group": "Daraja hili ni la muundo wa kundi jingine."
+    "error.grade_not_in_group": "Daraja hili ni la muundo wa kundi jingine.",
+    "nav.switch_app": "Badilisha programu"
   },
 };

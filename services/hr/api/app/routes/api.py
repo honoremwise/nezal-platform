@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..auth import Person, current_person, manager
 from ..db import session_for
 from ..models import Business, Department, Employee
@@ -53,6 +54,18 @@ def my_employee(db: Session, person: Person) -> Employee | None:
                                             Employee.status == "active"))
 
 
+# Applications with a web address of their own; the others are not open yet.
+WEB_APPLICATIONS = ("pos", "hr")
+
+
+def applications(person: Person) -> list[dict]:
+    """The application switcher: the Nezal applications this person may open here, and their addresses."""
+    settings = get_settings()
+    codes = [c for c in person.my_apps if c in WEB_APPLICATIONS] or [settings.application_code]
+    return [{"code": c, "url": f"{settings.public_scheme}://{c}.{person.org_slug}.{settings.base_domain}/",
+             "current": c == settings.application_code} for c in codes]
+
+
 @router.get("/health")
 def health():
     return {"ok": True}
@@ -62,6 +75,7 @@ def health():
 def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     employee = my_employee(db, person)
     return {
+        "applications": applications(person),
         "user": {"id": str(person.user_id), "name": person.name, "email": person.email, "locale": person.locale},
         "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug},
         "role": person.role,
