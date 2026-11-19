@@ -63,7 +63,8 @@ def test_changing_a_payroll_starts_the_approvals_again(kasha):
 
 def test_payroll_settings(kasha):
     c = client_for(kasha)
-    assert c.get("/api/settings/payroll").json() == {"steps": ["hr", "owner"], "auto_day": 25}
+    assert c.get("/api/settings/payroll").json() == {"steps": ["hr", "owner"], "auto_day": 25, "break_minutes": 60}
     assert c.put("/api/settings/payroll", json={"steps": ["owner", "payroll"], "auto_day": None}).json() == \
-        {"steps": ["payroll", "owner"], "auto_day": None}
+        {"steps": ["payroll", "owner"], "auto_day": None, "break_minutes": 60}
+    assert c.put("/api/settings/payroll", json={"steps": ["hr"], "auto_day": None, "break_minutes": 30}).json()["break_minutes"] == 30
     assert c.put("/api/settings/payroll", json={"steps": ["owner"], "auto_day": 30}).status_code == 422
