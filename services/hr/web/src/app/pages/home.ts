@@ -20,8 +20,8 @@ import { Growth } from './growth';
       </div>
 
       @for (s of surveys(); track s.id) {
-        <div class="alert ok" role="status"><span class="grow">{{ i18n.t('home.survey_waiting', { question: s.question }) }}</span>
-          <a class="btn small" routerLink="/news">{{ i18n.t('home.survey_answer') }}</a></div>
+        <div class="alert ok" role="status"><span class="grow">{{ i18n.t('home.survey_waiting', { question: s.title }) }}</span>
+          <a class="btn small" [routerLink]="['/surveys', s.id]">{{ i18n.t('home.survey_answer') }}</a></div>
       }
       @if (news().length) {
         <section class="panel">

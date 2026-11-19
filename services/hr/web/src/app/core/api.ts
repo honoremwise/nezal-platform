@@ -120,8 +120,28 @@ export interface Asset { id: string; name: string; category: string | null; seri
   purchased_on: string | null; status: 'available' | 'assigned' | 'retired'; employee_id: string | null; employee: string | null;
   note: string | null; events?: { kind: string; employee: string | null; on: string; note: string | null; user_name: string }[] }
 export interface Announcement { id: string; title: string; body: string; pinned: boolean; user_name: string; created_at: string }
-export interface Survey { id: string; question: string; status: 'open' | 'closed'; created_at: string; answered: boolean;
-  responses?: number; score?: number; average?: number; spread?: number[]; comments?: string[] }
+export type QuestionType = 'scale' | 'nps' | 'yes_no' | 'choice' | 'multi' | 'text';
+export interface Question { id?: string; type: QuestionType; text: string; options: string[]; required: boolean }
+export interface Survey {
+  id: string; title: string; description: string | null; status: 'draft' | 'open' | 'closed'; by_department: boolean;
+  closes_on: string | null; opened_at: string | null; closed_at: string | null; created_at: string; user_name: string;
+  question_count: number; answered: boolean; responses?: number; questions?: Question[];
+}
+export interface SurveyInput { title: string; description: string | null; questions: Question[]; by_department: boolean; closes_on: string | null }
+export interface SurveyTemplate { key: string; title: string; description: string; questions: Question[] }
+export interface QuestionResult {
+  id: string; type: QuestionType; text: string; answered: number; average?: number | null; distribution?: number[];
+  favourable?: number | null; unfavourable?: number | null; score?: number; promoters?: number; passives?: number; detractors?: number;
+  yes?: number; no?: number; yes_percent?: number | null; options?: { option: string; count: number; percent: number }[];
+  texts?: string[]; previous?: number;
+}
+export interface SurveyResults {
+  survey: Survey; responses: number; staff: number; response_rate: number | null; min_group: number; too_few: boolean;
+  by_day: { day: string; responses: number }[]; results?: QuestionResult[]; index?: number | null; enps?: number | null;
+  departments?: { department: string; responses: number; index: number | null; enps: number | null; averages: Record<string, number | null> }[];
+  departments_hidden?: number; previous?: { title: string; date: string; index: number | null; enps: number | null };
+  history?: { id: string; title: string; date: string; responses: number; index: number | null; enps: number | null }[];
+}
 export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
 
 export interface Payslip {
@@ -435,14 +455,32 @@ export class Api {
   surveys(): Observable<Survey[]> {
     return this.http.get<Survey[]>('/api/surveys');
   }
-  startSurvey(question: string | null): Observable<Survey> {
-    return this.http.post<Survey>('/api/surveys', question ? { question } : {});
+  surveyTemplates(): Observable<SurveyTemplate[]> {
+    return this.http.get<SurveyTemplate[]>('/api/surveys/templates');
+  }
+  survey(id: string): Observable<Survey> {
+    return this.http.get<Survey>(`/api/surveys/${id}`);
+  }
+  createSurvey(data: SurveyInput): Observable<Survey> {
+    return this.http.post<Survey>('/api/surveys', data);
+  }
+  saveSurvey(id: string, data: SurveyInput): Observable<Survey> {
+    return this.http.put<Survey>(`/api/surveys/${id}`, data);
+  }
+  openSurvey(id: string): Observable<Survey> {
+    return this.http.post<Survey>(`/api/surveys/${id}/open`, {});
   }
   closeSurvey(id: string): Observable<Survey> {
     return this.http.post<Survey>(`/api/surveys/${id}/close`, {});
   }
-  answerSurvey(id: string, score: number, comment: string | null): Observable<unknown> {
-    return this.http.post(`/api/surveys/${id}/answer`, { score, comment });
+  deleteSurvey(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/surveys/${id}`);
+  }
+  answerSurvey(id: string, answers: Record<string, unknown>): Observable<unknown> {
+    return this.http.post(`/api/surveys/${id}/answer`, { answers });
+  }
+  surveyResults(id: string): Observable<SurveyResults> {
+    return this.http.get<SurveyResults>(`/api/surveys/${id}/results`);
   }
   turnover(year: number): Observable<Turnover> {
     return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });

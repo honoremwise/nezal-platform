@@ -15,6 +15,11 @@ export class I18n {
     return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
   }
 
+  /** Whether the current language has its own text for this key. */
+  has(key: string): boolean {
+    return TEXTS[this.lang()][key] !== undefined;
+  }
+
   use(lang: Lang): void {
     this.lang.set(lang);
     document.documentElement.lang = lang;

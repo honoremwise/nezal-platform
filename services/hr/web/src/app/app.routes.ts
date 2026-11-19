@@ -22,6 +22,10 @@ import { MyTeam } from './pages/team';
 import { Payroll } from './pages/payroll';
 import { PayrollRunPage } from './pages/payroll-run';
 import { PayslipPage } from './pages/payslip';
+import { Surveys } from './pages/surveys';
+import { SurveyEdit } from './pages/survey-edit';
+import { SurveyAnswer } from './pages/survey-answer';
+import { SurveyResultsPage } from './pages/survey-results';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -46,5 +50,9 @@ export const routes: Routes = [
   { path: 'payroll', component: Payroll, canActivate: [managersOnly] },
   { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
   { path: 'payslips/:id', component: PayslipPage },
+  { path: 'surveys', component: Surveys, canActivate: [managersOnly] },
+  { path: 'surveys/:id/edit', component: SurveyEdit, canActivate: [managersOnly] },
+  { path: 'surveys/:id/results', component: SurveyResultsPage, canActivate: [managersOnly] },
+  { path: 'surveys/:id', component: SurveyAnswer },
   { path: '**', redirectTo: '' },
 ];
