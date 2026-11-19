@@ -21,6 +21,10 @@ APPLICATIONS = [
     ("banking", "Nezal Banking", False, "Core banking and microfinance."),
 ]
 
+# Applications every member of a business that has them may open, for their own information
+# (staff see only themselves there; managing them is still given person by person).
+SELF_SERVICE = {"hr"}
+
 # client id, application, where it may send people back to ({org} is the business short name)
 CLIENTS = [
     ("pos-web", "pos", "{scheme}://pos.{org}.{domain}/auth/callback"),

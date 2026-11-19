@@ -206,7 +206,11 @@ class Membership(Base):
         return {entry.split(":")[0] for entry in self.applications.split(",") if entry.endswith(":manager")}
 
     def allows(self, application_code: str) -> bool:
-        return self.role == "owner" or application_code in self.application_codes
+        """Whether this person may open the application (when the business has it). Everyone may open
+        self-service applications such as HR, for their own information."""
+        from .catalog import SELF_SERVICE
+
+        return self.role == "owner" or application_code in self.application_codes or application_code in SELF_SERVICE
 
     def app_role(self, application_code: str) -> str:
         """'manager' (owners, administrators, and staff made manager of this application) or 'staff'."""

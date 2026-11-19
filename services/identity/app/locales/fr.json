@@ -199,5 +199,6 @@
   "signout.lead": "Vous avez quitté l'application, {name}. Déconnectez-vous ici pour que personne d'autre n'utilise votre compte sur cet appareil.",
   "signout.back": "Rester connecté",
   "team.as_manager": "responsable",
-  "team.manager_hint": "« Responsable » permet à un membre du personnel de gérer cette application comme un administrateur (p. ex. un responsable RH), sans accès aux autres ni aux réglages de l'entreprise."
+  "team.manager_hint": "« Responsable » permet à un membre du personnel de gérer cette application comme un administrateur (p. ex. un responsable RH), sans accès aux autres ni aux réglages de l'entreprise.",
+  "team.self_service": "Tout le monde ouvre Nezal HR pour ses propres informations (congés, bulletins, dossier) ; cochez responsable pour lui confier les RH."
 }

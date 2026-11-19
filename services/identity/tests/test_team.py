@@ -96,16 +96,17 @@ def test_people_see_and_open_only_the_applications_they_were_given(client, db):
     db.expire_all()
     assert target.applications == "pos"
 
-    # The cashier signs in: POS only. HR is not shown, and signing in to it is refused.
+    # The cashier signs in: POS, and HR for their own information (every member of a business with HR).
     client.cookies.clear()
     sign_in(client, email="clerk@umucyo.rw")
     enter_code(client)
     page = client.get("/home?stay=1").text
-    assert "Nezal POS" in page and "Nezal HR" not in page
+    assert "Nezal POS" in page and "Nezal HR" in page
+    assert target.allows("hr") and target.app_role("hr") == "staff" and not target.allows("banking")
     params = {"client_id": "hr-web", "redirect_uri": "http://hr.umucyo-pharmacy.localhost/auth/callback",
               "response_type": "code", "scope": "openid", "state": "s", "code_challenge": "x" * 43,
               "code_challenge_method": "S256"}
-    assert client.get("/authorize?" + urlencode(params), follow_redirects=False).status_code == 403
+    assert client.get("/authorize?" + urlencode(params), follow_redirects=False).status_code in (302, 303)
     pos = {**params, "client_id": "pos-web", "redirect_uri": "http://pos.umucyo-pharmacy.localhost/auth/callback"}
     assert client.get("/authorize?" + urlencode(pos), follow_redirects=False).status_code in (302, 303)
 

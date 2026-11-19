@@ -199,5 +199,6 @@
   "signout.lead": "Wavuye muri porogaramu, {name}. Sohoka hano kugira ngo hatagira undi ukoresha konti yawe kuri iki gikoresho.",
   "signout.back": "Guma winjiye",
   "team.as_manager": "umuyobozi",
-  "team.manager_hint": "“Umuyobozi” yemerera umukozi kuyobora iyo porogaramu nk'umuyobozi (urugero ushinzwe abakozi), atagera ku zindi cyangwa ku igenamiterere ry'ikigo."
+  "team.manager_hint": "“Umuyobozi” yemerera umukozi kuyobora iyo porogaramu nk'umuyobozi (urugero ushinzwe abakozi), atagera ku zindi cyangwa ku igenamiterere ry'ikigo.",
+  "team.self_service": "Buri wese afungura Nezal HR ku makuru ye bwite (ikiruhuko, impapuro z'umushahara, amakuru ye); hitamo umuyobozi kugira ngo ayobore HR."
 }

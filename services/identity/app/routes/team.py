@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from .. import i18n
 from ..db import get_db
+from .. import catalog
 from ..models import ROLES, Invitation, Membership, User, UserSession, utcnow
 from ..services import audit, invite
 from ..web import check_csrf, current_session, redirect, render
@@ -32,7 +33,7 @@ NOTICES = {"invited", "role", "removed", "revoked", "applications"}
 
 def _applications(org) -> list[dict]:
     """The applications this business has now, to give to people."""
-    return [{"code": s.application_code, "name": s.application.name}
+    return [{"code": s.application_code, "name": s.application.name, "self_service": s.application_code in catalog.SELF_SERVICE}
             for s in sorted(org.subscriptions, key=lambda x: x.application_code) if s.is_current()]
 
 

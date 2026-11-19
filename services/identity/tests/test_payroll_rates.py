@@ -69,7 +69,7 @@ def test_demo_seed_is_repeatable(db):
         return db.scalar(select(Membership).where(Membership.user_id == user.id))
 
     shop = member("shop-manager", "kasha-pharmacy")
-    assert shop.allows("pos") and not shop.allows("hr") and shop.app_role("pos") == "manager"
+    assert shop.allows("pos") and shop.allows("hr") and shop.app_role("pos") == "manager" and shop.app_role("hr") == "staff"
     hr = member("hr-manager", "simba-market")
     assert hr.allows("hr") and not hr.allows("pos") and hr.app_role("hr") == "manager"
     worker = member("employee", "simba-market")

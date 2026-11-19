@@ -199,5 +199,6 @@
   "signout.lead": "You left the application, {name}. Sign out here so nobody else can use your account on this device.",
   "signout.back": "Stay signed in",
   "team.as_manager": "manager",
-  "team.manager_hint": "“Manager” lets staff run that application like an administrator (e.g. an HR manager), without access to the others or to company settings."
+  "team.manager_hint": "“Manager” lets staff run that application like an administrator (e.g. an HR manager), without access to the others or to company settings.",
+  "team.self_service": "Everyone opens Nezal HR for their own information (leave, payslips, record); tick manager to let them run HR."
 }
