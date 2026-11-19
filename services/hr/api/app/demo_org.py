@@ -135,7 +135,7 @@ def _people(spec: dict):
                     gender = "female" if n % 2 else "male"
                     k = n
                     while True:
-                        full = f"{FIRST[gender][k % 20]} {LAST[(k * 7 + 3) % len(LAST)]}"
+                        full = f"{FIRST[gender][k % 20]} {LAST[(k * 11 + 3) % len(LAST)]}"  # 11 and 28 share no factor: 140 names each
                         if full not in used:
                             break
                         k += 1
