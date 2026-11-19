@@ -1610,7 +1610,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "bell.read_all": "Mark all as read",
     "bell.empty": "Nothing new.",
     "bell.for_hr": "for HR",
-    "news.email_everyone": "Also email everyone"
+    "news.email_everyone": "Also email everyone",
+    "profile.menu": "Your profile",
+    "profile.add_photo": "Add a profile photo",
+    "profile.remove_photo": "Remove photo"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -3212,7 +3215,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "bell.read_all": "Byose byasomwe",
     "bell.empty": "Nta gishya.",
     "bell.for_hr": "ku bakozi b'abakozi (HR)",
-    "news.email_everyone": "Ohereza na email kuri bose"
+    "news.email_everyone": "Ohereza na email kuri bose",
+    "profile.menu": "Umwirondoro wawe",
+    "profile.add_photo": "Shyiraho ifoto y'umwirondoro",
+    "profile.remove_photo": "Kuraho ifoto"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4814,7 +4820,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "bell.read_all": "Tout marquer comme lu",
     "bell.empty": "Rien de nouveau.",
     "bell.for_hr": "pour les RH",
-    "news.email_everyone": "Envoyer aussi par email à tous"
+    "news.email_everyone": "Envoyer aussi par email à tous",
+    "profile.menu": "Votre profil",
+    "profile.add_photo": "Ajouter une photo de profil",
+    "profile.remove_photo": "Retirer la photo"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -6416,6 +6425,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "bell.read_all": "Weka zote zimesomwa",
     "bell.empty": "Hakuna jipya.",
     "bell.for_hr": "kwa HR",
-    "news.email_everyone": "Tuma pia kwa barua pepe kwa wote"
+    "news.email_everyone": "Tuma pia kwa barua pepe kwa wote",
+    "profile.menu": "Wasifu wako",
+    "profile.add_photo": "Ongeza picha ya wasifu",
+    "profile.remove_photo": "Ondoa picha"
   },
 };

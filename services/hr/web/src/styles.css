@@ -118,6 +118,7 @@ table.lines select, table.lines input { width: 100%; min-width: 120px; }
 .status[data-status="partly_received"] { background: #FEF6E7; color: #B54708; }
 .status[data-status="received"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="cancelled"] { background: var(--danger-soft); color: var(--danger); }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 24px; }
 .facts > div { display: flex; flex-direction: column; gap: 2px; }
 .facts .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
 .delivery { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
@@ -565,3 +566,20 @@ img.avatar { object-fit: cover; padding: 0; }
 .bell-text small { font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .bell-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #12B76A; margin-top: 6px; }
 .bell-empty { padding: 18px 14px; }
+.profile { position: relative; }
+.profile-btn { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line, #E4E7EC);
+  background: var(--navy); color: #fff; font: 700 13px "Space Grotesk", Inter, sans-serif; cursor: pointer; padding: 0; overflow: hidden;
+  display: grid; place-items: center; }
+.profile-btn img, .profile-head .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.profile-panel { position: absolute; right: 0; top: 46px; width: min(300px, calc(100vw - 32px)); z-index: 50; background: #fff;
+  border: 1px solid var(--line, #E4E7EC); border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 40, .14); overflow: hidden; }
+.profile-head { display: flex; gap: 12px; align-items: center; padding: 14px; border-bottom: 1px solid #F2F4F7; }
+.profile-head .avatar.big { width: 52px; height: 52px; font-size: 18px; overflow: hidden; }
+.profile-head .who { display: flex; flex-direction: column; min-width: 0; }
+.profile-head .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-panel ul { list-style: none; margin: 0; padding: 6px 0; }
+.profile-item { display: block; width: 100%; text-align: left; padding: 9px 16px; background: none; border: 0; font: inherit; font-size: 14px;
+  color: inherit; cursor: pointer; text-decoration: none; }
+.profile-item:hover { background: #F9FAFB; }
+.profile-item.danger { color: var(--danger); border-top: 1px solid #F2F4F7; }
+.profile-panel .bad-text { padding: 8px 14px 0; margin: 0; }

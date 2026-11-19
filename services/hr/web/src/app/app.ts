@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { Api } from './core/api';
 import { Presence } from './core/presence';
 import { Bell, BellService } from './core/bell';
@@ -76,8 +76,37 @@ interface MenuSection { key: string; items: MenuItem[] }
       </aside>
       <div class="content">
         <header class="top">
-          @if (session.me()) { <hr-bell /> }
-          <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+          @if (session.me(); as me) {
+            <hr-bell />
+            <div class="profile">
+              <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
+                      [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
+                @if (me.photo) { <img [src]="me.photo" alt=""> } @else { <span>{{ initials(me.user.name) }}</span> }
+              </button>
+              @if (profileOpen()) {
+                <div class="profile-panel" role="menu">
+                  <div class="profile-head">
+                    <span class="avatar big">@if (me.photo) { <img [src]="me.photo" alt=""> } @else { {{ initials(me.user.name) }} }</span>
+                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
+                      <small class="muted">{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }} · {{ me.business.name }}</small></span>
+                  </div>
+                  @if (photoError()) { <p class="bad-text small">{{ i18n.t('error.photo_type') }}</p> }
+                  <ul>
+                    @if (me.employee_id) {
+                      <li><label class="profile-item">{{ i18n.t(me.photo ? 'photo.change_mine' : 'profile.add_photo') }}
+                        <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" (change)="myPhoto($event)"></label></li>
+                      @if (me.photo) { <li><button type="button" class="profile-item" (click)="removeMyPhoto()">{{ i18n.t('profile.remove_photo') }}</button></li> }
+                      <li><a class="profile-item" routerLink="/my-pay" (click)="profileOpen.set(false)">{{ i18n.t('nav.my_pay') }}</a></li>
+                      <li><a class="profile-item" routerLink="/my-documents" (click)="profileOpen.set(false)">{{ i18n.t('nav.my_documents') }}</a></li>
+                      <li><a class="profile-item" href="/api/me/personal-data.json">{{ i18n.t('privacy.export_mine') }}</a></li>
+                    }
+                    <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                  </ul>
+                </div>
+              }
+            </div>
+          }
           @if (session.me()?.applications; as apps) {
             @if (apps.length > 1) {
               <label class="switch">
@@ -203,6 +232,16 @@ export class App implements OnInit {
   }
 
   readonly photoError = signal(false);
+  readonly profileOpen = signal(false);
+
+  @HostListener('document:click', ['$event'])
+  closeProfile(ev: MouseEvent): void {
+    if (this.profileOpen() && !(ev.target as HTMLElement).closest('.profile')) this.profileOpen.set(false);
+  }
+
+  removeMyPhoto(): void {
+    this.api.removeMyPhoto().subscribe({ next: () => this.session.load() });
+  }
 
   myPhoto(ev: Event): void {
     const input = ev.target as HTMLInputElement;
