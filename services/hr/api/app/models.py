@@ -39,7 +39,8 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
-                 "sign_documents", "signatures", "pay_changes", "pay_change_steps")
+                 "sign_documents", "signatures", "pay_changes", "pay_change_steps",
+                 "feedback_requests", "feedback_givers")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -1191,3 +1192,52 @@ class PayChangeStep(Base):
     note: Mapped[str | None] = mapped_column(String(500))
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class FeedbackRequest(Base):
+    """360 feedback: colleagues (managers, peers, people they lead) answer questions about one person."""
+
+    __tablename__ = "feedback_requests"
+    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    subject_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    questions: Mapped[list] = mapped_column(JSONB)
+    with_rating: Mapped[bool] = mapped_column(Boolean, default=True)
+    message: Mapped[str | None] = mapped_column(String(1000))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    anonymous: Mapped[bool] = mapped_column(Boolean, default=True)
+    share_with_subject: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(6), default="open")
+    requested_by: Mapped[str] = mapped_column(String(120))
+    requested_by_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    subject: Mapped[Employee] = relationship()
+    givers: Mapped[list["FeedbackGiver"]] = relationship(cascade="all, delete-orphan", order_by="FeedbackGiver.created_at",
+                                                          back_populates="request")
+
+
+class FeedbackGiver(Base):
+    __tablename__ = "feedback_givers"
+    __table_args__ = (
+        UniqueConstraint("request_id", "employee_id", name="uq_feedback_givers_request_employee"),
+        CheckConstraint("relation IN ('manager', 'peer', 'report', 'self', 'other')", name="relation_known"),
+        CheckConstraint("status IN ('pending', 'done', 'declined')", name="status_known"),
+        CheckConstraint("rating IS NULL OR (rating >= 1 AND rating <= 5)", name="rating_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("feedback_requests.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    relation: Mapped[str] = mapped_column(String(7), default="peer")
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    answers: Mapped[list | None] = mapped_column(JSONB)
+    rating: Mapped[int | None] = mapped_column(Integer)
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    request: Mapped[FeedbackRequest] = relationship(back_populates="givers")
+    employee: Mapped[Employee] = relationship()
