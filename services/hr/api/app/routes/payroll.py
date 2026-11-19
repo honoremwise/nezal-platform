@@ -14,8 +14,8 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Employee, Overtime, PayGroup, PayrollRun, Payslip, utcnow
-from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, rates_for, work_out, work_out_us
+from ..models import Employee, Overtime, PayGroup, PayItem, PayrollRun, Payslip, utcnow
+from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .office import _csv
@@ -193,7 +193,8 @@ def slip_out(s: Payslip) -> dict:
                  "job_title": s.job_title, "days_paid": s.days_paid, "days_in_month": s.days_in_month,
                  "contract_salary": s.contract_salary, "pay_basis": s.pay_basis, "hourly_rate": s.hourly_rate,
                  "regular_hours": s.regular_hours / 100, "overtime_hours": s.overtime_hours / 100,
-                 "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates})
+                 "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates,
+                 "deductions_all": sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction")})
     return data
 
 
@@ -210,7 +211,9 @@ def run_out(run: PayrollRun, with_slips: bool = True) -> dict:
             "user_name": run.user_name, "approved_by": run.approved_by,
             "approved_at": run.approved_at.isoformat() if run.approved_at else None,
             "paid_at": run.paid_at.isoformat() if run.paid_at else None, "employees": len(run.slips),
-            "totals": {k: sum(getattr(s, k) for s in run.slips) for k in TOTALS}, "line_totals": line_totals}
+            "totals": {**{k: sum(getattr(s, k) for s in run.slips) for k in TOTALS},
+                       "deductions_all": sum(line["amount"] for s in run.slips for line in s.lines or [] if line["kind"] == "deduction")},
+            "line_totals": line_totals}
     if with_slips:
         data["slips"] = [slip_out(s) for s in run.slips]
     return data
@@ -224,16 +227,27 @@ def year_to_date(db: Session, s: Payslip) -> int:
         extract("year", PayrollRun.period_end) == run.period_end.year, PayrollRun.period_end < run.period_start)) or 0)
 
 
-def recompute(db: Session, s: Payslip) -> None:
+def item_dicts(db: Session, g: PayGroup) -> list[dict]:
+    rows = db.scalars(select(PayItem).where(PayItem.pay_group_id == g.id, PayItem.is_active.is_(True))
+                      .order_by(PayItem.position, PayItem.created_at)).all()
+    return [{"id": str(i.id), "name": i.name, "kind": i.kind, "method": i.method, "amount": i.amount, "rate": i.rate,
+             "taxable": i.taxable, "pre_tax": i.pre_tax} for i in rows]
+
+
+def recompute(db: Session, s: Payslip, items: list[dict] | None = None) -> None:
     run, g, e = s.run, s.run.pay_group, s.employee
     if s.pay_basis == "hourly":
         s.basic = round(s.hourly_rate * s.regular_hours / 100)
+    if items is None:
+        items = item_dicts(db, g)
+    before = s.basic + s.transport + s.housing + s.other_allowances + s.overtime_pay
+    extras = items_for(items, s.basic, before, rwf)
     if g.country == "US":
         w4 = W4(e.w4_filing_status or "single", e.w4_step2, e.w4_credits, e.w4_other_income, e.w4_deductions, e.w4_extra)
         pay = work_out_us(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay,
-                          periods=PERIODS_PER_YEAR[g.frequency], w4=w4, ytd=year_to_date(db, s))
+                          periods=PERIODS_PER_YEAR[g.frequency], w4=w4, ytd=year_to_date(db, s), extras=extras)
     else:
-        pay = work_out(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay)
+        pay = work_out(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay, extras)
     for name in ("gross", "paye", "pension_ee", "pension_er", "maternity_ee", "maternity_er", "hazards_er", "cbhi",
                  "net", "employer_cost", "taxes_ee", "taxes_er", "lines"):
         setattr(s, name, getattr(pay, name))
@@ -256,6 +270,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
     days = (last - first).days + 1
     periods = PERIODS_PER_YEAR[g.frequency]
     rates = rates_for(last, country=g.country)
+    items = item_dicts(db, g)
     have = {s.employee_id: s for s in run.slips}
     previous = db.scalar(select(PayrollRun).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start < first)
                          .order_by(PayrollRun.period_start.desc()).limit(1))
@@ -297,7 +312,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
                 Overtime.employee_id == e.id, Overtime.compensation == "pay", Overtime.day >= first, Overtime.day <= last)) or 0)
         s.overtime_hours = hours
         s.overtime_pay = int((hourly * hours / 100 * Decimal(g.overtime_multiplier)).quantize(Decimal(1)))
-        recompute(db, s)
+        recompute(db, s, items)
     return skipped
 
 
@@ -393,8 +408,9 @@ def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
     # Earlier periods of the same people may have been approved since this draft was worked out.
+    items = item_dicts(db, run.pay_group)
     for s in run.slips:
-        recompute(db, s)
+        recompute(db, s, items)
     run.status, run.approved_by, run.approved_at = "approved", who(person), utcnow()
     db.commit()
     return run_out(run)
@@ -602,3 +618,89 @@ def my_overtime(person: Person = Depends(current_person), db: Session = Depends(
         return []
     rows = db.scalars(select(Overtime).where(Overtime.employee_id == e.id).order_by(Overtime.day.desc()).limit(60))
     return [overtime_out(o) for o in rows]
+
+
+# ---------- the pay group's own charges ----------
+
+class ItemIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: Literal["earning", "deduction", "employer"]
+    method: Literal["fixed", "percent_basic", "percent_gross"] = "fixed"
+    amount: int = Field(default=0, ge=0, le=1_000_000_000)  # fixed, in the group's smallest unit
+    rate: str = Field(default="0", max_length=10)            # percent methods, a share: "0.075"
+    taxable: bool = True
+    pre_tax: bool = False
+    position: int = Field(default=0, ge=0, le=999)
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+        return v
+
+
+def item_out(i: PayItem) -> dict:
+    return {"id": str(i.id), "pay_group_id": str(i.pay_group_id), "name": i.name, "kind": i.kind, "method": i.method,
+            "amount": i.amount, "rate": i.rate, "taxable": i.taxable, "pre_tax": i.pre_tax, "position": i.position,
+            "is_active": i.is_active}
+
+
+def _apply_item(i: PayItem, data: ItemIn) -> None:
+    if data.kind == "earning" and data.method == "percent_gross":
+        raise problem(422, "earning_on_gross", "method")
+    rate = Decimal(0)
+    if data.method != "fixed":
+        try:
+            rate = Decimal(data.rate.replace(",", "."))
+        except InvalidOperation:
+            raise problem(422, "invalid", "rate") from None
+        if not (Decimal(0) < rate <= Decimal(1)):
+            raise problem(422, "invalid", "rate")
+    i.name, i.kind, i.method = data.name, data.kind, data.method
+    i.amount = data.amount if data.method == "fixed" else 0
+    i.rate = format(rate.normalize(), "f") if data.method != "fixed" else "0"
+    i.taxable = data.taxable if data.kind == "earning" else True
+    i.pre_tax = data.pre_tax if data.kind == "deduction" else False
+    i.position, i.is_active = data.position, data.is_active
+
+
+@router.get("/payroll/groups/{group_id}/items")
+def list_items(group_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    g = get_group(db, person, group_id)
+    rows = db.scalars(select(PayItem).where(PayItem.pay_group_id == g.id).order_by(PayItem.position, PayItem.created_at))
+    return [item_out(i) for i in rows]
+
+
+@router.post("/payroll/groups/{group_id}/items", status_code=201)
+def create_item(group_id: uuid.UUID, data: ItemIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    g = get_group(db, person, group_id)
+    i = PayItem(org_id=person.org_id, pay_group_id=g.id)
+    _apply_item(i, data)
+    db.add(i)
+    db.commit()
+    return item_out(i)
+
+
+def _item(db: Session, person: Person, item_id: uuid.UUID) -> PayItem:
+    i = db.scalar(select(PayItem).where(PayItem.id == item_id, PayItem.org_id == person.org_id))
+    if i is None:
+        raise problem(404, "not_found")
+    return i
+
+
+@router.put("/payroll/items/{item_id}")
+def update_item(item_id: uuid.UUID, data: ItemIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Approved payslips keep the charges they were made with; drafts take the change when updated."""
+    i = _item(db, person, item_id)
+    _apply_item(i, data)
+    db.commit()
+    return item_out(i)
+
+
+@router.delete("/payroll/items/{item_id}", status_code=204)
+def delete_item(item_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    db.delete(_item(db, person, item_id))
+    db.commit()

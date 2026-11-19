@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -754,3 +754,31 @@ class Overtime(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     employee: Mapped[Employee] = relationship()
+
+
+class PayItem(Base):
+    """A charge of one pay group, worked out on every payslip: an allowance (earning), a deduction or an
+    employer contribution. A fixed amount (in the group's smallest currency unit) or a share of pay."""
+
+    __tablename__ = "pay_items"
+    __table_args__ = (
+        CheckConstraint("kind IN ('earning', 'deduction', 'employer')", name="kind_known"),
+        CheckConstraint("method IN ('fixed', 'percent_basic', 'percent_gross')", name="method_known"),
+        CheckConstraint("kind <> 'earning' OR method <> 'percent_gross'", name="earning_not_on_gross"),
+        CheckConstraint("amount >= 0", name="amount_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(9))
+    method: Mapped[str] = mapped_column(String(13))
+    amount: Mapped[int] = mapped_column(Integer, default=0)  # fixed
+    rate: Mapped[str] = mapped_column(String(10), default="0")  # share, e.g. "0.075"
+    # Earnings: counted in tax and contribution bases. Deductions: taken before income tax (US 401(k)).
+    taxable: Mapped[bool] = mapped_column(Boolean, default=True)
+    pre_tax: Mapped[bool] = mapped_column(Boolean, default=False)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

@@ -181,35 +181,50 @@ def _earnings(basic: int, transport: int, housing: int, other_allowances: int, o
     return lines
 
 
+@dataclass
+class Extras:
+    """The pay group's own charges, already worked out for this payslip (see items_for)."""
+    taxable: int = 0     # earnings counted in every tax and contribution base
+    exempt: int = 0      # earnings outside every base
+    pre_tax: int = 0     # deductions taken before income tax
+    deductions: int = 0  # deductions taken from net pay
+    employer: int = 0    # employer contributions
+    lines: list = field(default_factory=list)
+
+
 def work_out(basic: int, transport: int, housing: int, other_allowances: int, other_deductions: int,
-             rates: dict, overtime: int = 0) -> Pay:
+             rates: dict, overtime: int = 0, extras: Extras | None = None) -> Pay:
     """Rwanda: one employee's month. All cash pay is taxable; maternity leaves out the transport allowance."""
+    x = extras or Extras()
     # Payslips made before rates came from the platform have one "maternity" rate for both sides.
     r = {k: Decimal(str(rates.get(k, rates.get("maternity")))) for k in RATE_KEYS}
-    gross = basic + transport + housing + other_allowances + overtime
-    tax = paye(gross, rates.get("paye_bands"))
-    pension_ee, pension_er = rwf(gross * r["pension_ee"]), rwf(gross * r["pension_er"])
-    maternity_base = gross - transport
+    gross = basic + transport + housing + other_allowances + overtime + x.taxable + x.exempt
+    base = gross - x.exempt
+    tax = paye(max(base - x.pre_tax, 0), rates.get("paye_bands"))
+    pension_ee, pension_er = rwf(base * r["pension_ee"]), rwf(base * r["pension_er"])
+    maternity_base = base - transport
     maternity_ee, maternity_er = rwf(maternity_base * r["maternity_ee"]), rwf(maternity_base * r["maternity_er"])
-    hazards = rwf(gross * r["hazards"])
+    hazards = rwf(base * r["hazards"])
     before_cbhi = gross - tax - pension_ee - maternity_ee
     cbhi = rwf(max(before_cbhi, 0) * r["cbhi"])
-    net = before_cbhi - cbhi - other_deductions
-    lines = _earnings(basic, transport, housing, other_allowances, overtime) + [
-        {"code": "paye", "kind": "tax", "amount": tax, "base": gross},
-        {"code": "pension", "kind": "tax", "amount": pension_ee, "rate": str(r["pension_ee"]), "base": gross},
+    net = before_cbhi - cbhi - other_deductions - x.pre_tax - x.deductions
+    earn = [line for line in x.lines if line["kind"] == "earning"]
+    rest = [line for line in x.lines if line["kind"] != "earning"]
+    lines = _earnings(basic, transport, housing, other_allowances, overtime) + earn + [
+        {"code": "paye", "kind": "tax", "amount": tax, "base": max(base - x.pre_tax, 0)},
+        {"code": "pension", "kind": "tax", "amount": pension_ee, "rate": str(r["pension_ee"]), "base": base},
         {"code": "maternity", "kind": "tax", "amount": maternity_ee, "rate": str(r["maternity_ee"]), "base": maternity_base},
         {"code": "cbhi", "kind": "tax", "amount": cbhi, "rate": str(r["cbhi"]), "base": max(before_cbhi, 0)},
         {"code": "other_deductions", "kind": "deduction", "amount": other_deductions},
-        {"code": "pension_er", "kind": "employer", "amount": pension_er, "rate": str(r["pension_er"]), "base": gross},
+        {"code": "pension_er", "kind": "employer", "amount": pension_er, "rate": str(r["pension_er"]), "base": base},
         {"code": "maternity_er", "kind": "employer", "amount": maternity_er, "rate": str(r["maternity_er"]), "base": maternity_base},
-        {"code": "hazards", "kind": "employer", "amount": hazards, "rate": str(r["hazards"]), "base": gross},
-    ]
-    return Pay(gross=gross, taxable=gross, paye=tax, pension_ee=pension_ee, pension_er=pension_er,
+        {"code": "hazards", "kind": "employer", "amount": hazards, "rate": str(r["hazards"]), "base": base},
+    ] + rest
+    return Pay(gross=gross, taxable=base, paye=tax, pension_ee=pension_ee, pension_er=pension_er,
                maternity_ee=maternity_ee, maternity_er=maternity_er, hazards_er=hazards, cbhi=cbhi,
-               other_deductions=other_deductions, net=net,
-               employer_cost=gross + pension_er + maternity_er + hazards,
-               taxes_ee=tax + pension_ee + maternity_ee + cbhi, taxes_er=pension_er + maternity_er + hazards,
+               other_deductions=other_deductions + x.pre_tax + x.deductions, net=net,
+               employer_cost=gross + pension_er + maternity_er + hazards + x.employer,
+               taxes_ee=tax + pension_ee + maternity_ee + cbhi, taxes_er=pension_er + maternity_er + hazards + x.employer,
                lines=lines)
 
 
@@ -251,27 +266,31 @@ def federal_withholding(wages: int, periods: int, w4: W4, rules: dict) -> int:
 
 
 def work_out_us(basic: int, transport: int, housing: int, other_allowances: int, other_deductions: int,
-                rates: dict, overtime: int = 0, *, periods: int, w4: W4, ytd: int = 0) -> Pay:
+                rates: dict, overtime: int = 0, *, periods: int, w4: W4, ytd: int = 0, extras: Extras | None = None) -> Pay:
     """One employee's pay period, federal rules. All amounts in cents; ytd = wages paid earlier this calendar year."""
+    x = extras or Extras()
     rules = rates["rules"]
-    gross = basic + transport + housing + other_allowances + overtime
-    fit = federal_withholding(gross, periods, w4, rules)
+    gross = basic + transport + housing + other_allowances + overtime + x.taxable + x.exempt
+    wages = gross - x.exempt  # Social Security, Medicare and FUTA wages
+    fit = federal_withholding(max(wages - x.pre_tax, 0), periods, w4, rules)
     ss_left = max(rules["ss_wage_base"] * 100 - ytd, 0)
-    ss_wages = min(gross, ss_left)
+    ss_wages = min(wages, ss_left)
     ss_rate, medicare_rate = Decimal(str(rules["ss_rate"])), Decimal(str(rules["medicare_rate"]))
     ss_ee = ss_er = cents(ss_wages * ss_rate)
-    medicare_ee = medicare_er = cents(gross * medicare_rate)
+    medicare_ee = medicare_er = cents(wages * medicare_rate)
     threshold = rules["addl_medicare_threshold"] * 100
-    addl_wages = max(ytd + gross - threshold, 0) - max(ytd - threshold, 0)
+    addl_wages = max(ytd + wages - threshold, 0) - max(ytd - threshold, 0)
     addl = cents(addl_wages * Decimal(str(rules["addl_medicare_rate"])))
-    futa_wages = min(gross, max(rules["futa_wage_base"] * 100 - ytd, 0))
+    futa_wages = min(wages, max(rules["futa_wage_base"] * 100 - ytd, 0))
     futa = cents(futa_wages * Decimal(str(rules["futa_rate"])))
     taxes_ee = fit + ss_ee + medicare_ee + addl
-    net = gross - taxes_ee - other_deductions
-    lines = _earnings(basic, transport, housing, other_allowances, overtime) + [
-        {"code": "federal_income_tax", "kind": "tax", "amount": fit, "base": gross},
+    net = gross - taxes_ee - other_deductions - x.pre_tax - x.deductions
+    earn = [line for line in x.lines if line["kind"] == "earning"]
+    rest = [line for line in x.lines if line["kind"] != "earning"]
+    lines = _earnings(basic, transport, housing, other_allowances, overtime) + earn + [
+        {"code": "federal_income_tax", "kind": "tax", "amount": fit, "base": max(wages - x.pre_tax, 0)},
         {"code": "social_security", "kind": "tax", "amount": ss_ee, "rate": str(ss_rate), "base": ss_wages},
-        {"code": "medicare", "kind": "tax", "amount": medicare_ee, "rate": str(medicare_rate), "base": gross},
+        {"code": "medicare", "kind": "tax", "amount": medicare_ee, "rate": str(medicare_rate), "base": wages},
     ]
     if addl:
         lines.append({"code": "additional_medicare", "kind": "tax", "amount": addl,
@@ -279,10 +298,50 @@ def work_out_us(basic: int, transport: int, housing: int, other_allowances: int,
     lines += [
         {"code": "other_deductions", "kind": "deduction", "amount": other_deductions},
         {"code": "social_security_er", "kind": "employer", "amount": ss_er, "rate": str(ss_rate), "base": ss_wages},
-        {"code": "medicare_er", "kind": "employer", "amount": medicare_er, "rate": str(medicare_rate), "base": gross},
+        {"code": "medicare_er", "kind": "employer", "amount": medicare_er, "rate": str(medicare_rate), "base": wages},
         {"code": "futa", "kind": "employer", "amount": futa, "rate": str(rules["futa_rate"]), "base": futa_wages},
-    ]
-    return Pay(gross=gross, taxable=gross, paye=0, pension_ee=0, pension_er=0, maternity_ee=0, maternity_er=0,
-               hazards_er=0, cbhi=0, other_deductions=other_deductions, net=net,
-               employer_cost=gross + ss_er + medicare_er + futa, taxes_ee=taxes_ee, taxes_er=ss_er + medicare_er + futa,
-               lines=lines)
+    ] + rest
+    return Pay(gross=gross, taxable=wages, paye=0, pension_ee=0, pension_er=0, maternity_ee=0, maternity_er=0,
+               hazards_er=0, cbhi=0, other_deductions=other_deductions + x.pre_tax + x.deductions, net=net,
+               employer_cost=gross + ss_er + medicare_er + futa + x.employer,
+               taxes_ee=taxes_ee, taxes_er=ss_er + medicare_er + futa + x.employer, lines=lines)
+
+
+# ---------- the pay group's own charges ----------
+
+def items_for(items: list[dict], basic: int, pay_before_items: int, exact) -> Extras:
+    """Work out the pay group's charges. items: [{"id","name","kind","method","amount","rate","taxable","pre_tax"}];
+    basic = basic pay; pay_before_items = gross pay before these charges; exact = the rounding of the currency."""
+    x = Extras()
+    for item in (i for i in items if i["kind"] == "earning"):
+        amount = item["amount"] if item["method"] == "fixed" else exact(basic * Decimal(item["rate"]))
+        if item["taxable"]:
+            x.taxable += amount
+        else:
+            x.exempt += amount
+        x.lines.append(_item_line(item, amount))
+    gross = pay_before_items + x.taxable + x.exempt
+    for item in (i for i in items if i["kind"] != "earning"):
+        if item["method"] == "fixed":
+            amount = item["amount"]
+        else:
+            amount = exact((basic if item["method"] == "percent_basic" else gross) * Decimal(item["rate"]))
+        if item["kind"] == "employer":
+            x.employer += amount
+        elif item["pre_tax"]:
+            x.pre_tax += amount
+        else:
+            x.deductions += amount
+        x.lines.append(_item_line(item, amount))
+    return x
+
+
+def _item_line(item: dict, amount: int) -> dict:
+    line = {"code": "item", "item_id": item["id"], "label": item["name"], "kind": item["kind"], "amount": amount}
+    if item["method"] != "fixed":
+        line["rate"] = item["rate"]
+    if item["kind"] == "deduction" and item["pre_tax"]:
+        line["pre_tax"] = True
+    if item["kind"] == "earning" and not item["taxable"]:
+        line["taxable"] = False
+    return line

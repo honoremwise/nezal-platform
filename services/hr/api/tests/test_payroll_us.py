@@ -134,3 +134,50 @@ def test_two_payrolls_hourly_pay_and_overtime(kasha):
     assert totals[str(start)] == "USD" and totals[str(month)] == "RWF"
     summary = c.get("/api/overtime", params={"month": month.strftime("%Y-%m")}).json()
     assert any(t["employee"] == "Eric Mugisha" and t["pay"] == 4 for t in summary["totals"])
+
+
+def test_each_pay_group_has_its_own_charges(kasha):
+    from app.payroll import BUILT_IN, Extras, items_for, rwf, work_out
+
+    c = client_for(kasha)
+    rw = c.get("/api/payroll/groups").json()[0]
+    assert c.post(f"/api/payroll/groups/{rw['id']}/items", json={"name": "Bonus", "kind": "earning", "method": "percent_gross",
+                                                                  "rate": "0.1"}).json()["detail"]["code"] == "earning_on_gross"
+    assert c.post(f"/api/payroll/groups/{rw['id']}/items", json={"name": "X", "kind": "deduction", "method": "percent_basic",
+                                                                  "rate": "1.5"}).json()["detail"]["code"] == "invalid"
+    rama = c.post(f"/api/payroll/groups/{rw['id']}/items", json={"name": "Medical insurance (RAMA)", "kind": "deduction",
+                                                                  "method": "percent_basic", "rate": "0.075"}).json()
+    c.post(f"/api/payroll/groups/{rw['id']}/items", json={"name": "Medical insurance (RAMA)", "kind": "employer",
+                                                          "method": "percent_basic", "rate": "0.075"})
+    c.post(f"/api/payroll/groups/{rw['id']}/items", json={"name": "Lunch", "kind": "earning", "amount": 20_000, "taxable": False})
+    assert [i["name"] for i in c.get(f"/api/payroll/groups/{rw['id']}/items").json()][0] == "Medical insurance (RAMA)"
+
+    eric = hire(c)
+    c.post(f"/api/employees/{eric['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "gross_salary": 500_000})
+    month = (today().replace(day=1) - timedelta(days=1)).replace(day=1)
+    slip = c.post("/api/payroll/runs", json={"month": month.strftime("%Y-%m")}).json()["slips"][0]
+    rates = rates_for(month, BUILT_IN)
+    items = [{"id": "a", "name": "RAMA", "kind": "deduction", "method": "percent_basic", "amount": 0, "rate": "0.075", "taxable": True, "pre_tax": False},
+             {"id": "b", "name": "RAMA", "kind": "employer", "method": "percent_basic", "amount": 0, "rate": "0.075", "taxable": True, "pre_tax": False},
+             {"id": "c", "name": "Lunch", "kind": "earning", "method": "fixed", "amount": 20_000, "rate": "0", "taxable": False, "pre_tax": False}]
+    expected = work_out(500_000, 0, 0, 0, 0, rates, 0, items_for(items, 500_000, 500_000, rwf))
+    assert slip["gross"] == 520_000 and slip["paye"] == expected.paye == work_out(500_000, 0, 0, 0, 0, rates).paye  # lunch is not taxed
+    assert slip["net"] == expected.net and slip["deductions_all"] == 37_500
+    assert slip["employer_cost"] == expected.employer_cost and isinstance(Extras(), Extras)
+    labels = [(l.get("label"), l["kind"], l["amount"]) for l in slip["lines"] if l["code"] == "item"]
+    assert ("Medical insurance (RAMA)", "deduction", 37_500) in labels and ("Lunch", "earning", 20_000) in labels
+    c.delete(f"/api/payroll/items/{rama['id']}")
+    again = c.post(f"/api/payroll/runs/{slip['run_id']}/refresh").json()["slips"][0]
+    assert again["deductions_all"] == 0
+
+
+def test_a_401k_is_taken_before_federal_income_tax_only():
+    from app.payroll import Extras
+
+    plain = work_out_us(300_000, 0, 0, 0, 0, US, periods=26, w4=W4("single"))
+    k401 = work_out_us(300_000, 0, 0, 0, 0, US, periods=26, w4=W4("single"), extras=Extras(pre_tax=15_000))
+    fit = lambda p: next(l["amount"] for l in p.lines if l["code"] == "federal_income_tax")  # noqa: E731
+    ss = lambda p: next(l["amount"] for l in p.lines if l["code"] == "social_security")  # noqa: E731
+    assert fit(k401) == federal_withholding(285_000, 26, W4("single"), US["rules"]) < fit(plain)
+    assert ss(k401) == ss(plain)  # Social Security still on the full wages
+    assert k401.net == 300_000 - fit(k401) - ss(k401) - 4_350 - 15_000
