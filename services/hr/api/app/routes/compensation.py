@@ -149,7 +149,7 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
     e = db.scalar(select(Employee).where(Employee.id == data.employee_id, Employee.org_id == person.org_id))
     if e is None or _relation(db, person, e) not in ("hr", "manager"):
         raise problem(404, "not_found", "employee_id")
-    if not person.can("write"):
+    if (person.hr_role or person.base_role) == "auditor":
         raise problem(403, "read_only")
     if e.status != "active":
         raise problem(409, "already_left")
