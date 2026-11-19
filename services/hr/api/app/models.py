@@ -39,7 +39,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
-                 "sign_documents", "signatures")
+                 "sign_documents", "signatures", "pay_changes", "pay_change_steps")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -92,6 +92,8 @@ class Business(Base):
     # Email reminders and notices: on or off for the whole company, and where HR's notices go.
     emails_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     hr_email: Mapped[str | None] = mapped_column(String(254))
+    # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
+    pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -1138,3 +1140,54 @@ class Signature(Base):
 
     document: Mapped[SignDocument] = relationship()
     employee: Mapped[Employee] = relationship()
+
+
+class PayChange(Base):
+    """A raise, promotion or other pay change asked for someone, approved step by step, then applied as a new
+    contract from its date (the contract before it ends the day before)."""
+
+    __tablename__ = "pay_changes"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'rejected', 'cancelled')", name="status_known"),
+        CheckConstraint("reason IN ('merit', 'promotion', 'cost_of_living', 'market', 'correction', 'other')", name="reason_known"),
+        CheckConstraint("new_salary >= 0", name="new_salary_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    reason: Mapped[str] = mapped_column(String(14), default="merit")
+    effective_date: Mapped[date] = mapped_column(Date)
+    pay_basis: Mapped[str] = mapped_column(String(6), default="salary")
+    current_salary: Mapped[int] = mapped_column(Integer, default=0)  # monthly salary, or hourly rate
+    new_salary: Mapped[int] = mapped_column(Integer)
+    current_title: Mapped[str | None] = mapped_column(String(80))
+    new_title: Mapped[str | None] = mapped_column(String(80))
+    new_position_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"))
+    note: Mapped[str | None] = mapped_column(String(1000))
+    steps: Mapped[list] = mapped_column(JSONB)  # the approval steps, fixed when asked
+    step: Mapped[int] = mapped_column(Integer, default=0)  # the step waiting now
+    status: Mapped[str] = mapped_column(String(9), default="pending", index=True)
+    contract_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contracts.id", ondelete="SET NULL"))
+    requested_by: Mapped[str] = mapped_column(String(120))
+    requested_by_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee] = relationship()
+    decisions: Mapped[list["PayChangeStep"]] = relationship(cascade="all, delete-orphan", order_by="PayChangeStep.created_at")
+
+
+class PayChangeStep(Base):
+    """One approver's decision on a pay change."""
+
+    __tablename__ = "pay_change_steps"
+    __table_args__ = (CheckConstraint("decision IN ('approved', 'rejected')", name="decision_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    change_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_changes.id", ondelete="CASCADE"), index=True)
+    step: Mapped[str] = mapped_column(String(7))
+    decision: Mapped[str] = mapped_column(String(8))
+    note: Mapped[str | None] = mapped_column(String(500))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
