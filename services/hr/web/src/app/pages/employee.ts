@@ -61,6 +61,23 @@ function blankContract(): ContractInput {
           <section class="panel"><hr-employee-form [employee]="e" (saved)="e2($event)" (cancelled)="editing.set(false)" /></section>
         } @else {
           <section class="panel">
+            <h3>{{ i18n.t('employee.job_pay') }}</h3>
+            @if (e.contract; as k) {
+              <div class="facts">
+                <div><span class="label">{{ i18n.t('contract.position') }}</span>{{ k.position || '–' }}@if (k.level) { · {{ k.level }} }</div>
+                <div><span class="label">{{ i18n.t('employee.job_title') }}</span>{{ k.job_title || e.job_title || '–' }}</div>
+                <div><span class="label">{{ i18n.t('contract.kind') }}</span>{{ i18n.t('contract.kind.' + k.kind) }} · {{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}</div>
+                @if (session.can('read_pay')) {
+                  <div><span class="label">{{ i18n.t('contract.salary') }}</span>@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }} }</div>
+                  <div><span class="label">{{ i18n.t('employee.pay_group') }}</span>{{ e.pay_group || '–' }}</div>
+                }
+              </div>
+            } @else {
+              <p class="muted">{{ i18n.t('employee.no_contract_yet') }}
+                @if (session.can('pay')) { <button type="button" class="btn ghost small" (click)="tab.set('contracts')">{{ i18n.t('employee.add_contract') }}</button> }</p>
+            }
+          </section>
+          <section class="panel">
             <div class="facts">
               <div><span class="label">{{ i18n.t('employee.national_id') }}</span>{{ e.national_id || '–' }}</div>
               <div><span class="label">{{ i18n.t('employee.rssb') }}</span>{{ e.rssb_number || '–' }}</div>
@@ -160,18 +177,19 @@ function blankContract(): ContractInput {
         }
         <section class="panel">
           <div class="table-wrap"><table class="data">
-            <thead><tr><th>{{ i18n.t('contract.kind') }}</th><th>{{ i18n.t('employee.job_title') }}</th><th>{{ i18n.t('contract.period') }}</th>
+            <thead><tr><th>{{ i18n.t('contract.kind') }}</th><th>{{ i18n.t('contract.position') }}</th><th>{{ i18n.t('employee.job_title') }}</th><th>{{ i18n.t('contract.period') }}</th>
               <th class="num">{{ i18n.t('contract.salary') }}</th><th class="num">{{ i18n.t('contract.hours') }}</th><th>{{ i18n.t('contract.by') }}</th></tr></thead>
             <tbody>
               @for (k of contracts(); track k.id) {
                 <tr>
                   <td>{{ i18n.t('contract.kind.' + k.kind) }}@if (k.current) { <span class="tag">{{ i18n.t('contract.current') }}</span> }</td>
+                  <td>{{ k.position || '–' }}@if (k.level) { <small class="muted"> · {{ k.level }}</small> }</td>
                   <td>{{ k.job_title || '–' }}</td>
                   <td>{{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}
                     @if (k.probation_end) { <br><small class="muted">{{ i18n.t('contract.probation_until', { date: show(k.probation_end) }) }}</small> }</td>
                   <td class="num">@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }} }</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
                 </tr>
-              } @empty { <tr><td colspan="6" class="muted">{{ i18n.t('employees.no_contract') }}</td></tr> }
+              } @empty { <tr><td colspan="7" class="muted">{{ i18n.t('employees.no_contract') }}</td></tr> }
             </tbody>
           </table></div>
         </section>

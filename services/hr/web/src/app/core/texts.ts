@@ -1541,7 +1541,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "history.action.erased": "erased",
     "error.still_employed": "Only former staff can be erased. Record the leaving first.",
     "error.already_erased": "This person's data was already erased.",
-    "error.confirm_code": "Type the employee code exactly to confirm."
+    "error.confirm_code": "Type the employee code exactly to confirm.",
+    "employee.job_pay": "Position and pay",
+    "employee.no_contract_yet": "No contract yet, so no position or salary.",
+    "employee.add_contract": "Add a contract"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -3074,7 +3077,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "history.action.erased": "byasibwe",
     "error.still_employed": "Abahoze ari abakozi gusa ni bo basibwa. Banza wandike ko yagiye.",
     "error.already_erased": "Amakuru y'uyu muntu yarasibwe.",
-    "error.confirm_code": "Andika kode y'umukozi neza kugira ngo wemeze."
+    "error.confirm_code": "Andika kode y'umukozi neza kugira ngo wemeze.",
+    "employee.job_pay": "Umwanya n'umushahara",
+    "employee.no_contract_yet": "Nta masezerano arashyirwaho, bityo nta mwanya cyangwa umushahara.",
+    "employee.add_contract": "Ongeraho amasezerano"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4607,7 +4613,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "history.action.erased": "effacé",
     "error.still_employed": "Seuls les anciens employés peuvent être effacés. Enregistrez d'abord le départ.",
     "error.already_erased": "Les données de cette personne sont déjà effacées.",
-    "error.confirm_code": "Tapez exactement le matricule pour confirmer."
+    "error.confirm_code": "Tapez exactement le matricule pour confirmer.",
+    "employee.job_pay": "Poste et salaire",
+    "employee.no_contract_yet": "Pas encore de contrat, donc ni poste ni salaire.",
+    "employee.add_contract": "Ajouter un contrat"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -6140,6 +6149,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "history.action.erased": "imefutwa",
     "error.still_employed": "Waliokuwa wafanyakazi pekee wanaweza kufutwa. Andika kuondoka kwanza.",
     "error.already_erased": "Taarifa za mtu huyu zilishafutwa.",
-    "error.confirm_code": "Andika namba ya mfanyakazi sawasawa kuthibitisha."
+    "error.confirm_code": "Andika namba ya mfanyakazi sawasawa kuthibitisha.",
+    "employee.job_pay": "Nafasi na mshahara",
+    "employee.no_contract_yet": "Bado hakuna mkataba, kwa hiyo hakuna nafasi wala mshahara.",
+    "employee.add_contract": "Ongeza mkataba"
   },
 };

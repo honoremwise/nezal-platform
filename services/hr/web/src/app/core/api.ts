@@ -79,7 +79,7 @@ export interface SentEmail { id: string; kind: string; to: string; subject: stri
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
 export interface Contract {
   id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
-  probation_end: string | null; position_id: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
+  probation_end: string | null; position_id: string | null; position?: string | null; level?: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
   note: string | null; user_name: string; current: boolean;
 }
 export type PayBasis = 'salary' | 'hourly';

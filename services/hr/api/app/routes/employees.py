@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..auth import Person, current_person, manager
 from ..models import Contract, Employee, PayGroup, Position, utcnow
@@ -40,7 +40,9 @@ def current_contract(db: Session, employee_id: uuid.UUID, on: date | None = None
 
 def contract_out(c: Contract, on: date | None = None) -> dict:
     on = on or today()
-    return {"id": str(c.id), "kind": c.kind, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
+    db = object_session(c)
+    pos = db.get(Position, c.position_id) if db is not None and c.position_id else None
+    return {"id": str(c.id), "kind": c.kind, "position": pos.name if pos else None, "level": pos.level if pos else None, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
             "end_date": c.end_date.isoformat() if c.end_date else None,
             "probation_end": c.probation_end.isoformat() if c.probation_end else None,
             "position_id": str(c.position_id) if c.position_id else None, "pay_basis": c.pay_basis, "gross_salary": c.gross_salary, "hourly_rate": c.hourly_rate,
