@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Api, Branch, Category, Product, ProductInput, problemCode, splitPrice } from '../core/api';
 import { switchMap, of } from 'rxjs';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 const UNITS = ['piece', 'box', 'pack', 'bottle', 'kg', 'g', 'l', 'ml', 'm', 'service'];
@@ -17,7 +18,7 @@ function blank(): ProductInput {
 
 @Component({
   selector: 'pos-products',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('products.title') }}</h1></div>
@@ -30,6 +31,7 @@ function blank(): ProductInput {
     </div>
 
     @if (editing() !== null) {
+      <pos-modal (close)="editing.set(null)" [wide]="true">
       <section class="panel">
         <h2>{{ i18n.t(editing() ? 'products.edit' : 'products.new') }}</h2>
         @if (error()) {
@@ -96,6 +98,7 @@ function blank(): ProductInput {
           </div>
         </form>
       </section>
+      </pos-modal>
     }
 
     <section class="panel">

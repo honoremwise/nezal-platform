@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AccessEntry, Api, ChangeEntry, Checklist, FinalPayProposal, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
 import { LeaveForm } from './leave-form';
@@ -17,7 +18,7 @@ function blankContract(): ContractInput {
 /** One employee: details, contracts and leave. */
 @Component({
   selector: 'hr-employee',
-  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm, Growth, CustomFieldsPanel],
+  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm, Growth, CustomFieldsPanel, Modal],
   template: `
     @if (e(); as e) {
       <div class="page-head">
@@ -112,6 +113,7 @@ function blankContract(): ContractInput {
               </div>
             }
             @if (leaving()) {
+              <hr-modal (close)="leaving.set(false)" [wide]="true"><section class="panel"><h2>{{ i18n.t('employee.leaves') }}</h2>
               <div class="grid">
                 <label>{{ i18n.t('employee.left_on') }}<input type="date" [(ngModel)]="leftOn" (ngModelChange)="loadFinal(e)"></label>
                 <label>{{ i18n.t('employee.left_reason') }}<input [(ngModel)]="leftReason" maxlength="200" [placeholder]="i18n.t('employee.left_example')"></label>
@@ -135,6 +137,7 @@ function blankContract(): ContractInput {
                 <div class="actions"><button type="button" class="btn danger-solid" (click)="markLeft(e)">{{ i18n.t('employee.confirm_left') }}</button></div>
               }
               <p class="muted small">{{ i18n.t('employee.left_hint') }}</p>
+              </section></hr-modal>
             }
             <p class="row">
               @if (!e.anonymised_at) { <a [href]="'/api/employees/' + e.id + '/certificate-of-service.pdf'" target="_blank" rel="noopener">{{ i18n.t('final.certificate') }}</a> }

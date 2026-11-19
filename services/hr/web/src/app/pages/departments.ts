@@ -3,19 +3,21 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, DepartmentInput, EmployeeRow, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 
 interface Row { d: Department; depth: number }
 
 /** Departments as a tree: code, head, location, people; add or change one in the form below the list. */
 @Component({
   selector: 'hr-departments',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('departments.title') }}</h1><p class="muted">{{ i18n.t('departments.lead2') }}</p></div>
       <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('departments.add') }}</button></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
 
     @if (form(); as f) {
+      <hr-modal (close)="form.set(null)">
       <section class="panel" id="department-form">
         <h2>{{ editingId ? i18n.t('departments.edit', { name: f.name }) : i18n.t('departments.new') }}</h2>
         <div class="grid">
@@ -38,6 +40,7 @@ interface Row { d: Department; depth: number }
           <button type="button" class="btn ghost" (click)="form.set(null)">{{ i18n.t('common.cancel') }}</button>
         </div>
       </section>
+      </hr-modal>
     }
 
     <section class="panel">
@@ -109,7 +112,6 @@ export class Departments implements OnInit {
     this.editingId = d?.id ?? '';
     this.form.set({ name: d?.name ?? '', is_active: d?.is_active ?? true, code: d?.code ?? '', cost_centre: d?.cost_centre ?? '',
       location: d?.location ?? '', description: d?.description ?? '', parent_id: d?.parent_id ?? null, head_id: d?.head_id ?? null });
-    setTimeout(() => document.getElementById('department-form')?.scrollIntoView({ behavior: 'smooth' }));
   }
 
   save(): void {

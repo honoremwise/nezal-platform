@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, Job, JobInput, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 
 function blank(): JobInput {
   return { title: '', department_id: null, location: null, kind: 'permanent', description: '', openings: 1, closes_on: null, status: 'open' };
@@ -11,7 +12,7 @@ function blank(): JobInput {
 /** Job openings; open ones are on the public careers page. */
 @Component({
   selector: 'hr-jobs',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('jobs.title') }}</h1>
@@ -20,6 +21,7 @@ function blank(): JobInput {
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (editing() !== null) {
+      <hr-modal (close)="editing.set(null)" [wide]="true">
       <section class="panel">
         <form class="grid" (ngSubmit)="save()">
           <label>{{ i18n.t('jobs.job_title') }}<input name="t" [(ngModel)]="f.title" maxlength="120" required></label>
@@ -38,6 +40,7 @@ function blank(): JobInput {
             <button type="button" class="btn ghost" (click)="editing.set(null)">{{ i18n.t('common.cancel') }}</button></div>
         </form>
       </section>
+      </hr-modal>
     }
     <section class="panel">
       <ul class="list">

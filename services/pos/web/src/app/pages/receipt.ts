@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api, Returnable, Sale, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 @Component({
   selector: 'pos-receipt',
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, Modal],
   template: `
     <div class="page-head no-print">
       <div><h1>{{ i18n.t('receipt.title') }}</h1><p class="muted"><a routerLink="/sales">{{ i18n.t('sales.title') }}</a></p></div>
@@ -61,6 +62,7 @@ import { Session } from '../core/session';
       </article>
 
       @if (returning()) {
+        <pos-modal (close)="returning.set(false)" [wide]="true">
         <section class="panel no-print">
           <h2>{{ i18n.t('returns.start') }}</h2>
           <p class="muted small">{{ i18n.t(session.canManage() ? 'returns.hint_manager' : 'returns.hint_cashier') }}</p>
@@ -87,6 +89,7 @@ import { Session } from '../core/session';
             <button type="button" class="btn ghost" (click)="returning.set(false)">{{ i18n.t('common.cancel') }}</button>
           </div>
         </section>
+        </pos-modal>
       }
     }
   `,

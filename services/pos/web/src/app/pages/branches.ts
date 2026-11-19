@@ -2,11 +2,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, Branch, BranchInput, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 @Component({
   selector: 'pos-branches',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('branches.title') }}</h1></div>
@@ -18,6 +19,7 @@ import { Session } from '../core/session';
       <div class="alert error" role="alert">{{ error() }}</div>
     }
     @if (editing() !== null) {
+      <pos-modal (close)="editing.set(null)">
       <section class="panel">
         <form class="grid" (ngSubmit)="save()">
           <label>{{ i18n.t('common.name') }}<input name="name" [(ngModel)]="form.name" maxlength="80" required></label>
@@ -29,6 +31,7 @@ import { Session } from '../core/session';
           </div>
         </form>
       </section>
+      </pos-modal>
     }
     <section class="panel">
       <table class="data">

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api, Branch, Customer, CustomerInput, Statement, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 function blank(): CustomerInput {
@@ -18,7 +19,7 @@ function clean(form: CustomerInput): CustomerInput {
 /** Regular customers: who they are, who may buy on account, and who owes what. */
 @Component({
   selector: 'pos-customers',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('customers.title') }}</h1><p class="muted">{{ i18n.t('customers.lead') }}</p></div>
@@ -34,6 +35,7 @@ function clean(form: CustomerInput): CustomerInput {
       }
     }
     @if (editing() !== null) {
+      <pos-modal (close)="editing.set(null)">
       <section class="panel">
         <h2>{{ i18n.t(editing() ? 'customers.edit' : 'customers.new') }}</h2>
         @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
@@ -54,6 +56,7 @@ function clean(form: CustomerInput): CustomerInput {
           </div>
         </form>
       </section>
+      </pos-modal>
     }
     <section class="panel">
       <div class="row">

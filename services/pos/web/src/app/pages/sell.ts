@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Api, BasketIn, Branch, Customer, Held, Insurer, Pack, PayMethod, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 interface Item { product: Product; pack: Pack | null; quantity: number; prescription_number: string; prescriber: string }
@@ -11,7 +12,7 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
 
 @Component({
   selector: 'pos-sell',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('sell.title') }}</h1>
@@ -49,6 +50,7 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
       </section>
     } @else {
       @if (closing()) {
+        <pos-modal (close)="closing.set(false)">
         <section class="panel narrow">
           <h2>{{ i18n.t('sell.close_shift') }}</h2>
           <p class="muted small">{{ i18n.t('sell.close_hint', { expected: money(shift()!.expected_cash) }) }}</p>
@@ -56,6 +58,7 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
           <div class="row"><button type="button" class="btn" (click)="closeShift()">{{ i18n.t('sell.close_shift') }}</button>
             <button type="button" class="btn ghost" (click)="closing.set(false)">{{ i18n.t('common.cancel') }}</button></div>
         </section>
+        </pos-modal>
       }
 
       @if (showHeld()) {

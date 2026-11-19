@@ -3,20 +3,23 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Department, Employee, EmployeeRow, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { EmployeeForm } from './employee-form';
 
 /** Everyone working for the business (and, on request, those who left). */
 @Component({
   selector: 'hr-employees',
-  imports: [FormsModule, RouterLink, EmployeeForm],
+  imports: [FormsModule, RouterLink, EmployeeForm, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('employees.title') }}</h1><p class="muted">{{ i18n.t('employees.lead') }}</p></div>
       @if (!adding()) { <button type="button" class="btn" (click)="adding.set(true)">+ {{ i18n.t('employees.new') }}</button> }
     </div>
     @if (adding()) {
+      <hr-modal (close)="adding.set(false)" [wide]="true">
       <section class="panel"><h2>{{ i18n.t('employees.new') }}</h2>
         <hr-employee-form (saved)="added($event)" (cancelled)="adding.set(false)" /></section>
+      </hr-modal>
     }
     <section class="panel">
       <div class="row">

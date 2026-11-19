@@ -2,11 +2,12 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, BenefitEnrollment, BenefitKind, BenefitPlan, BenefitPlanInput, EmployeeRow, PayGroup, Position, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 
 /** HR: benefit plans, who is in them, and requests to join. */
 @Component({
   selector: 'hr-benefits',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('ben.title') }}</h1><p class="muted">{{ i18n.t('ben.lead') }}</p></div>
       <button type="button" class="btn" (click)="newPlan()">+ {{ i18n.t('ben.new_plan') }}</button></div>
@@ -27,6 +28,7 @@ import { I18n } from '../core/i18n';
     }
 
     @if (editing()) {
+      <hr-modal (close)="editing.set(false)" [wide]="true">
       <section class="panel">
         <h2>{{ planId ? i18n.t('ben.edit_plan') : i18n.t('ben.new_plan') }}</h2>
         <div class="grid">
@@ -57,6 +59,7 @@ import { I18n } from '../core/i18n';
         <div class="row"><button type="button" class="btn" (click)="savePlan()">{{ i18n.t('common.save') }}</button>
           <button type="button" class="btn ghost" (click)="editing.set(false)">{{ i18n.t('common.cancel') }}</button></div>
       </section>
+      </hr-modal>
     }
 
     <section class="panel">

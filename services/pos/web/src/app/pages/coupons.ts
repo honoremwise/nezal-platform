@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, Category, Coupon, CouponInput, Product, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 function blank(): CouponInput {
@@ -12,7 +13,7 @@ function blank(): CouponInput {
 
 @Component({
   selector: 'pos-coupons',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('coupons.title') }}</h1><p class="muted">{{ i18n.t('coupons.lead') }}</p></div>
@@ -21,6 +22,7 @@ function blank(): CouponInput {
       }
     </div>
     @if (editing() !== null) {
+      <pos-modal (close)="editing.set(null)" [wide]="true">
       <section class="panel">
         @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
         <div class="grid">
@@ -81,6 +83,7 @@ function blank(): CouponInput {
           </div>
         </div>
       </section>
+      </pos-modal>
     }
     <section class="panel">
       <div class="table-wrap">

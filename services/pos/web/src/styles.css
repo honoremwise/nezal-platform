@@ -246,3 +246,19 @@ button.link { background: none; border: 0; padding: 0 0 0 4px; cursor: pointer; 
 .switch svg { position: absolute; left: 10px; width: 16px; height: 16px; pointer-events: none; color: var(--muted); }
 .switch select { height: 40px; padding: 0 30px 0 34px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: 500 14px Inter, sans-serif; color: var(--ink); cursor: pointer; }
 .switch select:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+
+/* Forms shown over the page (core/modal.ts). */
+body.modal-open { overflow: hidden; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(16, 24, 40, .45); z-index: 90; animation: modal-fade .15s ease-out; }
+.modal-box { position: fixed; z-index: 91; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px); overflow: auto; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(16, 24, 40, .25);
+  animation: modal-in .18s ease-out; }
+.modal-box.wide { width: min(1080px, calc(100vw - 32px)); }
+.modal-box > .panel, .modal-box > section, .modal-box > form { margin: 0; border: 0; box-shadow: none; }
+.modal-x { position: sticky; top: 8px; float: right; margin: 8px 8px 0 0; width: 34px; height: 34px; border-radius: 50%; border: 0;
+  background: #F2F4F7; color: #344054; font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
+.modal-x:hover { background: #E4E7EC; }
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-in { from { opacity: 0; transform: translate(-50%, -46%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@media (max-width: 640px) { .modal-box { top: auto; bottom: 0; transform: none; left: 0; width: 100vw; max-height: 92vh; border-radius: 16px 16px 0 0; }
+  @keyframes modal-in { from { transform: translateY(20px); } to { transform: none; } } }

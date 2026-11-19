@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, Supplier, SupplierInput, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 function blank(): SupplierInput {
@@ -10,7 +11,7 @@ function blank(): SupplierInput {
 
 @Component({
   selector: 'pos-suppliers',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('suppliers.title') }}</h1></div>
@@ -19,6 +20,7 @@ function blank(): SupplierInput {
       }
     </div>
     @if (editing() !== null) {
+      <pos-modal (close)="editing.set(null)">
       <section class="panel">
         @if (error()) {
           <div class="alert error" role="alert">{{ error() }}</div>
@@ -36,6 +38,7 @@ function blank(): SupplierInput {
           </div>
         </form>
       </section>
+      </pos-modal>
     }
     <section class="panel">
       <div class="table-wrap">

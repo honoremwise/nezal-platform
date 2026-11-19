@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, PayGroup, PayItem, Position, PositionInput, SalaryScaleDef, ScaleLevel, problemCode, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Modal } from '../core/modal';
 
 interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: number; rate: number }
 
 /** Positions: unit, a level of a salary scale kept by Nezal super admins (or a set basic pay), and salary components. */
 @Component({
   selector: 'hr-positions',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('positions.title') }}</h1><p class="muted">{{ i18n.t('positions.lead') }}</p></div>
       <div class="row"><a class="btn ghost" routerLink="/payroll/groups">{{ i18n.t('nav.pay_groups') }}</a>
@@ -33,6 +34,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
       </table></div>
     </section>
     @if (open()) {
+      <hr-modal (close)="open.set(false)" [wide]="true">
       <section class="panel" id="position-form">
         <h2>{{ editing() ? i18n.t('positions.edit', { name: editing()!.name }) : i18n.t('positions.new') }}</h2>
         <div class="grid">
@@ -88,6 +90,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
         <div class="row"><button type="button" class="btn" (click)="save()">{{ i18n.t('common.save') }}</button>
           <button type="button" class="btn ghost" (click)="open.set(false)">{{ i18n.t('common.cancel') }}</button></div>
       </section>
+      </hr-modal>
     }
   `,
 })
@@ -200,7 +203,6 @@ export class Positions implements OnInit {
         return { item, on: !!c, method: c?.method ?? item.method,
                  amount: (c?.amount ?? item.amount) / 10 ** g.decimals, rate: +(Number(c?.rate ?? item.rate) * 100).toFixed(4) };
       });
-      setTimeout(() => document.getElementById('position-form')?.scrollIntoView({ behavior: 'smooth' }));
     });
   }
 
