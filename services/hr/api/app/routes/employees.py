@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Contract, Employee, PayGroup, Position
+from ..models import Contract, Employee, PayGroup, Position, utcnow
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
 
@@ -68,7 +68,9 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
             "date_of_birth": e.date_of_birth.isoformat() if e.date_of_birth else None, "national_id": e.national_id,
             "rssb_number": e.rssb_number, "tin": e.tin, "address": e.address, "emergency_name": e.emergency_name,
             "emergency_phone": e.emergency_phone, "bank_name": e.bank_name, "bank_account": e.bank_account,
-            "momo_number": e.momo_number, "note": e.note, "overtime_eligible": e.overtime_eligible,
+            "momo_number": e.momo_number, "note": e.note,
+            "pending_payment": ({**e.pending_payment, "by": e.pending_payment_by,
+                                 "at": e.pending_payment_at.isoformat() if e.pending_payment_at else None} if e.pending_payment else None), "overtime_eligible": e.overtime_eligible,
             "w4_filing_status": e.w4_filing_status, "w4_step2": e.w4_step2, "w4_credits": e.w4_credits,
             "w4_other_income": e.w4_other_income, "w4_deductions": e.w4_deductions, "w4_extra": e.w4_extra,
             "contract": contract_out(contract) if contract else None,
@@ -151,7 +153,8 @@ def _apply(db: Session, person: Person, e: Employee, data: EmployeeIn) -> None:
     e.department_id, e.job_title, e.hire_date = data.department_id, clean(data.job_title), data.hire_date
     e.manager_id = data.manager_id
     e.emergency_name, e.emergency_phone = clean(data.emergency_name), clean(data.emergency_phone)
-    e.bank_name, e.bank_account, e.momo_number = clean(data.bank_name), clean(data.bank_account), clean(data.momo_number)
+    _payment_details(db, person, e, {"bank_name": clean(data.bank_name), "bank_account": clean(data.bank_account),
+                                     "momo_number": clean(data.momo_number)})
     e.note = clean(data.note)
     if data.pay_group_id is not None:
         group = db.scalar(select(PayGroup).where(PayGroup.id == data.pay_group_id, PayGroup.org_id == person.org_id))
@@ -220,7 +223,79 @@ def create_employee(data: EmployeeIn, person: Person = Depends(manager), db: Ses
 
 @router.get("/employees/{employee_id}")
 def get_employee_(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    return employee_out(db, get_employee(db, person, employee_id))
+    e = get_employee(db, person, employee_id)
+    data = employee_out(db, e)
+    if not person.can("read_pay") and data.get("contract"):
+        data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None}  # HR officers do not see pay
+    from ..audit import viewed
+    viewed(db, person, e.id, "record")
+    return data
+
+
+PAYMENT_FIELDS = ("bank_name", "bank_account", "momo_number")
+
+
+def _masked(value: str | None) -> str:
+    return ("•" * max(0, len(value) - 4) + value[-4:]) if value else "–"
+
+
+def _payment_details(db: Session, person: Person, e: Employee, wanted: dict) -> None:
+    """New records take their payment details at once. A change on an existing record waits for a second person when
+    the company asks for it (Settings), and the employee is told in any case: the usual payroll fraud is changing an
+    account just before payday."""
+    from .. import notify
+    from ..models import Business
+
+    current = {k: getattr(e, k) for k in PAYMENT_FIELDS}
+    if wanted == current:
+        return  # nothing changes (a change already waiting stays)
+    if e.id is None or not any(current.values()):
+        for k, v in wanted.items():  # a new record, or the first details given: nothing to divert yet
+            setattr(e, k, v)
+        return
+    business = db.get(Business, person.org_id)
+    shown = f"bank {wanted['bank_name'] or ''} {_masked(wanted['bank_account'])}, mobile money {_masked(wanted['momo_number'])}"
+    if e.pending_payment == wanted:
+        return
+    if business.confirm_payment_changes and any(current.values()):
+        e.pending_payment, e.pending_payment_by = wanted, who(person)
+        e.pending_payment_by_id, e.pending_payment_at = str(person.user_id), utcnow()
+        notify.queue(db, person.org_id, e.email, "Your payment details are being changed",
+                     f"Hello {e.first_name},\n\n{who(person)} asked to change where your pay goes to: {shown}.\n"
+                     "It applies once a second person confirms it. If you did not ask for this, tell HR straight away.",
+                     "payment_change_asked", f"payment-ask:{e.id}:{utcnow().isoformat()}")
+        notify.queue(db, person.org_id, business.hr_email, f"To confirm: new payment details for {e.full_name}",
+                     f"{who(person)} asked to change {e.full_name}'s payment details. Another person must confirm it.\n"
+                     f"{notify.link(business.slug, f'/employees/{e.id}')}", "payment_change_confirm", f"payment-confirm:{e.id}:{utcnow().isoformat()}")
+        return
+    for k, v in wanted.items():
+        setattr(e, k, v)
+    notify.queue(db, person.org_id, e.email, "Your payment details changed",
+                 f"Hello {e.first_name},\n\n{who(person)} changed where your pay goes to: {shown}.\n"
+                 "If you did not ask for this, tell HR straight away.", "payment_changed", f"payment-changed:{e.id}:{utcnow().isoformat()}")
+
+
+@router.post("/employees/{employee_id}/payment-details/{decision}")
+def decide_payment_details(employee_id: uuid.UUID, decision: Literal["confirm", "reject"], person: Person = Depends(manager),
+                           db: Session = Depends(tenant_db)):
+    """A second person confirms (or rejects) a change of payment details; the person who asked cannot confirm it."""
+    from .. import notify
+
+    e = get_employee(db, person, employee_id)
+    if not e.pending_payment:
+        raise problem(409, "nothing_pending")
+    if decision == "confirm":
+        if e.pending_payment_by_id == str(person.user_id):
+            raise problem(409, "confirm_other_person")
+        for k in PAYMENT_FIELDS:
+            setattr(e, k, e.pending_payment.get(k))
+        notify.queue(db, person.org_id, e.email, "Your payment details changed",
+                     f"Hello {e.first_name},\n\nThe change of where your pay goes to, asked by {e.pending_payment_by}, was "
+                     f"confirmed by {who(person)}. If you did not ask for it, tell HR straight away.", "payment_changed",
+                     f"payment-changed:{e.id}:{utcnow().isoformat()}")
+    e.pending_payment, e.pending_payment_by, e.pending_payment_by_id, e.pending_payment_at = None, None, None, None
+    db.commit()
+    return employee_out(db, e)
 
 
 @router.patch("/employees/{employee_id}")

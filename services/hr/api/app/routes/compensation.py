@@ -30,7 +30,7 @@ def _relation(db: Session, person: Person, e: Employee) -> str | None:
     mine = my_employee(db, person)
     if mine is not None and mine.id == e.id:
         return "self"
-    if person.can_manage:
+    if person.can("read_pay"):
         return "hr"
     if e.id in reports_of(db, mine):
         return "manager"
@@ -45,7 +45,7 @@ def can_approve(db: Session, person: Person, change: PayChange, step: str) -> bo
     if step == "manager":
         return mine is not None and e.manager_id == mine.id
     if step == "hr":
-        return person.can_manage
+        return person.can("pay")
     return person.role == "owner"
 
 
@@ -149,6 +149,8 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
     e = db.scalar(select(Employee).where(Employee.id == data.employee_id, Employee.org_id == person.org_id))
     if e is None or _relation(db, person, e) not in ("hr", "manager"):
         raise problem(404, "not_found", "employee_id")
+    if not person.can("write"):
+        raise problem(403, "read_only")
     if e.status != "active":
         raise problem(409, "already_left")
     contract = current_contract(db, e.id, data.effective_date) or current_contract(db, e.id)
@@ -206,7 +208,7 @@ def decide(change_id: uuid.UUID, decision: Literal["approve", "reject", "cancel"
     if c.status != "pending":
         raise problem(409, "already_decided")
     if decision == "cancel":
-        if not (person.can_manage or str(person.user_id) == c.requested_by_id):
+        if not (person.can("pay") or str(person.user_id) == c.requested_by_id):
             raise problem(403, "forbidden")
         c.status = "cancelled"
     else:

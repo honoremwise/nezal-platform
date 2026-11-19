@@ -224,7 +224,8 @@ def report_csv(kind: Literal["employees", "leave", "assets"], year: int | None =
             c = current_contract(db, e.id)
             rows.append([e.code, e.first_name, e.last_name, e.gender or "", e.department.name if e.department else "",
                          e.job_title or "", e.manager.full_name if e.manager else "", e.hire_date.isoformat(), e.status,
-                         e.left_on.isoformat() if e.left_on else "", c.kind if c else "", c.gross_salary if c else "",
+                         e.left_on.isoformat() if e.left_on else "", c.kind if c else "",
+                         (c.gross_salary if c else "") if person.can("read_pay") else "",
                          e.phone or "", e.email or ""])
         return _csv("nezal-employees", ["code", "first_name", "last_name", "gender", "department", "job_title", "reports_to",
                                          "hired", "status", "left_on", "contract", "gross_salary", "phone", "email"], rows)

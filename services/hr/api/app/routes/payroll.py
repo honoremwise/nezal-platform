@@ -14,7 +14,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, utcnow
+from ..models import Business, Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, utcnow
 from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
@@ -428,7 +428,7 @@ def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depe
     if db.scalar(select(PayrollRun.id).where(PayrollRun.pay_group_id == g.id, PayrollRun.period_start == start)):
         raise problem(409, "payroll_exists", "month")
     run = PayrollRun(org_id=person.org_id, pay_group_id=g.id, pay_group=g, period_start=start, period_end=end,
-                     status="draft", user_name=who(person))
+                     status="draft", user_name=who(person), prepared_by_id=str(person.user_id))
     db.add(run)
     skipped = fill(db, run)
     db.commit()
@@ -446,6 +446,7 @@ def refresh_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     run = _run(db, person, run_id, lock=True)
     _draft(run)
     skipped = fill(db, run)
+    run.prepared_by_id = str(person.user_id)
     db.commit()
     return {**run_out(run), "without_contract": skipped}
 
@@ -464,6 +465,8 @@ def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
     _draft(run)
     if not run.slips:
         raise problem(409, "payroll_empty")
+    if db.get(Business, person.org_id).two_person_payroll and run.prepared_by_id == str(person.user_id):
+        raise problem(409, "approve_other_person")  # the company wants a second person to check and approve
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
     # Earlier periods of the same people may have been approved since this draft was worked out.
@@ -513,6 +516,7 @@ def update_slip(slip_id: uuid.UUID, data: SlipIn, person: Person = Depends(manag
     if s.net < 0:
         db.rollback()
         raise problem(422, "negative_net", "other_deductions")
+    s.run.prepared_by_id = str(person.user_id)
     db.commit()
     return slip_out(s)
 
@@ -572,7 +576,7 @@ def my_pay(person: Person = Depends(current_person), db: Session = Depends(tenan
 @router.get("/payslips/{slip_id}")
 def get_payslip(slip_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     s = db.scalar(select(Payslip).where(Payslip.id == slip_id, Payslip.org_id == person.org_id))
-    if s is not None and not person.can_manage:
+    if s is not None and not person.can("read_pay"):
         e = my_employee(db, person)  # staff see their own, also while the payroll is in progress
         if e is None or s.employee_id != e.id:
             s = None

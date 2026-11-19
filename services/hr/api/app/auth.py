@@ -28,6 +28,17 @@ CSRF_COOKIE = "hr_csrf"
 CSRF_HEADER = "x-csrf-token"
 PENDING_SECONDS = 600
 MANAGERS = ("owner", "admin")
+STAFF_ROLES = ("admin", "payroll", "hr", "auditor")
+PERMISSIONS = {
+    "admin": ("people", "pay", "settings", "write", "read_pay"),
+    "payroll": ("pay", "write", "read_pay"),
+    "hr": ("people", "write"),
+    "auditor": ("read_pay",),
+}
+# Paths about pay: only roles with "pay" change them, only roles with "read_pay" see them.
+PAY_PATHS = ("/api/payroll", "/api/positions", "/api/charges", "/api/salary-scales", "/api/pay-changes", "/api/benefits",
+             "/api/overtime", "/api/payslips", "/api/settings/pay-change-steps")
+SETTINGS_PATHS = ("/api/settings", "/api/custom-fields", "/api/hr-roles", "/api/leave/types", "/api/holidays")
 
 
 @dataclass
@@ -44,10 +55,23 @@ class Person:
     app_role: str = "staff"  # "manager": staff made manager of this application only
     # The Nezal applications this person may open in this business (for the application switcher).
     my_apps: list[str] = field(default_factory=list)
+    # Their role in Nezal HR (see models.HrRole); worked out for each request by current_person.
+    hr_role: str = ""
+
+    @property
+    def base_role(self) -> str:
+        """The role from the Nezal account alone: owners, administrators and HR managers are HR admins."""
+        return "admin" if self.role in MANAGERS or self.app_role == "manager" else "staff"
 
     @property
     def can_manage(self) -> bool:
-        return self.role in MANAGERS or self.app_role == "manager"
+        """Sees the HR screens of everyone (what they may change depends on the role)."""
+        return (self.hr_role or self.base_role) in STAFF_ROLES
+
+    def can(self, permission: str) -> bool:
+        """people: employee records, leave, hiring, growth. pay: salaries, payroll, benefits.
+        settings: the company's HR settings and roles. write: change anything at all (auditors cannot)."""
+        return permission in PERMISSIONS.get(self.hr_role or self.base_role, ())
 
 
 def _serializer(purpose: str) -> URLSafeSerializer:
@@ -158,16 +182,57 @@ def unpack_session(value: str | None) -> Person | None:
 
 def current_person(request: Request) -> Person:
     """The signed-in person, for this business's address. 401 sends the screens to sign in again."""
+    cached = getattr(request.state, "person", None)
+    if cached is not None:
+        return cached
     person = unpack_session(request.cookies.get(SESSION_COOKIE))
     if person is None or person.org_slug != business_slug(request):
         raise HTTPException(status_code=401, detail={"code": "signed_out"})
+    person.hr_role = hr_role_of(person)
+    request.state.person = person
     return person
+
+
+def hr_role_of(person: Person) -> str:
+    """Owners and administrators are always admin; others get the role HR gave them, else their account's."""
+    if person.role in MANAGERS:
+        return "admin"
+    from sqlalchemy import select
+
+    from .db import tenant_session
+    from .models import HrRole
+    with tenant_session(person.org_id) as db:
+        row = db.scalar(select(HrRole.role).where(HrRole.org_id == person.org_id, HrRole.email == person.email.lower()))
+    return row or person.base_role
+
+
+def is_pay_path(path: str) -> bool:
+    if path.startswith(PAY_PATHS):
+        return True
+    parts = path.split("/")  # /api/employees/<id>/contracts
+    return len(parts) >= 5 and parts[2] == "employees" and parts[4] in ("contracts", "pay-history")
+
+
+def check_area(person: Person, method: str, path: str) -> None:
+    """What each HR role may reach. Reading is GET; anything else changes something."""
+    reading = method in ("GET", "HEAD")
+    if not reading and not person.can("write"):
+        raise HTTPException(status_code=403, detail={"code": "read_only"})
+    if is_pay_path(path):
+        if not person.can("read_pay") or (not reading and not person.can("pay")):
+            raise HTTPException(status_code=403, detail={"code": "no_pay_access"})
+        return
+    if path.startswith(SETTINGS_PATHS) and not reading and not person.can("settings"):
+        raise HTTPException(status_code=403, detail={"code": "admins_only"})
+    if not reading and not person.can("people"):
+        raise HTTPException(status_code=403, detail={"code": "no_people_access"})
 
 
 def manager(request: Request) -> Person:
     person = current_person(request)
     if not person.can_manage:
         raise HTTPException(status_code=403, detail={"code": "managers_only"})
+    check_area(person, request.method, request.url.path)
     return person
 
 

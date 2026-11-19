@@ -128,7 +128,7 @@ def _in_plan(on: date):
 @router.get("/benefits/plans")
 def list_plans(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     rows = db.scalars(select(BenefitPlan).where(BenefitPlan.org_id == person.org_id).order_by(BenefitPlan.name)).all()
-    if not person.can_manage:
+    if not person.can("read_pay"):
         return [plan_out(p) for p in rows if p.is_active]
     now = today()
     members: dict = {}

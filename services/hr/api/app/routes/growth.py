@@ -30,7 +30,16 @@ def reports_of(db: Session, mine: Employee | None) -> set[uuid.UUID]:
     """Everyone below this person in the reporting lines."""
     if mine is None:
         return set()
-    found, todo = set(), [mine.id]
+    found: set = set()
+    if mine.email:  # a department head leads everyone in their departments
+        from ..models import HrRole
+        heads = db.scalar(select(HrRole.department_ids).where(HrRole.org_id == mine.org_id, HrRole.email == mine.email.lower(),
+                                                              HrRole.role == "department_head"))
+        if heads:
+            found.update(db.scalars(select(Employee.id).where(Employee.org_id == mine.org_id, Employee.status == "active",
+                                                              Employee.department_id.in_([uuid.UUID(d) for d in heads]),
+                                                              Employee.id != mine.id)))
+    todo = [mine.id, *found]
     while todo:
         below = db.scalars(select(Employee.id).where(Employee.manager_id.in_(todo), Employee.status == "active")).all()
         todo = [i for i in below if i not in found and i != mine.id]

@@ -40,7 +40,8 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
-                 "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields")
+                 "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields",
+                 "hr_roles", "change_log", "access_log")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -93,6 +94,10 @@ class Business(Base):
     # Email reminders and notices: on or off for the whole company, and where HR's notices go.
     emails_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     hr_email: Mapped[str | None] = mapped_column(String(254))
+    # Two people for money: the one who prepares a payroll does not approve it; a change of someone's bank or
+    # mobile money details waits for a second person before payments use it.
+    two_person_payroll: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    confirm_payment_changes: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
     pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -146,6 +151,11 @@ class Employee(Base):
     hire_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(6), default="active", index=True)
     left_on: Mapped[date | None] = mapped_column(Date)
+    # A change of payment details waiting for a second person: {"bank_name", "bank_account", "momo_number"}.
+    pending_payment: Mapped[dict | None] = mapped_column(JSONB)
+    pending_payment_by: Mapped[str | None] = mapped_column(String(120))
+    pending_payment_by_id: Mapped[str | None] = mapped_column(String(64))
+    pending_payment_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Values of the company's own fields (CustomField), by field id.
     custom_fields: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     left_reason: Mapped[str | None] = mapped_column(String(200))
@@ -810,6 +820,7 @@ class PayrollRun(Base):
     status: Mapped[str] = mapped_column(String(8), default="draft")
     user_name: Mapped[str] = mapped_column(String(120))
     approved_by: Mapped[str | None] = mapped_column(String(120))
+    prepared_by_id: Mapped[str | None] = mapped_column(String(64))  # who last worked it out (made or updated it)
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     paid_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -1340,3 +1351,59 @@ class CustomField(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+HR_ROLES = ("admin", "payroll", "hr", "auditor", "department_head")
+
+
+class HrRole(Base):
+    """What a person may do in Nezal HR, beyond their own records:
+    admin (everything), payroll (pay and payroll; reads people), hr (people, leave, hiring, growth; no salaries),
+    auditor (reads everything, changes nothing), department_head (the people of their departments, like a line manager).
+    Owners and administrators of the business are always admin."""
+
+    __tablename__ = "hr_roles"
+    __table_args__ = (
+        UniqueConstraint("org_id", "email", name="uq_hr_roles_org_email"),
+        CheckConstraint("role IN ('admin', 'payroll', 'hr', 'auditor', 'department_head')", name="role_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))  # the person's Nezal sign-in, lower case
+    role: Mapped[str] = mapped_column(String(15))
+    department_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ChangeLog(Base):
+    """Who changed what on a record, when, from what to what."""
+
+    __tablename__ = "change_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    entity: Mapped[str] = mapped_column(String(40))  # e.g. "employee", "contract"
+    entity_id: Mapped[str] = mapped_column(String(64), index=True)
+    employee_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # the person it is about, if any
+    action: Mapped[str] = mapped_column(String(8))  # created, changed, deleted
+    changes: Mapped[dict] = mapped_column(JSONB, default=dict)  # field -> [old, new]
+    label: Mapped[str | None] = mapped_column(String(200))
+    user_name: Mapped[str] = mapped_column(String(120))
+    user_email: Mapped[str | None] = mapped_column(String(254))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class AccessLog(Base):
+    """Who looked at someone's sensitive data (pay, identity numbers, documents), and when."""
+
+    __tablename__ = "access_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    what: Mapped[str] = mapped_column(String(40))
+    user_name: Mapped[str] = mapped_column(String(120))
+    user_email: Mapped[str | None] = mapped_column(String(254))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)

@@ -21,6 +21,7 @@ from ..auth import Person, current_person, manager
 from ..models import Business, Employee, Holiday, LeaveRequest, LeaveType, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import get_employee
+from .growth import reports_of
 
 router = APIRouter(prefix="/api")
 
@@ -265,7 +266,8 @@ def list_requests(status: Literal["pending", "approved", "rejected", "cancelled"
         mine = my_employee(db, person)
         if mine is None:
             return []
-        query = query.where(LeaveRequest.employee_id == mine.id)
+        # Their own, and those of the people they lead (line managers and department heads decide them).
+        query = query.where(LeaveRequest.employee_id.in_({mine.id} | reports_of(db, mine)))
     if status != "all":
         query = query.where(LeaveRequest.status == status)
     rows = db.scalars(query.order_by(LeaveRequest.start_date.desc()).limit(500))
@@ -363,8 +365,9 @@ def decide(request_id: uuid.UUID, decision: Literal["approve", "reject", "cancel
             raise problem(409, "already_decided")
         request.status = "cancelled"
     else:
-        if not person.can_manage:
-            raise problem(403, "managers_only")
+        leads = mine is not None and request.employee_id in reports_of(db, mine)
+        if own or not (person.can("people") or leads):
+            raise problem(403, "managers_only")  # HR, or the person's line manager / department head; never your own
         if request.status != "pending":
             raise problem(409, "already_decided")
         if decision == "approve":

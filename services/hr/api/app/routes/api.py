@@ -29,7 +29,9 @@ def today() -> date:
 
 
 def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:
-    yield from session_for(person.org_id)
+    for db in session_for(person.org_id):
+        db.info["actor"] = (person.name, person.email)  # for the change history
+        yield db
 
 
 def problem(status: int, code: str, field: str | None = None) -> HTTPException:
@@ -80,6 +82,8 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
         "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug},
         "role": person.role,
         "can_manage": person.can_manage,
+        "hr_role": person.hr_role or person.base_role,
+        "permissions": [p for p in ("people", "pay", "read_pay", "settings", "write") if person.can(p)],
         "employee_id": str(employee.id) if employee else None,
         "expires": person.expires,
     }
@@ -91,6 +95,8 @@ class SettingsIn(BaseModel):
     work_days: list[int] = Field(min_length=1, max_length=7)
     annual_leave_days: int = Field(ge=0, le=60)
     emails_enabled: bool | None = None  # left out: unchanged
+    two_person_payroll: bool | None = None
+    confirm_payment_changes: bool | None = None
     hr_email: str | None = Field(default=None, max_length=254)  # left out: unchanged; "" clears it
 
     @field_validator("work_days")
@@ -103,7 +109,8 @@ class SettingsIn(BaseModel):
 
 def settings_out(b: Business) -> dict:
     return {"name": b.name, "work_days": sorted(b.working_days), "annual_leave_days": b.annual_leave_days,
-            "emails_enabled": b.emails_enabled, "hr_email": b.hr_email}
+            "emails_enabled": b.emails_enabled, "hr_email": b.hr_email, "two_person_payroll": b.two_person_payroll,
+            "confirm_payment_changes": b.confirm_payment_changes}
 
 
 @router.get("/settings")
@@ -118,6 +125,10 @@ def put_settings(data: SettingsIn, person: Person = Depends(manager), db: Sessio
     business.annual_leave_days = data.annual_leave_days
     if data.emails_enabled is not None:
         business.emails_enabled = data.emails_enabled
+    if data.two_person_payroll is not None:
+        business.two_person_payroll = data.two_person_payroll
+    if data.confirm_payment_changes is not None:
+        business.confirm_payment_changes = data.confirm_payment_changes
     if data.hr_email is not None:
         address = data.hr_email.strip()
         if address:
