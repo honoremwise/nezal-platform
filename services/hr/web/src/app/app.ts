@@ -62,6 +62,9 @@ import { Session } from './core/session';
         <a routerLink="/payroll" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></svg></span>{{ i18n.t('nav.payroll') }}
         </a>
+        <a routerLink="/overtime" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"/></svg></span>{{ i18n.t('nav.overtime') }}
+        </a>
         <a routerLink="/surveys" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>{{ i18n.t('nav.surveys') }}
         </a>

@@ -361,3 +361,4 @@ tr.current td { font-weight: 600; }
   .hbar { grid-template-columns: 1fr 70px; }
   .hbar .track { grid-column: 1 / -1; grid-row: 2; }
 }
+table.payroll input.hours { width: 70px; margin-top: 4px; }

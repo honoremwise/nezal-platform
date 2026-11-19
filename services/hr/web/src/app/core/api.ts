@@ -16,12 +16,13 @@ export interface Settings { name: string; work_days: number[]; annual_leave_days
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
 export interface Contract {
   id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
-  probation_end: string | null; gross_salary: number; hours_per_week: number; note: string | null; user_name: string;
-  current: boolean;
+  probation_end: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
+  note: string | null; user_name: string; current: boolean;
 }
+export type PayBasis = 'salary' | 'hourly';
 export interface ContractInput {
   kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null; probation_end: string | null;
-  gross_salary: number; hours_per_week: number; note: string | null;
+  pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number; note: string | null;
 }
 
 export interface EmployeeRow {
@@ -30,18 +31,24 @@ export interface EmployeeRow {
   job_title: string | null; manager_id: string | null; manager: string | null;
   hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null;
   contract_kind?: ContractKind | null; contract_end?: string | null;
+  pay_group_id: string | null; pay_group: string | null; country: Country; currency: string; decimals: number;
 }
 export interface Employee extends EmployeeRow {
   date_of_birth: string | null; national_id: string | null; rssb_number: string | null; tin: string | null;
   address: string | null; emergency_name: string | null; emergency_phone: string | null; bank_name: string | null;
   bank_account: string | null; momo_number: string | null; note?: string | null; contract: Contract | null;
+  overtime_eligible: boolean; w4_filing_status: W4Status | null; w4_step2: boolean; w4_credits: number;
+  w4_other_income: number; w4_deductions: number; w4_extra: number;
 }
+export type W4Status = 'single' | 'married' | 'head';
 export interface EmployeeInput {
   first_name: string; last_name: string; gender: 'female' | 'male' | null; date_of_birth: string | null;
   national_id: string | null; rssb_number: string | null; tin: string | null; phone: string | null; email: string | null;
   address: string | null; department_id: string | null; job_title: string | null; manager_id: string | null; hire_date: string;
   emergency_name: string | null; emergency_phone: string | null; bank_name: string | null; bank_account: string | null;
-  momo_number: string | null; note: string | null;
+  momo_number: string | null; note: string | null; pay_group_id: string | null; overtime_eligible: boolean;
+  w4_filing_status: W4Status | null; w4_step2: boolean; w4_credits: number; w4_other_income: number; w4_deductions: number;
+  w4_extra: number;
 }
 
 export interface LeaveType { id: string; name: string; days_per_year: number | null; is_annual: boolean; paid: boolean; is_active: boolean }
@@ -68,6 +75,7 @@ export interface Month { month: string; working_days: number; rows: MonthRow[] }
 export interface Dashboard {
   today: string; holiday: string | null; headcount: number; hired_this_month: number; left_this_month: number;
   by_department: { department: string | null; employees: number }[]; monthly_payroll: number;
+  payroll_by_currency: { currency: string; decimals: number; amount: number }[];
   without_contract: { id: string; name: string }[]; pending_leave: number;
   on_leave_today: { id: string; name: string; leave_type: string }[];
   contracts_ending: { employee_id: string; name: string; end_date: string; kind: ContractKind }[];
@@ -144,26 +152,62 @@ export interface SurveyResults {
 }
 export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
 
+export interface PayLine { code: string; kind: 'earning' | 'tax' | 'deduction' | 'employer'; amount: number; rate?: string; base?: number }
 export interface Payslip {
-  id: string; run_id: string; month: string; status: 'draft' | 'approved' | 'paid'; employee_id: string; employee: string;
+  id: string; run_id: string; month: string; period_start: string; period_end: string; status: 'draft' | 'approved' | 'paid';
+  country: Country; currency: string; decimals: number; pay_group: string; employee_id: string; employee: string;
   code: string; job_title: string | null; days_paid: number; days_in_month: number; contract_salary: number;
+  pay_basis: PayBasis; hourly_rate: number; regular_hours: number; overtime_hours: number; overtime_pay: number;
   basic: number; transport: number; housing: number; other_allowances: number; gross: number; paye: number;
   pension_ee: number; pension_er: number; maternity_ee: number; maternity_er: number; hazards_er: number; cbhi: number;
-  other_deductions: number; deduction_note: string | null; net: number; employer_cost: number; rates: Record<string, string>;
+  taxes_ee: number; taxes_er: number; other_deductions: number; deduction_note: string | null; net: number; employer_cost: number;
+  lines: PayLine[]; rates: Record<string, unknown>;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
-export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'gross' | 'paye' | 'pension_ee' | 'pension_er' |
-  'maternity_ee' | 'maternity_er' | 'hazards_er' | 'cbhi' | 'other_deductions' | 'net' | 'employer_cost', number>;
+export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'overtime_pay' | 'gross' | 'paye' | 'pension_ee' |
+  'pension_er' | 'maternity_ee' | 'maternity_er' | 'hazards_er' | 'cbhi' | 'other_deductions' | 'taxes_ee' | 'taxes_er' | 'net' |
+  'employer_cost', number>;
+export type Country = 'RW' | 'US';
+export type Frequency = 'monthly' | 'semimonthly' | 'biweekly' | 'weekly';
+export interface PayGroup {
+  id: string; name: string; country: Country; currency: string; decimals: number; frequency: Frequency; anchor: string | null;
+  weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
+}
+export interface PayGroupInput {
+  name: string; country: Country; frequency: Frequency; anchor: string | null; weekly_hours: number; overtime_multiplier: string;
+  is_active: boolean;
+}
 export interface PayrollRun {
-  id: string; month: string; status: 'draft' | 'approved' | 'paid'; user_name: string; approved_by: string | null;
-  approved_at: string | null; paid_at: string | null; employees: number; totals: PayTotals; slips?: Payslip[];
-  without_contract?: { id: string; name: string }[];
+  id: string; month: string; period_start: string; period_end: string; pay_group: PayGroup; status: 'draft' | 'approved' | 'paid';
+  user_name: string; approved_by: string | null; approved_at: string | null; paid_at: string | null; employees: number;
+  totals: PayTotals; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
+}
+export interface UsRules {
+  ss_rate: string; ss_wage_base: number; medicare_rate: string; addl_medicare_rate: string; addl_medicare_threshold: number;
+  futa_rate: string; futa_wage_base: number; line_1g: { married: number; other: number };
 }
 export interface PayRates {
-  starts_on: string; source: 'platform' | 'built-in' | 'given'; paye_bands: [number | null, string][];
-  pension_ee: string; pension_er: string; maternity_ee: string; maternity_er: string; hazards: string; cbhi: string;
+  country: Country; starts_on: string; source: 'platform' | 'built-in' | 'given'; paye_bands?: [number | null, string][];
+  pension_ee?: string; pension_er?: string; maternity_ee?: string; maternity_er?: string; hazards?: string; cbhi?: string;
+  rules?: UsRules;
 }
-export interface SlipInput { transport: number; housing: number; other_allowances: number; other_deductions: number; deduction_note: string | null }
+export interface SlipInput {
+  transport: number; housing: number; other_allowances: number; other_deductions: number; deduction_note: string | null;
+  regular_hours?: number | null;
+}
+export interface OvertimeRecord {
+  id: string; employee_id: string; employee: string; day: string; hours: number; compensation: 'pay' | 'time_off';
+  note: string | null; user_name: string;
+}
+export interface OvertimeMonth {
+  month: string; records: OvertimeRecord[]; totals: { employee_id: string; employee: string; pay: number; time_off: number }[];
+}
+
+/** An amount in the smallest unit of its currency (RWF, US cents), shown with its currency. */
+export function showMoney(amount: number, currency: string, decimals: number): string {
+  const value = amount / 10 ** decimals;
+  return `${value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })} ${currency}`;
+}
 
 export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
 export interface EmployeeDocument {
@@ -486,11 +530,35 @@ export class Api {
     return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });
   }
 
-  payrollRuns(): Observable<PayrollRun[]> {
-    return this.http.get<PayrollRun[]>('/api/payroll/runs');
+  payrollRuns(payGroupId?: string): Observable<PayrollRun[]> {
+    return this.http.get<PayrollRun[]>('/api/payroll/runs', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
   }
-  startPayroll(month: string): Observable<PayrollRun> {
-    return this.http.post<PayrollRun>('/api/payroll/runs', { month });
+  startPayroll(payGroupId: string, periodStart: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>('/api/payroll/runs', { pay_group_id: payGroupId, period_start: periodStart });
+  }
+  payGroups(): Observable<PayGroup[]> {
+    return this.http.get<PayGroup[]>('/api/payroll/groups');
+  }
+  createPayGroup(data: PayGroupInput): Observable<PayGroup> {
+    return this.http.post<PayGroup>('/api/payroll/groups', data);
+  }
+  savePayGroup(id: string, data: PayGroupInput): Observable<PayGroup> {
+    return this.http.put<PayGroup>(`/api/payroll/groups/${id}`, data);
+  }
+  payPeriods(groupId: string): Observable<{ start: string; end: string }[]> {
+    return this.http.get<{ start: string; end: string }[]>(`/api/payroll/groups/${groupId}/periods`);
+  }
+  overtime(month: string): Observable<OvertimeMonth> {
+    return this.http.get<OvertimeMonth>('/api/overtime', { params: { month } });
+  }
+  addOvertime(data: { employee_id: string; day: string; hours: number; compensation: 'pay' | 'time_off'; note: string | null }): Observable<OvertimeRecord> {
+    return this.http.post<OvertimeRecord>('/api/overtime', data);
+  }
+  deleteOvertime(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/overtime/${id}`);
+  }
+  myOvertime(): Observable<OvertimeRecord[]> {
+    return this.http.get<OvertimeRecord[]>('/api/me/overtime');
   }
   payrollRun(id: string): Observable<PayrollRun> {
     return this.http.get<PayrollRun>(`/api/payroll/runs/${id}`);
@@ -510,8 +578,8 @@ export class Api {
   saveSlip(id: string, data: SlipInput): Observable<Payslip> {
     return this.http.put<Payslip>(`/api/payroll/slips/${id}`, data);
   }
-  payrollRates(): Observable<PayRates> {
-    return this.http.get<PayRates>('/api/payroll/rates');
+  payrollRates(payGroupId?: string): Observable<PayRates> {
+    return this.http.get<PayRates>('/api/payroll/rates', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
   }
   myPayslips(): Observable<Payslip[]> {
     return this.http.get<Payslip[]>('/api/me/payslips');

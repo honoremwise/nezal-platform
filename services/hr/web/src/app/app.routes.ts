@@ -22,6 +22,8 @@ import { MyTeam } from './pages/team';
 import { Payroll } from './pages/payroll';
 import { PayrollRunPage } from './pages/payroll-run';
 import { PayslipPage } from './pages/payslip';
+import { PayGroups } from './pages/pay-groups';
+import { OvertimePage } from './pages/overtime';
 import { Surveys } from './pages/surveys';
 import { SurveyEdit } from './pages/survey-edit';
 import { SurveyAnswer } from './pages/survey-answer';
@@ -48,7 +50,9 @@ export const routes: Routes = [
   { path: 'assets', component: Assets, canActivate: [managersOnly] },
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'payroll', component: Payroll, canActivate: [managersOnly] },
+  { path: 'payroll/groups', component: PayGroups, canActivate: [managersOnly] },
   { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
+  { path: 'overtime', component: OvertimePage, canActivate: [managersOnly] },
   { path: 'payslips/:id', component: PayslipPage },
   { path: 'surveys', component: Surveys, canActivate: [managersOnly] },
   { path: 'surveys/:id/edit', component: SurveyEdit, canActivate: [managersOnly] },

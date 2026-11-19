@@ -101,8 +101,11 @@ def _apply_group(db: Session, person: Person, g: PayGroup, data: GroupIn) -> Non
 def list_groups(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     groups = db.scalars(select(PayGroup).where(PayGroup.org_id == person.org_id).order_by(PayGroup.created_at, PayGroup.id)).all()
     first = groups[0].id if groups else None
-    counts = dict(db.execute(select(func.coalesce(Employee.pay_group_id, first), func.count()).where(
-        Employee.org_id == person.org_id, Employee.status == "active").group_by(func.coalesce(Employee.pay_group_id, first))).all())
+    counts: dict = {}
+    for group_id, n in db.execute(select(Employee.pay_group_id, func.count()).where(
+            Employee.org_id == person.org_id, Employee.status == "active").group_by(Employee.pay_group_id)).all():
+        key = group_id or first  # no group: the first one pays them
+        counts[key] = counts.get(key, 0) + n
     return [group_out(g, int(counts.get(g.id, 0))) for g in groups]
 
 

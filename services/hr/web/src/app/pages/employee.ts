@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, problemCode, showDate } from '../core/api';
+import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
@@ -10,7 +10,7 @@ import { Growth } from './growth';
 
 function blankContract(): ContractInput {
   return { kind: 'permanent', job_title: null, start_date: isoToday(), end_date: null, probation_end: null,
-           gross_salary: 0, hours_per_week: 45, note: null };
+           pay_basis: 'salary', gross_salary: 0, hourly_rate: null, hours_per_week: 40, note: null };
 }
 
 /** One employee: details, contracts and leave. */
@@ -82,7 +82,13 @@ function blankContract(): ContractInput {
               <label [class.bad]="bad() === 'start_date'">{{ i18n.t('contract.start') }}<input name="start" type="date" [(ngModel)]="c.start_date" required></label>
               <label [class.bad]="bad() === 'end_date'">{{ i18n.t('contract.end') }}<input name="end" type="date" [(ngModel)]="c.end_date"></label>
               <label [class.bad]="bad() === 'probation_end'">{{ i18n.t('contract.probation_end') }}<input name="prob" type="date" [(ngModel)]="c.probation_end"></label>
-              <label>{{ i18n.t('contract.salary') }} (RWF)<input name="sal" type="number" min="0" step="1" [(ngModel)]="c.gross_salary" required></label>
+              <label>{{ i18n.t('contract.pay_basis') }}<select name="basis" [(ngModel)]="c.pay_basis">
+                <option value="salary">{{ i18n.t('contract.basis.salary') }}</option><option value="hourly">{{ i18n.t('contract.basis.hourly') }}</option></select></label>
+              @if (c.pay_basis === 'salary') {
+                <label>{{ i18n.t('contract.salary') }} ({{ e.currency }})<input name="sal" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required></label>
+              } @else {
+                <label [class.bad]="bad() === 'hourly_rate'">{{ i18n.t('contract.hourly_rate') }} ({{ e.currency }})<input name="rate" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required></label>
+              }
               <label>{{ i18n.t('contract.hours') }}<input name="hrs" type="number" min="1" max="84" step="1" [(ngModel)]="c.hours_per_week"></label>
               <label>{{ i18n.t('employee.note') }}<input name="note" [(ngModel)]="c.note" maxlength="500"></label>
               <div class="actions"><button type="submit" class="btn">{{ i18n.t('contract.save') }}</button></div>
@@ -100,7 +106,7 @@ function blankContract(): ContractInput {
                   <td>{{ k.job_title || '–' }}</td>
                   <td>{{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}
                     @if (k.probation_end) { <br><small class="muted">{{ i18n.t('contract.probation_until', { date: show(k.probation_end) }) }}</small> }</td>
-                  <td class="num">{{ session.money(k.gross_salary) }}</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
+                  <td class="num">@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }} }</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
                 </tr>
               } @empty { <tr><td colspan="6" class="muted">{{ i18n.t('employees.no_contract') }}</td></tr> }
             </tbody>
@@ -223,6 +229,7 @@ export class EmployeePage implements OnInit {
   readonly bad = signal<string | undefined>(undefined);
   readonly show = showDate;
   c: ContractInput = blankContract();
+  amount = 0;  // in the pay group's currency, as typed
   leftOn = isoToday();
   leftReason = '';
 
@@ -308,14 +315,21 @@ export class EmployeePage implements OnInit {
     this.editing.set(false);
   }
 
+  money(amount: number, e: Employee): string {
+    return showMoney(amount, e.currency, e.decimals);
+  }
+
   addContract(e: Employee): void {
     const data: ContractInput = { ...this.c, job_title: this.c.job_title?.trim() || null, end_date: this.c.end_date || null,
-      probation_end: this.c.probation_end || null, gross_salary: Math.round(Number(this.c.gross_salary) || 0),
+      probation_end: this.c.probation_end || null,
+      gross_salary: this.c.pay_basis === 'salary' ? Math.round((Number(this.amount) || 0) * 10 ** e.decimals) : 0,
+      hourly_rate: this.c.pay_basis === 'hourly' ? Math.round((Number(this.amount) || 0) * 10 ** e.decimals) || null : null,
       hours_per_week: Math.round(Number(this.c.hours_per_week) || 45), note: this.c.note?.trim() || null };
     this.api.addContract(e.id, data).subscribe({
       next: () => {
         this.ok();
         this.c = blankContract();
+        this.amount = 0;
         this.api.contracts(e.id).subscribe((rows) => this.contracts.set(rows));
         this.api.employee(e.id).subscribe((x) => this.e.set(x));
       },

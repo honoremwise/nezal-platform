@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Announcement, Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Payslip, Survey, Task, showDate } from '../core/api';
+import { Announcement, Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Payslip, Survey, Task, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeaveForm } from './leave-form';
@@ -38,7 +38,8 @@ import { Growth } from './growth';
           <div class="kpis">
             <a class="kpi" routerLink="/employees"><strong>{{ d.headcount }}</strong><span>{{ i18n.t('home.headcount') }}</span>
               @if (d.hired_this_month || d.left_this_month) { <small class="muted">+{{ d.hired_this_month }} / −{{ d.left_this_month }} {{ i18n.t('home.this_month') }}</small> }</a>
-            <div class="kpi"><strong>{{ session.money(d.monthly_payroll) }}</strong><span>{{ i18n.t('home.payroll') }}</span></div>
+            <a class="kpi" routerLink="/payroll">@for (p of d.payroll_by_currency; track p.currency) { <strong>{{ money(p.amount, p.currency, p.decimals) }}</strong> }
+              @empty { <strong>0</strong> }<span>{{ i18n.t('home.payroll') }}</span></a>
             <a class="kpi" routerLink="/leave"><strong>{{ d.pending_leave }}</strong><span>{{ i18n.t('home.pending_leave') }}</span></a>
             @if (d.open_tasks) { <a class="kpi" routerLink="/tasks"><strong [class.minus]="d.overdue_tasks > 0">{{ d.open_tasks }}</strong>
               <span>{{ i18n.t('home.open_tasks') }}</span>@if (d.overdue_tasks) { <small class="minus">{{ i18n.t('home.overdue', { n: d.overdue_tasks }) }}</small> }</a> }
@@ -136,7 +137,7 @@ import { Growth } from './growth';
                 <ul class="list">
                   @for (p of myPay(); track p.id) {
                     <li><a class="grow" [routerLink]="['/payslips', p.id]">{{ i18n.t('payslip.for_month', { month: p.month }) }}</a>
-                      <strong>{{ session.money(p.net) }}</strong></li>
+                      <strong>{{ money(p.net, p.currency, p.decimals) }}</strong></li>
                   }
                 </ul>
               </section>
@@ -181,6 +182,7 @@ export class Home implements OnInit {
   readonly myDocs = signal<EmployeeDocument[]>([]);
   readonly myPay = signal<Payslip[]>([]);
   readonly show = showDate;
+  readonly money = showMoney;
   readonly news = signal<Announcement[]>([]);
   readonly surveys = signal<Survey[]>([]);
 
