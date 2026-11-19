@@ -1546,7 +1546,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "employee.no_contract_yet": "No contract yet, so no position or salary.",
     "employee.add_contract": "Add a contract",
     "positions.pay": "Pay",
-    "scale.level_n": "Level {level}"
+    "scale.level_n": "Level {level}",
+    "employee.tab.history": "History"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -3084,7 +3085,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "employee.no_contract_yet": "Nta masezerano arashyirwaho, bityo nta mwanya cyangwa umushahara.",
     "employee.add_contract": "Ongeraho amasezerano",
     "positions.pay": "Umushahara",
-    "scale.level_n": "Urwego {level}"
+    "scale.level_n": "Urwego {level}",
+    "employee.tab.history": "Amateka"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4622,7 +4624,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "employee.no_contract_yet": "Pas encore de contrat, donc ni poste ni salaire.",
     "employee.add_contract": "Ajouter un contrat",
     "positions.pay": "Salaire",
-    "scale.level_n": "Niveau {level}"
+    "scale.level_n": "Niveau {level}",
+    "employee.tab.history": "Historique"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -6160,6 +6163,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "employee.no_contract_yet": "Bado hakuna mkataba, kwa hiyo hakuna nafasi wala mshahara.",
     "employee.add_contract": "Ongeza mkataba",
     "positions.pay": "Malipo",
-    "scale.level_n": "Ngazi {level}"
+    "scale.level_n": "Ngazi {level}",
+    "employee.tab.history": "Historia"
   },
 };
