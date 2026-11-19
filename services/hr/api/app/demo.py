@@ -44,6 +44,11 @@ DEMO = [
      [("owner", "Theogene Bizimana"), ("shop-manager", "Christine Uwera"), ("cashier", "David Manzi"),
       ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")],
      [("Bosco Ntawukuriryayo", "Storekeeper", 280_000), ("Vestine Uwizeyimana", "Cashier", 250_000)]),
+    ("sawa-city", "Sawa City",
+     [("owner", "Celestin Kayitare"), ("shop-manager", "Jeannette Uwamahoro"), ("cashier", "Fabrice Iradukunda"),
+      ("hr-manager", "Esperance Mukandoli"), ("employee", "Gilbert Nsabimana"), ("sysadmin", "Yves Munyaneza")],
+     [("Nadine Mutoni", "Cashier", 250_000), ("Thierry Habineza", "Cashier", 250_000), ("Jean Damascene Hakizimana", "Butcher", 300_000),
+      ("Liliane Uwera", "Baker", 280_000), ("Moses Nkundabanyanga", "Storekeeper", 280_000), ("Ange Iradukunda", "Delivery rider", 200_000)]),
 ]
 
 
