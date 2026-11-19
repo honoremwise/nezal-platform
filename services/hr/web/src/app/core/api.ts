@@ -139,6 +139,10 @@ export interface PayrollRun {
   approved_at: string | null; paid_at: string | null; employees: number; totals: PayTotals; slips?: Payslip[];
   without_contract?: { id: string; name: string }[];
 }
+export interface PayRates {
+  starts_on: string; source: 'platform' | 'built-in' | 'given'; paye_bands: [number | null, string][];
+  pension_ee: string; pension_er: string; maternity_ee: string; maternity_er: string; hazards: string; cbhi: string;
+}
 export interface SlipInput { transport: number; housing: number; other_allowances: number; other_deductions: number; deduction_note: string | null }
 
 export type DocumentKind = 'contract' | 'id' | 'certificate' | 'cv' | 'other';
@@ -467,6 +471,9 @@ export class Api {
   }
   saveSlip(id: string, data: SlipInput): Observable<Payslip> {
     return this.http.put<Payslip>(`/api/payroll/slips/${id}`, data);
+  }
+  payrollRates(): Observable<PayRates> {
+    return this.http.get<PayRates>('/api/payroll/rates');
   }
   myPayslips(): Observable<Payslip[]> {
     return this.http.get<Payslip[]>('/api/me/payslips');

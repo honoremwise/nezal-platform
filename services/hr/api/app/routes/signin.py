@@ -78,23 +78,27 @@ def add_starter_checklists(db, org_id) -> None:
         db.add(checklist)
 
 
-def remember_business(person: auth.Person) -> None:
+def ensure_business(org_id, slug: str, name: str) -> None:
     """Keep this product's copy of the business up to date; give a new business its leave types."""
-    with tenant_session(person.org_id) as db:
-        business = db.get(Business, person.org_id)
+    with tenant_session(org_id) as db:
+        business = db.get(Business, org_id)
         if business is None:
-            db.add(Business(id=person.org_id, slug=person.org_slug, name=person.org_name))
+            db.add(Business(id=org_id, slug=slug, name=name))
             db.flush()
         else:
-            business.slug, business.name = person.org_slug, person.org_name
-        if db.scalar(select(LeaveType.id).where(LeaveType.org_id == person.org_id).limit(1)) is None:
-            for name, annual, paid in DEFAULT_LEAVE:
-                db.add(LeaveType(org_id=person.org_id, name=name, is_annual=annual, paid=paid, is_active=True))
-        business = db.get(Business, person.org_id)
+            business.slug, business.name = slug, name
+        if db.scalar(select(LeaveType.id).where(LeaveType.org_id == org_id).limit(1)) is None:
+            for leave_name, annual, paid in DEFAULT_LEAVE:
+                db.add(LeaveType(org_id=org_id, name=leave_name, is_annual=annual, paid=paid, is_active=True))
+        business = db.get(Business, org_id)
         if not business.checklists_added:
-            add_starter_checklists(db, person.org_id)
+            add_starter_checklists(db, org_id)
             business.checklists_added = True
         db.commit()
+
+
+def remember_business(person: auth.Person) -> None:
+    ensure_business(person.org_id, person.org_slug, person.org_name)
 
 
 @router.get("/callback")

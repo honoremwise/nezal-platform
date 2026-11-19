@@ -108,6 +108,12 @@ def _draft(run: PayrollRun) -> None:
         raise problem(409, "payroll_approved")
 
 
+@router.get("/payroll/rates")
+def current_rates(month: str | None = None, person: Person = Depends(manager)):
+    """The rates a payroll for this month (default: this month) would use, and where they come from."""
+    return rates_for(parse_month(month) if month else today().replace(day=1))
+
+
 class RunIn(BaseModel):
     month: str = Field(pattern=r"^\d{4}-\d{2}$")
 

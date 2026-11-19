@@ -2,13 +2,23 @@
 
 from datetime import date, timedelta
 
-from app.payroll import paye, rates_for, work_out
+import pytest
+
+from app import payroll
+from app.payroll import BUILT_IN, paye, rates_for, work_out
 from app.routes.api import today
 
 from .conftest import client_for
 from .test_hr import hire
 
-RATES_2026 = rates_for(date(2026, 11, 1))
+RATES_2026 = rates_for(date(2026, 11, 1), BUILT_IN)
+
+
+@pytest.fixture(autouse=True)
+def no_cached_rates():
+    payroll._cache.update(sets=None, at=0.0)
+    yield
+    payroll._cache.update(sets=None, at=0.0)
 
 
 def test_paye_bands():
@@ -27,7 +37,32 @@ def test_a_regular_salary_and_the_transport_allowance():
         114_000, 30_000, 30_000, 1_500, 10_000, 1_773, 352_727, 541_500)
     t = work_out(500_000, 50_000, 0, 0, 0, RATES_2026)
     assert t.gross == 550_000 and t.maternity_ee == 1_500  # maternity leaves the transport allowance out
-    assert rates_for(date(2027, 1, 1))["pension_ee"] == "0.07" and rates_for(date(2026, 12, 1))["pension_ee"] == "0.06"
+    assert rates_for(date(2027, 1, 1), BUILT_IN)["pension_ee"] == "0.07"
+    assert rates_for(date(2026, 12, 1), BUILT_IN)["pension_ee"] == "0.06"
+
+
+def test_rates_come_from_the_platform_and_fall_back_when_it_is_down(kasha, monkeypatch):
+    assert payroll.rate_sets()[1] == "built-in"  # nothing answers in the tests
+    payroll._cache.update(sets=None, at=0.0)
+    platform = [{**BUILT_IN[0], "pension_ee": "0.05", "paye_bands": [[100_000, "0"], [None, "0.25"]]}]
+    monkeypatch.setattr(payroll, "_fetch", lambda: platform)
+    rates = rates_for(date(2026, 11, 1))
+    assert rates["source"] == "platform" and rates["pension_ee"] == "0.05"
+    assert paye(300_000, rates["paye_bands"]) == 50_000
+    c = client_for(kasha)
+    assert c.get("/api/payroll/rates").json()["pension_ee"] == "0.05"
+    eric = hire(c)
+    c.post(f"/api/employees/{eric['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15",
+                                                           "gross_salary": 300_000})
+    run = c.post("/api/payroll/runs", json={"month": months_back(1).strftime("%Y-%m")}).json()
+    slip = run["slips"][0]
+    assert (slip["paye"], slip["pension_ee"], slip["rates"]["source"]) == (50_000, 15_000, "platform")
+
+    def down():
+        raise payroll.httpx.ConnectError("down")
+    monkeypatch.setattr(payroll, "_fetch", down)
+    payroll._cache["at"] = -1e9  # time to ask again: the last good answer is kept
+    assert payroll.rate_sets() == (platform, "platform")
 
 
 def months_back(n: int) -> date:
@@ -98,3 +133,29 @@ def test_a_month_from_draft_to_paid(kasha, simba):
     assert c.post(f"/api/payroll/runs/{run['id']}/paid").json()["status"] == "paid"
     assert c.delete(f"/api/payroll/runs/{first.json()['id']}").status_code == 204
     assert [r["month"] for r in c.get("/api/payroll/runs").json()] == [one.strftime("%Y-%m")]
+
+
+def test_demo_staff_seed():
+    from app import demo
+    from app.db import tenant_session
+    from app.models import Employee
+
+    added = dict(demo.seed())
+    assert added["Simba Market"] == 8 and dict(demo.seed())["Simba Market"] == 0  # once only
+    org = demo.org_id("simba-market")
+    with tenant_session(org) as db:
+        people = {e.email: e for e in db.query(Employee).filter(Employee.org_id == org)}
+    cashier = people["cashier@simba-market.demo.rw"]
+    assert cashier.manager_id == people["shop-manager@simba-market.demo.rw"].id
+    hr = client_for(demo_business("simba-market", "Simba Market"), role="member", email="employee@simba-market.demo.rw")
+    assert hr.get("/api/me/employee").json()["job_title"] == "Officer"
+
+
+def demo_business(slug, name):
+    from app import demo
+
+    from .conftest import Business
+
+    b = Business(slug, name)
+    b.id = demo.org_id(slug)
+    return b

@@ -8,38 +8,74 @@ Sources (checked November 2026):
 - Maternity 0.3% + 0.3%, occupational hazards 2% (employer), CBHI 0.5% of net pay (employee):
   PwC Worldwide Tax Summaries, Rwanda, Other taxes, and its sample calculation.
 
-Rates can change by law. Each payslip keeps the rates it was worked out with, so a closed month
-never changes; add a new line to RATES when the law changes.
+Rates change by law, so Nezal super admins keep them in the account service (Admin > Payroll rates)
+and this service reads them from there. Each payslip keeps the rates it was worked out with, so a
+closed month never changes.
 """
 
+import time
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-# (monthly taxable pay up to, rate). The last band has no upper limit.
-PAYE_BANDS: list[tuple[int | None, Decimal]] = [
-    (60_000, Decimal("0")),
-    (100_000, Decimal("0.10")),
-    (200_000, Decimal("0.20")),
-    (None, Decimal("0.30")),
+import httpx
+
+from .config import get_settings
+
+# Used only when Nezal's account service cannot be reached and has never answered since start-up.
+# The rates themselves are set by Nezal super admins (Account > Admin > Payroll rates).
+BUILT_IN_BANDS = [[60_000, "0"], [100_000, "0.10"], [200_000, "0.20"], [None, "0.30"]]
+BUILT_IN: list[dict] = [
+    {"starts_on": f"{year}-01-01", "paye_bands": BUILT_IN_BANDS, "pension_ee": p, "pension_er": p,
+     "maternity_ee": "0.003", "maternity_er": "0.003", "hazards": "0.02", "cbhi": "0.005"}
+    for year, p in ((2025, "0.06"), (2027, "0.07"), (2028, "0.08"), (2029, "0.09"), (2030, "0.10"))
 ]
-
-# From this date: pension (employee, employer), maternity (each side), occupational hazards (employer), CBHI (employee).
-RATES: list[tuple[date, dict[str, str]]] = [
-    (date(2025, 1, 1), {"pension_ee": "0.06", "pension_er": "0.06", "maternity": "0.003", "hazards": "0.02", "cbhi": "0.005"}),
-    (date(2027, 1, 1), {"pension_ee": "0.07", "pension_er": "0.07", "maternity": "0.003", "hazards": "0.02", "cbhi": "0.005"}),
-    (date(2028, 1, 1), {"pension_ee": "0.08", "pension_er": "0.08", "maternity": "0.003", "hazards": "0.02", "cbhi": "0.005"}),
-    (date(2029, 1, 1), {"pension_ee": "0.09", "pension_er": "0.09", "maternity": "0.003", "hazards": "0.02", "cbhi": "0.005"}),
-    (date(2030, 1, 1), {"pension_ee": "0.10", "pension_er": "0.10", "maternity": "0.003", "hazards": "0.02", "cbhi": "0.005"}),
-]
+RATE_KEYS = ("pension_ee", "pension_er", "maternity_ee", "maternity_er", "hazards", "cbhi")
+CACHE_SECONDS = 300
+_cache: dict = {"sets": None, "at": 0.0}
 
 
-def rates_for(month: date) -> dict[str, str]:
-    chosen = RATES[0][1]
-    for start, rates in RATES:
-        if month >= start:
-            chosen = rates
-    return dict(chosen)
+def _fetch() -> list[dict]:
+    settings = get_settings()
+    answer = httpx.get(f"{settings.identity_internal_url}/api/payroll-rates", params={"country": "RW"}, timeout=3)
+    answer.raise_for_status()
+    sets = answer.json()["sets"]
+    for s in sets:  # refuse anything malformed rather than paying people with it
+        date.fromisoformat(s["starts_on"])
+        for key in RATE_KEYS:
+            Decimal(s[key])
+        assert s["paye_bands"] and s["paye_bands"][-1][0] is None
+    if not sets:
+        raise ValueError("no payroll rates")
+    return sets
+
+
+def rate_sets() -> tuple[list[dict], str]:
+    """The rate sets and where they came from: 'platform' or 'built-in'."""
+    now = time.monotonic()
+    if _cache["sets"] is None or now - _cache["at"] > CACHE_SECONDS:
+        try:
+            _cache["sets"], _cache["at"] = _fetch(), now
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, AssertionError, InvalidOperation):
+            _cache["at"] = now  # try again later; keep the last good answer meanwhile
+    if _cache["sets"] is None:
+        return BUILT_IN, "built-in"
+    return _cache["sets"], "platform"
+
+
+def rates_for(month: date, sets: list[dict] | None = None) -> dict:
+    source = "given"
+    if sets is None:
+        sets, source = rate_sets()
+    ordered = sorted(sets, key=lambda s: s["starts_on"])
+    chosen = ordered[0]
+    for s in ordered:
+        if date.fromisoformat(s["starts_on"]) <= month:
+            chosen = s
+    rates = {key: str(chosen[key]) for key in RATE_KEYS}
+    rates["paye_bands"] = [[upper, str(rate)] for upper, rate in chosen["paye_bands"]]
+    rates["starts_on"], rates["source"] = chosen["starts_on"], source
+    return rates
 
 
 def rwf(amount: Decimal) -> int:
@@ -47,12 +83,12 @@ def rwf(amount: Decimal) -> int:
     return int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def paye(taxable: int) -> int:
+def paye(taxable: int, bands: list | None = None) -> int:
     tax, lower = Decimal(0), 0
-    for upper, rate in PAYE_BANDS:
+    for upper, rate in bands or BUILT_IN_BANDS:
         top = taxable if upper is None else min(taxable, upper)
         if top > lower:
-            tax += (top - lower) * rate
+            tax += (top - lower) * Decimal(str(rate))
         if upper is None or taxable <= upper:
             break
         lower = upper
@@ -78,12 +114,13 @@ class Pay:
 def work_out(basic: int, transport: int, housing: int, other_allowances: int, other_deductions: int,
              rates: dict[str, str]) -> Pay:
     """One employee's month. All cash pay is taxable; maternity leaves out the transport allowance."""
-    r = {k: Decimal(v) for k, v in rates.items()}
+    # Payslips made before rates came from the platform have one "maternity" rate for both sides.
+    r = {k: Decimal(str(rates.get(k, rates.get("maternity")))) for k in RATE_KEYS}
     gross = basic + transport + housing + other_allowances
-    tax = paye(gross)
+    tax = paye(gross, rates.get("paye_bands"))
     pension_ee, pension_er = rwf(gross * r["pension_ee"]), rwf(gross * r["pension_er"])
     maternity_base = gross - transport
-    maternity_ee = maternity_er = rwf(maternity_base * r["maternity"])
+    maternity_ee, maternity_er = rwf(maternity_base * r["maternity_ee"]), rwf(maternity_base * r["maternity_er"])
     hazards = rwf(gross * r["hazards"])
     before_cbhi = gross - tax - pension_ee - maternity_ee
     cbhi = rwf(max(before_cbhi, 0) * r["cbhi"])

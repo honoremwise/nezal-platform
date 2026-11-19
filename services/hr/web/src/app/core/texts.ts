@@ -517,7 +517,6 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "payroll.net": "Net",
     "payroll.employer_cost": "Cost to the business",
     "payroll.none": "No payroll yet. Choose a month and prepare it.",
-    "payroll.rates_note": "Rates used: PAYE 0% up to 60,000, 10% to 100,000, 20% to 200,000, 30% above (per month); pension 6% + 6%; maternity 0.3% + 0.3%; occupational hazards 2% (business); CBHI 0.5% of net pay. Each payslip keeps the rates it was made with.",
     "payroll.month_title": "Payroll {month}",
     "payroll.approved_by": "Approved by {name} on {date}.",
     "payroll.draft_hint": "Draft: add allowances and deductions, then approve. Staff see their payslip once approved.",
@@ -566,7 +565,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.payroll_approved": "This payroll is approved and can no longer change.",
     "error.payroll_empty": "Nobody to pay in this payroll.",
     "error.negative_net": "Deductions are more than the net pay.",
-    "error.approve_first": "Approve the payroll first."
+    "error.approve_first": "Approve the payroll first.",
+    "payroll.rates_title": "Rates in force (from {date})",
+    "payroll.paye_bands": "PAYE bands per month",
+    "payroll.rates_platform": "Set by the Nezal platform team and updated when the law changes. Each payslip keeps the rates it was made with.",
+    "payroll.rates_builtin": "Nezal's rate service could not be reached, so the last published rates built into Nezal HR are shown."
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -1075,7 +1078,6 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "payroll.net": "Umushahara usigaye",
     "payroll.employer_cost": "Ikiguzi ku kigo",
     "payroll.none": "Nta mishahara irategurwa. Hitamo ukwezi uyitegure.",
-    "payroll.rates_note": "Ibipimo bikoreshwa: PAYE 0% kugeza 60.000, 10% kugeza 100.000, 20% kugeza 200.000, 30% hejuru yaho (ku kwezi); pansiyo 6% + 6%; kubyara 0,3% + 0,3%; impanuka z'akazi 2% (ikigo); mituweli 0,5% by'umushahara usigaye. Buri rupapuro rugumana ibipimo rwakozwe na byo.",
     "payroll.month_title": "Imishahara {month}",
     "payroll.approved_by": "Byemejwe na {name} ku wa {date}.",
     "payroll.draft_hint": "Bitaremezwa: ongeraho uduhimbazamusyi n'ibikurwaho, hanyuma wemeze. Abakozi babona impapuro zabo nyuma yo kwemezwa.",
@@ -1124,7 +1126,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.payroll_approved": "Iyi mishahara yaremejwe, ntishobora guhinduka.",
     "error.payroll_empty": "Nta muntu wo kwishyura muri iyi mishahara.",
     "error.negative_net": "Ibikurwaho birenze umushahara usigaye.",
-    "error.approve_first": "Banza wemeze imishahara."
+    "error.approve_first": "Banza wemeze imishahara.",
+    "payroll.rates_title": "Ibipimo bikurikizwa (kuva {date})",
+    "payroll.paye_bands": "Ibyiciro bya PAYE ku kwezi",
+    "payroll.rates_platform": "Bishyirwaho n'itsinda rya Nezal kandi bivugururwa iyo itegeko rihindutse. Buri rupapuro rugumana ibipimo rwakozwe na byo.",
+    "payroll.rates_builtin": "Serivisi y'ibipimo ya Nezal ntiboneka, harakoreshwa ibipimo biheruka gutangazwa biri muri Nezal HR."
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -1633,7 +1639,6 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "payroll.net": "Net",
     "payroll.employer_cost": "Coût pour l'entreprise",
     "payroll.none": "Pas encore de paie. Choisissez un mois et préparez-la.",
-    "payroll.rates_note": "Taux appliqués : PAYE 0 % jusqu'à 60 000, 10 % jusqu'à 100 000, 20 % jusqu'à 200 000, 30 % au-delà (par mois) ; pension 6 % + 6 % ; maternité 0,3 % + 0,3 % ; risques professionnels 2 % (entreprise) ; CBHI 0,5 % du net. Chaque bulletin garde les taux avec lesquels il a été calculé.",
     "payroll.month_title": "Paie {month}",
     "payroll.approved_by": "Approuvée par {name} le {date}.",
     "payroll.draft_hint": "Brouillon : ajoutez primes et retenues, puis approuvez. Le personnel voit son bulletin une fois la paie approuvée.",
@@ -1682,7 +1687,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.payroll_approved": "Cette paie est approuvée et ne peut plus changer.",
     "error.payroll_empty": "Personne à payer dans cette paie.",
     "error.negative_net": "Les retenues dépassent le salaire net.",
-    "error.approve_first": "Approuvez d'abord la paie."
+    "error.approve_first": "Approuvez d'abord la paie.",
+    "payroll.rates_title": "Taux en vigueur (depuis le {date})",
+    "payroll.paye_bands": "Tranches PAYE par mois",
+    "payroll.rates_platform": "Fixés par l'équipe de la plateforme Nezal et mis à jour quand la loi change. Chaque bulletin garde les taux avec lesquels il a été calculé.",
+    "payroll.rates_builtin": "Le service des taux de Nezal est injoignable : les derniers taux publiés intégrés à Nezal HR sont affichés."
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -2191,7 +2200,6 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "payroll.net": "Halisi",
     "payroll.employer_cost": "Gharama kwa kampuni",
     "payroll.none": "Bado hakuna mishahara. Chagua mwezi uiandae.",
-    "payroll.rates_note": "Viwango vinavyotumika: PAYE 0% hadi 60,000, 10% hadi 100,000, 20% hadi 200,000, 30% zaidi ya hapo (kwa mwezi); pensheni 6% + 6%; uzazi 0.3% + 0.3%; ajali kazini 2% (kampuni); CBHI 0.5% ya mshahara halisi. Kila hati inahifadhi viwango ilivyotumia.",
     "payroll.month_title": "Mishahara {month}",
     "payroll.approved_by": "Imeidhinishwa na {name} tarehe {date}.",
     "payroll.draft_hint": "Rasimu: ongeza posho na makato, kisha idhinisha. Wafanyakazi wanaona hati zao baada ya kuidhinishwa.",
@@ -2240,6 +2248,10 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.payroll_approved": "Mishahara hii imeidhinishwa na haiwezi kubadilika.",
     "error.payroll_empty": "Hakuna wa kulipwa katika mishahara hii.",
     "error.negative_net": "Makato ni zaidi ya mshahara halisi.",
-    "error.approve_first": "Idhinisha mishahara kwanza."
+    "error.approve_first": "Idhinisha mishahara kwanza.",
+    "payroll.rates_title": "Viwango vinavyotumika (tangu {date})",
+    "payroll.paye_bands": "Viwango vya PAYE kwa mwezi",
+    "payroll.rates_platform": "Vimewekwa na timu ya jukwaa la Nezal na husasishwa sheria inapobadilika. Kila hati inahifadhi viwango ilivyotumia.",
+    "payroll.rates_builtin": "Huduma ya viwango ya Nezal haipatikani, kwa hiyo viwango vya mwisho vilivyochapishwa ndani ya Nezal HR vinaonyeshwa."
   },
 };
