@@ -54,3 +54,28 @@ def test_custom_fields(kasha):
     assert me.put(f"/api/employees/{eric['id']}/custom-fields", json={"values": {size["id"]: "L"}}).status_code == 200
     c.delete(f"/api/custom-fields/{size['id']}")
     assert "T-shirt size" not in {f["label"] for f in c.get(f"/api/employees/{eric['id']}/custom-fields").json()}
+
+
+def test_a_benefit_given_to_a_position(kasha):
+    c = client_for(kasha)
+    rw = c.get("/api/payroll/groups").json()[0]["id"]
+    us = c.post("/api/payroll/groups", json={"name": "USA", "country": "US", "frequency": "monthly"}).json()
+    seller = c.post("/api/positions", json={"name": "Sales agent", "pay_group_id": rw, "base_salary": 300_000}).json()
+    driver = c.post("/api/positions", json={"name": "Driver", "pay_group_id": rw, "base_salary": 250_000}).json()
+    abroad = c.post("/api/positions", json={"name": "Buyer", "pay_group_id": us["id"], "base_salary": 300_000}).json()
+    eric = hire(c, email="eric@kasha.rw")
+    aline = hire(c, "Aline", "Uwase", email="aline@kasha.rw")
+    for person, position in ((eric, seller), (aline, driver)):
+        c.post(f"/api/employees/{person['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": position["id"]})
+    bad = c.post("/api/benefits/plans", json={"name": "X", "pay_group_id": rw, "position_ids": [abroad["id"]]})
+    assert bad.json()["detail"]["code"] == "position_other_group"
+    airtime = c.post("/api/benefits/plans", json={"name": "Airtime", "pay_group_id": rw, "kind": "other", "employer_cost": 15_000,
+                                                  "position_ids": [seller["id"]], "open_to_requests": False}).json()
+    assert airtime["position_ids"] == [seller["id"]] and airtime["members"] == 1
+    rows = c.get("/api/benefits/enrollments", params={"plan_id": airtime["id"]}).json()
+    assert [(r["employee"], r["status"], r["position"]) for r in rows] == [("Eric Mugisha", "position", "Sales agent")]
+    me = client_for(kasha, role="member", email="eric@kasha.rw")
+    assert [b["plan"] for b in me.get("/api/me/benefits").json()["mine"]] == ["Airtime"]
+    run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()
+    lines = {s["employee"]: [(line.get("label"), line["kind"], line["amount"]) for line in s["lines"]] for s in run["slips"]}
+    assert ("Airtime", "employer", 15_000) in lines["Eric Mugisha"] and all(x[0] != "Airtime" for x in lines["Aline Uwase"])

@@ -1279,6 +1279,8 @@ class BenefitPlan(Base):
     pre_tax: Mapped[bool] = mapped_column(Boolean, default=False)
     deduction_type: Mapped[str] = mapped_column(String(12), default="withholding")
     open_to_requests: Mapped[bool] = mapped_column(Boolean, default=True)  # staff may ask to join
+    # Everyone whose contract is for one of these positions is in the plan, without being added one by one.
+    position_ids: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 

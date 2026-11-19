@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session
 
 from .. import notify
 from ..auth import Person, current_person, manager
-from ..models import BenefitEnrollment, BenefitPlan, CustomField, Employee, PayGroup
+from ..models import BenefitEnrollment, BenefitPlan, Contract, CustomField, Employee, PayGroup, Position
 from .api import clean, my_employee, problem, tenant_db, today, who
-from .employees import get_employee
+from .employees import current_contract, get_employee
 from .payroll import decimals, get_group
 
 router = APIRouter(prefix="/api")
@@ -44,6 +44,7 @@ class PlanIn(BaseModel):
     pre_tax: bool = False
     deduction_type: Literal["contribution", "withholding"] = "withholding"
     open_to_requests: bool = True
+    position_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)  # everyone in these positions gets it
     is_active: bool = True
 
     @field_validator("name")
@@ -61,7 +62,7 @@ def plan_out(p: BenefitPlan, members: int | None = None) -> dict:
             "decimals": decimals(g), "kind": p.kind, "provider": p.provider, "description": p.description,
             "employee_cost": p.employee_cost, "employer_cost": p.employer_cost, "dependant_cost": p.dependant_cost,
             "deduct_in_payroll": p.deduct_in_payroll, "pre_tax": p.pre_tax, "deduction_type": p.deduction_type,
-            "open_to_requests": p.open_to_requests, "is_active": p.is_active}
+            "open_to_requests": p.open_to_requests, "is_active": p.is_active, "position_ids": p.position_ids or []}
     if members is not None:
         data["members"] = members
     return data
@@ -84,6 +85,39 @@ def _apply(db: Session, person: Person, p: BenefitPlan, data: PlanIn) -> None:
     p.employee_cost, p.employer_cost, p.dependant_cost = data.employee_cost, data.employer_cost, data.dependant_cost
     p.deduct_in_payroll, p.pre_tax, p.deduction_type = data.deduct_in_payroll, data.pre_tax, data.deduction_type
     p.open_to_requests, p.is_active = data.open_to_requests, data.is_active
+    wanted = set(data.position_ids)
+    found = {pos.id: pos for pos in db.scalars(select(Position).where(Position.org_id == person.org_id, Position.id.in_(wanted)))} if wanted else {}
+    if len(found) != len(wanted):
+        raise problem(404, "not_found", "position_ids")
+    if any(pos.pay_group_id != g.id for pos in found.values()):
+        raise problem(422, "position_other_group", "position_ids")  # the plan's costs are in this pay group's currency
+    p.position_ids = [str(x) for x in data.position_ids]
+
+
+def by_position(db: Session, p: BenefitPlan, on: date) -> list[Employee]:
+    """Active people whose contract on this day is for one of the plan's positions."""
+    ids = [uuid.UUID(x) for x in p.position_ids or []]
+    if not ids:
+        return []
+    rows = db.scalars(select(Employee).join(Contract, Contract.employee_id == Employee.id).where(
+        Employee.org_id == p.org_id, Employee.status == "active", Contract.position_id.in_(ids), Contract.start_date <= on,
+        or_(Contract.end_date.is_(None), Contract.end_date >= on))).unique().all()
+    return list(rows)
+
+
+def position_row(p: BenefitPlan, e: Employee, position: str | None) -> dict:
+    """A member through their position (not a row of their own)."""
+    return {"id": f"position:{p.id}:{e.id}", "plan_id": str(p.id), "plan": p.name, "kind": p.kind, "employee_id": str(e.id),
+            "employee": e.full_name, "status": "position", "position": position, "start_date": None, "end_date": None,
+            "dependants": 0, "dependant_names": None, "note": None, "employee_monthly": p.employee_cost,
+            "employer_monthly": p.employer_cost, "currency": p.pay_group.currency, "decimals": decimals(p.pay_group),
+            "in_payroll": p.deduct_in_payroll, "user_name": ""}
+
+
+def _position_name(db: Session, e: Employee) -> str | None:
+    c = current_contract(db, e.id)
+    pos = db.get(Position, c.position_id) if c and c.position_id else None
+    return pos.name if pos else None
 
 
 def _in_plan(on: date):
@@ -97,10 +131,13 @@ def list_plans(person: Person = Depends(current_person), db: Session = Depends(t
     if not person.can_manage:
         return [plan_out(p) for p in rows if p.is_active]
     now = today()
-    counts: dict = {}
-    for pid in db.scalars(select(BenefitEnrollment.plan_id).where(BenefitEnrollment.org_id == person.org_id, _in_plan(now))):
-        counts[pid] = counts.get(pid, 0) + 1
-    return [plan_out(p, counts.get(p.id, 0)) for p in rows]
+    members: dict = {}
+    for pid, eid in db.execute(select(BenefitEnrollment.plan_id, BenefitEnrollment.employee_id).where(
+            BenefitEnrollment.org_id == person.org_id, _in_plan(now))):
+        members.setdefault(pid, set()).add(eid)
+    for p in rows:
+        members.setdefault(p.id, set()).update(e.id for e in by_position(db, p, now))
+    return [plan_out(p, len(members.get(p.id, ()))) for p in rows]
 
 
 @router.post("/benefits/plans", status_code=201)
@@ -163,7 +200,16 @@ def list_enrollments(plan_id: uuid.UUID | None = None, status: str | None = None
         query = query.where(BenefitEnrollment.plan_id == plan_id)
     if status in ("requested", "active", "ended", "declined"):
         query = query.where(BenefitEnrollment.status == status)
-    return [enrollment_out(e) for e in db.scalars(query.order_by(Employee.first_name, BenefitEnrollment.start_date.desc()))]
+    rows = [enrollment_out(e) for e in db.scalars(query.order_by(Employee.first_name, BenefitEnrollment.start_date.desc()))]
+    if status in (None, "", "active"):
+        plans = db.scalars(select(BenefitPlan).where(BenefitPlan.org_id == person.org_id, BenefitPlan.is_active.is_(True),
+                                                     *([BenefitPlan.id == plan_id] if plan_id else []))).all()
+        own = {(r["plan_id"], r["employee_id"]) for r in rows if r["status"] == "active"}
+        for p in plans:
+            for e in by_position(db, p, today()):
+                if (str(p.id), str(e.id)) not in own:
+                    rows.append(position_row(p, e, _position_name(db, e)))
+    return rows
 
 
 @router.post("/benefits/enrollments", status_code=201)
@@ -246,9 +292,17 @@ def my_benefits(person: Person = Depends(current_person), db: Session = Depends(
     rows = db.scalars(select(BenefitEnrollment).where(BenefitEnrollment.employee_id == mine.id)
                       .order_by(BenefitEnrollment.start_date.desc())).all()
     current = {r.plan_id for r in rows if r.status in ("active", "requested") and (r.end_date is None or r.end_date >= today())}
+    mine_out = [enrollment_out(r) for r in rows]
+    contract = current_contract(db, mine.id)
+    if contract is not None and contract.position_id:
+        position = db.get(Position, contract.position_id)
+        for p in db.scalars(select(BenefitPlan).where(BenefitPlan.org_id == person.org_id, BenefitPlan.is_active.is_(True))):
+            if str(contract.position_id) in (p.position_ids or []) and p.id not in current:
+                mine_out.insert(0, position_row(p, mine, position.name if position else None))
+                current.add(p.id)
     plans = db.scalars(select(BenefitPlan).where(BenefitPlan.org_id == person.org_id, BenefitPlan.is_active.is_(True),
                                                  BenefitPlan.open_to_requests.is_(True)).order_by(BenefitPlan.name)).all()
-    return {"mine": [enrollment_out(r) for r in rows], "available": [plan_out(p) for p in plans if p.id not in current]}
+    return {"mine": mine_out, "available": [plan_out(p) for p in plans if p.id not in current]}
 
 
 class RequestIn(BaseModel):
@@ -283,22 +337,29 @@ def ask_to_join(data: RequestIn, person: Person = Depends(current_person), db: S
     return enrollment_out(row)
 
 
-def payroll_items(db: Session, employee_id: uuid.UUID, group: PayGroup, start: date, end: date) -> list[dict]:
+def payroll_items(db: Session, employee_id: uuid.UUID, group: PayGroup, start: date, end: date,
+                  position_id: uuid.UUID | None = None) -> list[dict]:
     """The benefit costs payroll takes in a period (once a month): the employee's part as a deduction, the
-    employer's as an employer contribution."""
+    employer's as an employer contribution. Plans given to the person's position count too."""
     rows = db.scalars(select(BenefitEnrollment).join(BenefitPlan).where(
         BenefitEnrollment.employee_id == employee_id, BenefitEnrollment.status.in_(("active", "ended")),
         BenefitEnrollment.start_date <= end, or_(BenefitEnrollment.end_date.is_(None), BenefitEnrollment.end_date >= start),
         BenefitPlan.pay_group_id == group.id, BenefitPlan.deduct_in_payroll.is_(True))).all()
+    charged: list[tuple[str, BenefitPlan, int]] = [(str(e.id), e.plan, e.employee_monthly) for e in rows]
+    if position_id is not None:
+        have = {e.plan_id for e in rows}
+        for p in db.scalars(select(BenefitPlan).where(BenefitPlan.pay_group_id == group.id, BenefitPlan.is_active.is_(True),
+                                                      BenefitPlan.deduct_in_payroll.is_(True))):
+            if str(position_id) in (p.position_ids or []) and p.id not in have:
+                charged.append((f"position-{p.id}", p, p.employee_cost))
     out = []
-    for e in rows:
-        p = e.plan
+    for key, p, employee_part in charged:
         common = {"method": "fixed", "rate": "0", "taxable": False, "social_base": True, "applies_to": "assigned", "order": 900}
-        if e.employee_monthly:
-            out.append({**common, "id": f"benefit:{e.id}", "name": p.name, "kind": "deduction", "amount": e.employee_monthly,
+        if employee_part:
+            out.append({**common, "id": f"benefit:{key}", "name": p.name, "kind": "deduction", "amount": employee_part,
                         "pre_tax": p.pre_tax, "deduction_type": p.deduction_type})
         if p.employer_cost:
-            out.append({**common, "id": f"benefit-er:{e.id}", "name": p.name, "kind": "employer", "amount": p.employer_cost,
+            out.append({**common, "id": f"benefit-er:{key}", "name": p.name, "kind": "employer", "amount": p.employer_cost,
                         "pre_tax": False, "deduction_type": "contribution"})
     return out
 
