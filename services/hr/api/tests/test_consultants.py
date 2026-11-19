@@ -48,7 +48,8 @@ def test_consultants_are_paid_outside_payroll_with_withholding_tax(kasha):
     assert c.post(f"/api/consultant-payments/{p['id']}/approve").json()["detail"]["code"] == "approve_other_person"
     hr = client_for(kasha, role="admin", email="hr-approver@example.rw")
     ceo = client_for(kasha, role="owner", email="ceo@example.rw")
-    assert ceo.post(f"/api/consultant-payments/{p['id']}/approve").json()["detail"]["code"] == "not_your_step"
+    member = client_for(kasha, role="member", email="eric@kasha.rw")
+    assert member.post(f"/api/consultant-payments/{p['id']}/approve").status_code == 403
     back = hr.post(f"/api/consultant-payments/{p['id']}/reject", json={"note": "Wrong amount"}).json()
     assert back["sent_back"] == "Wrong amount" and back["approvals"] == []
 
