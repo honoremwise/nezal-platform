@@ -77,6 +77,7 @@ import { I18n } from '../core/i18n';
             <span class="grow"></span>
             @if (t.can_take_quiz) { <button type="button" class="btn" (click)="startQuiz(t)">{{ t.attempts ? i18n.t('my_training.retake') : i18n.t('my_training.take_quiz') }}</button> }
             @if (t.can_mark_done) { <button type="button" class="btn" (click)="done(t)">{{ i18n.t('my_training.i_finished') }}</button> }
+            @if (t.certificate_id) { <a class="btn ghost" [href]="'/api/trainings/' + t.certificate_id + '/certificate.pdf'" target="_blank" rel="noopener">{{ i18n.t('cert.download') }}</a> }
             @if (t.passed && !t.completed_on && t.sessions.length) { <span class="muted small">{{ i18n.t('my_training.passed_wait') }}</span> }
           </div>
         </section>

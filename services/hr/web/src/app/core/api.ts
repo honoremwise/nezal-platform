@@ -182,7 +182,7 @@ export interface QuizQuestion { id?: string; text: string; kind?: 'single' | 'mu
 export type EnrollmentStatus = 'assigned' | 'in_progress' | 'overdue' | 'completed';
 export interface Enrollment { id: string; employee_id: string; employee: string; department: string | null; source: 'rule' | 'manual';
   due_date: string | null; attended: boolean; completed_on: string | null; best_score: number | null; attempts: number;
-  status: EnrollmentStatus }
+  status: EnrollmentStatus; certificate_id: string | null }
 export interface Course extends CourseInput {
   id: string; questions: number; materials: number; next_session: CourseSession | null;
   people?: number; completed?: number; overdue?: number;
@@ -458,6 +458,11 @@ export class Api {
   }
   declineFeedback(id: string): Observable<unknown> {
     return this.http.post(`/api/me/feedback/${id}/decline`, {});
+  }
+  checkCertificate(id: string, code: string): Observable<{ business: string; employee: string; course: string; completed_on: string;
+                                                           expires_on: string | null; valid: boolean }> {
+    return this.http.get<{ business: string; employee: string; course: string; completed_on: string; expires_on: string | null; valid: boolean }>(
+      `/api/public/certificates/${id}/${code}`);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

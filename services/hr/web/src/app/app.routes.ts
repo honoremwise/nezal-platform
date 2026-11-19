@@ -26,6 +26,7 @@ import { MyDocumentsPage } from './pages/my-documents';
 import { CompensationPage } from './pages/compensation';
 import { FeedbackPage } from './pages/feedback';
 import { MyFeedbackPage } from './pages/my-feedback';
+import { VerifyPage } from './pages/verify';
 import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
@@ -66,6 +67,7 @@ export const routes: Routes = [
   { path: 'jobs', component: Jobs, canActivate: [managersOnly] },
   { path: 'jobs/:id', component: JobPage, canActivate: [managersOnly] },
   { path: 'careers', component: Careers },
+  { path: 'verify/:id/:code', component: VerifyPage },
   { path: 'news', component: News },
   { path: 'my-team', component: MyTeam },
   { path: 'reviews', component: Reviews, canActivate: [managersOnly] },

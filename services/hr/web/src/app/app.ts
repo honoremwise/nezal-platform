@@ -169,8 +169,8 @@ export class App implements OnInit {
     }
   }
 
-  /** The careers page is public: no sign-in, no menu. */
-  readonly isPublic = window.location.pathname.startsWith('/careers');
+  /** The careers page and certificate checks are public: no sign-in, no menu. */
+  readonly isPublic = window.location.pathname.startsWith('/careers') || window.location.pathname.startsWith('/verify/');
 
   ngOnInit(): void {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {

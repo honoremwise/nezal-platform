@@ -173,7 +173,8 @@ type Tab = 'details' | 'schedule' | 'materials' | 'quiz' | 'people';
                 <tr><td><a [routerLink]="['/employees', e.employee_id]">{{ e.employee }}</a><br><small class="muted">{{ e.department || '' }}</small></td>
                   <td>{{ show(e.due_date) }}</td>
                   <td><span class="pill" [class.off]="e.status === 'overdue'" [class.neutral]="e.status === 'assigned' || e.status === 'in_progress'">{{ i18n.t('training.status.' + e.status) }}</span>
-                    @if (e.completed_on) { <br><small class="muted">{{ show(e.completed_on) }}</small> }</td>
+                    @if (e.completed_on) { <br><small class="muted">{{ show(e.completed_on) }}</small> }
+                    @if (e.certificate_id) { <br><a class="small" [href]="'/api/trainings/' + e.certificate_id + '/certificate.pdf'" target="_blank" rel="noopener">{{ i18n.t('cert.download') }}</a> }</td>
                   @if (c.quiz.length) { <td class="num">@if (e.best_score !== null) { <strong [class.minus]="e.best_score < c.pass_mark">{{ e.best_score }}%</strong> } @else { – }
                     <br><small class="muted">{{ i18n.t('training.attempts', { n: e.attempts }) }}</small></td> }
                   @if (c.sessions.length) { <td><label class="check"><input type="checkbox" [checked]="e.attended" (change)="attend(e, $event)"><span>{{ i18n.t('training.attended') }}</span></label></td> }

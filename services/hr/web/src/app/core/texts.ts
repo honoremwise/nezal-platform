@@ -1289,7 +1289,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "myfb.nothing": "No feedback to give.",
     "myfb.about_me": "Feedback about me",
     "myfb.thanks": "Thank you, your feedback is sent.",
-    "error.feedback_closed": "This feedback is closed."
+    "error.feedback_closed": "This feedback is closed.",
+    "cert.download": "Certificate",
+    "cert.check": "Check a certificate",
+    "cert.genuine": "This certificate is genuine and valid.",
+    "cert.expired": "This certificate is genuine but expired on {date}.",
+    "cert.completed": "Completed on",
+    "cert.valid_until": "Valid until",
+    "cert.issued_by": "Issued by",
+    "cert.not_found": "No certificate matches this link. Check the code on the certificate."
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2570,7 +2578,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "myfb.nothing": "Nta bitekerezo byo gutanga.",
     "myfb.about_me": "Ibitekerezo kuri njye",
     "myfb.thanks": "Murakoze, igitekerezo cyanyu cyoherejwe.",
-    "error.feedback_closed": "Ibi bitekerezo byarafunzwe."
+    "error.feedback_closed": "Ibi bitekerezo byarafunzwe.",
+    "cert.download": "Icyemezo",
+    "cert.check": "Genzura icyemezo",
+    "cert.genuine": "Iki cyemezo ni icy'ukuri kandi kiracyafite agaciro.",
+    "cert.expired": "Iki cyemezo ni icy'ukuri ariko cyarangiye ku wa {date}.",
+    "cert.completed": "Byarangiye ku wa",
+    "cert.valid_until": "Gifite agaciro kugeza",
+    "cert.issued_by": "Cyatanzwe na",
+    "cert.not_found": "Nta cyemezo gihuye n'uyu muyoboro. Reba kode iri ku cyemezo."
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -3851,7 +3867,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "myfb.nothing": "Aucun feedback à donner.",
     "myfb.about_me": "Feedback sur moi",
     "myfb.thanks": "Merci, votre feedback est envoyé.",
-    "error.feedback_closed": "Ce feedback est fermé."
+    "error.feedback_closed": "Ce feedback est fermé.",
+    "cert.download": "Certificat",
+    "cert.check": "Vérifier un certificat",
+    "cert.genuine": "Ce certificat est authentique et valide.",
+    "cert.expired": "Ce certificat est authentique mais a expiré le {date}.",
+    "cert.completed": "Terminée le",
+    "cert.valid_until": "Valable jusqu'au",
+    "cert.issued_by": "Délivré par",
+    "cert.not_found": "Aucun certificat ne correspond à ce lien. Vérifiez le code sur le certificat."
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5132,6 +5156,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "myfb.nothing": "Hakuna maoni ya kutoa.",
     "myfb.about_me": "Maoni kuhusu mimi",
     "myfb.thanks": "Asante, maoni yako yametumwa.",
-    "error.feedback_closed": "Maoni haya yamefungwa."
+    "error.feedback_closed": "Maoni haya yamefungwa.",
+    "cert.download": "Cheti",
+    "cert.check": "Hakiki cheti",
+    "cert.genuine": "Cheti hiki ni halali na bado kinatumika.",
+    "cert.expired": "Cheti hiki ni halali lakini kiliisha {date}.",
+    "cert.completed": "Yalikamilika",
+    "cert.valid_until": "Kinatumika hadi",
+    "cert.issued_by": "Kimetolewa na",
+    "cert.not_found": "Hakuna cheti kinacholingana na kiungo hiki. Angalia msimbo kwenye cheti."
   },
 };

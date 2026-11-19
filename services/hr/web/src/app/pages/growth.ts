@@ -82,7 +82,8 @@ import { Session } from '../core/session';
       <h2>{{ i18n.t('training.title') }}</h2>
       <ul class="list">
         @for (t of trainings(); track t.id) {
-          <li><span class="grow"><strong>{{ t.course }}</strong> <small class="muted">· {{ show(t.completed_on) }}</small></span>
+          <li><span class="grow"><strong>{{ t.course }}</strong> <small class="muted">· {{ show(t.completed_on) }}</small>
+            <a class="small" [href]="'/api/trainings/' + t.id + '/certificate.pdf'" target="_blank" rel="noopener"> · {{ i18n.t('cert.download') }}</a></span>
             @if (t.expires_on) { <span [class.minus]="t.expired || t.expiring">{{ i18n.t(t.expired ? 'training.expired' : 'training.valid_until', { date: show(t.expires_on) }) }}</span> }</li>
         } @empty { <li class="muted">{{ i18n.t('training.none') }}</li> }
       </ul>
