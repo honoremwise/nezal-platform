@@ -128,3 +128,31 @@ def test_staff_see_their_pay_in_progress_history_and_deductions(kasha):
     assert (pay["currency"], pay["salary"], pay["paid_to"]) == ("RWF", 500_000, "0788000111")
     assert [(x["component"], x["amount"]) for x in pay["charges"]] == [("Loan repayment", 25_000)]
     assert me.get("/api/charges").status_code == 403
+
+
+def test_a_salary_scale_drives_positions_and_pay(kasha):
+    c = client_for(kasha)
+    groups = c.get("/api/payroll/groups").json()
+    rw = groups[0]
+    c.put(f"/api/payroll/groups/{rw['id']}", json={**rw, "index_value": 700})
+    g36 = c.post(f"/api/payroll/groups/{rw['id']}/grades", json={"level": "3.VI", "index": 2096}).json()
+    assert (g36["value"], g36["basic"]) == (700, 1_467_200)
+    assert c.post(f"/api/payroll/groups/{rw['id']}/grades", json={"level": "3.VI", "index": 1}).json()["detail"]["code"] == "name_taken"
+    special = c.post(f"/api/payroll/groups/{rw['id']}/grades", json={"level": "M", "index": 1000, "index_value": 900}).json()
+    assert special["basic"] == 900_000
+    pos = c.post("/api/positions", json={"name": "Senior Software Developer", "pay_group_id": rw["id"], "grade_id": g36["id"],
+                                         "level": "ignored", "index": 1, "index_value": 1}).json()
+    assert (pos["level"], pos["index"], pos["index_value"], pos["basic"]) == ("3.VI", 2096, 700, 1_467_200)
+    assert [x["positions"] for x in c.get(f"/api/payroll/groups/{rw['id']}/grades").json()] == [1, 0]
+
+    me = hire(c)
+    c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": pos["id"]})
+    # The index value goes up: the position, and the pay, follow.
+    c.put(f"/api/payroll/groups/{rw['id']}", json={**rw, "index_value": 750})
+    assert c.get("/api/positions").json()[0]["basic"] == 2096 * 750
+    slip = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()["slips"][0]
+    assert slip["basic"] == 2096 * 750 and (slip["level"], slip["grade_index"], slip["index_value"]) == ("3.VI", 2096, 750)
+
+    us = c.post("/api/payroll/groups", json={"name": "USA", "country": "US", "frequency": "monthly"}).json()
+    assert c.post("/api/positions", json={"name": "X", "pay_group_id": us["id"], "grade_id": g36["id"]}
+                  ).json()["detail"]["code"] == "grade_not_in_group"

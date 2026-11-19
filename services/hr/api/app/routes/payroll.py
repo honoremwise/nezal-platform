@@ -36,6 +36,7 @@ def decimals(group: PayGroup) -> int:
 def group_out(g: PayGroup, employees: int | None = None) -> dict:
     data = {"id": str(g.id), "name": g.name, "country": g.country, "currency": g.currency, "decimals": decimals(g),
             "frequency": g.frequency, "anchor": g.anchor.isoformat() if g.anchor else None, "weekly_hours": g.weekly_hours,
+            "index_value": g.index_value,
             "overtime_multiplier": g.overtime_multiplier, "is_active": g.is_active}
     if employees is not None:
         data["employees"] = employees
@@ -64,6 +65,7 @@ class GroupIn(BaseModel):
     frequency: Literal["monthly", "semimonthly", "biweekly", "weekly"] = "monthly"
     anchor: date | None = None
     weekly_hours: int = Field(default=40, ge=1, le=84)
+    index_value: int | None = Field(default=None, ge=1, le=1_000_000_000)
     overtime_multiplier: str = Field(default="1.5", max_length=6)
     is_active: bool = True
 
@@ -95,6 +97,7 @@ def _apply_group(db: Session, person: Person, g: PayGroup, data: GroupIn) -> Non
     g.name, g.country, g.currency, g.frequency = data.name, data.country, COUNTRIES[data.country]["currency"], data.frequency
     g.anchor = data.anchor if data.frequency in ("weekly", "biweekly") else None
     g.weekly_hours, g.overtime_multiplier, g.is_active = data.weekly_hours, format(multiplier.normalize(), "f"), data.is_active
+    g.index_value = data.index_value
 
 
 @router.get("/payroll/groups")
@@ -343,20 +346,22 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         s.employee_name, s.employee_code, s.job_title = e.full_name, e.code, contract.job_title or e.job_title
         pos = db.get(Position, contract.position_id) if contract.position_id else None
         s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
-        s.level, s.grade_index, s.index_value = (pos.level, pos.index, pos.index_value) if pos else (None, None, None)
+        s.level, s.grade_index, s.index_value = (pos.grade_level, pos.grade_index, pos.grade_index_value) if pos else (None, None, None)
         unit = (pos.department if pos and pos.department else None) or e.department
         s.unit = unit.name if unit else None
-        s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, contract.gross_salary, rates
+        # A position on the salary scale is paid its level's index x index value, as they are now.
+        monthly = pos.basic if pos is not None and pos.grade_id and pos.basic else contract.gross_salary
+        s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, monthly, rates
         if contract.pay_basis == "hourly":
             if new or s.pay_basis != "hourly":
                 s.regular_hours = int((Decimal(contract.hours_per_week * 100 * 52) / periods * share).quantize(Decimal(1)))
             s.pay_basis, s.hourly_rate = "hourly", contract.hourly_rate
             hourly = Decimal(contract.hourly_rate)
         else:
-            per_period = Decimal(contract.gross_salary * 12) / periods
+            per_period = Decimal(monthly * 12) / periods
             s.pay_basis, s.hourly_rate, s.regular_hours = "salary", 0, 0
             s.basic = int((per_period * share).quantize(Decimal(1)))
-            hourly = Decimal(contract.gross_salary * 12) / (52 * contract.hours_per_week)  # the basic pay of one hour
+            hourly = Decimal(monthly * 12) / (52 * contract.hours_per_week)  # the basic pay of one hour
         hours = 0
         if e.overtime_eligible:
             hours = int(db.scalar(select(func.coalesce(func.sum(Overtime.hours), 0)).where(
