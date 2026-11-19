@@ -63,22 +63,10 @@ def test_training_assets_announcements(kasha):
     assert staff.post("/api/announcements", json={"title": "x", "body": "y"}).status_code == 403
 
 
-def test_anonymous_survey_and_reports(kasha):
+def test_reports(kasha):
     c = client_for(kasha)
     for i, email in enumerate(["a@k.rw", "b@k.rw", "c@k.rw"]):
         hire(c, f"P{i}", "Person", email=email)
-    survey = c.post("/api/surveys", json={}).json()
-    assert survey["question"].startswith("How likely") and survey["responses"] == 0
-    for email, score in (("a@k.rw", 10), ("b@k.rw", 9), ("c@k.rw", 3)):
-        voter = client_for(kasha, role="member", email=email)
-        assert voter.post(f"/api/surveys/{survey['id']}/answer", json={"score": score, "comment": f"from {score}"}).status_code == 201
-    again = client_for(kasha, role="member", email="a@k.rw")
-    again_answer = again.post(f"/api/surveys/{survey['id']}/answer", json={"score": 0})
-    assert again_answer.status_code in (201, 409)  # a different signed-in id here; real people answer once
-    result = next(s for s in c.get("/api/surveys").json() if s["id"] == survey["id"])
-    assert result["responses"] >= 3 and "voter" not in str(result)
-    assert sorted(result["comments"])[:3] == ["from 10", "from 3", "from 9"]
-
     t = c.get("/api/reports/turnover", params={"year": 2024}).json()
     assert t["months"][0]["hired"] == 3 and t["months"][11]["headcount"] == 3
     csv = c.get("/api/reports/employees.csv")

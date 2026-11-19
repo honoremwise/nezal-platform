@@ -569,33 +569,42 @@ class Announcement(Base):
 
 
 class Survey(Base):
-    """An anonymous staff survey: a 0-10 score and a comment. Answers are not linked to people."""
+    """A staff survey with its own questions (satisfaction, pulse, eNPS...). Answers are anonymous.
+
+    questions: [{"id": "q1", "type": "scale|nps|yes_no|choice|multi|text", "text": "...",
+                 "options": [...], "required": true}, ...] - fixed once the survey is open.
+    """
 
     __tablename__ = "surveys"
-    __table_args__ = (CheckConstraint("status IN ('open', 'closed')", name="status_known"),)
+    __table_args__ = (CheckConstraint("status IN ('draft', 'open', 'closed')", name="status_known"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
-    question: Mapped[str] = mapped_column(String(300))
-    status: Mapped[str] = mapped_column(String(6), default="open")
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(String(1000))
+    questions: Mapped[list] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(6), default="draft")
+    # Results by department (shown only for departments with enough answers to stay anonymous).
+    by_department: Mapped[bool] = mapped_column(Boolean, default=False)
+    closes_on: Mapped[date | None] = mapped_column(Date)
+    opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class SurveyResponse(Base):
     __tablename__ = "survey_responses"
-    __table_args__ = (
-        UniqueConstraint("survey_id", "voter", name="uq_survey_responses_survey_voter"),
-        CheckConstraint("score >= 0 AND score <= 10", name="score_range"),
-    )
+    __table_args__ = (UniqueConstraint("survey_id", "voter", name="uq_survey_responses_survey_voter"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     survey_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("surveys.id", ondelete="CASCADE"), index=True)
     # A one-way code (keyed with the server secret) so a person answers once, without saying who.
     voter: Mapped[str] = mapped_column(String(64))
-    score: Mapped[int] = mapped_column(Integer)
-    comment: Mapped[str | None] = mapped_column(String(2000))
+    answers: Mapped[dict] = mapped_column(JSONB)
+    # The department's name, only when the survey asks for results by department.
+    department: Mapped[str | None] = mapped_column(String(80))
     # Only the day, not the time, so answers cannot be matched to who was online when.
     day: Mapped[date] = mapped_column(Date)
 

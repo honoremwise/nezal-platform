@@ -1,8 +1,6 @@
-"""Company assets, announcements, anonymous staff surveys and reports."""
+"""Company assets, announcements and reports."""
 
 import csv
-import hashlib
-import hmac
 import io
 import uuid
 from datetime import date, timedelta
@@ -12,11 +10,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import extract, func, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..config import get_settings
 from ..models import (
     Announcement,
     Asset,
@@ -25,8 +21,6 @@ from ..models import (
     Employee,
     LeaveRequest,
     LeaveType,
-    Survey,
-    SurveyResponse,
 )
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
@@ -186,87 +180,6 @@ def delete_announcement(announcement_id: uuid.UUID, person: Person = Depends(man
     if a is not None:
         db.delete(a)
         db.commit()
-
-
-# ---------- anonymous surveys ----------
-
-ENPS = "How likely are you to recommend working here to a friend? (0 = not at all, 10 = certainly)"
-
-
-class SurveyIn(BaseModel):
-    question: str = Field(default=ENPS, min_length=1, max_length=300)
-
-
-def _voter(person: Person, survey_id: uuid.UUID) -> str:
-    """The same for the same person and survey, impossible to turn back into who they are."""
-    key = get_settings().secret_key.encode()
-    return hmac.new(key, f"{survey_id}:{person.user_id}".encode(), hashlib.sha256).hexdigest()
-
-
-def survey_out(db: Session, s: Survey, person: Person) -> dict:
-    data = {"id": str(s.id), "question": s.question, "status": s.status, "created_at": s.created_at.isoformat(),
-            "answered": db.scalar(select(SurveyResponse.id).where(SurveyResponse.survey_id == s.id,
-                                                                  SurveyResponse.voter == _voter(person, s.id))) is not None}
-    if person.can_manage:
-        scores = db.scalars(select(SurveyResponse.score).where(SurveyResponse.survey_id == s.id)).all()
-        n = len(scores)
-        data["responses"] = n
-        # Results only from 3 answers, so nobody's answer can be worked out.
-        if n >= 3:
-            promoters, detractors = sum(1 for x in scores if x >= 9), sum(1 for x in scores if x <= 6)
-            data["score"] = round(100 * (promoters - detractors) / n)
-            data["average"] = round(sum(scores) / n, 1)
-            data["spread"] = [scores.count(i) for i in range(11)]
-            data["comments"] = [c for c in db.scalars(select(SurveyResponse.comment).where(
-                SurveyResponse.survey_id == s.id, SurveyResponse.comment.is_not(None)).order_by(func.random()))]
-    return data
-
-
-@router.get("/surveys")
-def list_surveys(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
-    rows = db.scalars(select(Survey).where(Survey.org_id == person.org_id).order_by(Survey.created_at.desc()).limit(20))
-    return [survey_out(db, s, person) for s in rows if person.can_manage or s.status == "open"]
-
-
-@router.post("/surveys", status_code=201)
-def start_survey(data: SurveyIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    s = Survey(org_id=person.org_id, question=data.question.strip(), status="open", user_name=who(person))
-    db.add(s)
-    db.commit()
-    return survey_out(db, s, person)
-
-
-@router.post("/surveys/{survey_id}/close")
-def close_survey(survey_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    s = db.scalar(select(Survey).where(Survey.id == survey_id, Survey.org_id == person.org_id))
-    if s is None:
-        raise problem(404, "not_found")
-    s.status = "closed"
-    db.commit()
-    return survey_out(db, s, person)
-
-
-class AnswerIn(BaseModel):
-    score: int = Field(ge=0, le=10)
-    comment: str | None = Field(default=None, max_length=2000)
-
-
-@router.post("/surveys/{survey_id}/answer", status_code=201)
-def answer_survey(survey_id: uuid.UUID, data: AnswerIn, person: Person = Depends(current_person),
-                  db: Session = Depends(tenant_db)):
-    s = db.scalar(select(Survey).where(Survey.id == survey_id, Survey.org_id == person.org_id))
-    if s is None:
-        raise problem(404, "not_found")
-    if s.status != "open":
-        raise problem(409, "survey_closed")
-    db.add(SurveyResponse(org_id=person.org_id, survey_id=s.id, voter=_voter(person, s.id), score=data.score,
-                          comment=clean(data.comment), day=today()))
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise problem(409, "already_answered")
-    return {"ok": True}
 
 
 # ---------- reports ----------
