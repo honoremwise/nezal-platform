@@ -396,3 +396,31 @@ def on_leave(db: Session, person: Person, day: date) -> dict[uuid.UUID, str]:
                       .where(LeaveRequest.org_id == person.org_id, LeaveRequest.status == "approved",
                              LeaveRequest.start_date <= day, LeaveRequest.end_date >= day))
     return dict(rows.all())
+
+
+@router.get("/leave/calendar")
+def whos_out(start: date, end: date, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Who is away between two days (at most 3 months), and the public holidays. Everyone sees who is out;
+    the kind of leave is shown to HR and to the person themselves (sick leave is nobody else's business).
+    HR also sees requests still waiting for a decision."""
+    if end < start or (end - start).days > 93:
+        raise problem(422, "dates_in_order", "end")
+    mine = my_employee(db, person)
+    statuses = ("approved", "pending") if person.can_manage else ("approved",)
+    rows = db.scalars(select(LeaveRequest).join(Employee, LeaveRequest.employee_id == Employee.id).where(
+        LeaveRequest.org_id == person.org_id, LeaveRequest.status.in_(statuses), Employee.status == "active",
+        LeaveRequest.start_date <= end, LeaveRequest.end_date >= start)
+        .order_by(LeaveRequest.start_date, Employee.first_name)).all()
+    away = []
+    for r in rows:
+        e = r.employee
+        shown = person.can_manage or (mine is not None and mine.id == e.id)
+        away.append({"id": str(r.id), "employee_id": str(e.id), "employee": e.full_name,
+                     "department": e.department.name if e.department else None,
+                     "start_date": r.start_date.isoformat(), "end_date": r.end_date.isoformat(), "days": r.days,
+                     "leave_type": r.leave_type.name if shown else None, "status": r.status})
+    holidays = db.scalars(select(Holiday).where(Holiday.org_id == person.org_id, Holiday.day >= start, Holiday.day <= end)
+                          .order_by(Holiday.day)).all()
+    business = db.get(Business, person.org_id)
+    return {"away": away, "holidays": [{"day": h.day.isoformat(), "name": h.name} for h in holidays],
+            "work_days": sorted(business.working_days)}

@@ -19,6 +19,8 @@ import { CoursePage } from './pages/course';
 import { MyTrainingPage } from './pages/my-training';
 import { GoalsPage } from './pages/goals';
 import { GoalPage } from './pages/goal';
+import { OrgChartPage } from './pages/org-chart';
+import { WhosOutPage } from './pages/whos-out';
 import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
@@ -46,6 +48,8 @@ export const routes: Routes = [
   { path: 'attendance', component: AttendancePage, canActivate: [managersOnly] },
   { path: 'settings', component: SettingsPage, canActivate: [managersOnly] },
   { path: 'people', component: People },
+  { path: 'org-chart', component: OrgChartPage },
+  { path: 'whos-out', component: WhosOutPage },
   { path: 'tasks', component: Tasks, canActivate: [managersOnly] },
   { path: 'checklists', component: Checklists, canActivate: [managersOnly] },
   { path: 'jobs', component: Jobs, canActivate: [managersOnly] },

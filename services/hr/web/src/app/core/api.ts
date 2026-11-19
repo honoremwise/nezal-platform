@@ -12,7 +12,11 @@ export interface Me {
 }
 
 export interface Department { id: string; name: string; is_active: boolean; employees: number }
-export interface Settings { name: string; work_days: number[]; annual_leave_days: number }
+export interface Settings { name: string; work_days: number[]; annual_leave_days: number; emails_enabled: boolean; hr_email: string | null }
+export interface Away { id: string; employee_id: string; employee: string; department: string | null; start_date: string; end_date: string;
+  days: number; leave_type: string | null; status: 'approved' | 'pending' }
+export interface WhosOut { away: Away[]; holidays: { day: string; name: string }[]; work_days: number[] }
+export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
 export interface Contract {
@@ -334,8 +338,14 @@ export class Api {
   settings(): Observable<Settings> {
     return this.http.get<Settings>('/api/settings');
   }
-  saveSettings(data: { work_days: number[]; annual_leave_days: number }): Observable<Settings> {
+  saveSettings(data: { work_days: number[]; annual_leave_days: number; emails_enabled?: boolean; hr_email?: string }): Observable<Settings> {
     return this.http.put<Settings>('/api/settings', data);
+  }
+  whosOut(start: string, end: string): Observable<WhosOut> {
+    return this.http.get<WhosOut>('/api/leave/calendar', { params: { start, end } });
+  }
+  sentEmails(): Observable<SentEmail[]> {
+    return this.http.get<SentEmail[]>('/api/emails');
   }
   dashboard(): Observable<Dashboard> {
     return this.http.get<Dashboard>('/api/dashboard');

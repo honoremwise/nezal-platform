@@ -80,3 +80,23 @@ def test_training_reviews_goals_and_reminders_once(kasha):
     c.put("/api/settings", json={"work_days": [1, 2, 3, 4, 5], "annual_leave_days": 18, "emails_enabled": False})
     c.post("/api/courses", json={"name": "Hygiene", "audience": "everyone"})
     assert sent() == []
+
+
+def test_whos_out_calendar(kasha):
+    c = client_for(kasha)
+    hire(c, email="eric@kasha.rw")
+    me = client_for(kasha, role="member", email="eric@kasha.rw")
+    other = client_for(kasha, role="member", email="someone@kasha.rw")
+    sick = next(t for t in c.get("/api/leave/types").json() if t["name"].lower().startswith("sick"))
+    start = today() + timedelta(days=10)
+    while start.weekday() > 4:
+        start += timedelta(days=1)
+    asked = me.post("/api/leave/requests", json={"leave_type_id": sick["id"], "start_date": str(start), "end_date": str(start)})
+    window = {"start": str(start - timedelta(days=3)), "end": str(start + timedelta(days=3))}
+    assert [a["status"] for a in c.get("/api/leave/calendar", params=window).json()["away"]] == ["pending"]
+    assert other.get("/api/leave/calendar", params=window).json()["away"] == []  # not decided yet
+    c.post(f"/api/leave/requests/{asked.json()['id']}/approve", json={})
+    seen = other.get("/api/leave/calendar", params=window).json()["away"][0]
+    assert (seen["employee"], seen["leave_type"]) == ("Eric Mugisha", None)  # the kind of leave stays private
+    assert me.get("/api/leave/calendar", params=window).json()["away"][0]["leave_type"].startswith("Sick")
+    assert c.get("/api/leave/calendar", params={"start": "2026-01-01", "end": "2026-12-31"}).status_code == 422

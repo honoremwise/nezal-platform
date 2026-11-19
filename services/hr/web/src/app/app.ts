@@ -113,9 +113,11 @@ export class App implements OnInit {
     const sections: MenuSection[] = [
       { key: 'people', items: [
         { key: 'nav.employees', path: '/employees', manager: true }, { key: 'nav.departments', path: '/departments', manager: true },
-        { key: 'nav.people', path: '/people' }, { key: 'nav.my_team', path: '/my-team', leads: true }] },
+        { key: 'nav.people', path: '/people' }, { key: 'nav.org_chart', path: '/org-chart' },
+        { key: 'nav.my_team', path: '/my-team', leads: true }] },
       { key: 'time', items: [
-        { key: 'nav.leave', path: '/leave' }, { key: 'nav.attendance', path: '/attendance', manager: true },
+        { key: 'nav.leave', path: '/leave' }, { key: 'nav.whos_out', path: '/whos-out' },
+        { key: 'nav.attendance', path: '/attendance', manager: true },
         { key: 'nav.overtime', path: '/overtime', manager: true }] },
       { key: 'payroll', items: [
         { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true },
