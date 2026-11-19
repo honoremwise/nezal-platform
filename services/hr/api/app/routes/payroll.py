@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
 from ..models import Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, utcnow
-from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, items_for, rates_for, rwf, work_out, work_out_us
+from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .office import _csv
@@ -36,7 +36,6 @@ def decimals(group: PayGroup) -> int:
 def group_out(g: PayGroup, employees: int | None = None) -> dict:
     data = {"id": str(g.id), "name": g.name, "country": g.country, "currency": g.currency, "decimals": decimals(g),
             "frequency": g.frequency, "anchor": g.anchor.isoformat() if g.anchor else None, "weekly_hours": g.weekly_hours,
-            "index_value": g.index_value,
             "overtime_multiplier": g.overtime_multiplier, "is_active": g.is_active}
     if employees is not None:
         data["employees"] = employees
@@ -65,7 +64,6 @@ class GroupIn(BaseModel):
     frequency: Literal["monthly", "semimonthly", "biweekly", "weekly"] = "monthly"
     anchor: date | None = None
     weekly_hours: int = Field(default=40, ge=1, le=84)
-    index_value: int | None = Field(default=None, ge=1, le=1_000_000_000)
     overtime_multiplier: str = Field(default="1.5", max_length=6)
     is_active: bool = True
 
@@ -97,7 +95,6 @@ def _apply_group(db: Session, person: Person, g: PayGroup, data: GroupIn) -> Non
     g.name, g.country, g.currency, g.frequency = data.name, data.country, COUNTRIES[data.country]["currency"], data.frequency
     g.anchor = data.anchor if data.frequency in ("weekly", "biweekly") else None
     g.weekly_hours, g.overtime_multiplier, g.is_active = data.weekly_hours, format(multiplier.normalize(), "f"), data.is_active
-    g.index_value = data.index_value
 
 
 @router.get("/payroll/groups")
@@ -345,12 +342,14 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
             run.slips.append(s)
         s.employee_name, s.employee_code, s.job_title = e.full_name, e.code, contract.job_title or e.job_title
         pos = db.get(Position, contract.position_id) if contract.position_id else None
+        if pos is not None:
+            follow_scale(pos)
         s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
-        s.level, s.grade_index, s.index_value = (pos.grade_level, pos.grade_index, pos.grade_index_value) if pos else (None, None, None)
+        s.level, s.grade_index, s.index_value = (pos.level, pos.index, pos.index_value) if pos else (None, None, None)
         unit = (pos.department if pos and pos.department else None) or e.department
         s.unit = unit.name if unit else None
-        # A position on the salary scale is paid its level's index x index value, as they are now.
-        monthly = pos.basic if pos is not None and pos.grade_id and pos.basic else contract.gross_salary
+        # A position on a salary scale is paid its level's index x index value, as they are now.
+        monthly = pos.basic if pos is not None and pos.scale_id and pos.basic else contract.gross_salary
         s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, monthly, rates
         if contract.pay_basis == "hourly":
             if new or s.pay_basis != "hourly":

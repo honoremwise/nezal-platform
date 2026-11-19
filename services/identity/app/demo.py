@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import catalog
-from .models import Membership, Organization, Subscription, User, utcnow
+from .models import Membership, Organization, SalaryScale, ScaleLevel, Subscription, User, utcnow
 from .security import hash_password
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
@@ -101,5 +101,20 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
             member.role = role
             member.applications = ",".join(apps) if opens == "*" else opens
             rows.append((name, label, user.email, ", ".join(apps)))
+    _demo_scale(db)
     db.commit()
     return password, rows
+
+
+DEMO_SCALE = "Demo scale (not official)"
+DEMO_LEVELS = [("1", 400), ("2", 560), ("3", 760), ("4", 1000), ("5", 1300), ("6", 1700)]
+
+
+def _demo_scale(db: Session) -> None:
+    """A made-up salary scale for trying positions; the real ones are typed in by a super admin."""
+    if db.scalar(select(SalaryScale.id).where(SalaryScale.country == "RW", SalaryScale.name == DEMO_SCALE)):
+        return
+    scale = SalaryScale(country="RW", name=DEMO_SCALE, index_value=300, updated_by="demo seeder",
+                        note="Made-up numbers for local testing only.")
+    scale.levels = [ScaleLevel(level=level, index=index, position=i) for i, (level, index) in enumerate(DEMO_LEVELS)]
+    db.add(scale)

@@ -507,3 +507,43 @@ class PayrollRateSet(Base):
         return {"country": self.country, "starts_on": self.starts_on.isoformat(), "paye_bands": self.paye_bands,
                 "pension_ee": self.pension_ee, "pension_er": self.pension_er, "maternity_ee": self.maternity_ee,
                 "maternity_er": self.maternity_er, "hazards": self.hazards, "cbhi": self.cbhi, "note": self.note}
+
+
+class SalaryScale(Base):
+    """A salary scale kept by Nezal super admins (e.g. Rwanda public service): its levels with their
+    index, and the index value that turns an index into pay. HR picks a level for each position."""
+
+    __tablename__ = "salary_scales"
+    __table_args__ = (
+        UniqueConstraint("country", "name", name="uq_salary_scales_country_name"),
+        CheckConstraint("index_value > 0", name="index_value_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    country: Mapped[str] = mapped_column(String(2))
+    name: Mapped[str] = mapped_column(String(120))
+    index_value: Mapped[int] = mapped_column(Integer)  # in the country's smallest currency unit
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    note: Mapped[str | None] = mapped_column(String(300))
+    updated_by: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    levels: Mapped[list["ScaleLevel"]] = relationship(cascade="all, delete-orphan", order_by="ScaleLevel.position")
+
+    def as_dict(self) -> dict:
+        return {"id": str(self.id), "country": self.country, "name": self.name, "index_value": self.index_value,
+                "is_active": self.is_active, "levels": [{"level": lv.level, "index": lv.index} for lv in self.levels]}
+
+
+class ScaleLevel(Base):
+    __tablename__ = "scale_levels"
+    __table_args__ = (
+        UniqueConstraint("scale_id", "level", name="uq_scale_levels_scale_level"),
+        CheckConstraint("index > 0", name="index_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    scale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("salary_scales.id", ondelete="CASCADE"), index=True)
+    level: Mapped[str] = mapped_column(String(20))
+    index: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer, default=0)

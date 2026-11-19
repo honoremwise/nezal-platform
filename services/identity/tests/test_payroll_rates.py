@@ -3,7 +3,7 @@
 from sqlalchemy import select
 
 from app import demo
-from app.models import AuditLog, Membership, Organization, PayrollRateSet, User
+from app.models import AuditLog, Membership, Organization, PayrollRateSet, SalaryScale, User
 
 from .conftest import admin_signed_in, csrf_of, enter_code, make_user, sign_in
 
@@ -63,6 +63,7 @@ def test_demo_seed_is_repeatable(db):
     assert len(orgs) == 5 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
     assert sorted(orgs["simba-market"].current_applications()) == ["hr", "pos"]
     assert orgs["umuco-consulting"].current_applications() == ["hr"]
+    assert [s.name for s in db.scalars(select(SalaryScale))] == [demo.DEMO_SCALE]  # once, however often it runs
 
     def member(role, slug):
         user = db.scalar(select(User).where(User.email == demo.email(role, slug)))
@@ -110,3 +111,40 @@ def test_super_admin_keeps_us_rules(client, db):
     assert public["country"] == "US" and public["sets"][0]["rules"]["futa_wage_base"] == 7000
     assert client.get("/api/payroll-rates").json()["sets"] == []  # no Rwanda rates in this test database
     assert "United States" in client.get("/admin/payroll-rates-us").text
+
+
+def scale_form(client, **overrides):
+    data = {"csrf": csrf_of(client, "/admin/salary-scales"), "name": "Public service", "country": "RW",
+            "index_value": "700", "levels": "1.I 100\n3.VI\t2096\n\n4.II, 2500", "is_active": "on", "note": ""}
+    data.update(overrides)
+    return data
+
+
+def test_super_admin_keeps_salary_scales_and_hr_reads_them(client, db):
+    admin_signed_in(client, db)
+    saved = client.post("/admin/salary-scales", data=scale_form(client), follow_redirects=False)
+    assert saved.status_code == 303
+    scale = db.scalar(select(SalaryScale))
+    assert scale.index_value == 700 and [(lv.level, lv.index) for lv in scale.levels] == [("1.I", 100), ("3.VI", 2096), ("4.II", 2500)]
+    for change, message in [({"levels": "3.VI two"}, "Levels"), ({"levels": "1 10\n1 20"}, "Levels"),
+                            ({"index_value": "0"}, "index value"), ({"name": ""}, "name"), ({}, "already a scale")]:
+        page = client.post("/admin/salary-scales", data=scale_form(client, **change))
+        assert page.status_code == 400 and message in page.text, change
+    edited = client.post("/admin/salary-scales", data=scale_form(client, scale_id=str(scale.id), index_value="750",
+                                                                 levels="3.VI 2100\n5.I 3000"), follow_redirects=False)
+    assert edited.status_code == 303
+    us = client.post("/admin/salary-scales", data=scale_form(client, name="GS", country="US", index_value="12.50",
+                                                             levels="GS-1 100"), follow_redirects=False)
+    assert us.status_code == 303
+    public = client.get("/api/salary-scales?country=rw").json()
+    assert public["scales"] == [{"id": str(scale.id), "country": "RW", "name": "Public service", "index_value": 750,
+                                 "is_active": True, "levels": [{"level": "3.VI", "index": 2100}, {"level": "5.I", "index": 3000}]}]
+    assert client.get("/api/salary-scales?country=US").json()["scales"][0]["index_value"] == 1250
+    assert "Public service" in client.get(f"/admin/salary-scales/{scale.id}").text
+
+
+def test_only_super_admins_edit_salary_scales(client, db):
+    make_user(db)
+    sign_in(client)
+    enter_code(client)
+    assert client.get("/admin/salary-scales").status_code == 404

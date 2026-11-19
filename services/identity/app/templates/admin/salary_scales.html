@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% block title %}Salary scales{% endblock %}
+{% block main %}
+<div class="page-head"><div><h1>Salary scales</h1><p class="crumbs">Nezal platform <span>/</span> Salary scales</p></div></div>
+<p class="lead">Levels and their index, and the index value that turns an index into basic pay (index × index value). HR picks a level for each position; changing the index value here changes the pay of every position on the scale in the next payroll.</p>
+{% if notice %}<div class="alert ok" role="status">Salary scale saved.</div>{% endif %}
+<section class="panel">
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Scale</th><th>Country</th><th>Index value</th><th>Levels</th><th></th></tr></thead>
+    <tbody>
+    {% for s in scales %}
+      <tr><td><strong>{{ s.name }}</strong>{% if not s.is_active %} <span class="pill cancelled">off</span>{% endif %}</td>
+        <td>{{ countries[s.country][0] }}</td>
+        <td>{{ "{:,}".format(s.index_value) if countries[s.country][2] == 0 else "{:,.2f}".format(s.index_value / 100) }} {{ countries[s.country][1] }}</td>
+        <td>{{ s.levels|length }}{% if s.levels %} <span class="hint">({{ s.levels[0].level }} … {{ s.levels[-1].level }})</span>{% endif %}</td>
+        <td><a href="/admin/salary-scales/{{ s.id }}">Edit</a></td></tr>
+    {% else %}<tr><td colspan="5" class="hint">No salary scales yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<form method="post" action="/admin/salary-scales" class="panel form-panel">
+  <h2>{% if editing %}Edit {{ editing.name }}{% else %}Add a salary scale{% endif %}</h2>
+  {% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if editing %}<input type="hidden" name="scale_id" value="{{ editing.id }}">{% endif %}
+  <div class="grid2">
+    <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" maxlength="120" value="{{ form.name }}" placeholder="e.g. Rwanda public service" required></div>
+    <div class="field"><label for="country">Country</label><select id="country" name="country">
+      {% for code, c in countries.items() %}<option value="{{ code }}" {% if form.country == code %}selected{% endif %}>{{ c[0] }} ({{ c[1] }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="index_value">Index value (pay of one index point)</label><input id="index_value" name="index_value" type="text" inputmode="decimal" value="{{ form.index_value }}" placeholder="700" required></div>
+    <div class="field"><label for="note">Source or note</label><input id="note" name="note" type="text" maxlength="300" value="{{ form.note }}"></div>
+  </div>
+  <div class="field"><label for="levels">Levels and index, one per line</label>
+    <textarea id="levels" name="levels" rows="14" spellcheck="false" placeholder="1.I 100&#10;3.VI 2096">{{ form.levels }}</textarea>
+    <p class="hint">The level, a space, then its index. Pasting two columns from a spreadsheet works.</p></div>
+  <label class="check"><input type="checkbox" name="is_active" {% if form.is_active %}checked{% endif %}>Offered to companies</label>
+  <button type="submit" class="btn">Save salary scale</button>
+  {% if editing %}<a href="/admin/salary-scales" class="btn ghost">Cancel</a>{% endif %}
+</form>
+{% endblock %}

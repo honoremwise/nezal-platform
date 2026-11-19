@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "grades")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -738,8 +738,6 @@ class PayGroup(Base):
     # Biweekly and weekly periods are counted from this date (the start of a pay period).
     anchor: Mapped[date | None] = mapped_column(Date)
     weekly_hours: Mapped[int] = mapped_column(Integer, default=40)
-    # Salary scale: basic pay = a level's index x this value (unless the level has its own).
-    index_value: Mapped[int | None] = mapped_column(Integer)
     overtime_multiplier: Mapped[str] = mapped_column(String(6), default="1.5")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -804,8 +802,9 @@ class PayItem(Base):
 
 
 class Position(Base):
-    """A job position in a unit (department): its grade and the salary components that go with it.
-    Basic pay = index x index value (public-service style), or a set amount."""
+    """A job position in a unit (department): its level and the salary components that go with it.
+    Basic pay = the level's index x the scale's index value, from a salary scale kept by Nezal super admins,
+    or a set amount for positions not on a scale."""
 
     __tablename__ = "positions"
     __table_args__ = (UniqueConstraint("org_id", "name", "department_id", name="uq_positions_org_name_department"),)
@@ -814,37 +813,26 @@ class Position(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="RESTRICT"), index=True)
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
-    # A level of the salary scale; when set, the level, index and index value come from it.
-    grade_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("grades.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(80))
+    # The platform's salary scale (its id there) and the level picked; level, index and index value are
+    # copies, refreshed from the platform, so pay still works when it cannot be reached.
+    scale_id: Mapped[str | None] = mapped_column(String(36))
+    scale_name: Mapped[str | None] = mapped_column(String(120))
     level: Mapped[str | None] = mapped_column(String(20))
     index: Mapped[int | None] = mapped_column(Integer)
     index_value: Mapped[int | None] = mapped_column(Integer)
-    base_salary: Mapped[int] = mapped_column(Integer, default=0)  # when there is no index
+    base_salary: Mapped[int] = mapped_column(Integer, default=0)  # positions not on a scale
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     department: Mapped[Department | None] = relationship()
     pay_group: Mapped["PayGroup"] = relationship()
-    grade: Mapped["Grade | None"] = relationship()
     items: Mapped[list["PositionItem"]] = relationship(cascade="all, delete-orphan", order_by="PositionItem.created_at")
 
     @property
-    def grade_level(self) -> str | None:
-        return self.grade.level if self.grade else self.level
-
-    @property
-    def grade_index(self) -> int | None:
-        return self.grade.index if self.grade else self.index
-
-    @property
-    def grade_index_value(self) -> int | None:
-        return self.grade.value if self.grade else self.index_value
-
-    @property
     def basic(self) -> int:
-        if self.grade_index and self.grade_index_value:
-            return self.grade_index * self.grade_index_value
+        if self.scale_id and self.index and self.index_value:
+            return self.index * self.index_value
         return self.base_salary
 
 
@@ -896,32 +884,3 @@ class EmployeeCharge(Base):
     employee: Mapped[Employee] = relationship()
     item: Mapped[PayItem] = relationship()
 
-
-class Grade(Base):
-    """A level of a pay group's salary scale (e.g. 3.VI) and its index."""
-
-    __tablename__ = "grades"
-    __table_args__ = (
-        UniqueConstraint("pay_group_id", "level", name="uq_grades_pay_group_level"),
-        CheckConstraint("index > 0", name="index_positive"),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
-    pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="CASCADE"), index=True)
-    level: Mapped[str] = mapped_column(String(20))
-    index: Mapped[int] = mapped_column(Integer)
-    # Empty: the pay group's index value.
-    index_value: Mapped[int | None] = mapped_column(Integer)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-
-    pay_group: Mapped["PayGroup"] = relationship()
-
-    @property
-    def value(self) -> int | None:
-        return self.index_value or self.pay_group.index_value
-
-    @property
-    def basic(self) -> int | None:
-        return self.index * self.value if self.value else None

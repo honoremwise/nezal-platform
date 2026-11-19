@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import catalog, i18n, mailer
 from ..config import get_settings
 from ..db import get_db
-from ..models import BUSINESS_TYPES, AccessRequest, Membership, PayrollRateSet, User, utcnow
+from ..models import BUSINESS_TYPES, AccessRequest, Membership, PayrollRateSet, SalaryScale, User, utcnow
 from ..security import hash_password
 from ..services import find_invitation
 from ..web import check_csrf, current_session, redirect, render, start_session
@@ -237,3 +237,10 @@ def payroll_rates(country: str = "RW", db: Session = Depends(get_db)):
     sets = db.scalars(select(PayrollRateSet).where(PayrollRateSet.country == country.upper()[:2])
                       .order_by(PayrollRateSet.starts_on)).all()
     return {"country": country.upper()[:2], "sets": [r.as_dict() for r in sets]}
+
+
+@router.get("/api/salary-scales")
+def salary_scales(country: str = "RW", db: Session = Depends(get_db)):
+    """The salary scales of a country (levels and their index, the index value), for Nezal HR."""
+    rows = db.scalars(select(SalaryScale).where(SalaryScale.country == country.upper()[:2]).order_by(SalaryScale.name)).all()
+    return {"country": country.upper()[:2], "scales": [s.as_dict() for s in rows]}

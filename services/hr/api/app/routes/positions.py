@@ -12,7 +12,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
-from ..models import Department, EmployeeCharge, Grade, PayGroup, PayItem, PayrollRun, Position, PositionItem
+from ..models import Department, EmployeeCharge, PayGroup, PayItem, PayrollRun, Position, PositionItem
+from ..payroll import COUNTRIES, follow_scale, salary_scales, scale_level
 from .api import clean, problem, tenant_db, today, who
 from .employees import get_employee
 from .payroll import decimals, get_group, group_of, parse_month
@@ -33,10 +34,9 @@ class PositionIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     pay_group_id: uuid.UUID
     department_id: uuid.UUID | None = None  # the unit
-    grade_id: uuid.UUID | None = None  # a level of the salary scale: level, index and index value come from it
+    # A level of a platform salary scale: its index and the scale's index value make the basic pay.
+    scale_id: str | None = Field(default=None, max_length=36)
     level: str | None = Field(default=None, max_length=20)
-    index: int | None = Field(default=None, ge=1, le=1_000_000)
-    index_value: int | None = Field(default=None, ge=1, le=1_000_000_000)
     base_salary: int = Field(default=0, ge=0, le=2_000_000_000)
     is_active: bool = True
     items: list[PositionItemIn] = Field(default_factory=list, max_length=40)
@@ -54,8 +54,9 @@ def position_out(p: Position, people: int | None = None) -> dict:
     g = p.pay_group
     data = {"id": str(p.id), "name": p.name, "pay_group_id": str(p.pay_group_id), "pay_group": g.name, "currency": g.currency,
             "decimals": decimals(g), "department_id": str(p.department_id) if p.department_id else None,
-            "unit": p.department.name if p.department else None, "grade_id": str(p.grade_id) if p.grade_id else None,
-            "level": p.grade_level, "index": p.grade_index, "index_value": p.grade_index_value,
+            "unit": p.department.name if p.department else None, "scale_id": p.scale_id, "scale_name": p.scale_name,
+            "level": p.level if p.scale_id else None, "index": p.index if p.scale_id else None,
+            "index_value": p.index_value if p.scale_id else None,
             "base_salary": p.base_salary, "basic": p.basic, "is_active": p.is_active,
             "items": [{"item_id": str(i.item_id), "name": i.item.name, "kind": i.item.kind, "method": i.method,
                        "amount": i.amount, "rate": i.rate} for i in p.items]}
@@ -85,20 +86,25 @@ def _apply(db: Session, person: Person, p: Position, data: PositionIn) -> None:
                                                 Position.department_id == data.department_id))
     if clash and clash != p.id:
         raise problem(409, "name_taken", "name")
-    grade = None
-    if data.grade_id is not None:
-        grade = db.scalar(select(Grade).where(Grade.id == data.grade_id, Grade.org_id == person.org_id))
-        if grade is None or grade.pay_group_id != g.id:
-            raise problem(422, "grade_not_in_group", "grade_id")
-    elif (data.index is None) != (data.index_value is None):
-        raise problem(422, "index_and_value", "index")
+    found = None
+    if data.scale_id:
+        if not data.level:
+            raise problem(422, "required", "level")
+        if salary_scales(g.country) is None:
+            raise problem(503, "scales_unavailable")
+        found = scale_level(g.country, data.scale_id, data.level)
+        if found is None:
+            raise problem(422, "level_not_in_scale", "level")
+        if not found[0]["is_active"] and data.scale_id != p.scale_id:
+            raise problem(422, "level_not_in_scale", "scale_id")
     components = {i.id: i for i in db.scalars(select(PayItem).where(PayItem.pay_group_id == g.id))}
     p.name, p.pay_group_id, p.pay_group, p.department_id = data.name, g.id, g, data.department_id
-    p.grade_id, p.grade = (grade.id, grade) if grade else (None, None)
-    if grade:  # the scale decides
-        p.level, p.index, p.index_value = None, None, None
+    if found:
+        scale, lv = found
+        p.scale_id, p.scale_name, p.level = scale["id"], scale["name"][:120], lv["level"]
+        p.index, p.index_value = int(lv["index"]), int(scale["index_value"])
     else:
-        p.level, p.index, p.index_value = clean(data.level), data.index, data.index_value
+        p.scale_id, p.scale_name, p.level, p.index, p.index_value = None, None, None, None, None
     p.base_salary, p.is_active = data.base_salary, data.is_active
     wanted = {}
     for item in data.items:
@@ -126,6 +132,8 @@ def list_positions(pay_group_id: uuid.UUID | None = None, person: Person = Depen
     if pay_group_id:
         query = query.where(Position.pay_group_id == pay_group_id)
     rows = db.scalars(query.order_by(Position.name)).all()
+    if sum(follow_scale(p) for p in rows):  # the platform changed an index or an index value
+        db.commit()
     return [position_out(p) for p in rows]
 
 
@@ -225,63 +233,13 @@ def delete_charge(charge_id: uuid.UUID, person: Person = Depends(manager), db: S
     db.commit()
 
 
-# ---------- salary scale ----------
+# ---------- salary scales (kept by Nezal super admins) ----------
 
-class GradeIn(BaseModel):
-    level: str = Field(min_length=1, max_length=20)
-    index: int = Field(ge=1, le=1_000_000)
-    index_value: int | None = Field(default=None, ge=1, le=1_000_000_000)  # empty: the pay group's
-    is_active: bool = True
-
-    @field_validator("level")
-    @classmethod
-    def _level(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("required")
-        return v
-
-
-def grade_out(gr: Grade, positions: int = 0) -> dict:
-    return {"id": str(gr.id), "pay_group_id": str(gr.pay_group_id), "level": gr.level, "index": gr.index,
-            "index_value": gr.index_value, "value": gr.value, "basic": gr.basic, "is_active": gr.is_active,
-            "positions": positions}
-
-
-def _grade_apply(db: Session, gr: Grade, data: GradeIn) -> None:
-    clash = db.scalar(select(Grade.id).where(Grade.pay_group_id == gr.pay_group_id, Grade.level == data.level))
-    if clash and clash != gr.id:
-        raise problem(409, "name_taken", "level")
-    gr.level, gr.index, gr.index_value, gr.is_active = data.level, data.index, data.index_value, data.is_active
-
-
-@router.get("/payroll/groups/{group_id}/grades")
-def list_grades(group_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    g = get_group(db, person, group_id)
-    rows = db.scalars(select(Grade).where(Grade.pay_group_id == g.id)).all()
-    used: dict = {}
-    for gid in db.scalars(select(Position.grade_id).where(Position.pay_group_id == g.id, Position.grade_id.is_not(None))):
-        used[gid] = used.get(gid, 0) + 1
-    rows = sorted(rows, key=lambda gr: (gr.index, gr.level))
-    return [grade_out(gr, used.get(gr.id, 0)) for gr in rows]
-
-
-@router.post("/payroll/groups/{group_id}/grades", status_code=201)
-def create_grade(group_id: uuid.UUID, data: GradeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    g = get_group(db, person, group_id)
-    gr = Grade(org_id=person.org_id, pay_group_id=g.id, pay_group=g)
-    _grade_apply(db, gr, data)
-    db.add(gr)
-    db.commit()
-    return grade_out(gr)
-
-
-@router.put("/grades/{grade_id}")
-def update_grade(grade_id: uuid.UUID, data: GradeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """Positions on this level follow it in draft payrolls when they are updated; approved payslips stay."""
-    gr = db.scalar(select(Grade).where(Grade.id == grade_id, Grade.org_id == person.org_id))
-    if gr is None:
-        raise problem(404, "not_found")
-    _grade_apply(db, gr, data)
-    db.commit()
-    return grade_out(gr)
+@router.get("/salary-scales")
+def list_salary_scales(country: Literal["RW", "US"] = "RW", person: Person = Depends(manager)):
+    """The salary scales of a country, with their levels, to pick from for positions."""
+    scales = salary_scales(country)
+    if scales is None:
+        raise problem(503, "scales_unavailable")
+    return {"country": country, "currency": COUNTRIES[country]["currency"], "decimals": COUNTRIES[country]["decimals"],
+            "scales": [s for s in scales if s["is_active"]]}

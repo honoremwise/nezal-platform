@@ -117,6 +117,57 @@ def rate_sets(country: str = "RW") -> tuple[list[dict], str]:
     return cache["sets"], "platform"
 
 
+def _fetch_scales(country: str) -> list[dict]:
+    settings = get_settings()
+    answer = httpx.get(f"{settings.identity_internal_url}/api/salary-scales", params={"country": country}, timeout=3)
+    answer.raise_for_status()
+    scales = answer.json()["scales"]
+    for s in scales:
+        str(s["id"]), str(s["name"]), bool(s["is_active"])
+        assert int(s["index_value"]) > 0
+        for lv in s["levels"]:
+            assert str(lv["level"]) and int(lv["index"]) > 0
+    return scales
+
+
+def salary_scales(country: str = "RW") -> list[dict] | None:
+    """The salary scales Nezal super admins keep for a country; None when the platform has never answered."""
+    now = time.monotonic()
+    cache = _cache.setdefault(f"scales:{country}", {"sets": None, "at": 0.0})
+    if cache["sets"] is None or now - cache["at"] > CACHE_SECONDS:
+        try:
+            cache["sets"], cache["at"] = _fetch_scales(country), now
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, AssertionError):
+            cache["at"] = now  # try again later; keep the last good answer meanwhile
+    return cache["sets"]
+
+
+def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | None:
+    """The scale and its level, or None (not found, or the platform cannot be reached)."""
+    for scale in salary_scales(country) or []:
+        if scale["id"] == scale_id:
+            for lv in scale["levels"]:
+                if lv["level"] == level:
+                    return scale, lv
+    return None
+
+
+def follow_scale(position) -> bool:
+    """Bring a position's level, index and index value up to date from its platform scale; True if they changed.
+    When the platform cannot be reached, or the level is gone, the copies kept on the position stay."""
+    if not position.scale_id or not position.level:
+        return False
+    found = scale_level(position.pay_group.country, position.scale_id, position.level)
+    if found is None:
+        return False
+    scale, lv = found
+    now = (scale["name"][:120], int(lv["index"]), int(scale["index_value"]))
+    if (position.scale_name, position.index, position.index_value) == now:
+        return False
+    position.scale_name, position.index, position.index_value = now
+    return True
+
+
 def rates_for(day: date, sets: list[dict] | None = None, country: str = "RW") -> dict:
     """The rates in force on this day (the period's pay date)."""
     source = "given"

@@ -25,6 +25,8 @@ from ..models import (
     Organization,
     PayrollRateSet,
     PricePlan,
+    SalaryScale,
+    ScaleLevel,
     Subscription,
     User,
     UserSession,
@@ -81,6 +83,7 @@ ACTIVITY = {
     "admin.make": "{target} became a super admin",
     "payroll_rates.save": "Payroll rates from {target} were saved",
     "payroll_rates.delete": "Payroll rates from {target} were removed",
+    "salary_scale.save": "Salary scale {target} was saved",
 }
 
 
@@ -1004,3 +1007,113 @@ async def save_us_rates(request: Request, db: Session = Depends(get_db)):
     audit(db, session.user, "payroll_rates.save", f"US {starts_on.isoformat()}", rules=rules)
     db.commit()
     return redirect("/admin/payroll-rates-us?notice=saved")
+
+
+# ---------- salary scales (levels and indexes), picked by HR for positions ----------
+
+SCALE_COUNTRIES = {"RW": ("Rwanda", "RWF", 0), "US": ("United States", "USD", 2)}
+
+
+def _scale_form(scale: SalaryScale | None) -> dict:
+    places = SCALE_COUNTRIES[scale.country][2] if scale else 0
+    return {"name": scale.name if scale else "", "country": scale.country if scale else "RW",
+            "index_value": (f"{scale.index_value / 10 ** places:.{places}f}" if places else str(scale.index_value)) if scale else "",
+            "is_active": scale.is_active if scale else True, "note": (scale.note or "") if scale else "",
+            "levels": "\n".join(f"{lv.level} {lv.index}" for lv in scale.levels) if scale else ""}
+
+
+def _scales_page(request, db, session, form, editing=None, error=None, status_code=200):
+    scales = db.scalars(select(SalaryScale).order_by(SalaryScale.country, SalaryScale.name)).all()
+    return _page(request, db, "salary_scales.html", status_code, admin=session.user, scales=scales, form=form,
+                 editing=editing, error=error, countries=SCALE_COUNTRIES, notice=request.query_params.get("notice"))
+
+
+@router.get("/salary-scales")
+def salary_scales_page(request: Request, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    return _scales_page(request, db, session, _scale_form(None))
+
+
+@router.get("/salary-scales/{scale_id}")
+def edit_salary_scale_page(request: Request, scale_id: uuid.UUID, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    scale = db.get(SalaryScale, scale_id)
+    if scale is None:
+        raise HTTPException(status_code=404)
+    return _scales_page(request, db, session, _scale_form(scale), editing=scale)
+
+
+def _levels(text: str) -> list[tuple[str, int]] | None:
+    """'3.VI 2096' per line (a tab or a comma works too) -> [('3.VI', 2096)]; None when a line is wrong."""
+    rows, seen = [], set()
+    for line in (text or "").splitlines():
+        parts = line.replace("\t", " ").replace(",", " ").split()
+        if not parts:
+            continue
+        if len(parts) != 2 or not parts[1].isdigit() or int(parts[1]) <= 0 or len(parts[0]) > 20:
+            return None
+        if parts[0].lower() in seen:
+            return None
+        seen.add(parts[0].lower())
+        rows.append((parts[0], int(parts[1])))
+    return rows or None
+
+
+@router.post("/salary-scales")
+async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
+    data = await request.form()
+    check_csrf(request, data.get("csrf", ""))
+    session = _admin(request, db)
+    editing = None
+    if data.get("scale_id"):
+        try:
+            editing = db.get(SalaryScale, uuid.UUID(data["scale_id"]))
+        except ValueError:
+            editing = None
+        if editing is None:
+            raise HTTPException(status_code=404)
+    form = {"name": (data.get("name") or "").strip()[:120], "country": data.get("country") or "RW",
+            "index_value": (data.get("index_value") or "").strip(), "is_active": data.get("is_active") == "on",
+            "note": (data.get("note") or "").strip()[:300], "levels": data.get("levels") or ""}
+    error, value, levels = None, None, None
+    if not form["name"]:
+        error = "Give the scale a name."
+    elif form["country"] not in SCALE_COUNTRIES:
+        error = "Choose a country."
+    else:
+        places = SCALE_COUNTRIES[form["country"]][2]
+        try:
+            value = round(Decimal(form["index_value"].replace(",", "")) * 10 ** places)
+        except InvalidOperation:
+            value = None
+        if value is None or value <= 0:
+            error = "Write the index value: the pay of one index point."
+        else:
+            levels = _levels(form["levels"])
+            if levels is None:
+                error = "Levels: one per line, the level then its index (e.g. '3.VI 2096'), each level once."
+    if error is None:
+        clash = db.scalar(select(SalaryScale.id).where(SalaryScale.country == form["country"], SalaryScale.name == form["name"]))
+        if clash and (editing is None or clash != editing.id):
+            error = "There is already a scale with this name for this country."
+    if error:
+        return _scales_page(request, db, session, form, editing=editing, error=error, status_code=400)
+    scale = editing or SalaryScale()
+    if editing is None:
+        db.add(scale)
+    scale.name, scale.country, scale.index_value = form["name"], form["country"], value
+    scale.is_active, scale.note, scale.updated_by = form["is_active"], form["note"] or None, session.user.full_name
+    have = {lv.level: lv for lv in scale.levels}
+    keep = {name for name, _ in levels}
+    for name, lv in have.items():
+        if name not in keep:
+            scale.levels.remove(lv)
+    for i, (name, index) in enumerate(levels):
+        lv = have.get(name)
+        if lv is None:
+            lv = ScaleLevel(level=name)
+            scale.levels.append(lv)
+        lv.index, lv.position = index, i
+    audit(db, session.user, "salary_scale.save", f"{form['country']} {form['name']}", index_value=value, levels=len(levels))
+    db.commit()
+    return redirect("/admin/salary-scales?notice=saved")

@@ -174,12 +174,12 @@ export type Country = 'RW' | 'US';
 export type Frequency = 'monthly' | 'semimonthly' | 'biweekly' | 'weekly';
 export interface PayGroup {
   id: string; name: string; country: Country; currency: string; decimals: number; frequency: Frequency; anchor: string | null;
-  weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number; index_value: number | null;
+  weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
 }
-export interface Grade {
-  id: string; pay_group_id: string; level: string; index: number; index_value: number | null; value: number | null;
-  basic: number | null; is_active: boolean; positions: number;
-}
+/** A salary scale kept by Nezal super admins: basic pay = a level's index x the index value. */
+export interface ScaleLevel { level: string; index: number }
+export interface SalaryScaleDef { id: string; country: Country; name: string; index_value: number; is_active: boolean; levels: ScaleLevel[] }
+export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
 export interface PayItem {
@@ -190,12 +190,11 @@ export interface PayItem {
 export interface PositionItem { item_id: string; name?: string; kind?: ItemKind; method: ItemMethod; amount: number; rate: string }
 export interface Position {
   id: string; name: string; pay_group_id: string; pay_group: string; currency: string; decimals: number;
-  department_id: string | null; unit: string | null; grade_id: string | null; level: string | null; index: number | null; index_value: number | null;
-  base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
+  department_id: string | null; unit: string | null; scale_id: string | null; scale_name: string | null; level: string | null; index: number | null;
+  index_value: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
 }
 export interface PositionInput {
-  name: string; pay_group_id: string; department_id: string | null; grade_id: string | null; level: string | null; index: number | null;
-  index_value: number | null; base_salary: number; is_active: boolean; items: PositionItem[];
+  name: string; pay_group_id: string; department_id: string | null; scale_id: string | null; level: string | null; base_salary: number; is_active: boolean; items: PositionItem[];
 }
 export interface Charge {
   id: string; employee_id: string; employee: string; item_id: string; component: string; kind: ItemKind; start_month: string;
@@ -211,7 +210,7 @@ export interface MyPay {
 export type PayItemInput = Omit<PayItem, 'id' | 'pay_group_id'>;
 export interface PayGroupInput {
   name: string; country: Country; frequency: Frequency; anchor: string | null; weekly_hours: number; overtime_multiplier: string;
-  is_active: boolean; index_value?: number | null;
+  is_active: boolean;
 }
 export interface PayrollRun {
   id: string; month: string; period_start: string; period_end: string; pay_group: PayGroup; status: 'draft' | 'approved' | 'paid';
@@ -629,14 +628,8 @@ export class Api {
   payrollRates(payGroupId?: string): Observable<PayRates> {
     return this.http.get<PayRates>('/api/payroll/rates', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
   }
-  grades(groupId: string): Observable<Grade[]> {
-    return this.http.get<Grade[]>(`/api/payroll/groups/${groupId}/grades`);
-  }
-  createGrade(groupId: string, data: { level: string; index: number; index_value: number | null; is_active: boolean }): Observable<Grade> {
-    return this.http.post<Grade>(`/api/payroll/groups/${groupId}/grades`, data);
-  }
-  saveGrade(id: string, data: { level: string; index: number; index_value: number | null; is_active: boolean }): Observable<Grade> {
-    return this.http.put<Grade>(`/api/grades/${id}`, data);
+  salaryScales(country: Country): Observable<SalaryScales> {
+    return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
   }
   positions(payGroupId?: string): Observable<Position[]> {
     return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
