@@ -38,7 +38,7 @@
     <span class="feature-tag">Newest company</span>
     <h3><a href="/admin/companies/{{ newest.org.id }}">{{ newest.org.name }}</a></h3>
     <p>{{ newest.org.slug }} · {{ newest.org.business_type }} · {{ newest.org.country }}{% if newest.org.status != "active" %} · suspended{% endif %}</p>
-    <div class="feature-chips">{% for code in newest.apps %}<span>{{ code }}.{{ newest.org.slug }}.nezal.com</span>{% else %}<span>No applications</span>{% endfor %}</div>
+    <div class="feature-chips">{% for code in newest.apps %}<a href="{{ app_url(code, newest.org.slug) }}/" target="_blank" rel="noopener"><span>{{ app_url(code, newest.org.slug).split("//")[1] }}</span></a>{% else %}<span>No applications</span>{% endfor %}</div>
     <div class="feature-stats">
       <div><strong>{{ newest.apps | length }}</strong><span>Applications</span></div>
       <div><strong>{{ newest.people }}</strong><span>People</span></div>

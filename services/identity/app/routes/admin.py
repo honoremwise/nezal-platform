@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .. import billing, catalog
 from ..config import get_settings
 from ..db import get_db
+from .oidc import app_url
 from ..models import (
     BUSINESS_TYPES,
     PRICING_MODELS,
@@ -185,7 +186,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         request, db, "dashboard.html", admin=session.user, counts=counts, greeting=greeting, today=local,
         first_name=session.user.full_name.split()[0] if session.user.full_name else "", requests=new_requests,
         revenue=revenue, by_app=by_app, quiet=quiet, trials=trials, newest=newest_info, activity=activity, now=now,
-        tz=local.tzinfo,
+        tz=local.tzinfo, app_url=app_url,
     )
 
 
