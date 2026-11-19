@@ -73,7 +73,7 @@ def issuer() -> str:
 
 
 def access_token(*, user, organization, role: str, application_code: str, client_id: str,
-                 app_role: str = "staff", my_apps: list[str] | None = None) -> tuple[str, int]:
+                 app_role: str = "staff", my_apps: list[str] | None = None, auth_time=None) -> tuple[str, int]:
     lifetime = get_settings().access_token_minutes * 60
     now = utcnow()
     claims = {
@@ -96,6 +96,8 @@ def access_token(*, user, organization, role: str, application_code: str, client
         "email": user.email,
         "locale": user.locale,
     }
+    if auth_time is not None:
+        claims["auth_time"] = int(auth_time.timestamp())  # when the password was last typed
     return _sign(claims), lifetime
 
 

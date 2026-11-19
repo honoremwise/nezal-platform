@@ -199,3 +199,23 @@ def test_home_shows_the_subscribed_applications(client, db):
     signed_in(client, db, apps=("pos", "hr"))
     page = client.get("/home?stay=1").text
     assert "pos.umucyo-pharmacy.localhost" in page and "hr.umucyo-pharmacy.localhost" in page
+
+
+def test_prompt_login_asks_for_the_password_again(client, db):
+    signed_in(client, db)
+    verifier, challenge = pkce()
+    first = exchange(client, get_code(client, challenge), verifier).json()
+    key = public_key(client)
+    before = jwt.decode(first["access_token"], key, algorithms=["RS256"], audience="pos", issuer="http://account.localhost")
+    assert before["auth_time"] <= before["iat"]
+
+    # An application asks for the password again: the sign-in here ends and the person goes to the sign-in page.
+    again = client.get(authorize_url(challenge, prompt="login"), follow_redirects=False)
+    next_value = parse_qs(urlsplit(again.headers["location"]).query)["next"][0]
+    assert again.headers["location"].startswith("/login?next=") and "prompt" not in next_value
+    assert client.get(authorize_url(challenge), follow_redirects=False).headers["location"].startswith("/login?")
+    sign_in(client, next=next_value)
+    enter_code(client)
+    after = jwt.decode(exchange(client, get_code(client, challenge), verifier).json()["access_token"], key, algorithms=["RS256"],
+                       audience="pos", issuer="http://account.localhost")
+    assert after["auth_time"] >= before["auth_time"]

@@ -5,6 +5,7 @@ import { Employees } from './pages/employees';
 import { EmployeePage } from './pages/employee';
 import { Departments } from './pages/departments';
 import { DepartmentPage } from './pages/department';
+import { SessionsPage } from './pages/sessions';
 import { Leave } from './pages/leave';
 import { AttendancePage } from './pages/attendance';
 import { SettingsPage } from './pages/settings';
@@ -54,6 +55,7 @@ export const routes: Routes = [
   { path: 'employees/:id', component: EmployeePage, canActivate: [managersOnly] },
   { path: 'departments', component: Departments, canActivate: [managersOnly] },
   { path: 'departments/:id', component: DepartmentPage, canActivate: [managersOnly] },
+  { path: 'sign-ins', component: SessionsPage, canActivate: [managersOnly] },
   { path: 'leave', component: Leave },
   { path: 'attendance', component: AttendancePage, canActivate: [managersOnly] },
   { path: 'settings', component: SettingsPage, canActivate: [managersOnly] },

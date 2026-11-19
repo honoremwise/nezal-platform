@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 import { Api, Person } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Presence } from '../core/presence';
 
 interface Node { p: Person; children: Node[] }
 
@@ -24,7 +25,10 @@ interface Node { p: Person; children: Node[] }
         <div class="cards">
           @for (p of filtered(); track p.id) {
             <article class="person">
-              @if (p.photo) { <img class="avatar" [src]="p.photo" alt=""> } @else { <span class="avatar">{{ initials(p.name) }}</span> }
+              <span class="avatar-wrap">
+                @if (p.photo) { <img class="avatar" [src]="p.photo" alt=""> } @else { <span class="avatar">{{ initials(p.name) }}</span> }
+                @if (presence.is(p.id)) { <span class="dot-online" [title]="i18n.t('sessions.online')"></span> }
+              </span>
               <div><strong>{{ p.name }}</strong>
                 <small class="muted">{{ p.job_title || '–' }}@if (p.department) { · {{ p.department }} }</small>
                 @if (p.phone) { <a [href]="'tel:' + p.phone">{{ p.phone }}</a> }
@@ -52,6 +56,7 @@ interface Node { p: Person; children: Node[] }
 })
 export class People implements OnInit {
   readonly i18n = inject(I18n);
+  readonly presence = inject(Presence);
   private api = inject(Api);
   readonly people = signal<Person[]>([]);
   view: 'list' | 'chart' = 'list';

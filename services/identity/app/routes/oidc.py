@@ -89,6 +89,7 @@ def authorize(
     nonce: str = "",
     code_challenge: str = "",
     code_challenge_method: str = "",
+    prompt: str = "",
 ):
     client = db.get(OAuthClient, client_id) if client_id else None
     slug = match_redirect(client, redirect_uri) if client else None
@@ -102,8 +103,15 @@ def authorize(
         return _back_to_client(redirect_uri, error="invalid_request", state=state)
 
     session = current_session(request, db)
+    if session is not None and "login" in prompt.split():
+        # The application asks for the password again (e.g. its administrator signed this person out):
+        # end the sign-in here too, then come back without the prompt.
+        session.revoked_at = utcnow()
+        db.commit()
+        session = None
     if session is None:
-        return redirect("/login?" + urlencode({"next": str(request.url.path) + "?" + request.url.query}))
+        query = urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "prompt"])
+        return redirect("/login?" + urlencode({"next": str(request.url.path) + "?" + query}))
 
     organization = db.scalar(select(Organization).where(Organization.slug == slug))
     if organization is None:
@@ -150,6 +158,7 @@ def authorize(
             redirect_uri=redirect_uri,
             code_challenge=code_challenge,
             nonce=nonce or None,
+            auth_time=session.created_at,
             expires_at=utcnow() + timedelta(seconds=get_settings().authorization_code_seconds),
         )
     )
@@ -206,6 +215,7 @@ def token(
         client_id=client.client_id,
         app_role=membership.app_role(client.application_code),
         my_apps=[code for code in organization.current_applications() if membership.allows(code)],
+        auth_time=grant.auth_time,
     )
     return JSONResponse(
         {

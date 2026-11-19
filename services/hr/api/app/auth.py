@@ -57,6 +57,8 @@ class Person:
     my_apps: list[str] = field(default_factory=list)
     # Their role in Nezal HR (see models.HrRole); worked out for each request by current_person.
     hr_role: str = ""
+    # This browser's sign-in (models.HrSession); an owner can end it.
+    sid: str = ""
 
     @property
     def base_role(self) -> str:
@@ -188,9 +190,35 @@ def current_person(request: Request) -> Person:
     person = unpack_session(request.cookies.get(SESSION_COOKIE))
     if person is None or person.org_slug != business_slug(request):
         raise HTTPException(status_code=401, detail={"code": "signed_out"})
+    if person.sid and not session_alive(person):
+        raise HTTPException(status_code=401, detail={"code": "session_ended"})
     person.hr_role = hr_role_of(person)
     request.state.person = person
     return person
+
+
+SEEN_EVERY = 60  # seconds: last_seen is written at most this often
+
+
+def session_alive(person: Person) -> bool:
+    """False once an owner ended this sign-in; notes that the person is active (for "online")."""
+    from datetime import datetime, timedelta, timezone
+
+    from .db import tenant_session
+    from .models import HrSession
+    try:
+        sid = UUID(person.sid)
+    except ValueError:
+        return False
+    with tenant_session(person.org_id) as db:
+        s = db.get(HrSession, sid)
+        if s is None or s.ended_at is not None or s.user_id != person.user_id:
+            return False
+        now = datetime.now(timezone.utc)
+        if s.last_seen < now - timedelta(seconds=SEEN_EVERY):
+            s.last_seen = now
+            db.commit()
+    return True
 
 
 def hr_role_of(person: Person) -> str:

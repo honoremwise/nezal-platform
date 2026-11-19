@@ -1,12 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Api } from './core/api';
+import { Presence } from './core/presence';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
 interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean;
-  pay?: boolean; admin?: boolean; audit?: boolean }
+  pay?: boolean; admin?: boolean; audit?: boolean; owner?: boolean }
 interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
@@ -109,6 +110,7 @@ export class App implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   private router = inject(Router);
+  private presence = inject(Presence);
   /** How many people report to the signed-in person: shows "My team". */
   readonly leads = signal(0);
   private readonly url = signal(window.location.pathname);
@@ -147,12 +149,14 @@ export class App implements OnInit {
         { key: 'nav.reports', path: '/reports', manager: true }] },
       { key: 'setup', items: [
         { key: 'nav.team', href: '/team', manager: true, admin: true }, { key: 'nav.settings', path: '/settings', manager: true, admin: true },
-        { key: 'nav.history', path: '/history', manager: true, audit: true }] },
+        { key: 'nav.history', path: '/history', manager: true, audit: true },
+        { key: 'nav.sign_ins', path: '/sign-ins', manager: true, owner: true }] },
     ];
     return sections
       .map((sec) => ({ ...sec, items: sec.items.filter((i) => (i.either ? manage || this.leads() > 0
         : (!i.manager || manage) && (!i.leads || this.leads() > 0))
-        && (!i.pay || this.session.can('read_pay')) && (!i.admin || this.session.can('settings')) && (!i.audit || this.session.canAudit())) }))
+        && (!i.pay || this.session.can('read_pay')) && (!i.admin || this.session.can('settings')) && (!i.audit || this.session.canAudit())
+        && (!i.owner || ['owner', 'admin'].includes(this.session.me()?.role ?? ''))) }))
       .filter((sec) => sec.items.length > 0);
   });
 
@@ -189,6 +193,7 @@ export class App implements OnInit {
     });
     if (!this.isPublic) {
       this.session.load();
+      this.presence.start();
       this.api.myTeam().subscribe({ next: (r) => this.leads.set(r.length), error: () => this.leads.set(0) });
     }
   }

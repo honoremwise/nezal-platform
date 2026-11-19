@@ -391,7 +391,9 @@ export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 401) {
         const here = window.location.pathname + window.location.search;
-        window.location.href = '/auth/login?next=' + encodeURIComponent(here);
+        // Signed out by the company's owner: Nezal asks for the password again.
+        const again = (err.error as { detail?: { code?: string } } | null)?.detail?.code === 'session_ended' ? 'again=1&' : '';
+        window.location.href = '/auth/login?' + again + 'next=' + encodeURIComponent(here);
       }
       return throwError(() => err);
     }),

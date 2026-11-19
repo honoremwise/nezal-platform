@@ -1,6 +1,7 @@
 """/auth/login, /auth/callback and /auth/logout: signing in through Nezal."""
 
 import secrets
+import uuid
 import time
 from html import escape
 from urllib.parse import urlencode
@@ -8,14 +9,15 @@ from urllib.parse import urlencode
 import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .. import auth
 from ..config import get_settings
 from ..db import tenant_session
-from ..models import Business, Checklist, ChecklistItem, LeaveType, PayGroup
+from ..models import Business, Checklist, ChecklistItem, HrSession, LeaveType, PayGroup, utcnow
 
 router = APIRouter(prefix="/auth")
+DEVICE_COOKIE = "hr_device"
 
 
 def _safe_next(value: str | None) -> str:
@@ -32,7 +34,7 @@ def _problem(message: str, status: int = 400) -> HTMLResponse:
 
 
 @router.get("/login")
-def login(request: Request, next: str = "/"):
+def login(request: Request, next: str = "/", again: bool = False):
     settings = get_settings()
     slug = auth.business_slug(request)
     if slug is None:
@@ -41,7 +43,7 @@ def login(request: Request, next: str = "/"):
     query = urlencode({
         "client_id": settings.client_id, "redirect_uri": auth.callback_url(slug), "response_type": "code",
         "scope": "openid profile email", "state": state, "code_challenge": auth.challenge_for(verifier),
-        "code_challenge_method": "S256",
+        "code_challenge_method": "S256", **({"prompt": "login"} if again else {}),
     })
     response = RedirectResponse(f"{settings.identity_public_url}/authorize?{query}", 302)
     pending = auth.pack_pending({"state": state, "verifier": verifier, "next": _safe_next(next), "slug": slug})
@@ -123,7 +125,27 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
 
     person = auth.person_from_claims(claims)
     remember_business(person)
+    device = request.cookies.get(DEVICE_COOKIE) or secrets.token_urlsafe(24)
+    with tenant_session(person.org_id) as db:
+        # Signed out by an owner since the password was last typed: type it again.
+        forced = db.scalar(select(func.max(HrSession.ended_at)).where(
+            HrSession.org_id == person.org_id, HrSession.user_id == person.user_id, HrSession.ended_by.is_not(None)))
+        auth_time = claims.get("auth_time")
+        if forced is not None and auth_time is not None and int(auth_time) < forced.timestamp():
+            return RedirectResponse("/auth/login?" + urlencode({"again": "1", "next": pending["next"]}), 302)
+        s = db.scalar(select(HrSession).where(HrSession.org_id == person.org_id, HrSession.user_id == person.user_id,
+                                              HrSession.device == device[:64], HrSession.ended_at.is_(None)))
+        if s is None:
+            s = HrSession(org_id=person.org_id, user_id=person.user_id, device=device[:64], name=(person.name or person.email)[:120],
+                          email=person.email[:254])
+            db.add(s)
+        s.ip = (request.client.host if request.client else None)
+        s.user_agent = (request.headers.get("user-agent") or "")[:300] or None
+        s.last_seen = utcnow()
+        db.commit()
+        person.sid = str(s.id)
     response = RedirectResponse(pending["next"], 302)
+    auth.set_cookie(response, DEVICE_COOKIE, device, 400 * 24 * 3600)
     auth.set_cookie(response, auth.SESSION_COOKIE, auth.pack_session(person), max(person.expires - int(time.time()), 60))
     auth.set_cookie(response, auth.CSRF_COOKIE, secrets.token_urlsafe(24), 12 * 3600, http_only=False)
     response.delete_cookie(auth.PENDING_COOKIE, path="/")
@@ -131,9 +153,16 @@ def callback(request: Request, code: str = "", state: str = "", error: str = "")
 
 
 @router.get("/logout")
-def logout():
+def logout(request: Request):
     # Signing out of HR also signs out of Nezal (one click there), or the account page
     # would sign the person straight back in.
+    person = auth.unpack_session(request.cookies.get(auth.SESSION_COOKIE))
+    if person is not None and person.sid:
+        with tenant_session(person.org_id) as db:
+            s = db.get(HrSession, uuid.UUID(person.sid))
+            if s is not None and s.ended_at is None:
+                s.ended_at = utcnow()
+                db.commit()
     response = RedirectResponse(f"{get_settings().identity_public_url}/signout", 302)
     response.delete_cookie(auth.SESSION_COOKIE, path="/")
     return response

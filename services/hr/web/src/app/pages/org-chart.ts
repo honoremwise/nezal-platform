@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Api, Person, isoToday } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Presence } from '../core/presence';
 
 interface Node { p: Person; children: Node[]; size: number }
 
@@ -27,8 +28,11 @@ interface Node { p: Person; children: Node[]; size: number }
           @for (n of nodes; track n.p.id) {
             <li>
               <div class="node" [class.hit]="hit() === n.p.id" [class.faded]="department && n.p.department !== department" [id]="'p-' + n.p.id">
-                @if (n.p.photo) { <img class="avatar" [class.away]="away().has(n.p.id)" [src]="n.p.photo" alt=""> }
-                @else { <span class="avatar" [class.away]="away().has(n.p.id)">{{ initials(n.p.name) }}</span> }
+                <span class="avatar-wrap">
+                  @if (n.p.photo) { <img class="avatar" [class.away]="away().has(n.p.id)" [src]="n.p.photo" alt=""> }
+                  @else { <span class="avatar" [class.away]="away().has(n.p.id)">{{ initials(n.p.name) }}</span> }
+                  @if (presence.is(n.p.id)) { <span class="dot-online" [title]="i18n.t('sessions.online')" [attr.aria-label]="i18n.t('sessions.online')"></span> }
+                </span>
                 <strong>{{ n.p.name }}</strong>
                 <small>{{ n.p.job_title || '–' }}</small>
                 @if (n.p.department) { <small class="muted">{{ n.p.department }}</small> }
@@ -50,6 +54,7 @@ interface Node { p: Person; children: Node[]; size: number }
 })
 export class OrgChartPage implements OnInit {
   readonly i18n = inject(I18n);
+  readonly presence = inject(Presence);
   private api = inject(Api);
   readonly people = signal<Person[]>([]);
   readonly away = signal<Set<string>>(new Set());

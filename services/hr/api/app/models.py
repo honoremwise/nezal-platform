@@ -41,7 +41,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
                  "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields",
-                 "hr_roles", "change_log", "access_log")
+                 "hr_roles", "change_log", "access_log", "hr_sessions")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -1376,6 +1376,25 @@ class CustomField(Base):
 
 
 HR_ROLES = ("admin", "payroll", "hr", "auditor", "department_head")
+
+
+class HrSession(Base):
+    """One person signed in to Nezal HR on one browser: when, from where, last seen; owners can end it."""
+
+    __tablename__ = "hr_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)  # the Nezal account
+    device: Mapped[str] = mapped_column(String(64))  # random id of the browser (a cookie)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254))
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    ended_by: Mapped[str | None] = mapped_column(String(120))  # who signed them out; empty when they did
 
 
 class HrRole(Base):

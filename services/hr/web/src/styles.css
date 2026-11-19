@@ -535,3 +535,10 @@ img.avatar { object-fit: cover; padding: 0; }
 .photo-box { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .avatar.big { width: 72px; height: 72px; font-size: 22px; border-radius: 50%; }
 .bad-text { color: var(--danger); }
+.avatar-wrap { position: relative; display: inline-flex; flex: none; }
+.dot-online { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; border-radius: 50%; background: #12B76A;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(18, 183, 106, .25); }
+.avatar.sm { width: 32px; height: 32px; font-size: 12px; }
+.person-cell { display: flex; gap: 10px; align-items: center; }
+.pill.ok { background: var(--green-soft); color: var(--green); }
+.node .avatar-wrap { margin: 0 auto; }
