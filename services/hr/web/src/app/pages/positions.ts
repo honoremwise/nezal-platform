@@ -41,27 +41,35 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             @for (g of groups(); track g.id) { <option [value]="g.id">{{ g.name }} ({{ g.currency }})</option> }</select></label>
           <label>{{ i18n.t('positions.unit') }}<select [(ngModel)]="f.department_id">
             <option [ngValue]="null">–</option>@for (d of units(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label>
+        </div>
+
+        <h3>{{ i18n.t('positions.pay') }}</h3>
+        <div class="grid">
           <label>{{ i18n.t('scale.level_from_scale') }}<select [(ngModel)]="pick">
             <option value="">{{ i18n.t('scale.not_on_scale') }}</option>
             @for (sc of scales(); track sc.id) { @if (priced(sc).length) {
               <optgroup [label]="sc.name">
                 @for (lv of priced(sc); track lv.level) {
-                  <option [value]="sc.id + '|' + lv.level">{{ lv.level }}@if (group(); as g) { · {{ money(lv.planned_salary!, g) }} }</option>
+                  <option [value]="sc.id + '|' + lv.level">{{ i18n.t('scale.level_n', { level: lv.level }) }}@if (group(); as g) { — {{ money(lv.planned_salary!, g) }} }</option>
                 }
               </optgroup>
             } }
             @if (pick && !picked() && editing()?.level) { <option [value]="pick">{{ editing()!.level }} · {{ editing()!.scale_name }}</option> }
-          </select>
-            @if (scalesDown()) { <small class="muted">{{ i18n.t('scale.unavailable') }}</small> }
-            @else if (!scales().length) { <small class="muted">{{ i18n.t('scale.none_for_country') }}</small> }
-            @else if (!anyPriced()) { <small class="muted">{{ i18n.t('scale.set_salaries_first') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a></small> }
-            @else { <small class="muted">{{ i18n.t('scale.kept_by_platform') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a></small> }</label>
+          </select></label>
           @if (!pick) {
             <label>{{ i18n.t('positions.base_salary') }} ({{ group()?.currency }})<input type="number" min="0" [(ngModel)]="base"></label>
+          } @else {
+            <div class="readonly-field"><span>{{ i18n.t('positions.base_salary') }}</span><strong>{{ basicText() }}</strong></div>
           }
-          <label class="check"><input type="checkbox" [(ngModel)]="f.is_active"><span>{{ i18n.t('common.active') }}</span></label>
         </div>
-        <p class="muted">{{ i18n.t('positions.basic_is', { amount: basicText() }) }}</p>
+        <p class="muted small">
+          @if (scalesDown()) { {{ i18n.t('scale.unavailable') }} }
+          @else if (!scales().length) { {{ i18n.t('scale.none_for_country') }} }
+          @else if (!anyPriced()) { {{ i18n.t('scale.set_salaries_first') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a> }
+          @else { {{ i18n.t('scale.kept_by_platform') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a> }
+        </p>
+        <label class="check"><input type="checkbox" [(ngModel)]="f.is_active"><span>{{ i18n.t('common.active') }}</span></label>
+
         <h3>{{ i18n.t('positions.components') }}</h3>
         <p class="muted small">{{ i18n.t('positions.components_hint') }}</p>
         <div class="table-wrap"><table class="data">

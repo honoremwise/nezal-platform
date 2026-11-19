@@ -523,3 +523,5 @@ ul.history s { color: var(--muted); }
 details.erase { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--danger-soft); border-radius: 12px; }
 details.erase summary { cursor: pointer; color: var(--danger); font-weight: 600; }
 .row.correction { margin-top: 8px; flex-wrap: wrap; }
+.readonly-field { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+.readonly-field strong { padding: 10px 12px; border-radius: 10px; background: var(--green-soft); color: var(--green); }

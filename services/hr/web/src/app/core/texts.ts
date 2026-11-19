@@ -908,7 +908,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.not_on_scale": "Not on a scale: a set basic pay",
     "error.grade_not_in_group": "This level belongs to another pay group's scale.",
     "nav.switch_app": "Switch application",
-    "scale.kept_by_platform": "Levels and indexes are kept by the Nezal platform team; the index value is yours.",
+    "scale.kept_by_platform": "Levels come from the Nezal platform; each level's salary is the one your company set.",
     "scale.unavailable": "The salary scales cannot be loaded right now. Positions keep their last level and pay; try again in a moment.",
     "scale.none_for_country": "No salary scale for this country yet. Ask the Nezal platform team, or give positions a set basic pay.",
     "error.scales_unavailable": "The salary scales cannot be loaded right now. Try again in a moment.",
@@ -1544,7 +1544,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.confirm_code": "Type the employee code exactly to confirm.",
     "employee.job_pay": "Position and pay",
     "employee.no_contract_yet": "No contract yet, so no position or salary.",
-    "employee.add_contract": "Add a contract"
+    "employee.add_contract": "Add a contract",
+    "positions.pay": "Pay",
+    "scale.level_n": "Level {level}"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2444,7 +2446,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.not_on_scale": "Si ku mbonerahamwe: umushahara fatizo wagenwe",
     "error.grade_not_in_group": "Uru rwego ni urw'imbonerahamwe y'irindi tsinda.",
     "nav.switch_app": "Hindura porogaramu",
-    "scale.kept_by_platform": "Inzego n'index bishyirwaho n'itsinda rya Nezal; agaciro ka index ni akanyu.",
+    "scale.kept_by_platform": "Inzego zitangwa na Nezal; umushahara wa buri rwego ni uwo ikigo cyanyu cyashyizeho.",
     "scale.unavailable": "Imbonerahamwe z'imishahara ntizibonetse ubu. Imyanya igumana urwego n'umushahara biheruka; ongera ugerageze mu kanya.",
     "scale.none_for_country": "Nta mbonerahamwe y'imishahara y'iki gihugu irashyirwaho. Baza itsinda rya Nezal, cyangwa uhe imyanya umushahara fatizo wagenwe.",
     "error.scales_unavailable": "Imbonerahamwe z'imishahara ntizibonetse ubu. Ongera ugerageze mu kanya.",
@@ -3080,7 +3082,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.confirm_code": "Andika kode y'umukozi neza kugira ngo wemeze.",
     "employee.job_pay": "Umwanya n'umushahara",
     "employee.no_contract_yet": "Nta masezerano arashyirwaho, bityo nta mwanya cyangwa umushahara.",
-    "employee.add_contract": "Ongeraho amasezerano"
+    "employee.add_contract": "Ongeraho amasezerano",
+    "positions.pay": "Umushahara",
+    "scale.level_n": "Urwego {level}"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -3980,7 +3984,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.not_on_scale": "Hors grille : un salaire de base fixé",
     "error.grade_not_in_group": "Ce niveau appartient à la grille d'un autre groupe de paie.",
     "nav.switch_app": "Changer d'application",
-    "scale.kept_by_platform": "Les niveaux et indices sont tenus par l'équipe de la plateforme Nezal ; la valeur de l'indice est la vôtre.",
+    "scale.kept_by_platform": "Les niveaux viennent de la plateforme Nezal ; le salaire de chaque niveau est celui fixé par votre entreprise.",
     "scale.unavailable": "Les grilles salariales ne peuvent pas être chargées pour l'instant. Les postes gardent leur dernier niveau et leur paie ; réessayez dans un moment.",
     "scale.none_for_country": "Pas encore de grille salariale pour ce pays. Demandez à l'équipe de la plateforme Nezal, ou donnez aux postes un salaire de base fixé.",
     "error.scales_unavailable": "Les grilles salariales ne peuvent pas être chargées pour l'instant. Réessayez dans un moment.",
@@ -4616,7 +4620,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.confirm_code": "Tapez exactement le matricule pour confirmer.",
     "employee.job_pay": "Poste et salaire",
     "employee.no_contract_yet": "Pas encore de contrat, donc ni poste ni salaire.",
-    "employee.add_contract": "Ajouter un contrat"
+    "employee.add_contract": "Ajouter un contrat",
+    "positions.pay": "Salaire",
+    "scale.level_n": "Niveau {level}"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5516,7 +5522,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.not_on_scale": "Si kwenye kiwango: mshahara wa msingi uliowekwa",
     "error.grade_not_in_group": "Daraja hili ni la muundo wa kundi jingine.",
     "nav.switch_app": "Badilisha programu",
-    "scale.kept_by_platform": "Ngazi na fahirisi zinawekwa na timu ya jukwaa la Nezal; thamani ya fahirisi ni yako.",
+    "scale.kept_by_platform": "Ngazi zinatoka kwenye jukwaa la Nezal; mshahara wa kila ngazi ni ule kampuni yako iliyoweka.",
     "scale.unavailable": "Viwango vya mishahara haviwezi kupakiwa sasa. Nafasi zinabaki na ngazi na malipo ya mwisho; jaribu tena baada ya muda.",
     "scale.none_for_country": "Bado hakuna kiwango cha mishahara kwa nchi hii. Uliza timu ya jukwaa la Nezal, au zipe nafasi mshahara wa msingi uliowekwa.",
     "error.scales_unavailable": "Viwango vya mishahara haviwezi kupakiwa sasa. Jaribu tena baada ya muda.",
@@ -6152,6 +6158,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.confirm_code": "Andika namba ya mfanyakazi sawasawa kuthibitisha.",
     "employee.job_pay": "Nafasi na mshahara",
     "employee.no_contract_yet": "Bado hakuna mkataba, kwa hiyo hakuna nafasi wala mshahara.",
-    "employee.add_contract": "Ongeza mkataba"
+    "employee.add_contract": "Ongeza mkataba",
+    "positions.pay": "Malipo",
+    "scale.level_n": "Ngazi {level}"
   },
 };
