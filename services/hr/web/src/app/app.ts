@@ -159,6 +159,7 @@ export class App implements OnInit {
       { key: 'time', items: [
         { key: 'nav.leave', path: '/leave' }, { key: 'nav.whos_out', path: '/whos-out' },
         { key: 'nav.attendance', path: '/attendance', manager: true },
+        { key: 'nav.my_timesheet', path: '/my-timesheet' }, { key: 'nav.timesheets', path: '/timesheets', either: true },
         { key: 'nav.overtime', path: '/overtime', manager: true, pay: true }] },
       { key: 'payroll', items: [
         { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true, pay: true },

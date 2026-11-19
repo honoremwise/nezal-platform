@@ -19,6 +19,7 @@ from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, 
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .office import _csv
+from .timesheets import hours_for, waiting_in
 
 router = APIRouter(prefix="/api")
 
@@ -357,8 +358,14 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         s.unit = unit.name if unit else None
         monthly = monthly_salary(contract, pos)  # own agreed salary, else the level salary as it is now
         s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, monthly, rates
+        sheet_overtime = 0  # minutes of overtime from approved timesheets
         if contract.pay_basis == "hourly":
-            if new or s.pay_basis != "hourly":
+            uses, regular, extra, _ = hours_for(db, e, first, last)
+            if uses:  # approved timesheets: their hours, overtime above the weekly hours
+                if not e.overtime_eligible:
+                    regular, extra = regular + extra, 0
+                s.regular_hours, sheet_overtime = round(regular * 100 / 60), extra
+            elif new or s.pay_basis != "hourly":
                 s.regular_hours = int((Decimal(contract.hours_per_week * 100 * 52) / periods * share).quantize(Decimal(1)))
             s.pay_basis, s.hourly_rate = "hourly", contract.hourly_rate
             hourly = Decimal(contract.hourly_rate)
@@ -371,6 +378,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         if e.overtime_eligible:
             hours = int(db.scalar(select(func.coalesce(func.sum(Overtime.hours), 0)).where(
                 Overtime.employee_id == e.id, Overtime.compensation == "pay", Overtime.day >= first, Overtime.day <= last)) or 0)
+        hours += round(sheet_overtime * 100 / 60)
         s.overtime_hours = hours
         s.overtime_pay = int((hourly * hours / 100 * Decimal(g.overtime_multiplier)).quantize(Decimal(1)))
         recompute(db, s, items)
@@ -439,6 +447,7 @@ def with_steps(db: Session, person: Person, run: PayrollRun, out: dict) -> dict:
     step = waiting_for(run, steps)
     mine = str(person.user_id)
     out.update(steps=steps, waiting_for=step, prepared_by_me=run.prepared_by_id == mine,
+               hours_waiting=waiting_in(db, run) if run.status == "draft" else [],
                can_approve=bool(step and run.slips and can_take(person, step) and run.prepared_by_id != mine
                                 and all(a["user_id"] != mine for a in run.approvals or [])))
     return out
@@ -499,12 +508,13 @@ def auto_payroll(db: Session, b: Business, day: date) -> int:
 class PayrollSettingsIn(BaseModel):
     steps: list[Literal["payroll", "hr", "owner"]] = Field(min_length=1, max_length=3)
     auto_day: int | None = Field(default=None, ge=1, le=28)
+    break_minutes: int | None = Field(default=None, ge=0, le=180)  # empty: unchanged
 
 
 @router.get("/settings/payroll")
 def get_payroll_settings(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
-    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day}
+    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day, "break_minutes": b.break_minutes}
 
 
 @router.put("/settings/payroll")
@@ -513,8 +523,10 @@ def set_payroll_settings(data: PayrollSettingsIn, person: Person = Depends(manag
     b = db.get(Business, person.org_id)
     b.payroll_steps = [s for s in PAYROLL_STEPS if s in data.steps]
     b.payroll_auto_day = data.auto_day
+    if data.break_minutes is not None:
+        b.break_minutes = data.break_minutes
     db.commit()
-    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day}
+    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day, "break_minutes": b.break_minutes}
 
 
 @router.post("/payroll/runs", status_code=201)

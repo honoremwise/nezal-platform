@@ -85,6 +85,8 @@ import { I18n } from '../core/i18n';
         <label class="check"><input type="checkbox" [(ngModel)]="autoOn"><span>{{ i18n.t('approval.auto_on') }}</span></label>
         @if (autoOn) { <label>{{ i18n.t('approval.auto_day') }}<input type="number" min="1" max="28" class="amount" [(ngModel)]="autoDay"></label> }
       </div>
+      <div class="row"><label>{{ i18n.t('timesheet.break_setting') }}<input type="number" min="0" max="180" step="5" class="amount" [(ngModel)]="breakMinutes"></label></div>
+      <p class="muted small">{{ i18n.t('timesheet.break_hint') }}</p>
       <div><button type="button" class="btn" [disabled]="!paySteps.length" (click)="savePayroll()">{{ i18n.t('common.save') }}</button></div>
     </section>
 
@@ -234,6 +236,7 @@ export class SettingsPage implements OnInit {
   paySteps: PayrollStep[] = ['hr', 'owner'];
   autoOn = true;
   autoDay = 25;
+  breakMinutes = 60;
   confirmPayment = true;
   readonly kinds = ['text', 'number', 'date', 'choice', 'yes_no'] as const;
   readonly sections = ['personal', 'job', 'emergency', 'other'] as const;
@@ -263,7 +266,7 @@ export class SettingsPage implements OnInit {
     this.loadHolidays();
     this.loadFields();
     this.loadRoles();
-    this.api.payrollSettings().subscribe({ next: (p) => { this.paySteps = p.steps; this.autoOn = p.auto_day !== null; this.autoDay = p.auto_day ?? 25; },
+    this.api.payrollSettings().subscribe({ next: (p) => { this.paySteps = p.steps; this.autoOn = p.auto_day !== null; this.autoDay = p.auto_day ?? 25; this.breakMinutes = p.break_minutes ?? 60; },
       error: () => undefined });
     this.api.privacy().subscribe({ next: (p) => this.usePrivacy(p), error: () => undefined });
     this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
@@ -282,7 +285,8 @@ export class SettingsPage implements OnInit {
 
   savePayroll(): void {
     const day = this.autoOn ? Math.min(28, Math.max(1, Math.round(Number(this.autoDay) || 25))) : null;
-    this.api.savePayrollSettings({ steps: this.paySteps, auto_day: day }).subscribe({
+    const pause = Math.min(180, Math.max(0, Math.round(Number(this.breakMinutes) || 0)));
+    this.api.savePayrollSettings({ steps: this.paySteps, auto_day: day, break_minutes: pause }).subscribe({
       next: (p) => { this.paySteps = p.steps; this.done(); }, error: (e) => this.fail(e) });
   }
 

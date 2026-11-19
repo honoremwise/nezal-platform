@@ -41,7 +41,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
                  "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields",
-                 "hr_roles", "change_log", "access_log", "hr_sessions", "notifications", "consultant_payments")
+                 "hr_roles", "change_log", "access_log", "hr_sessions", "notifications", "consultant_payments", "timesheets")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -111,6 +111,8 @@ class Business(Base):
     payroll_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["hr", "owner"], server_default='["hr", "owner"]')
     # The day of the month the month's payroll is made automatically (empty: made by hand only).
     payroll_auto_day: Mapped[int | None] = mapped_column(Integer, default=25, server_default="25")
+    # Unpaid break taken off a day's clocked time when the day is 5 hours or more (people paid by the hour).
+    break_minutes: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
     # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
     retention_years: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -1532,5 +1534,37 @@ class ConsultantPayment(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     paid_on: Mapped[date | None] = mapped_column(Date)
+
+    employee: Mapped[Employee] = relationship()
+
+
+class Timesheet(Base):
+    """A week (Monday to Sunday) of hours for someone paid by the hour: each day's hours from their clock-in and
+    clock-out (less the unpaid break), corrected by them with a note where needed, submitted, then approved by
+    their manager or HR. Payroll pays approved hours; hours above the pay group's weekly hours are overtime."""
+
+    __tablename__ = "timesheets"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "week_start", name="uq_timesheets_employee_week"),
+        CheckConstraint("status IN ('open', 'submitted', 'approved')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    week_start: Mapped[date] = mapped_column(Date, index=True)  # a Monday
+    status: Mapped[str] = mapped_column(String(9), default="open", index=True)
+    # [{"day": "2026-11-16", "clock": 480 | None, "minutes": 480 | None, "note": str | None}]: minutes worked
+    days: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    total_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    regular_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    overtime_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    weekly_limit: Mapped[int] = mapped_column(Integer, default=0)  # minutes, from the pay group when worked out
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_by_id: Mapped[str | None] = mapped_column(String(64))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    sent_back: Mapped[str | None] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     employee: Mapped[Employee] = relationship()

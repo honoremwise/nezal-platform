@@ -53,6 +53,10 @@ import { I18n } from '../core/i18n';
           }
         </section>
       }
+      @if (r.hours_waiting?.length) {
+        <div class="alert error" role="status">{{ i18n.t('timesheet.payroll_waiting') }}
+          @for (w of r.hours_waiting; track w.id) { <a routerLink="/timesheets" [queryParams]="{ week: w.weeks[0] }">{{ w.name }}</a> ({{ w.weeks.length }})@if (!$last) {, } }</div>
+      }
       @if (without().length) {
         <div class="alert error" role="status">{{ i18n.t('payroll.without_contract') }}
           @for (w of without(); track w.id) { <a [routerLink]="['/employees', w.id]" [queryParams]="{ tab: 'contracts' }">{{ w.name }}</a>@if (!$last) {, } }</div>

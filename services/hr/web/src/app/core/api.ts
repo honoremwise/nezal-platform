@@ -354,7 +354,22 @@ export interface PayrollRun {
   totals: PayTotals & { deductions_all: number }; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
   approvals?: { step: PayrollStep; user_id: string; name: string; at: string }[]; steps?: PayrollStep[]; waiting_for?: PayrollStep | null;
   can_approve?: boolean; prepared_by_me?: boolean; made_automatically?: boolean;
+  /** People paid by the hour whose weeks are not all approved yet (week starts). */
+  hours_waiting?: { id: string; name: string; weeks: string[] }[];
 }
+/** A day of a timesheet, in minutes: clock from attendance (null: no check-out), minutes counted (the person's figure). */
+export interface TimesheetDay {
+  day: string; check_in: string | null; check_out: string | null; clock: number | null; minutes: number | null; note: string | null;
+  employed: boolean; regular: number; overtime: number;
+}
+export interface Timesheet {
+  id: string | null; employee_id: string; employee: string; code: string; week_start: string; status: 'open' | 'submitted' | 'approved';
+  days: TimesheetDay[]; total: number; regular: number; overtime: number; weekly_limit: number; missing: string[];
+  sent_back: string | null; approved_by: string | null; submitted_at: string | null; break_minutes: number; hourly: boolean;
+  can_approve?: boolean;
+}
+export interface Clock { day: string; check_in: string | null; check_out: string | null; hourly?: boolean }
+export interface TimesheetDayInput { day: string; minutes: number | null; note: string | null }
 export type PayrollStep = 'payroll' | 'hr' | 'owner';
 export interface UsRules {
   ss_rate: string; ss_wage_base: number; medicare_rate: string; addl_medicare_rate: string; addl_medicare_threshold: number;
@@ -648,11 +663,35 @@ export class Api {
   rejectPayroll(id: string, note: string): Observable<PayrollRun> {
     return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/reject`, { note });
   }
-  payrollSettings(): Observable<{ steps: PayrollStep[]; auto_day: number | null }> {
-    return this.http.get<{ steps: PayrollStep[]; auto_day: number | null }>('/api/settings/payroll');
+  myClock(): Observable<Clock> {
+    return this.http.get<Clock>('/api/me/clock');
   }
-  savePayrollSettings(data: { steps: PayrollStep[]; auto_day: number | null }): Observable<{ steps: PayrollStep[]; auto_day: number | null }> {
-    return this.http.put<{ steps: PayrollStep[]; auto_day: number | null }>('/api/settings/payroll', data);
+  clock(action: 'in' | 'out'): Observable<Clock> {
+    return this.http.post<Clock>('/api/me/clock', { action });
+  }
+  myTimesheet(week: string): Observable<Timesheet> {
+    return this.http.get<Timesheet>('/api/me/timesheet', { params: { week } });
+  }
+  saveMyTimesheet(week: string, days: TimesheetDayInput[]): Observable<Timesheet> {
+    return this.http.put<Timesheet>(`/api/me/timesheet/${week}`, { days });
+  }
+  submitMyTimesheet(week: string, days: TimesheetDayInput[]): Observable<Timesheet> {
+    return this.http.post<Timesheet>(`/api/me/timesheet/${week}/submit`, { days });
+  }
+  teamTimesheets(week: string): Observable<{ week_start: string; rows: Timesheet[]; waiting: number }> {
+    return this.http.get<{ week_start: string; rows: Timesheet[]; waiting: number }>('/api/timesheets', { params: { week } });
+  }
+  approveTimesheet(id: string): Observable<Timesheet> {
+    return this.http.post<Timesheet>(`/api/timesheets/${id}/approve`, {});
+  }
+  rejectTimesheet(id: string, note: string): Observable<Timesheet> {
+    return this.http.post<Timesheet>(`/api/timesheets/${id}/reject`, { note });
+  }
+  payrollSettings(): Observable<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }> {
+    return this.http.get<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }>('/api/settings/payroll');
+  }
+  savePayrollSettings(data: { steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }): Observable<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }> {
+    return this.http.put<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }>('/api/settings/payroll', data);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');
