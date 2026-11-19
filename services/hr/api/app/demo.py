@@ -47,6 +47,10 @@ DEMO = [
 ]
 
 
+# Larger made-up organisations with departments under departments, heads and positions (see demo_org.py).
+BIG = [("ikaze-digital", "Ikaze Digital Services"), ("imena-telecom", "Imena Telecom")]
+
+
 # On Simba Market's US payroll (cents): name, job, pay basis, monthly salary or hourly rate, exempt from overtime, W-4 status
 US_STAFF = [("Michael Johnson", "Purchasing manager", "salary", 650_000, True, "married"),
             ("Sarah Davis", "Sales associate", "hourly", 2_250, False, "single")]
@@ -100,6 +104,19 @@ def seed() -> list[tuple[str, int]]:
                     e.manager_id = boss.id
             db.commit()
             done.append((name, len(rows)))
+    from .demo_org import seed_org
+
+    for slug, name in BIG:
+        org = org_id(slug)
+        ensure_business(org, slug, name)
+        with tenant_session(org) as db:
+            if db.scalar(select(func.count()).select_from(Employee).where(Employee.org_id == org)):
+                done.append((name, 0))
+                continue
+            group = db.scalar(select(PayGroup).where(PayGroup.org_id == org).order_by(PayGroup.created_at))
+            added = seed_org(db, org, slug, group, EMAIL_DOMAIN)
+            db.commit()
+            done.append((name, added))
     return done
 
 

@@ -44,6 +44,13 @@ DEMO = [
     ("simba-market", "Simba Market", "supermarket", ("pos", "hr"),
      [("owner", "Theogene Bizimana"), ("shop-manager", "Christine Uwera"), ("cashier", "David Manzi"),
       ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")]),
+    # Larger made-up organisations for Nezal HR (a digital services company and a mobile network operator).
+    ("ikaze-digital", "Ikaze Digital Services", "other", ("hr",),
+     [("owner", "Jean Claude Mugabo"), ("hr-manager", "Diane Uwase"), ("employee", "Josiane Mukamana"),
+      ("sysadmin", "Eric Niyonsenga")]),
+    ("imena-telecom", "Imena Telecom", "other", ("hr",),
+     [("owner", "Alain Rwigema"), ("hr-manager", "Clementine Mukeshimana"), ("employee", "Aline Ingabire"),
+      ("sysadmin", "Patrick Habimana")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
      [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),
 ]
