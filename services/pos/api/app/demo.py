@@ -286,7 +286,7 @@ def _shop(slug: str, shop: dict, owner: Till) -> int:
     for b in branch_ids:
         lines = []
         for sku, p in products.items():
-            qty = 60 if p["unit"] == "kg" else 90
+            qty = 150 if p["unit"] == "kg" else 300  # enough for three weeks, with the twice-weekly orders
             lines.append({"product_id": p["id"], "quantity": qty, "lot_code": f"OPEN-{sku}" if p["lots"] else None,
                           "expires_on": str(first_day + timedelta(days=40)) if p["lots"] else None})
         manager.call("POST", "/api/stock/receive", {"id": str(uuid.uuid4()), "branch_id": b, "lines": lines, "note": "Opening stock"})

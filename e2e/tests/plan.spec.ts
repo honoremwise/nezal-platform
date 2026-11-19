@@ -81,6 +81,15 @@ async function shopReady(b: Browser): Promise<void> {
   state.business = list.body.find((c: any) => c.name === 'Kigali Heights Offices').id;
 }
 
+/** Stock in for a step that sells or moves it (the demo's three weeks of sales may have emptied the shelf). */
+async function topUp(b: Browser, sku: string, branch: string, quantity = 200): Promise<void> {
+  const m = await manager(b);
+  const p = state.p[sku];
+  const r = await call(m, 'POST', '/api/stock/receive', { id: crypto.randomUUID(), branch_id: branch, note: 'E2E top-up',
+    lines: [{ product_id: p.id, quantity, lot_code: p.tracks_lots ? `E2E-${sku}` : null, expires_on: p.tracks_lots ? workday(60) : null }] });
+  expect(r.status, JSON.stringify(r.body)).toBe(201);
+}
+
 function lastMonth(): string {
   const d = new Date();
   d.setUTCDate(1);
@@ -275,6 +284,7 @@ test('3.3 scale label: tomatoes 1.25 kg, no VAT', async ({ browser }) => {
 
 test('3.4 a crate of milk takes 24 bottles from stock', async ({ browser }) => {
   await shopReady(browser);
+  await topUp(browser, 'DA-001', state.branch, 100);
   const c = await cashier(browser);
   const before = Number((await call(c, 'GET', `/api/stock?branch_id=${state.branch}&q=DA-001`)).body[0].quantity);
   const packs = await call(c, 'GET', `/api/products/${state.p['DA-001'].id}/packs`);
@@ -300,10 +310,11 @@ test('3.6 coupon KARIBU10 gives 10% once per customer', async ({ browser }) => {
   const fresh = await call(await shopOwner(browser), 'POST', '/api/customers', { name: `E2E shopper ${Date.now() % 100000}`, phone: '0788555444' });
   state.person = fresh.body.id;  // a new customer: the welcome coupon is still unused
   const lines = [{ product_id: state.p['RG-001'].id, quantity: 2 }];
-  const first = await sell(c, lines, [{ method: 'momo', amount: 13_500, reference: 'MP2' }], { coupon_code: 'KARIBU10', customer_id: state.person });
+  const first = await sell(c, lines, [{ method: 'momo', amount: 13_500, reference: 'MP2' }], { coupon_code: 'KARIBU10', customer_id: state.person, customer_phone: '0788555444' });
   expect(first.status, JSON.stringify(first.body)).toBe(201);
   expect(first.body.discount).toBe(1_500);
-  const again = await call(c, 'POST', '/api/sales/quote', { branch_id: state.branch, lines, coupon_code: 'KARIBU10', customer_id: state.person });
+  const again = await call(c, 'POST', '/api/sales/quote', { branch_id: state.branch, lines, coupon_code: 'KARIBU10', customer_id: state.person,
+    customer_phone: '0788555444' });
   expect(again.status).not.toBe(200);
 });
 
@@ -330,6 +341,7 @@ test('3.9-3.10 on account: needs a customer, stops at the credit limit', async (
 
 test('3.11-3.12 a delivery: rider, on the way, delivered', async ({ browser }) => {
   await shopReady(browser);
+  await topUp(browser, 'BV-001', state.branch, 100);
   const c = await cashier(browser);
   const sale = await sell(c, [{ product_id: state.p['BV-001'].id, quantity: 6 }], [{ method: 'momo', amount: 3_300, reference: 'MP4' }],
     { delivery_fee: 1_500, delivery_address: 'KG 7 Ave, Kacyiru', customer_name: 'Test buyer', customer_phone: '0788123123' });
@@ -363,6 +375,13 @@ test('3.14 selling more than the shelf has is refused', async ({ browser }) => {
 test('3.15-3.17 cashier returns wait for the manager: one approved, one rejected', async ({ browser }) => {
   await shopReady(browser);
   const c = await cashier(browser);
+  await call(c, 'POST', '/api/shifts/open', { branch_id: state.branch, opening_float: 50_000 });
+  await topUp(browser, 'BV-003', state.branch, 50);
+  await topUp(browser, 'SN-001', state.branch, 50);
+  const bought = await sell(c, [{ product_id: state.p['BV-003'].id, quantity: 2 }, { product_id: state.p['SN-001'].id, quantity: 2 }],
+    [{ method: 'cash', amount: 3_000 }]);
+  expect(bought.status, JSON.stringify(bought.body)).toBe(201);
+  state.saleForReturn = bought.body.id;
   const sold = await call(c, 'GET', `/api/sales/${state.saleForReturn}/returnable`);
   expect(sold.status).toBe(200);
   const line = sold.body[0];
@@ -391,9 +410,14 @@ test('3.19 close the shift 1,000 short', async ({ browser }) => {
 test('3.20 cashier cannot reach owner pages', async ({ browser }) => {
   await shopReady(browser);
   const c = await cashier(browser);
-  for (const path of ['/api/purchases', '/api/suppliers', '/api/reports/daily']) {
+  for (const path of ['/api/reports/daily', '/api/dashboard']) {
     expect((await call(c, 'GET', path)).status, path).toBe(403);
   }
+  expect((await call(c, 'POST', '/api/coupons', { name: 'x', kind: 'percent', percent: 50 })).status).toBe(403);
+  expect((await call(c, 'POST', '/api/stock/adjust', { id: crypto.randomUUID(), branch_id: state.branch, product_id: state.p['SN-001'].id,
+    quantity: 5, reason: 'found' })).status).toBe(403);
+  await c.page.goto(pos('/purchases'));
+  await expect(c.page).not.toHaveURL(/\/purchases$/);
 });
 
 // ---------------------------------------------------------------- 4. Expiring items and stock
@@ -445,6 +469,7 @@ test('4.6-4.9 damaged, found, transfer and count', async ({ browser }) => {
   expect((await call(m, 'POST', '/api/stock/adjust', { id: crypto.randomUUID(), branch_id: state.branch, product_id: state.p['FP-006'].id, quantity: -2, reason: 'damaged' })).status).toBe(201);
   expect((await call(m, 'POST', '/api/stock/adjust', { id: crypto.randomUUID(), branch_id: state.branch, product_id: state.p['FP-006'].id, quantity: 1, reason: 'found' })).status).toBe(201);
   expect(await q(state.branch, 'FP-006')).toBe(p0 - 1);
+  await topUp(browser, 'BV-001', state.branch, 50);
   const a0 = await q(state.branch, 'BV-001');
   const b0 = await q(state.branch2, 'BV-001');
   const t = await call(m, 'POST', '/api/stock/transfer', { id: crypto.randomUUID(), from_branch_id: state.branch, to_branch_id: state.branch2,
