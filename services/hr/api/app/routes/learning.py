@@ -115,8 +115,15 @@ def complete(db: Session, e: Enrollment, on: date, user: str) -> None:
         return
     e.completed_on = on
     c = e.course
-    db.add(Training(org_id=e.org_id, employee_id=e.employee_id, course_id=c.id, completed_on=on,
-                    expires_on=add_months(on, c.valid_months) if c.valid_months else None, note=None, user_name=user))
+    t = Training(org_id=e.org_id, employee_id=e.employee_id, course_id=c.id, completed_on=on,
+                 expires_on=add_months(on, c.valid_months) if c.valid_months else None, note=None, user_name=user)
+    db.add(t)
+    db.flush()
+    emp = e.employee or db.get(Employee, e.employee_id)
+    slug = db.get(Business, e.org_id).slug
+    notify.queue(db, e.org_id, emp.email, f"Well done: {c.name} completed",
+                 f"Hello {emp.first_name},\n\nYou completed \"{c.name}\". Your certificate: "
+                 f"{notify.link(slug, f'/api/trainings/{t.id}/certificate.pdf')}", "training_done", f"train-done:{t.id}")
 
 
 def maybe_complete(db: Session, e: Enrollment, user: str) -> None:
@@ -266,9 +273,20 @@ def course_detail(course_id: uuid.UUID, person: Person = Depends(manager), db: S
     return data
 
 
+def certificate_of(e: Enrollment) -> str | None:
+    """The latest completion's training record, for its certificate."""
+    if e.completed_on is None:
+        return None
+    from sqlalchemy.orm import object_session
+    db = object_session(e)
+    found = db.scalar(select(Training.id).where(Training.employee_id == e.employee_id, Training.course_id == e.course_id)
+                      .order_by(Training.completed_on.desc()).limit(1)) if db else None
+    return str(found) if found else None
+
+
 def enrollment_out(e: Enrollment, now: date) -> dict:
     emp = e.employee
-    return {"id": str(e.id), "employee_id": str(e.employee_id), "employee": emp.full_name,
+    return {"certificate_id": certificate_of(e),"id": str(e.id), "employee_id": str(e.employee_id), "employee": emp.full_name,
             "department": emp.department.name if emp.department else None, "source": e.source,
             "due_date": e.due_date.isoformat() if e.due_date else None, "attended": e.attended,
             "completed_on": e.completed_on.isoformat() if e.completed_on else None, "best_score": e.best_score,
