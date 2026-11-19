@@ -21,6 +21,8 @@ import { GoalsPage } from './pages/goals';
 import { GoalPage } from './pages/goal';
 import { OrgChartPage } from './pages/org-chart';
 import { WhosOutPage } from './pages/whos-out';
+import { SigningPage } from './pages/signing';
+import { MyDocumentsPage } from './pages/my-documents';
 import { Assets } from './pages/assets';
 import { News } from './pages/news';
 import { Reports } from './pages/reports';
@@ -50,6 +52,9 @@ export const routes: Routes = [
   { path: 'people', component: People },
   { path: 'org-chart', component: OrgChartPage },
   { path: 'whos-out', component: WhosOutPage },
+  { path: 'signing', component: SigningPage, canActivate: [managersOnly] },
+  { path: 'signing/:id', component: SigningPage, canActivate: [managersOnly] },
+  { path: 'my-documents', component: MyDocumentsPage },
   { path: 'tasks', component: Tasks, canActivate: [managersOnly] },
   { path: 'checklists', component: Checklists, canActivate: [managersOnly] },
   { path: 'jobs', component: Jobs, canActivate: [managersOnly] },

@@ -503,3 +503,5 @@ ul.comments p { margin: 4px 0 0; white-space: pre-wrap; }
 .chip.pending { background: #EEF1F6; color: #475467; border: 1px dashed #98A2B3; }
 .chip.holiday-chip { background: #FFF7E6; color: #93370D; }
 @media (max-width: 700px) { .cal-day { min-height: 64px; } .chip { font-size: 10px; padding: 1px 4px; } }
+.sign-box { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #FBFCFD; }
+.signature-input { font: italic 22px Georgia, "Times New Roman", serif; }

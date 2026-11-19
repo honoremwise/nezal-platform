@@ -16,6 +16,15 @@ export interface Settings { name: string; work_days: number[]; annual_leave_days
 export interface Away { id: string; employee_id: string; employee: string; department: string | null; start_date: string; end_date: string;
   days: number; leave_type: string | null; status: 'approved' | 'pending' }
 export interface WhosOut { away: Away[]; holidays: { day: string; name: string }[]; work_days: number[] }
+export interface SignDocumentInput { title: string; message: string | null; kind: 'sign' | 'acknowledge'; audience: 'everyone' | 'selected';
+  department_ids: string[]; employee_ids: string[]; include_new: boolean; due_date: string | null }
+export interface SignDocument extends SignDocumentInput { id: string; filename: string | null; content_type: string | null; size: number;
+  sha256: string | null; status: 'draft' | 'open' | 'closed'; sent_on: string | null; user_name: string; total?: number; signed?: number; declined?: number }
+export interface SignatureRow { id: string; document_id: string; employee_id: string; employee: string; department: string | null;
+  status: 'pending' | 'signed' | 'declined'; viewed_at: string | null; signed_name: string | null; signed_at: string | null; ip: string | null;
+  decline_reason: string | null }
+export interface SignDocumentDetail extends SignDocument { signatures: SignatureRow[] }
+export interface MySignature extends SignatureRow { document: SignDocument; can_act: boolean; overdue: boolean }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
@@ -343,6 +352,46 @@ export class Api {
   }
   whosOut(start: string, end: string): Observable<WhosOut> {
     return this.http.get<WhosOut>('/api/leave/calendar', { params: { start, end } });
+  }
+  signDocuments(): Observable<SignDocument[]> {
+    return this.http.get<SignDocument[]>('/api/signing/documents');
+  }
+  signDocument(id: string): Observable<SignDocumentDetail> {
+    return this.http.get<SignDocumentDetail>(`/api/signing/documents/${id}`);
+  }
+  createSignDocument(data: SignDocumentInput): Observable<SignDocument> {
+    return this.http.post<SignDocument>('/api/signing/documents', data);
+  }
+  saveSignDocument(id: string, data: SignDocumentInput): Observable<SignDocument> {
+    return this.http.put<SignDocument>(`/api/signing/documents/${id}`, data);
+  }
+  uploadSignFile(id: string, file: File): Observable<SignDocument> {
+    return this.http.post<SignDocument>(`/api/signing/documents/${id}/file`, file,
+      { params: { filename: file.name }, headers: { 'Content-Type': 'application/octet-stream' } });
+  }
+  sendSignDocument(id: string): Observable<SignDocumentDetail> {
+    return this.http.post<SignDocumentDetail>(`/api/signing/documents/${id}/send`, {});
+  }
+  closeSignDocument(id: string): Observable<SignDocument> {
+    return this.http.post<SignDocument>(`/api/signing/documents/${id}/close`, {});
+  }
+  deleteSignDocument(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/signing/documents/${id}`);
+  }
+  remindSigners(id: string): Observable<{ reminded: number }> {
+    return this.http.post<{ reminded: number }>(`/api/signing/documents/${id}/remind`, {});
+  }
+  mySignatures(): Observable<MySignature[]> {
+    return this.http.get<MySignature[]>('/api/me/signing');
+  }
+  markViewed(id: string): Observable<unknown> {
+    return this.http.post(`/api/me/signing/${id}/viewed`, {});
+  }
+  signNow(id: string, name: string, agree: boolean): Observable<SignatureRow> {
+    return this.http.post<SignatureRow>(`/api/me/signing/${id}/sign`, { name, agree });
+  }
+  declineSigning(id: string, reason: string): Observable<SignatureRow> {
+    return this.http.post<SignatureRow>(`/api/me/signing/${id}/decline`, { reason });
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');
