@@ -10,6 +10,13 @@ export class Session {
 
   readonly me = signal<Me | null>(null);
   readonly canManage = computed(() => this.me()?.can_manage ?? false);
+  readonly role = computed(() => this.me()?.hr_role ?? 'staff');
+  /** Admins and auditors see the change history and who viewed what. */
+  readonly canAudit = computed(() => ['admin', 'auditor'].includes(this.role()));
+
+  can(permission: 'people' | 'pay' | 'read_pay' | 'settings' | 'write'): boolean {
+    return (this.me()?.permissions ?? []).includes(permission);
+  }
 
   load(): void {
     this.api.me().subscribe((me) => {

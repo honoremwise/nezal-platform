@@ -5,7 +5,8 @@ import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
-interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean }
+interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean;
+  pay?: boolean; admin?: boolean; audit?: boolean }
 interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
@@ -118,13 +119,13 @@ export class App implements OnInit {
       { key: 'time', items: [
         { key: 'nav.leave', path: '/leave' }, { key: 'nav.whos_out', path: '/whos-out' },
         { key: 'nav.attendance', path: '/attendance', manager: true },
-        { key: 'nav.overtime', path: '/overtime', manager: true }] },
+        { key: 'nav.overtime', path: '/overtime', manager: true, pay: true }] },
       { key: 'payroll', items: [
-        { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true },
-        { key: 'nav.charges', path: '/charges', manager: true }, { key: 'nav.positions', path: '/positions', manager: true },
-        { key: 'nav.salary_scale', path: '/payroll/scale', manager: true },
-        { key: 'nav.pay_groups', path: '/payroll/groups', manager: true }, { key: 'nav.compensation', path: '/compensation', either: true },
-        { key: 'nav.benefits', path: '/benefits', manager: true },
+        { key: 'nav.payroll_runs', path: '/payroll', manager: true, exact: true, pay: true },
+        { key: 'nav.charges', path: '/charges', manager: true, pay: true }, { key: 'nav.positions', path: '/positions', manager: true, pay: true },
+        { key: 'nav.salary_scale', path: '/payroll/scale', manager: true, pay: true },
+        { key: 'nav.pay_groups', path: '/payroll/groups', manager: true, pay: true }, { key: 'nav.compensation', path: '/compensation', either: true },
+        { key: 'nav.benefits', path: '/benefits', manager: true, pay: true },
         { key: 'nav.my_pay', path: '/my-pay' }] },
       { key: 'hiring', items: [
         { key: 'nav.jobs', path: '/jobs', manager: true }, { key: 'nav.tasks', path: '/tasks', manager: true },
@@ -139,11 +140,13 @@ export class App implements OnInit {
         { key: 'nav.my_documents', path: '/my-documents' }, { key: 'nav.assets', path: '/assets', manager: true },
         { key: 'nav.reports', path: '/reports', manager: true }] },
       { key: 'setup', items: [
-        { key: 'nav.team', href: '/team', manager: true }, { key: 'nav.settings', path: '/settings', manager: true }] },
+        { key: 'nav.team', href: '/team', manager: true, admin: true }, { key: 'nav.settings', path: '/settings', manager: true, admin: true },
+        { key: 'nav.history', path: '/history', manager: true, audit: true }] },
     ];
     return sections
-      .map((sec) => ({ ...sec, items: sec.items.filter((i) => i.either ? manage || this.leads() > 0
-        : (!i.manager || manage) && (!i.leads || this.leads() > 0)) }))
+      .map((sec) => ({ ...sec, items: sec.items.filter((i) => (i.either ? manage || this.leads() > 0
+        : (!i.manager || manage) && (!i.leads || this.leads() > 0))
+        && (!i.pay || this.session.can('read_pay')) && (!i.admin || this.session.can('settings')) && (!i.audit || this.session.canAudit())) }))
       .filter((sec) => sec.items.length > 0);
   });
 

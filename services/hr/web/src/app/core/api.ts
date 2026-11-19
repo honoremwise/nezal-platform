@@ -7,12 +7,20 @@ export interface Me {
   business: { id: string; name: string; slug: string };
   role: 'owner' | 'admin' | 'member';
   can_manage: boolean;
+  hr_role?: 'admin' | 'payroll' | 'hr' | 'auditor' | 'department_head' | 'staff';
+  permissions?: ('people' | 'pay' | 'read_pay' | 'settings' | 'write')[];
   applications?: { code: string; url: string; current: boolean }[];
   employee_id: string | null;
 }
 
 export interface Department { id: string; name: string; is_active: boolean; employees: number }
-export interface Settings { name: string; work_days: number[]; annual_leave_days: number; emails_enabled: boolean; hr_email: string | null }
+export interface Settings { name: string; work_days: number[]; annual_leave_days: number; emails_enabled: boolean; hr_email: string | null;
+  two_person_payroll: boolean; confirm_payment_changes: boolean }
+export type HrRoleName = 'admin' | 'payroll' | 'hr' | 'auditor' | 'department_head';
+export interface HrRole { id: string; email: string; role: HrRoleName; department_ids: string[]; departments: string[]; employee: string | null; user_name: string }
+export interface ChangeEntry { id: string; entity: string; entity_id: string; employee_id: string | null; action: 'created' | 'changed' | 'deleted';
+  changes: Record<string, [unknown, unknown]>; label: string | null; user_name: string; user_email: string | null; created_at: string }
+export interface AccessEntry { what: string; user_name: string; user_email: string | null; created_at: string }
 export interface Away { id: string; employee_id: string; employee: string; department: string | null; start_date: string; end_date: string;
   days: number; leave_type: string | null; status: 'approved' | 'pending' }
 export interface WhosOut { away: Away[]; holidays: { day: string; name: string }[]; work_days: number[] }
@@ -91,6 +99,7 @@ export interface Employee extends EmployeeRow {
   bank_account: string | null; momo_number: string | null; note?: string | null; contract: Contract | null;
   overtime_eligible: boolean; w4_filing_status: W4Status | null; w4_step2: boolean; w4_credits: number;
   w4_other_income: number; w4_deductions: number; w4_extra: number;
+  pending_payment?: { bank_name: string | null; bank_account: string | null; momo_number: string | null; by: string | null; at: string | null } | null;
 }
 export type W4Status = 'single' | 'married' | 'head';
 export interface EmployeeInput {
@@ -385,7 +394,8 @@ export class Api {
   settings(): Observable<Settings> {
     return this.http.get<Settings>('/api/settings');
   }
-  saveSettings(data: { work_days: number[]; annual_leave_days: number; emails_enabled?: boolean; hr_email?: string }): Observable<Settings> {
+  saveSettings(data: { work_days: number[]; annual_leave_days: number; emails_enabled?: boolean; hr_email?: string;
+                       two_person_payroll?: boolean; confirm_payment_changes?: boolean }): Observable<Settings> {
     return this.http.put<Settings>('/api/settings', data);
   }
   whosOut(start: string, end: string): Observable<WhosOut> {
@@ -525,6 +535,29 @@ export class Api {
   }
   saveEmployeeFields(employeeId: string, values: Record<string, unknown>): Observable<CustomValue[]> {
     return this.http.put<CustomValue[]>(`/api/employees/${employeeId}/custom-fields`, { values });
+  }
+  hrRoles(): Observable<HrRole[]> {
+    return this.http.get<HrRole[]>('/api/hr-roles');
+  }
+  addHrRole(data: { email: string; role: HrRoleName; department_ids: string[] }): Observable<HrRole> {
+    return this.http.post<HrRole>('/api/hr-roles', data);
+  }
+  saveHrRole(id: string, data: { email: string; role: HrRoleName; department_ids: string[] }): Observable<HrRole> {
+    return this.http.put<HrRole>(`/api/hr-roles/${id}`, data);
+  }
+  removeHrRole(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/hr-roles/${id}`);
+  }
+  changeLog(filter: { employee_id?: string; entity?: string; before?: string }): Observable<ChangeEntry[]> {
+    let params = new HttpParams();
+    for (const [k, v] of Object.entries(filter)) if (v) params = params.set(k, v);
+    return this.http.get<ChangeEntry[]>('/api/change-log', { params });
+  }
+  accessLog(employeeId: string): Observable<AccessEntry[]> {
+    return this.http.get<AccessEntry[]>('/api/access-log', { params: { employee_id: employeeId } });
+  }
+  decidePaymentDetails(employeeId: string, decision: 'confirm' | 'reject'): Observable<Employee> {
+    return this.http.post<Employee>(`/api/employees/${employeeId}/payment-details/${decision}`, {});
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

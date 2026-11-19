@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, CustomField, CustomFieldInput, Holiday, LeaveType, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, LeaveType, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -43,6 +43,34 @@ import { I18n } from '../core/i18n';
           } @empty { <tr><td colspan="3" class="muted">{{ i18n.t('email.none') }}</td></tr> }</tbody>
         </table></div>
       </details>
+    </section>
+
+    <section class="panel">
+      <h2>{{ i18n.t('roles.title') }}</h2>
+      <p class="muted small">{{ i18n.t('roles.lead') }}</p>
+      <div class="table-wrap"><table class="data">
+        <thead><tr><th>{{ i18n.t('employee.email') }}</th><th>{{ i18n.t('roles.role') }}</th><th></th></tr></thead>
+        <tbody>@for (r of roles(); track r.id) {
+          <tr><td>{{ r.email }}@if (r.employee) { <br><small class="muted">{{ r.employee }}</small> }</td>
+            <td>{{ i18n.t('roles.' + r.role) }}@if (r.departments.length) { <br><small class="muted">{{ r.departments.join(', ') }}</small> }
+              <br><small class="muted">{{ i18n.t('roles.' + r.role + '_hint') }}</small></td>
+            <td class="end"><button type="button" class="btn ghost small" (click)="removeRole(r)">{{ i18n.t('common.remove') }}</button></td></tr>
+        } @empty { <tr><td colspan="3" class="muted">{{ i18n.t('roles.none') }}</td></tr> }</tbody>
+      </table></div>
+      <div class="row">
+        <input type="email" class="grow" [(ngModel)]="nr.email" maxlength="254" placeholder="name@company.rw" [attr.aria-label]="i18n.t('employee.email')">
+        <select [(ngModel)]="nr.role" [attr.aria-label]="i18n.t('roles.role')">@for (x of roleNames; track x) { <option [value]="x">{{ i18n.t('roles.' + x) }}</option> }</select>
+        <button type="button" class="btn ghost" [disabled]="!nr.email.trim()" (click)="addRole()">+ {{ i18n.t('common.add') }}</button>
+      </div>
+      @if (nr.role === 'department_head') {
+        <div class="row">@for (d of departments(); track d.id) {
+          <label class="check"><input type="checkbox" [checked]="nr.department_ids.includes(d.id)" (change)="flipDept(d.id)"><span>{{ d.name }}</span></label> }</div>
+      }
+      <p class="muted small">{{ i18n.t('roles.' + nr.role + '_hint') }} {{ i18n.t('roles.owners') }}</p>
+      <h3>{{ i18n.t('roles.money') }}</h3>
+      <label class="check"><input type="checkbox" [(ngModel)]="twoPayroll"><span>{{ i18n.t('roles.two_payroll') }}</span></label>
+      <label class="check"><input type="checkbox" [(ngModel)]="confirmPayment"><span>{{ i18n.t('roles.confirm_payment') }}</span></label>
+      <div><button type="button" class="btn" (click)="saveMoney()">{{ i18n.t('common.save') }}</button></div>
     </section>
 
     <section class="panel">
@@ -129,6 +157,12 @@ export class SettingsPage implements OnInit {
   hrEmail = '';
   readonly emails = signal<SentEmail[]>([]);
   readonly fields = signal<CustomField[]>([]);
+  readonly roles = signal<HrRole[]>([]);
+  readonly departments = signal<Department[]>([]);
+  readonly roleNames: HrRoleName[] = ['admin', 'payroll', 'hr', 'auditor', 'department_head'];
+  nr: { email: string; role: HrRoleName; department_ids: string[] } = { email: '', role: 'hr', department_ids: [] };
+  twoPayroll = false;
+  confirmPayment = true;
   readonly kinds = ['text', 'number', 'date', 'choice', 'yes_no'] as const;
   readonly sections = ['personal', 'job', 'emergency', 'other'] as const;
   nf: CustomFieldInput = this.blankField();
@@ -141,10 +175,13 @@ export class SettingsPage implements OnInit {
   ngOnInit(): void {
     this.api.settings().subscribe((s) => {
       this.workDays = s.work_days; this.annualDays = s.annual_leave_days; this.emailsOn = s.emails_enabled; this.hrEmail = s.hr_email ?? '';
+      this.twoPayroll = s.two_person_payroll; this.confirmPayment = s.confirm_payment_changes;
     });
     this.loadTypes();
     this.loadHolidays();
     this.loadFields();
+    this.loadRoles();
+    this.api.departments().subscribe((d) => this.departments.set(d.filter((x) => x.is_active)));
   }
 
   toggleDay(d: number): void {
@@ -154,6 +191,31 @@ export class SettingsPage implements OnInit {
   saveWeek(): void {
     this.api.saveSettings({ work_days: this.workDays, annual_leave_days: Math.round(Number(this.annualDays) || 0) })
       .subscribe({ next: () => { this.done(); this.loadTypes(); }, error: (e) => this.fail(e) });
+  }
+
+  loadRoles(): void {
+    this.api.hrRoles().subscribe({ next: (r) => this.roles.set(r), error: () => this.roles.set([]) });
+  }
+
+  flipDept(id: string): void {
+    const list = this.nr.department_ids;
+    const i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1); else list.push(id);
+  }
+
+  addRole(): void {
+    this.api.addHrRole({ ...this.nr, email: this.nr.email.trim() }).subscribe({
+      next: () => { this.nr = { email: '', role: this.nr.role, department_ids: [] }; this.done(); this.loadRoles(); }, error: (e) => this.fail(e) });
+  }
+
+  removeRole(r: HrRole): void {
+    this.api.removeHrRole(r.id).subscribe({ next: () => this.loadRoles(), error: (e) => this.fail(e) });
+  }
+
+  saveMoney(): void {
+    this.api.saveSettings({ work_days: this.workDays, annual_leave_days: Math.round(Number(this.annualDays) || 0),
+                            two_person_payroll: this.twoPayroll, confirm_payment_changes: this.confirmPayment })
+      .subscribe({ next: () => this.done(), error: (e) => this.fail(e) });
   }
 
   private blankField(): CustomFieldInput {

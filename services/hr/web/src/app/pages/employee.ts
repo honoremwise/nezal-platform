@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
+import { AccessEntry, Api, ChangeEntry, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
@@ -26,11 +26,35 @@ function blankContract(): ContractInput {
           <p class="muted"><a routerLink="/employees">{{ i18n.t('employees.title') }}</a> · {{ e.code }} · {{ e.job_title || '–' }}@if (e.department) { · {{ e.department }} }</p>
         </div>
         <div class="tabs">
-          @for (t of tabs; track t) { <button type="button" [attr.aria-pressed]="tab() === t" (click)="tab.set(t)">{{ i18n.t('employee.tab.' + t) }}</button> }
+          @for (t of tabs(); track t) { <button type="button" [attr.aria-pressed]="tab() === t" (click)="tab.set(t)">{{ i18n.t('employee.tab.' + t) }}</button> }
         </div>
       </div>
       @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
 
+      @if (e.pending_payment; as pp) {
+        <div class="alert" role="status"><strong>{{ i18n.t('pay_details.pending', { name: pp.by ?? '' }) }}</strong>
+          {{ i18n.t('employee.bank') }}: {{ pp.bank_name || '–' }} {{ pp.bank_account || '' }} · {{ i18n.t('employee.momo') }}: {{ pp.momo_number || '–' }}
+          <div class="row"><button type="button" class="btn small" (click)="decidePayment(e, 'confirm')">{{ i18n.t('pay_details.confirm') }}</button>
+            <button type="button" class="btn ghost small" (click)="decidePayment(e, 'reject')">{{ i18n.t('pay_details.reject') }}</button>
+            <small class="muted">{{ i18n.t('pay_details.hint') }}</small></div></div>
+      }
+      @if (tab() === 'history') {
+        <section class="panel">
+          <h2>{{ i18n.t('history.changes') }}</h2>
+          <ul class="history">@for (h of history(); track h.id) {
+            <li><small class="muted">{{ stamp(h.created_at) }} · {{ h.user_name }}</small>
+              <div><strong>{{ i18n.t('history.entity.' + h.entity) }}</strong> {{ i18n.t('history.action.' + h.action) }}@if (h.label) { · {{ h.label }} }</div>
+              @if (h.action === 'changed') { @for (c of fields(h); track c.field) {
+                <div class="small"><span class="muted">{{ c.field }}:</span> <s>{{ c.old }}</s> → {{ c.new }}</div> } }</li>
+          } @empty { <li class="muted">{{ i18n.t('history.none') }}</li> }</ul>
+        </section>
+        <section class="panel">
+          <h2>{{ i18n.t('history.views') }}</h2>
+          <ul class="list">@for (v of views(); track $index) {
+            <li><span class="grow">{{ v.user_name }} <small class="muted">{{ v.user_email }}</small></span><span class="muted small">{{ i18n.t('history.what.' + v.what) }} · {{ stamp(v.created_at) }}</span></li>
+          } @empty { <li class="muted">{{ i18n.t('history.no_views') }}</li> }</ul>
+        </section>
+      }
       @if (tab() === 'details') {
         @if (editing()) {
           <section class="panel"><hr-employee-form [employee]="e" (saved)="e2($event)" (cancelled)="editing.set(false)" /></section>
@@ -209,10 +233,17 @@ export class EmployeePage implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   private route = inject(ActivatedRoute);
-  readonly tabs = ['details', 'contracts', 'leave', 'growth', 'documents', 'tasks'] as const;
+  readonly allTabs = ['details', 'contracts', 'leave', 'growth', 'documents', 'tasks', 'history'] as const;
+  readonly history = signal<ChangeEntry[]>([]);
+  readonly views = signal<AccessEntry[]>([]);
   readonly docKinds: DocumentKind[] = ['contract', 'id', 'certificate', 'cv', 'other'];
   readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'] as const;
-  readonly tab = signal<'details' | 'contracts' | 'leave' | 'growth' | 'documents' | 'tasks'>('details');
+  readonly tab = signal<'details' | 'contracts' | 'leave' | 'growth' | 'documents' | 'tasks' | 'history'>('details');
+
+  /** Contracts show pay: only for roles that may see it. The history is for admins and auditors. */
+  tabs(): ('details' | 'contracts' | 'leave' | 'growth' | 'documents' | 'tasks' | 'history')[] {
+    return this.allTabs.filter((t) => (t !== 'contracts' || this.session.can('read_pay')) && (t !== 'history' || this.session.canAudit()));
+  }
   readonly docs = signal<EmployeeDocument[]>([]);
   readonly tasks = signal<Task[]>([]);
   readonly checklists = signal<Checklist[]>([]);
@@ -245,15 +276,38 @@ export class EmployeePage implements OnInit {
 
   ngOnInit(): void {
     const asked = this.route.snapshot.queryParamMap.get('tab');
-    const known = this.tabs.find((t) => t === asked);
+    const known = this.allTabs.find((t) => t === asked);
     if (known) this.tab.set(known);
     this.api.employee(this.id).subscribe((e) => this.e.set(e));
-    this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
-    this.api.positions().subscribe((rows) => this.positions.set(rows));
+    if (this.session.can('read_pay')) {
+      this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
+      this.api.positions().subscribe((rows) => this.positions.set(rows));
+    }
+    if (this.session.canAudit()) {
+      this.api.changeLog({ employee_id: this.id }).subscribe((r) => this.history.set(r));
+      this.api.accessLog(this.id).subscribe((r) => this.views.set(r));
+    }
     this.loadLeave();
     this.loadDocs();
     this.loadTasks();
     this.api.checklists().subscribe((r) => this.checklists.set(r));
+  }
+
+  decidePayment(e: Employee, decision: 'confirm' | 'reject'): void {
+    this.api.decidePaymentDetails(e.id, decision).subscribe({
+      next: (x) => { this.e.set(x); this.error.set(''); },
+      error: (err) => this.error.set(this.i18n.t('error.' + problemCode(err).code)),
+    });
+  }
+
+  fields(h: ChangeEntry): { field: string; old: string; new: string }[] {
+    const show = (v: unknown) => (v === null || v === undefined || v === '' ? '–' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+    return Object.entries(h.changes).map(([field, [a, b]]) => ({ field: this.i18n.has('field.' + field) ? this.i18n.t('field.' + field) : field,
+                                                                  old: show(a), new: show(b) }));
+  }
+
+  stamp(iso: string): string {
+    return new Date(iso).toLocaleString(this.i18n.lang(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
   loadDocs(): void {
