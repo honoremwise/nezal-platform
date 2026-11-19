@@ -1386,7 +1386,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.planned": "your salary",
     "scale.save_salaries": "Save the salaries",
     "scale.not_set": "not set",
-    "scale.set_salaries_first": "Type your salaries for the levels first:"
+    "scale.set_salaries_first": "Type your salaries for the levels first:",
+    "ben.for_positions": "Given to positions",
+    "ben.for_positions_hint": "Everyone whose contract is for a ticked position gets this benefit, and loses it when they change position.",
+    "ben.no_positions": "No positions in this pay group yet.",
+    "ben.positions_list": "Positions: {names}",
+    "ben.while_in": "while {position}",
+    "ben.status.position": "Through position",
+    "error.position_other_group": "Pick positions of the plan's pay group."
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2764,7 +2771,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.planned": "umushahara wanyu",
     "scale.save_salaries": "Bika imishahara",
     "scale.not_set": "ntirashyirwaho",
-    "scale.set_salaries_first": "Banza wandike imishahara y'inzego:"
+    "scale.set_salaries_first": "Banza wandike imishahara y'inzego:",
+    "ben.for_positions": "Bigenewe imyanya",
+    "ben.for_positions_hint": "Umuntu wese ufite amasezerano y'umwanya wahisemo abona iki cyiza, akagitakaza ahinduye umwanya.",
+    "ben.no_positions": "Nta myanya iri muri iri tsinda ry'imishahara.",
+    "ben.positions_list": "Imyanya: {names}",
+    "ben.while_in": "igihe ari {position}",
+    "ben.status.position": "Kubera umwanya",
+    "error.position_other_group": "Hitamo imyanya y'itsinda ry'imishahara rya gahunda."
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4142,7 +4156,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.planned": "votre salaire",
     "scale.save_salaries": "Enregistrer les salaires",
     "scale.not_set": "non défini",
-    "scale.set_salaries_first": "Écrivez d'abord vos salaires pour les niveaux :"
+    "scale.set_salaries_first": "Écrivez d'abord vos salaires pour les niveaux :",
+    "ben.for_positions": "Donné aux postes",
+    "ben.for_positions_hint": "Toute personne dont le contrat est pour un poste coché reçoit cet avantage, et le perd en changeant de poste.",
+    "ben.no_positions": "Pas encore de postes dans ce groupe de paie.",
+    "ben.positions_list": "Postes : {names}",
+    "ben.while_in": "tant que {position}",
+    "ben.status.position": "Par le poste",
+    "error.position_other_group": "Choisissez des postes du groupe de paie du plan."
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5520,6 +5541,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "scale.planned": "mshahara wenu",
     "scale.save_salaries": "Hifadhi mishahara",
     "scale.not_set": "haijawekwa",
-    "scale.set_salaries_first": "Andika kwanza mishahara ya ngazi:"
+    "scale.set_salaries_first": "Andika kwanza mishahara ya ngazi:",
+    "ben.for_positions": "Imetolewa kwa nafasi",
+    "ben.for_positions_hint": "Kila mtu ambaye mkataba wake ni wa nafasi iliyochaguliwa anapata marupurupu haya, na kuyapoteza akibadilisha nafasi.",
+    "ben.no_positions": "Bado hakuna nafasi kwenye kundi hili la mishahara.",
+    "ben.positions_list": "Nafasi: {names}",
+    "ben.while_in": "akiwa {position}",
+    "ben.status.position": "Kupitia nafasi",
+    "error.position_other_group": "Chagua nafasi za kundi la mishahara la mpango."
   },
 };

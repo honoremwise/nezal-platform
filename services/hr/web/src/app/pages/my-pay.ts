@@ -48,7 +48,7 @@ const HIDE = 'nezal_hr_hide_pay';
             <th class="num">{{ i18n.t('ben.company_pays') }}</th><th>{{ i18n.t('training.status') }}</th></tr></thead>
           <tbody>@for (b of benefits().mine; track b.id) {
             <tr><td><strong>{{ b.plan }}</strong>@if (b.dependants) { <br><small class="muted">{{ i18n.t('ben.dependants_n', { n: b.dependants }) }}</small> }</td>
-              <td>{{ show(b.start_date) }}@if (b.end_date) { → {{ show(b.end_date) }} }</td>
+              <td>@if (b.status === 'position') { {{ i18n.t('ben.while_in', { position: b.position || '' }) }} } @else { {{ show(b.start_date) }}@if (b.end_date) { → {{ show(b.end_date) }} } }</td>
               <td class="num">{{ money(b.employee_monthly, b) }}</td><td class="num">{{ money(b.employer_monthly, b) }}</td>
               <td><span class="pill" [class.neutral]="b.status !== 'active'" [class.off]="b.status === 'declined'">{{ i18n.t('ben.status.' + b.status) }}</span></td></tr>
           } @empty { <tr><td colspan="5" class="muted">{{ i18n.t('ben.none_mine') }}</td></tr> }</tbody>

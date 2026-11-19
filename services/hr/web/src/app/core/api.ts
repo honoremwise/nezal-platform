@@ -51,10 +51,10 @@ export interface FeedbackToGive { id: string; request_id: string; subject: strin
 export type BenefitKind = 'health' | 'life' | 'pension' | 'transport' | 'meal' | 'education' | 'other';
 export interface BenefitPlanInput { name: string; pay_group_id: string; kind: BenefitKind; provider: string | null; description: string | null;
   employee_cost: number; employer_cost: number; dependant_cost: number; deduct_in_payroll: boolean; pre_tax: boolean;
-  deduction_type: 'contribution' | 'withholding'; open_to_requests: boolean; is_active: boolean }
+  deduction_type: 'contribution' | 'withholding'; open_to_requests: boolean; is_active: boolean; position_ids: string[] }
 export interface BenefitPlan extends BenefitPlanInput { id: string; pay_group: string; currency: string; decimals: number; members?: number }
 export interface BenefitEnrollment { id: string; plan_id: string; plan: string; kind: BenefitKind; employee_id: string; employee: string;
-  status: 'requested' | 'active' | 'ended' | 'declined'; start_date: string; end_date: string | null; dependants: number;
+  status: 'requested' | 'active' | 'ended' | 'declined' | 'position'; position?: string | null; start_date: string | null; end_date: string | null; dependants: number;
   dependant_names: string | null; note: string | null; employee_monthly: number; employer_monthly: number; currency: string; decimals: number;
   in_payroll: boolean; user_name: string }
 export type FieldKind = 'text' | 'number' | 'date' | 'choice' | 'yes_no';
