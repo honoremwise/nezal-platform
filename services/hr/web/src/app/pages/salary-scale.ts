@@ -20,30 +20,18 @@ import { I18n } from '../core/i18n';
     @if (data(); as d) {
       @for (sc of d.scales; track sc.id) {
         <section class="panel">
-          <div class="toolbar">
-            <div class="grow"><h2>{{ sc.name }}</h2>
-              <p class="muted small">{{ i18n.t('scale.index_value_hint') }}
-                @if (sc.suggested_value) { {{ i18n.t('scale.suggested', { amount: money(sc.suggested_value, d) }) }} }</p></div>
-            <label class="inline">{{ i18n.t('scale.index_value') }} ({{ d.currency }})
-              <input type="number" min="0" step="any" class="short" [(ngModel)]="values[sc.id]" [placeholder]="sc.suggested_value ? major(sc.suggested_value, d) : ''"></label>
-            <button type="button" class="btn" (click)="save(sc, d)">{{ i18n.t('common.save') }}</button>
-          </div>
-          <p class="small">@if (sc.own_value !== null) { <span class="pill">{{ i18n.t('scale.using_own', { amount: money(sc.own_value, d) }) }}</span> }
-            @else if (sc.suggested_value) { <span class="pill neutral">{{ i18n.t('scale.using_suggested', { amount: money(sc.suggested_value, d) }) }}</span> }
-            @else { <span class="pill off">{{ i18n.t('scale.no_value') }}</span> }</p>
+          <h2>{{ sc.name }}</h2>
           <p class="muted small">{{ i18n.t('scale.planned_hint') }}</p>
           <div class="table-wrap"><table class="data">
             <thead><tr><th>{{ i18n.t('positions.level') }}</th><th class="num">{{ i18n.t('positions.index') }}</th>
-              <th class="num">{{ i18n.t('scale.from_index') }}</th><th class="num">{{ i18n.t('scale.your_salary') }} ({{ d.currency }})</th>
-              <th class="num">{{ i18n.t('scale.pays') }}</th></tr></thead>
+              <th class="num">{{ i18n.t('scale.your_salary') }} ({{ d.currency }})</th><th></th></tr></thead>
             <tbody>
               @for (lv of sc.levels; track lv.level) {
                 <tr><td><strong>{{ lv.level }}</strong></td><td class="num">{{ lv.index.toLocaleString('en') }}</td>
-                  <td class="num muted">@if (lv.from_index) { {{ money(lv.from_index, d) }} } @else { – }</td>
                   <td class="num"><input type="number" min="0" step="any" class="amount" [(ngModel)]="salaries[sc.id][lv.level]"
-                    [placeholder]="lv.from_index ? major(lv.from_index, d) : ''" [attr.aria-label]="i18n.t('scale.your_salary') + ' ' + lv.level"></td>
-                  <td class="num">@if (lv.salary) { <strong>{{ money(lv.salary, d) }}</strong>@if (lv.planned_salary) { <br><small class="pill">{{ i18n.t('scale.planned') }}</small> } }
-                    @else { <span class="muted">{{ i18n.t('scale.no_value') }}</span> }</td></tr>
+                    [attr.aria-label]="i18n.t('scale.your_salary') + ' ' + lv.level"></td>
+                  <td>@if (lv.planned_salary) { <span class="pill">{{ money(lv.planned_salary, d) }}</span> }
+                    @else { <span class="muted small">{{ i18n.t('scale.not_set') }}</span> }</td></tr>
               }
             </tbody>
           </table></div>

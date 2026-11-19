@@ -1379,12 +1379,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choice_options": "A choice needs at least two options.",
     "error.already_enrolled": "Already in this plan for these dates.",
     "error.plan_closed": "This plan does not take requests.",
-    "scale.planned_hint": "Type the monthly salary your company plans for each level. Leave a level empty to pay index × index value.",
+    "scale.planned_hint": "Type the monthly salary your company pays for each level. Only levels with a salary can be picked for positions.",
     "scale.from_index": "Index × value",
     "scale.your_salary": "Your salary",
     "scale.pays": "Pays",
     "scale.planned": "your salary",
-    "scale.save_salaries": "Save the salaries"
+    "scale.save_salaries": "Save the salaries",
+    "scale.not_set": "not set",
+    "scale.set_salaries_first": "Type your salaries for the levels first:"
   },
   rw: {
     "role.app_manager": "Ushinzwe abakozi",
@@ -2755,12 +2757,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choice_options": "Guhitamo bikenera nibura amahitamo abiri.",
     "error.already_enrolled": "Asanzwe muri iyi gahunda muri ayo matariki.",
     "error.plan_closed": "Iyi gahunda ntiyakira ubusabe.",
-    "scale.planned_hint": "Andika umushahara w'ukwezi ikigo cyanyu giteganya kuri buri rwego. Siga ubusa ngo hishyurwe index × agaciro ka index.",
+    "scale.planned_hint": "Andika umushahara w'ukwezi ikigo cyanyu gihemba kuri buri rwego. Inzego zifite umushahara gusa nizo zihitwamo ku myanya.",
     "scale.from_index": "Index × agaciro",
     "scale.your_salary": "Umushahara wanyu",
     "scale.pays": "Bihemba",
     "scale.planned": "umushahara wanyu",
-    "scale.save_salaries": "Bika imishahara"
+    "scale.save_salaries": "Bika imishahara",
+    "scale.not_set": "ntirashyirwaho",
+    "scale.set_salaries_first": "Banza wandike imishahara y'inzego:"
   },
   fr: {
     "role.app_manager": "Responsable RH",
@@ -4131,12 +4135,14 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choice_options": "Un choix demande au moins deux options.",
     "error.already_enrolled": "Déjà dans ce plan pour ces dates.",
     "error.plan_closed": "Ce plan ne prend pas de demandes.",
-    "scale.planned_hint": "Écrivez le salaire mensuel que votre entreprise prévoit pour chaque niveau. Laissez vide pour payer indice × valeur de l'indice.",
+    "scale.planned_hint": "Écrivez le salaire mensuel que votre entreprise paie pour chaque niveau. Seuls les niveaux avec un salaire peuvent être choisis pour les postes.",
     "scale.from_index": "Indice × valeur",
     "scale.your_salary": "Votre salaire",
     "scale.pays": "Payé",
     "scale.planned": "votre salaire",
-    "scale.save_salaries": "Enregistrer les salaires"
+    "scale.save_salaries": "Enregistrer les salaires",
+    "scale.not_set": "non défini",
+    "scale.set_salaries_first": "Écrivez d'abord vos salaires pour les niveaux :"
   },
   sw: {
     "role.app_manager": "Meneja wa HR",
@@ -5507,11 +5513,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choice_options": "Chaguo linahitaji angalau chaguo mbili.",
     "error.already_enrolled": "Tayari yuko kwenye mpango huu kwa tarehe hizi.",
     "error.plan_closed": "Mpango huu haupokei maombi.",
-    "scale.planned_hint": "Andika mshahara wa mwezi kampuni yako inaopanga kwa kila ngazi. Acha wazi kulipa fahirisi × thamani ya fahirisi.",
+    "scale.planned_hint": "Andika mshahara wa mwezi kampuni yako inalipa kwa kila ngazi. Ngazi zenye mshahara tu ndizo zinachaguliwa kwa nafasi.",
     "scale.from_index": "Fahirisi × thamani",
     "scale.your_salary": "Mshahara wenu",
     "scale.pays": "Inalipa",
     "scale.planned": "mshahara wenu",
-    "scale.save_salaries": "Hifadhi mishahara"
+    "scale.save_salaries": "Hifadhi mishahara",
+    "scale.not_set": "haijawekwa",
+    "scale.set_salaries_first": "Andika kwanza mishahara ya ngazi:"
   },
 };

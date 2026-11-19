@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Department, PayGroup, PayItem, Position, PositionInput, SalaryScaleDef, problemCode, showMoney } from '../core/api';
+import { Api, Department, PayGroup, PayItem, Position, PositionInput, SalaryScaleDef, ScaleLevel, problemCode, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
 interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: number; rate: number }
@@ -43,17 +43,18 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             <option [ngValue]="null">–</option>@for (d of units(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label>
           <label>{{ i18n.t('scale.level_from_scale') }}<select [(ngModel)]="pick">
             <option value="">{{ i18n.t('scale.not_on_scale') }}</option>
-            @for (sc of scales(); track sc.id) {
+            @for (sc of scales(); track sc.id) { @if (priced(sc).length) {
               <optgroup [label]="sc.name">
-                @for (lv of sc.levels; track lv.level) {
-                  <option [value]="sc.id + '|' + lv.level" [disabled]="!lv.salary">{{ lv.level }} · {{ lv.index }}@if (group(); as g) { · @if (lv.salary) { {{ money(lv.salary, g) }} } @else { {{ i18n.t('scale.no_value') }} } }</option>
+                @for (lv of priced(sc); track lv.level) {
+                  <option [value]="sc.id + '|' + lv.level">{{ lv.level }}@if (group(); as g) { · {{ money(lv.planned_salary!, g) }} }</option>
                 }
               </optgroup>
-            }
+            } }
             @if (pick && !picked() && editing()?.level) { <option [value]="pick">{{ editing()!.level }} · {{ editing()!.scale_name }}</option> }
           </select>
             @if (scalesDown()) { <small class="muted">{{ i18n.t('scale.unavailable') }}</small> }
             @else if (!scales().length) { <small class="muted">{{ i18n.t('scale.none_for_country') }}</small> }
+            @else if (!anyPriced()) { <small class="muted">{{ i18n.t('scale.set_salaries_first') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a></small> }
             @else { <small class="muted">{{ i18n.t('scale.kept_by_platform') }} <a routerLink="/payroll/scale">{{ i18n.t('scale.title') }}</a></small> }</label>
           @if (!pick) {
             <label>{{ i18n.t('positions.base_salary') }} ({{ group()?.currency }})<input type="number" min="0" [(ngModel)]="base"></label>
@@ -123,6 +124,15 @@ export class Positions implements OnInit {
 
   pct(rate: string): string {
     return `${+(Number(rate) * 100).toFixed(3)}%`;
+  }
+
+  /** Only the levels the company has given a salary appear. */
+  priced(sc: SalaryScaleDef): ScaleLevel[] {
+    return sc.levels.filter((lv) => !!lv.planned_salary);
+  }
+
+  anyPriced(): boolean {
+    return this.scales().some((sc) => this.priced(sc).length > 0);
   }
 
   /** The scale and level picked, when the platform's scales are loaded. */
