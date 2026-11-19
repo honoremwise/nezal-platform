@@ -383,6 +383,8 @@ def home(request: Request, db: Session = Depends(get_db)):
     session = current_session(request, db)
     if session is None:
         return redirect("/login")
+    if session.user.is_platform_admin and not session.user.memberships and not request.query_params.get("stay"):
+        return redirect("/admin")  # a Nezal super admin with no business of their own: straight to the console
     if session.organization_id is None and len(session.user.memberships) > 1:
         return redirect("/choose-organization")
     membership = next(

@@ -244,3 +244,9 @@ def test_dashboard_people_and_search(client, db):
     assert found.status_code == 200
     assert "Kasha Rwanda" in found.text
     assert client.get("/admin/search", params={"q": "zzz-nothing"}).status_code == 200
+
+
+def test_super_admin_lands_in_the_console(client, db):
+    admin_signed_in(client, db)
+    assert client.get("/home", follow_redirects=False).headers["location"] == "/admin"
+    assert client.get("/home?stay=1").status_code == 200  # "My Nezal account" still shows the account page
