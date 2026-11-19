@@ -210,7 +210,7 @@ def is_pay_path(path: str) -> bool:
     if path.startswith(PAY_PATHS):
         return True
     parts = path.split("/")  # /api/employees/<id>/contracts
-    return len(parts) >= 5 and parts[2] == "employees" and parts[4] in ("contracts", "pay-history")
+    return len(parts) >= 5 and parts[2] == "employees" and parts[4] in ("contracts", "pay-history", "final-pay")
 
 
 def check_area(person: Person, method: str, path: str) -> None:

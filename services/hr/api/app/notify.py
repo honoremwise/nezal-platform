@@ -27,13 +27,16 @@ def link(slug: str, path: str) -> str:
     return f"{s.public_scheme}://hr.{slug}.{s.base_domain}{path}"
 
 
-def deliver(to: str, subject: str, body: str) -> None:
+def deliver(to: str, subject: str, body: str, attachments: list[tuple[str, bytes, str]] | None = None) -> None:
     s = get_settings()
     msg = EmailMessage()
     msg["From"] = s.mail_from
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)
+    for filename, data, mime in attachments or []:
+        main, sub = mime.split("/", 1)
+        msg.add_attachment(data, maintype=main, subtype=sub, filename=filename)
     if s.mail_backend == "memory":
         OUTBOX.append(msg)
         return
@@ -47,7 +50,8 @@ def deliver(to: str, subject: str, body: str) -> None:
         smtp.send_message(msg)
 
 
-def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: str, kind: str, key: str | None = None) -> bool:
+def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: str, kind: str, key: str | None = None,
+          attachments: list[tuple[str, bytes, str]] | None = None) -> bool:
     """Send once this session's changes are saved. False when there is nobody to write to, the company
     turned emails off, or this key was already sent."""
     if not to:
@@ -63,7 +67,7 @@ def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: st
         return False
     db.add(EmailLog(org_id=org_id, key=key, kind=kind[:40], to=to[:254], subject=subject[:200]))
     signature = f"\n\n— {business.name}, sent by Nezal HR\n{link(business.slug, '/')}"
-    pending.append((key, to, subject[:200], body + signature))
+    pending.append((key, to, subject[:200], body + signature, attachments))
     return True
 
 
@@ -86,9 +90,9 @@ def manager_or_hr(db: Session, employee: Employee) -> list[str]:
 @event.listens_for(SessionLocal, "after_commit")
 def _send(session: Session) -> None:
     pending = session.info.pop("mail", [])
-    for _key, to, subject, body in pending:
+    for _key, to, subject, body, attachments in pending:
         try:
-            deliver(to, subject, body)
+            deliver(to, subject, body, attachments)
         except (OSError, smtplib.SMTPException) as exc:  # never break the saved change because of email
             log.warning("email to %s not sent: %s", to, exc)
 

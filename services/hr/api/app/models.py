@@ -98,6 +98,10 @@ class Business(Base):
     # mobile money details waits for a second person before payments use it.
     two_person_payroll: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     confirm_payment_changes: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # The bank / mobile money payment file: {"columns": [...], "delimiter": ",", "header": true}; empty: the default.
+    payment_file: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Account codes for the accountant's payroll journal, by line (e.g. {"salaries": "6411", "net_pay": "4210"}).
+    journal_accounts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
     pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
