@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, problemCode, showDate, showMoney } from '../core/api';
+import { Api, Checklist, Contract, ContractInput, DocumentKind, Employee, EmployeeDocument, EmployeeLeave, Task, isoToday, Position, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
@@ -10,7 +10,7 @@ import { Growth } from './growth';
 
 function blankContract(): ContractInput {
   return { kind: 'permanent', job_title: null, start_date: isoToday(), end_date: null, probation_end: null,
-           pay_basis: 'salary', gross_salary: 0, hourly_rate: null, hours_per_week: 40, note: null };
+           position_id: null, pay_basis: 'salary', gross_salary: 0, hourly_rate: null, hours_per_week: 40, note: null };
 }
 
 /** One employee: details, contracts and leave. */
@@ -82,6 +82,9 @@ function blankContract(): ContractInput {
               <label [class.bad]="bad() === 'start_date'">{{ i18n.t('contract.start') }}<input name="start" type="date" [(ngModel)]="c.start_date" required></label>
               <label [class.bad]="bad() === 'end_date'">{{ i18n.t('contract.end') }}<input name="end" type="date" [(ngModel)]="c.end_date"></label>
               <label [class.bad]="bad() === 'probation_end'">{{ i18n.t('contract.probation_end') }}<input name="prob" type="date" [(ngModel)]="c.probation_end"></label>
+              <label>{{ i18n.t('contract.position') }}<select name="pos" [(ngModel)]="c.position_id" (ngModelChange)="positionChosen($event, e)">
+                <option [ngValue]="null">–</option>
+                @for (p of positions(); track p.id) { @if (p.is_active) { <option [ngValue]="p.id">{{ p.name }}@if (p.unit) { · {{ p.unit }} }@if (p.level) { · {{ p.level }} }</option> } }</select></label>
               <label>{{ i18n.t('contract.pay_basis') }}<select name="basis" [(ngModel)]="c.pay_basis">
                 <option value="salary">{{ i18n.t('contract.basis.salary') }}</option><option value="hourly">{{ i18n.t('contract.basis.hourly') }}</option></select></label>
               @if (c.pay_basis === 'salary') {
@@ -230,6 +233,7 @@ export class EmployeePage implements OnInit {
   readonly show = showDate;
   c: ContractInput = blankContract();
   amount = 0;  // in the pay group's currency, as typed
+  readonly positions = signal<Position[]>([]);
   leftOn = isoToday();
   leftReason = '';
 
@@ -243,6 +247,7 @@ export class EmployeePage implements OnInit {
     if (known) this.tab.set(known);
     this.api.employee(this.id).subscribe((e) => this.e.set(e));
     this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
+    this.api.positions().subscribe((rows) => this.positions.set(rows));
     this.loadLeave();
     this.loadDocs();
     this.loadTasks();
@@ -313,6 +318,16 @@ export class EmployeePage implements OnInit {
   e2(saved: Employee): void {
     this.e.set(saved);
     this.editing.set(false);
+  }
+
+  /** A position brings its basic pay (index x index value) and its title. */
+  positionChosen(id: string | null, e: Employee): void {
+    const p = this.positions().find((x) => x.id === id);
+    if (p) {
+      this.c.pay_basis = 'salary';
+      this.amount = p.basic / 10 ** e.decimals;
+      this.c.job_title = this.c.job_title || p.name;
+    }
   }
 
   money(amount: number, e: Employee): string {

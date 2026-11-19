@@ -133,7 +133,7 @@ import { Growth } from './growth';
             }
             @if (myPay().length) {
               <section class="panel">
-                <h2>{{ i18n.t('home.my_payslips') }}</h2>
+                <div class="row"><h2 class="grow">{{ i18n.t('home.my_payslips') }}</h2><a routerLink="/my-pay" class="small">{{ i18n.t('nav.my_pay') }}</a></div>
                 <ul class="list">
                   @for (p of myPay(); track p.id) {
                     <li><a class="grow" [routerLink]="['/payslips', p.id]">{{ i18n.t('payslip.for_month', { month: p.month }) }}</a>

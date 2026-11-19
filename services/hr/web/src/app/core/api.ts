@@ -16,13 +16,14 @@ export interface Settings { name: string; work_days: number[]; annual_leave_days
 export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
 export interface Contract {
   id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
-  probation_end: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
+  probation_end: string | null; position_id: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
   note: string | null; user_name: string; current: boolean;
 }
 export type PayBasis = 'salary' | 'hourly';
 export interface ContractInput {
   kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null; probation_end: string | null;
-  pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number; note: string | null;
+  position_id: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
+  note: string | null;
 }
 
 export interface EmployeeRow {
@@ -152,7 +153,7 @@ export interface SurveyResults {
 }
 export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
 
-export interface PayLine { code: string; kind: 'earning' | 'tax' | 'deduction' | 'employer'; amount: number; rate?: string; base?: number; label?: string }
+export interface PayLine { code: string; kind: 'earning' | 'tax' | 'deduction' | 'employer'; amount: number; rate?: string; base?: number; label?: string; stage?: string; note?: string; taxable?: boolean }
 export interface Payslip {
   id: string; run_id: string; month: string; period_start: string; period_end: string; status: 'draft' | 'approved' | 'paid';
   country: Country; currency: string; decimals: number; pay_group: string; employee_id: string; employee: string;
@@ -161,7 +162,8 @@ export interface Payslip {
   basic: number; transport: number; housing: number; other_allowances: number; gross: number; paye: number;
   pension_ee: number; pension_er: number; maternity_ee: number; maternity_er: number; hazards_er: number; cbhi: number;
   taxes_ee: number; taxes_er: number; other_deductions: number; deductions_all: number; deduction_note: string | null; net: number; employer_cost: number;
-  lines: PayLine[]; rates: Record<string, unknown>;
+  lines: PayLine[]; rates: Record<string, unknown>; withheld: number; partial_net: number;
+  position: string | null; level: string | null; grade_index: number | null; index_value: number | null; unit: string | null;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
 export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'overtime_pay' | 'gross' | 'paye' | 'pension_ee' |
@@ -177,7 +179,29 @@ export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
 export interface PayItem {
   id: string; pay_group_id: string; name: string; kind: ItemKind; method: ItemMethod; amount: number; rate: string;
-  taxable: boolean; pre_tax: boolean; position: number; is_active: boolean;
+  taxable: boolean; pre_tax: boolean; social_base: boolean; deduction_type: 'contribution' | 'withholding';
+  applies_to: 'everyone' | 'assigned'; position: number; is_active: boolean;
+}
+export interface PositionItem { item_id: string; name?: string; kind?: ItemKind; method: ItemMethod; amount: number; rate: string }
+export interface Position {
+  id: string; name: string; pay_group_id: string; pay_group: string; currency: string; decimals: number;
+  department_id: string | null; unit: string | null; level: string | null; index: number | null; index_value: number | null;
+  base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
+}
+export interface PositionInput {
+  name: string; pay_group_id: string; department_id: string | null; level: string | null; index: number | null;
+  index_value: number | null; base_salary: number; is_active: boolean; items: PositionItem[];
+}
+export interface Charge {
+  id: string; employee_id: string; employee: string; item_id: string; component: string; kind: ItemKind; start_month: string;
+  end_month: string | null; amount: number; note: string | null; currency: string; decimals: number; user_name: string;
+}
+export interface MyPay {
+  pay_group: string | null; country: Country; currency: string; decimals: number; frequency: Frequency; position: string | null;
+  level: string | null; index: number | null; index_value: number | null; unit: string | null; pay_basis: PayBasis | null;
+  salary: number | null; hourly_rate: number | null; contract_kind: ContractKind | null; paid_to: string | null;
+  rssb_number: string | null; tin: string | null;
+  charges: { id: string; component: string; kind: ItemKind; start_month: string; end_month: string | null; amount: number; note: string | null }[];
 }
 export type PayItemInput = Omit<PayItem, 'id' | 'pay_group_id'>;
 export interface PayGroupInput {
@@ -599,6 +623,30 @@ export class Api {
   }
   payrollRates(payGroupId?: string): Observable<PayRates> {
     return this.http.get<PayRates>('/api/payroll/rates', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
+  }
+  positions(payGroupId?: string): Observable<Position[]> {
+    return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
+  }
+  createPosition(data: PositionInput): Observable<Position> {
+    return this.http.post<Position>('/api/positions', data);
+  }
+  savePosition(id: string, data: PositionInput): Observable<Position> {
+    return this.http.put<Position>(`/api/positions/${id}`, data);
+  }
+  charges(month: string): Observable<{ month: string; charges: Charge[] }> {
+    return this.http.get<{ month: string; charges: Charge[] }>('/api/charges', { params: { month } });
+  }
+  addCharge(data: { employee_id: string; item_id: string; start_month: string; end_month: string | null; amount: number; note: string | null }): Observable<Charge> {
+    return this.http.post<Charge>('/api/charges', data);
+  }
+  deleteCharge(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/charges/${id}`);
+  }
+  myPay(): Observable<MyPay> {
+    return this.http.get<MyPay>('/api/me/pay');
+  }
+  myPayslipsInProgress(): Observable<Payslip[]> {
+    return this.http.get<Payslip[]>('/api/me/payslips/in-progress');
   }
   myPayslips(): Observable<Payslip[]> {
     return this.http.get<Payslip[]>('/api/me/payslips');

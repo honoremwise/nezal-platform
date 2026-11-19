@@ -5,18 +5,26 @@ import { Api, Country, Frequency, ItemKind, ItemMethod, PayGroup, PayGroupInput,
 import { I18n } from '../core/i18n';
 
 // Common charges to start from; every value can be changed before saving. Rates: check them against your scheme.
+// Common salary components to start from; every value can be changed before saving. Check rates against your scheme.
 const SUGGESTED: Record<Country, PayItemInput[]> = {
   RW: [
-    { name: 'Medical insurance (RAMA) – employee', kind: 'deduction', method: 'percent_basic', amount: 0, rate: '0.075', taxable: true, pre_tax: false, position: 10, is_active: true },
-    { name: 'Medical insurance (RAMA) – employer', kind: 'employer', method: 'percent_basic', amount: 0, rate: '0.075', taxable: true, pre_tax: false, position: 11, is_active: true },
-    { name: 'Communication allowance', kind: 'earning', method: 'fixed', amount: 20000, rate: '0', taxable: true, pre_tax: false, position: 1, is_active: true },
-    { name: 'Salary advance repayment', kind: 'deduction', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, position: 20, is_active: false },
+    { name: 'Housing', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 1, is_active: true },
+    { name: 'Transport', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: false, deduction_type: 'withholding', applies_to: 'assigned', position: 2, is_active: true },
+    { name: 'Taxable allowance', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 3, is_active: true },
+    { name: 'Exempted allowance', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: false, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 4, is_active: true },
+    { name: 'Bonus', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 5, is_active: true },
+    { name: 'Medical insurance (RAMA)', kind: 'deduction', method: 'percent_basic', amount: 0, rate: '0.075', taxable: true, pre_tax: false, social_base: true, deduction_type: 'contribution', applies_to: 'everyone', position: 10, is_active: true },
+    { name: 'Medical insurance (RAMA)', kind: 'employer', method: 'percent_basic', amount: 0, rate: '0.075', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'everyone', position: 11, is_active: true },
+    { name: 'Other withholds', kind: 'deduction', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 20, is_active: true },
+    { name: 'Loan repayment', kind: 'deduction', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 21, is_active: true },
   ],
   US: [
-    { name: '401(k)', kind: 'deduction', method: 'percent_gross', amount: 0, rate: '0.05', taxable: true, pre_tax: true, position: 10, is_active: true },
-    { name: '401(k) employer match', kind: 'employer', method: 'percent_gross', amount: 0, rate: '0.03', taxable: true, pre_tax: false, position: 11, is_active: true },
-    { name: 'Health insurance (pre-tax)', kind: 'deduction', method: 'fixed', amount: 15000, rate: '0', taxable: true, pre_tax: true, position: 12, is_active: true },
-    { name: 'Phone stipend', kind: 'earning', method: 'fixed', amount: 5000, rate: '0', taxable: true, pre_tax: false, position: 1, is_active: true },
+    { name: '401(k)', kind: 'deduction', method: 'percent_gross', amount: 0, rate: '0.05', taxable: true, pre_tax: true, social_base: true, deduction_type: 'contribution', applies_to: 'everyone', position: 10, is_active: true },
+    { name: '401(k) employer match', kind: 'employer', method: 'percent_gross', amount: 0, rate: '0.03', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'everyone', position: 11, is_active: true },
+    { name: 'Health insurance (pre-tax)', kind: 'deduction', method: 'fixed', amount: 15000, rate: '0', taxable: true, pre_tax: true, social_base: true, deduction_type: 'contribution', applies_to: 'everyone', position: 12, is_active: true },
+    { name: 'Bonus', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 5, is_active: true },
+    { name: 'Phone stipend', kind: 'earning', method: 'fixed', amount: 5000, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 1, is_active: true },
+    { name: 'Garnishment', kind: 'deduction', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true, deduction_type: 'withholding', applies_to: 'assigned', position: 20, is_active: true },
   ],
 };
 
@@ -27,7 +35,7 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
   selector: 'hr-pay-groups',
   imports: [FormsModule, RouterLink],
   template: `
-    <div class="page-head"><div><h1>{{ i18n.t('payroll.groups') }}</h1><p class="muted">{{ i18n.t('payroll.groups_lead') }}</p></div>
+    <div class="page-head"><div><h1>{{ i18n.t('nav.pay_groups') }}</h1><p class="muted">{{ i18n.t('payroll.groups_lead') }}</p></div>
       <a class="btn ghost" routerLink="/payroll">{{ i18n.t('nav.payroll') }}</a></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     <section class="panel">
@@ -40,7 +48,7 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
             <tr [class.muted]="!g.is_active"><td><strong>{{ g.name }}</strong>@if (first) { <small class="muted"> · {{ i18n.t('payroll.default_group') }}</small> }</td>
               <td>{{ i18n.t('country.' + g.country) }} · {{ g.currency }}</td><td>{{ i18n.t('payroll.frequency.' + g.frequency) }}</td>
               <td class="num">{{ g.weekly_hours }}</td><td class="num">× {{ g.overtime_multiplier }}</td><td class="num">{{ g.employees ?? 0 }}</td>
-              <td class="end"><button type="button" class="btn ghost small" (click)="charges(g)">{{ i18n.t('payroll.charges') }}</button>
+              <td class="end"><button type="button" class="btn ghost small" (click)="charges(g)">{{ i18n.t('payroll.components') }}</button>
                 <button type="button" class="btn ghost small" (click)="edit(g)">{{ i18n.t('common.edit') }}</button></td></tr>
           }
         </tbody>
@@ -48,7 +56,7 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
     </section>
     @if (chosen(); as g) {
       <section class="panel" id="charges">
-        <div class="row"><h2 class="grow">{{ i18n.t('payroll.charges_of', { name: g.name }) }}</h2>
+        <div class="row"><h2 class="grow">{{ i18n.t('payroll.components_of', { name: g.name }) }}</h2>
           <button type="button" class="btn ghost small" (click)="chosen.set(null)">×</button></div>
         <p class="muted small">{{ i18n.t('payroll.charges_lead') }}</p>
         <div class="table-wrap"><table class="data">
@@ -59,7 +67,10 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
               <tr [class.muted]="!it.is_active"><td><strong>{{ it.name }}</strong></td><td>{{ i18n.t('payroll.kind.' + it.kind) }}</td>
                 <td>{{ i18n.t('payroll.method.' + it.method) }}</td>
                 <td class="num">{{ it.method === 'fixed' ? money(it.amount, g) : pct(it.rate) }}</td>
-                <td>@if (it.kind === 'earning' && !it.taxable) { <span class="tag">{{ i18n.t('payroll.not_taxed') }}</span> }
+                <td><span class="tag">{{ i18n.t('payroll.applies.' + it.applies_to) }}</span>
+                  @if (it.kind === 'earning' && !it.taxable) { <span class="tag">{{ i18n.t('payroll.not_taxed') }}</span> }
+                  @if (it.kind === 'earning' && it.taxable && !it.social_base) { <span class="tag">{{ i18n.t('payroll.like_transport') }}</span> }
+                  @if (it.kind === 'deduction' && !it.pre_tax) { <span class="tag">{{ i18n.t('payroll.dtype.' + it.deduction_type) }}</span> }
                   @if (it.pre_tax) { <span class="tag">{{ i18n.t('payroll.pre_tax') }}</span> }</td>
                 <td class="end"><button type="button" class="btn ghost small" (click)="editItem(it, g)">{{ i18n.t('common.edit') }}</button>
                   <button type="button" class="btn ghost small danger" (click)="removeItem(it, g)">{{ i18n.t('common.delete') }}</button></td></tr>
@@ -82,8 +93,17 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
           } @else {
             <label>{{ i18n.t('payroll.item_rate') }} (%)<input type="number" min="0" max="100" step="0.01" [(ngModel)]="itRate"></label>
           }
-          @if (it.kind === 'earning') { <label class="check"><input type="checkbox" [(ngModel)]="it.taxable"><span>{{ i18n.t('payroll.taxable') }}</span></label> }
-          @if (it.kind === 'deduction') { <label class="check"><input type="checkbox" [(ngModel)]="it.pre_tax"><span>{{ i18n.t('payroll.pre_tax_long') }}</span></label> }
+          <label>{{ i18n.t('payroll.applies_to') }}<select [(ngModel)]="it.applies_to">
+            <option value="everyone">{{ i18n.t('payroll.applies.everyone') }}</option><option value="assigned">{{ i18n.t('payroll.applies.assigned') }}</option></select></label>
+          @if (it.kind === 'earning') {
+            <label class="check"><input type="checkbox" [(ngModel)]="it.taxable"><span>{{ i18n.t('payroll.taxable') }}</span></label>
+            @if (it.taxable && g.country === 'RW') { <label class="check"><input type="checkbox" [(ngModel)]="it.social_base"><span>{{ i18n.t('payroll.social_base') }}</span></label> }
+          }
+          @if (it.kind === 'deduction') {
+            <label>{{ i18n.t('payroll.deduction_type') }}<select [(ngModel)]="it.deduction_type">
+              <option value="contribution">{{ i18n.t('payroll.dtype.contribution') }}</option><option value="withholding">{{ i18n.t('payroll.dtype.withholding') }}</option></select></label>
+            @if (g.country === 'US') { <label class="check"><input type="checkbox" [(ngModel)]="it.pre_tax"><span>{{ i18n.t('payroll.pre_tax_long') }}</span></label> }
+          }
           <label>{{ i18n.t('payroll.position') }}<input type="number" min="0" max="999" [(ngModel)]="it.position"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="it.is_active"><span>{{ i18n.t('common.active') }}</span></label>
         </div>
@@ -141,7 +161,8 @@ export class PayGroups implements OnInit {
   }
 
   blankItem(): PayItemInput {
-    return { name: '', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, position: 0, is_active: true };
+    return { name: '', kind: 'earning', method: 'fixed', amount: 0, rate: '0', taxable: true, pre_tax: false, social_base: true,
+             deduction_type: 'withholding', applies_to: 'assigned', position: 0, is_active: true };
   }
 
   methods(): ItemMethod[] {
