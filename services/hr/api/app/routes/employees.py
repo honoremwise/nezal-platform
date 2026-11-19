@@ -52,6 +52,7 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
         "gender": e.gender, "phone": e.phone, "email": e.email,
         "department_id": str(e.department_id) if e.department_id else None,
         "department": e.department.name if e.department else None, "job_title": e.job_title,
+        "manager_id": str(e.manager_id) if e.manager_id else None, "manager": e.manager.full_name if e.manager else None,
         "hire_date": e.hire_date.isoformat(), "status": e.status,
         "left_on": e.left_on.isoformat() if e.left_on else None, "left_reason": e.left_reason,
     }
@@ -80,6 +81,7 @@ class EmployeeIn(BaseModel):
     address: str | None = Field(default=None, max_length=200)
     department_id: uuid.UUID | None = None
     job_title: str | None = Field(default=None, max_length=80)
+    manager_id: uuid.UUID | None = None  # reports to
     hire_date: date
     emergency_name: str | None = Field(default=None, max_length=120)
     emergency_phone: str | None = Field(default=None, max_length=32)
@@ -100,6 +102,15 @@ class EmployeeIn(BaseModel):
 def _apply(db: Session, person: Person, e: Employee, data: EmployeeIn) -> None:
     if data.department_id is not None:
         get_department(db, person, data.department_id)
+    if data.manager_id is not None:
+        boss = get_employee(db, person, data.manager_id)
+        # Nobody reports to themselves, directly or through others.
+        seen, step = set(), boss
+        while step is not None and step.id not in seen:
+            if e.id is not None and step.id == e.id:
+                raise problem(422, "manager_loop", "manager_id")
+            seen.add(step.id)
+            step = step.manager
     if data.date_of_birth and data.date_of_birth >= data.hire_date:
         raise problem(422, "birth_after_hire", "date_of_birth")
     email = str(data.email).lower() if data.email else None
@@ -121,6 +132,7 @@ def _apply(db: Session, person: Person, e: Employee, data: EmployeeIn) -> None:
     e.national_id, e.tin = national_id, _digits(data.tin, 9, "tin")
     e.rssb_number, e.phone, e.email, e.address = clean(data.rssb_number), clean(data.phone), email, clean(data.address)
     e.department_id, e.job_title, e.hire_date = data.department_id, clean(data.job_title), data.hire_date
+    e.manager_id = data.manager_id
     e.emergency_name, e.emergency_phone = clean(data.emergency_name), clean(data.emergency_phone)
     e.bank_name, e.bank_account, e.momo_number = clean(data.bank_name), clean(data.bank_account), clean(data.momo_number)
     e.note = clean(data.note)

@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
     Boolean,
+    LargeBinary,
     CheckConstraint,
     Date,
     DateTime,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy import false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -31,7 +33,10 @@ NAMING = {
     "pk": "pk_%(table_name)s",
 }
 
-TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance")
+TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
+                 "documents", "checklists", "checklist_items", "tasks")
+DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
+TASK_ASSIGNEES = ("hr", "manager", "employee")
 GENDERS = ("female", "male")
 EMPLOYEE_STATUSES = ("active", "left")
 CONTRACT_KINDS = ("permanent", "fixed_term", "casual", "internship")
@@ -76,6 +81,7 @@ class Business(Base):
     # Working days, Monday=1 ... Sunday=7 (leave counts only these, minus public holidays).
     work_days: Mapped[str] = mapped_column(String(13), default="1,2,3,4,5")
     annual_leave_days: Mapped[int] = mapped_column(Integer, default=18)
+    checklists_added: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -122,6 +128,7 @@ class Employee(Base):
     address: Mapped[str | None] = mapped_column(String(200))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
     job_title: Mapped[str | None] = mapped_column(String(80))
+    manager_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"), index=True)
     hire_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(6), default="active", index=True)
     left_on: Mapped[date | None] = mapped_column(Date)
@@ -136,6 +143,7 @@ class Employee(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     department: Mapped[Department | None] = relationship()
+    manager: Mapped["Employee | None"] = relationship(remote_side="Employee.id")
 
     @property
     def code(self) -> str:
@@ -246,3 +254,81 @@ class Attendance(Base):
     note: Mapped[str | None] = mapped_column(String(200))
     user_name: Mapped[str] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Document(Base):
+    """A file kept for an employee (signed contract, ID copy, certificate...). Only PDF, images and
+    Office files are accepted, and they are always downloaded, never shown in the browser."""
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint("kind IN ('contract', 'id', 'certificate', 'cv', 'other')", name="kind_known"),
+        CheckConstraint("size > 0 AND size <= 5000000", name="size_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(12))
+    filename: Mapped[str] = mapped_column(String(160))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    shared_with_employee: Mapped[bool] = mapped_column(Boolean, default=False)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Checklist(Base):
+    """A reusable list of tasks for someone joining (onboarding) or leaving (offboarding)."""
+
+    __tablename__ = "checklists"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_checklists_org_name"),
+        CheckConstraint("kind IN ('onboarding', 'offboarding')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(12))
+    items: Mapped[list["ChecklistItem"]] = relationship(order_by="ChecklistItem.position", cascade="all, delete-orphan")
+
+
+class ChecklistItem(Base):
+    __tablename__ = "checklist_items"
+    __table_args__ = (CheckConstraint("assignee IN ('hr', 'manager', 'employee')", name="assignee_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    checklist_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("checklists.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(160))
+    assignee: Mapped[str] = mapped_column(String(8))
+    # Due this many days after the start date (onboarding) or the last day (offboarding); may be negative.
+    days: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Task(Base):
+    """Something to do for one employee: from a checklist, or added by hand."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint("assignee IN ('hr', 'manager', 'employee')", name="assignee_known"),
+        CheckConstraint("kind IN ('onboarding', 'offboarding', 'other')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(160))
+    assignee: Mapped[str] = mapped_column(String(8))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    done_by: Mapped[str | None] = mapped_column(String(120))
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee] = relationship()

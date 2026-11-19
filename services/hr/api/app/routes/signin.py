@@ -13,7 +13,7 @@ from sqlalchemy import select
 from .. import auth
 from ..config import get_settings
 from ..db import tenant_session
-from ..models import Business, LeaveType
+from ..models import Business, Checklist, ChecklistItem, LeaveType
 
 router = APIRouter(prefix="/auth")
 
@@ -54,6 +54,30 @@ DEFAULT_LEAVE = (("Annual leave", True, True), ("Sick leave", False, True), ("Ma
                  ("Paternity leave", False, True), ("Circumstantial leave", False, True), ("Unpaid leave", False, False))
 
 
+STARTER_CHECKLISTS = {
+    ("Joining", "onboarding"): [
+        ("Prepare the contract and have it signed", "hr", -3), ("Copy of national ID and RSSB number", "hr", 0),
+        ("Give access to Nezal (Team page)", "hr", 0), ("Give work tools, keys and uniform", "manager", 0),
+        ("Introduce to the team", "manager", 0), ("Read the staff rules and job description", "employee", 3),
+        ("Check-in after the first month", "manager", 30),
+    ],
+    ("Leaving", "offboarding"): [
+        ("Talk about why they are leaving", "manager", -3), ("Hand over work in progress", "employee", -1),
+        ("Return work tools, keys and uniform", "employee", 0), ("Remove access to Nezal (Team page)", "hr", 0),
+        ("Settle final pay and leave not taken", "hr", 0), ("Certificate of employment", "hr", 7),
+    ],
+}
+
+
+def add_starter_checklists(db, org_id) -> None:
+    """Starting checklists for a business; owners and HR managers change them."""
+    for (name, kind), items in STARTER_CHECKLISTS.items():
+        checklist = Checklist(org_id=org_id, name=name, kind=kind)
+        for i, (title, assignee, days) in enumerate(items):
+            checklist.items.append(ChecklistItem(org_id=org_id, position=i, title=title, assignee=assignee, days=days))
+        db.add(checklist)
+
+
 def remember_business(person: auth.Person) -> None:
     """Keep this product's copy of the business up to date; give a new business its leave types."""
     with tenant_session(person.org_id) as db:
@@ -66,6 +90,10 @@ def remember_business(person: auth.Person) -> None:
         if db.scalar(select(LeaveType.id).where(LeaveType.org_id == person.org_id).limit(1)) is None:
             for name, annual, paid in DEFAULT_LEAVE:
                 db.add(LeaveType(org_id=person.org_id, name=name, is_annual=annual, paid=paid, is_active=True))
+        business = db.get(Business, person.org_id)
+        if not business.checklists_added:
+            add_starter_checklists(db, person.org_id)
+            business.checklists_added = True
         db.commit()
 
 
