@@ -32,3 +32,16 @@ http://pos.*.{$NEZAL_DOMAIN} {
 		reverse_proxy pos-web:80
 	}
 }
+
+# Nezal HR: hr.<business>.<domain>, e.g. hr.kasha.localhost. Same layout as POS.
+http://hr.*.{$NEZAL_DOMAIN} {
+	handle /api/* {
+		reverse_proxy hr-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy hr-api:8000
+	}
+	handle {
+		reverse_proxy hr-web:80
+	}
+}

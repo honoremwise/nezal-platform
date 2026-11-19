@@ -1,0 +1,220 @@
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, throwError } from 'rxjs';
+
+export interface Me {
+  user: { id: string; name: string; email: string; locale: string };
+  business: { id: string; name: string; slug: string };
+  role: 'owner' | 'admin' | 'member';
+  can_manage: boolean;
+  employee_id: string | null;
+}
+
+export interface Department { id: string; name: string; is_active: boolean; employees: number }
+export interface Settings { name: string; work_days: number[]; annual_leave_days: number }
+
+export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
+export interface Contract {
+  id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
+  probation_end: string | null; gross_salary: number; hours_per_week: number; note: string | null; user_name: string;
+  current: boolean;
+}
+export interface ContractInput {
+  kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null; probation_end: string | null;
+  gross_salary: number; hours_per_week: number; note: string | null;
+}
+
+export interface EmployeeRow {
+  id: string; code: string; first_name: string; last_name: string; full_name: string; gender: 'female' | 'male' | null;
+  phone: string | null; email: string | null; department_id: string | null; department: string | null;
+  job_title: string | null; hire_date: string; status: 'active' | 'left'; left_on: string | null; left_reason: string | null;
+  contract_kind?: ContractKind | null; contract_end?: string | null;
+}
+export interface Employee extends EmployeeRow {
+  date_of_birth: string | null; national_id: string | null; rssb_number: string | null; tin: string | null;
+  address: string | null; emergency_name: string | null; emergency_phone: string | null; bank_name: string | null;
+  bank_account: string | null; momo_number: string | null; note?: string | null; contract: Contract | null;
+}
+export interface EmployeeInput {
+  first_name: string; last_name: string; gender: 'female' | 'male' | null; date_of_birth: string | null;
+  national_id: string | null; rssb_number: string | null; tin: string | null; phone: string | null; email: string | null;
+  address: string | null; department_id: string | null; job_title: string | null; hire_date: string;
+  emergency_name: string | null; emergency_phone: string | null; bank_name: string | null; bank_account: string | null;
+  momo_number: string | null; note: string | null;
+}
+
+export interface LeaveType { id: string; name: string; days_per_year: number | null; is_annual: boolean; paid: boolean; is_active: boolean }
+export interface Holiday { id: string; day: string; name: string }
+export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export interface LeaveRequest {
+  id: string; employee_id: string; employee: string; employee_code: string; leave_type_id: string; leave_type: string;
+  paid: boolean; start_date: string; end_date: string; days: number; reason: string | null; status: LeaveStatus;
+  requested_by: string; decided_by: string | null; decided_at: string | null; decision_note: string | null; created_at: string;
+}
+export interface Balance { leave_type_id: string; name: string; entitled: number | null; taken: number; pending: number; left: number | null }
+export interface EmployeeLeave { year: number; balances: Balance[]; requests: LeaveRequest[] }
+
+export type Mark = 'present' | 'late' | 'half_day' | 'absent' | 'off';
+export interface SheetRow {
+  employee_id: string; code: string; name: string; department: string | null; on_leave: string | null;
+  status: Mark | null; check_in: string | null; check_out: string | null; note: string | null; marked_by: string | null;
+}
+export interface Sheet { day: string; working_day: boolean; holiday: string | null; rows: SheetRow[] }
+export interface MonthRow { employee_id: string; code: string; name: string; present: number; late: number;
+  half_day: number; absent: number; off: number; on_leave: number }
+export interface Month { month: string; working_days: number; rows: MonthRow[] }
+
+export interface Dashboard {
+  today: string; holiday: string | null; headcount: number; hired_this_month: number; left_this_month: number;
+  by_department: { department: string | null; employees: number }[]; monthly_payroll: number;
+  without_contract: { id: string; name: string }[]; pending_leave: number;
+  on_leave_today: { id: string; name: string; leave_type: string }[];
+  contracts_ending: { employee_id: string; name: string; end_date: string; kind: ContractKind }[];
+  probation_ending: { employee_id: string; name: string; probation_end: string }[];
+  birthdays: { id: string; name: string; day: number }[];
+  attendance_today: Record<string, number>; departments: number;
+}
+
+/** The error code the API sends back (e.g. "name_taken"), or "invalid" / "unknown". */
+export function problemCode(err: unknown): { code: string; field?: string } {
+  if (err instanceof HttpErrorResponse) {
+    const detail = err.error?.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') {
+      return { code: detail.code, field: detail.field };
+    }
+    if (err.status === 422) {
+      return { code: 'invalid' };
+    }
+  }
+  return { code: 'unknown' };
+}
+
+/** A 401 means the 15-minute session ended: go through Nezal sign-in again (instant if still signed in there). */
+export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
+  next(req).pipe(
+    catchError((err: unknown) => {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        const here = window.location.pathname + window.location.search;
+        window.location.href = '/auth/login?next=' + encodeURIComponent(here);
+      }
+      return throwError(() => err);
+    }),
+  );
+
+@Injectable({ providedIn: 'root' })
+export class Api {
+  private http = inject(HttpClient);
+
+  me(): Observable<Me> {
+    return this.http.get<Me>('/api/me');
+  }
+  settings(): Observable<Settings> {
+    return this.http.get<Settings>('/api/settings');
+  }
+  saveSettings(data: { work_days: number[]; annual_leave_days: number }): Observable<Settings> {
+    return this.http.put<Settings>('/api/settings', data);
+  }
+  dashboard(): Observable<Dashboard> {
+    return this.http.get<Dashboard>('/api/dashboard');
+  }
+
+  departments(): Observable<Department[]> {
+    return this.http.get<Department[]>('/api/departments');
+  }
+  createDepartment(data: { name: string; is_active: boolean }): Observable<Department> {
+    return this.http.post<Department>('/api/departments', data);
+  }
+  updateDepartment(id: string, data: { name: string; is_active: boolean }): Observable<Department> {
+    return this.http.patch<Department>(`/api/departments/${id}`, data);
+  }
+
+  employees(filter: { q?: string; department_id?: string; status?: string }): Observable<EmployeeRow[]> {
+    let params = new HttpParams();
+    if (filter.q) params = params.set('q', filter.q);
+    if (filter.department_id) params = params.set('department_id', filter.department_id);
+    if (filter.status) params = params.set('status', filter.status);
+    return this.http.get<EmployeeRow[]>('/api/employees', { params });
+  }
+  employee(id: string): Observable<Employee> {
+    return this.http.get<Employee>(`/api/employees/${id}`);
+  }
+  myRecord(): Observable<Employee> {
+    return this.http.get<Employee>('/api/me/employee');
+  }
+  createEmployee(data: EmployeeInput): Observable<Employee> {
+    return this.http.post<Employee>('/api/employees', data);
+  }
+  updateEmployee(id: string, data: EmployeeInput): Observable<Employee> {
+    return this.http.patch<Employee>(`/api/employees/${id}`, data);
+  }
+  employeeLeft(id: string, left_on: string, reason: string | null): Observable<Employee> {
+    return this.http.post<Employee>(`/api/employees/${id}/left`, { left_on, reason });
+  }
+  contracts(id: string): Observable<Contract[]> {
+    return this.http.get<Contract[]>(`/api/employees/${id}/contracts`);
+  }
+  addContract(id: string, data: ContractInput): Observable<Contract> {
+    return this.http.post<Contract>(`/api/employees/${id}/contracts`, data);
+  }
+
+  leaveTypes(): Observable<LeaveType[]> {
+    return this.http.get<LeaveType[]>('/api/leave/types');
+  }
+  createLeaveType(data: { name: string; days_per_year: number | null; paid: boolean; is_active: boolean }): Observable<LeaveType> {
+    return this.http.post<LeaveType>('/api/leave/types', data);
+  }
+  updateLeaveType(id: string, data: { name: string; days_per_year: number | null; paid: boolean; is_active: boolean }): Observable<LeaveType> {
+    return this.http.patch<LeaveType>(`/api/leave/types/${id}`, data);
+  }
+  holidays(year: number): Observable<Holiday[]> {
+    return this.http.get<Holiday[]>('/api/holidays', { params: { year } });
+  }
+  addHoliday(day: string, name: string): Observable<unknown> {
+    return this.http.post('/api/holidays', { day, name });
+  }
+  addRwandaHolidays(year: number): Observable<{ added: number }> {
+    return this.http.post<{ added: number }>('/api/holidays/rwanda', {}, { params: { year } });
+  }
+  removeHoliday(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/holidays/${id}`);
+  }
+  leaveRequests(status: string): Observable<LeaveRequest[]> {
+    return this.http.get<LeaveRequest[]>('/api/leave/requests', { params: { status } });
+  }
+  leaveDays(start: string, end: string): Observable<{ days: number }> {
+    return this.http.get<{ days: number }>('/api/leave/days', { params: { start, end } });
+  }
+  askLeave(data: { employee_id?: string | null; leave_type_id: string; start_date: string; end_date: string;
+                   reason: string | null; approve?: boolean }): Observable<LeaveRequest> {
+    return this.http.post<LeaveRequest>('/api/leave/requests', data);
+  }
+  decideLeave(id: string, decision: 'approve' | 'reject' | 'cancel', note: string | null): Observable<LeaveRequest> {
+    return this.http.post<LeaveRequest>(`/api/leave/requests/${id}/${decision}`, { note });
+  }
+  employeeLeave(id: string, year: number): Observable<EmployeeLeave> {
+    return this.http.get<EmployeeLeave>(`/api/employees/${id}/leave`, { params: { year } });
+  }
+
+  sheet(day: string): Observable<Sheet> {
+    return this.http.get<Sheet>('/api/attendance', { params: { day } });
+  }
+  saveSheet(day: string, rows: { employee_id: string; status: Mark | null; check_in: string | null;
+                                  check_out: string | null; note: string | null }[]): Observable<Sheet> {
+    return this.http.put<Sheet>('/api/attendance', { day, rows });
+  }
+  month(month: string): Observable<Month> {
+    return this.http.get<Month>('/api/attendance/month', { params: { month } });
+  }
+}
+
+export function isoToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 2026-11-19 -> 19/11/2026 */
+export function showDate(iso: string | null): string {
+  if (!iso) return '–';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}

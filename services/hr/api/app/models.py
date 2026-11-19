@@ -1,0 +1,248 @@
+"""HR data. Every business's rows carry its Nezal organization id (org_id).
+
+Row-level security in PostgreSQL makes each request see only its own business's rows,
+in addition to the org_id filter every query adds.
+"""
+
+import uuid
+from datetime import date, datetime, time, timezone
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    MetaData,
+    String,
+    Time,
+    TypeDecorator,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+NAMING = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance")
+GENDERS = ("female", "male")
+EMPLOYEE_STATUSES = ("active", "left")
+CONTRACT_KINDS = ("permanent", "fixed_term", "casual", "internship")
+LEAVE_STATUSES = ("pending", "approved", "rejected", "cancelled")
+ATTENDANCE_STATUSES = ("present", "late", "half_day", "absent", "off")
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """Timestamps are stored with a time zone and always come back in UTC."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            raise ValueError("naive datetime")
+        return value
+
+    def process_result_value(self, value, dialect):
+        return value.astimezone(timezone.utc) if value is not None else None
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+class Business(Base):
+    """This product's copy of a Nezal business (the id is the Nezal organization id)."""
+
+    __tablename__ = "businesses"
+    __table_args__ = (
+        CheckConstraint("annual_leave_days >= 0 AND annual_leave_days <= 60", name="annual_leave_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    # Working days, Monday=1 ... Sunday=7 (leave counts only these, minus public holidays).
+    work_days: Mapped[str] = mapped_column(String(13), default="1,2,3,4,5")
+    annual_leave_days: Mapped[int] = mapped_column(Integer, default=18)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    @property
+    def working_days(self) -> set[int]:
+        return {int(d) for d in self.work_days.split(",") if d}
+
+
+class Department(Base):
+    __tablename__ = "departments"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_departments_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Employee(Base):
+    """A person on the payroll. Identity numbers and bank details are seen by owners and
+    administrators only; staff see their own record."""
+
+    __tablename__ = "employees"
+    __table_args__ = (
+        UniqueConstraint("org_id", "number", name="uq_employees_org_number"),
+        UniqueConstraint("org_id", "national_id", name="uq_employees_org_national_id"),
+        CheckConstraint("gender IS NULL OR gender IN ('female', 'male')", name="gender_known"),
+        CheckConstraint("status IN ('active', 'left')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)  # EMP-0001
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(80))
+    gender: Mapped[str | None] = mapped_column(String(6))
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
+    national_id: Mapped[str | None] = mapped_column(String(16))
+    rssb_number: Mapped[str | None] = mapped_column(String(20))
+    tin: Mapped[str | None] = mapped_column(String(9))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(254), index=True)  # links the employee to their Nezal sign-in
+    address: Mapped[str | None] = mapped_column(String(200))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    job_title: Mapped[str | None] = mapped_column(String(80))
+    hire_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(6), default="active", index=True)
+    left_on: Mapped[date | None] = mapped_column(Date)
+    left_reason: Mapped[str | None] = mapped_column(String(200))
+    emergency_name: Mapped[str | None] = mapped_column(String(120))
+    emergency_phone: Mapped[str | None] = mapped_column(String(32))
+    bank_name: Mapped[str | None] = mapped_column(String(80))
+    bank_account: Mapped[str | None] = mapped_column(String(40))
+    momo_number: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    department: Mapped[Department | None] = relationship()
+
+    @property
+    def code(self) -> str:
+        return f"EMP-{self.number:04d}"
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
+
+
+class Contract(Base):
+    """Terms of employment from a date. A new contract ends the one before it."""
+
+    __tablename__ = "contracts"
+    __table_args__ = (
+        CheckConstraint("kind IN ('permanent', 'fixed_term', 'casual', 'internship')", name="kind_known"),
+        CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
+        CheckConstraint("gross_salary >= 0", name="salary_not_negative"),
+        CheckConstraint("hours_per_week > 0 AND hours_per_week <= 84", name="hours_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    job_title: Mapped[str | None] = mapped_column(String(80))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    probation_end: Mapped[date | None] = mapped_column(Date)
+    gross_salary: Mapped[int] = mapped_column(Integer)  # per month, whole RWF
+    hours_per_week: Mapped[int] = mapped_column(Integer, default=45)
+    note: Mapped[str | None] = mapped_column(String(500))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class LeaveType(Base):
+    __tablename__ = "leave_types"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_leave_types_org_name"),
+        CheckConstraint("days_per_year IS NULL OR days_per_year >= 0", name="days_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    # Working days a year; empty: no yearly balance (e.g. sick or maternity leave, decided case by case).
+    days_per_year: Mapped[int | None] = mapped_column(Integer)
+    is_annual: Mapped[bool] = mapped_column(Boolean, default=False)  # uses the business's annual leave days
+    paid: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Holiday(Base):
+    __tablename__ = "holidays"
+    __table_args__ = (UniqueConstraint("org_id", "day", name="uq_holidays_org_day"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date)
+    name: Mapped[str] = mapped_column(String(80))
+
+
+class LeaveRequest(Base):
+    __tablename__ = "leave_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'rejected', 'cancelled')", name="status_known"),
+        CheckConstraint("end_date >= start_date", name="dates_in_order"),
+        CheckConstraint("days >= 0", name="days_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    leave_type_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leave_types.id"))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    days: Mapped[int] = mapped_column(Integer)  # working days, without public holidays
+    reason: Mapped[str | None] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(9), default="pending", index=True)
+    requested_by_name: Mapped[str] = mapped_column(String(120))
+    decided_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    decided_by_name: Mapped[str | None] = mapped_column(String(120))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    decision_note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee] = relationship()
+    leave_type: Mapped[LeaveType] = relationship()
+
+
+class Attendance(Base):
+    """One employee's day, marked by hand (fingerprint devices come later)."""
+
+    __tablename__ = "attendance"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "day", name="uq_attendance_employee_day"),
+        CheckConstraint("status IN ('present', 'late', 'half_day', 'absent', 'off')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"))
+    day: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(8))
+    check_in: Mapped[time | None] = mapped_column(Time)
+    check_out: Mapped[time | None] = mapped_column(Time)
+    note: Mapped[str | None] = mapped_column(String(200))
+    user_name: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)

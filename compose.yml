@@ -16,6 +16,8 @@ services:
       - mailpit
       - pos-api
       - pos-web
+      - hr-api
+      - hr-web
 
   # Nezal's own sign-in service (FastAPI): account.<domain>
   identity:
@@ -131,6 +133,54 @@ services:
       pos-db:
         condition: service_healthy
 
+  # Nezal HR: hr.<business>.<domain>. Same sign-in through identity as POS.
+  hr-api:
+    build: ./services/hr/api
+    environment:
+      HR_DATABASE_URL: postgresql+psycopg://hr:${HR_DB_PASSWORD:-change-me}@hr-db:5432/hr
+      HR_SECRET_KEY: ${HR_SECRET_KEY}
+      HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      HR_IDENTITY_INTERNAL_URL: http://identity:8000
+    depends_on:
+      hr-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  hr-web:
+    build: ./services/hr/web
+
+  hr-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: hr
+      POSTGRES_USER: hr
+      POSTGRES_PASSWORD: ${HR_DB_PASSWORD:-change-me}
+    volumes:
+      - hr-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hr -d hr"]
+      interval: 5s
+      retries: 10
+
+  # Runs the HR API tests against PostgreSQL, in a separate hr_test database:
+  #   docker compose run --rm hr-tests
+  hr-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/hr/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      HR_TEST_DATABASE_URL: postgresql+psycopg://hr:${HR_DB_PASSWORD:-change-me}@hr-db:5432/hr_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      hr-db:
+        condition: service_healthy
+
   # Catches every email locally (codes, reset links): mail.<domain>
   mailpit:
     image: axllent/mailpit:latest   # local testing tool only
@@ -147,5 +197,6 @@ volumes:
   identity-db:
   identity-keys:
   pos-db:
+  hr-db:
   broker:
   pip-cache:

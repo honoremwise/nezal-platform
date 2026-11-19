@@ -1,0 +1,280 @@
+"""/api/employees: people, their details and contracts.
+
+Owners and administrators manage everyone. Staff see only their own record (/api/me/employee),
+matched by the email they sign in to Nezal with.
+"""
+
+import uuid
+from datetime import date, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..auth import Person, current_person, manager
+from ..models import Contract, Employee
+from .api import clean, get_department, my_employee, problem, tenant_db, today, who
+
+router = APIRouter(prefix="/api")
+
+
+def _digits(value: str | None, length: int, field: str) -> str | None:
+    value = "".join((value or "").split())
+    if not value:
+        return None
+    if not value.isdigit() or len(value) != length:
+        raise problem(422, f"{field}_format", field)
+    return value
+
+
+def current_contract(db: Session, employee_id: uuid.UUID, on: date | None = None) -> Contract | None:
+    on = on or today()
+    return db.scalar(select(Contract).where(
+        Contract.employee_id == employee_id, Contract.start_date <= on,
+        or_(Contract.end_date.is_(None), Contract.end_date >= on)).order_by(Contract.start_date.desc()).limit(1))
+
+
+def contract_out(c: Contract, on: date | None = None) -> dict:
+    on = on or today()
+    return {"id": str(c.id), "kind": c.kind, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
+            "end_date": c.end_date.isoformat() if c.end_date else None,
+            "probation_end": c.probation_end.isoformat() if c.probation_end else None,
+            "gross_salary": c.gross_salary, "hours_per_week": c.hours_per_week, "note": c.note,
+            "user_name": c.user_name, "current": c.start_date <= on and (c.end_date is None or c.end_date >= on)}
+
+
+def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
+    data = {
+        "id": str(e.id), "code": e.code, "first_name": e.first_name, "last_name": e.last_name, "full_name": e.full_name,
+        "gender": e.gender, "phone": e.phone, "email": e.email,
+        "department_id": str(e.department_id) if e.department_id else None,
+        "department": e.department.name if e.department else None, "job_title": e.job_title,
+        "hire_date": e.hire_date.isoformat(), "status": e.status,
+        "left_on": e.left_on.isoformat() if e.left_on else None, "left_reason": e.left_reason,
+    }
+    if private:
+        contract = current_contract(db, e.id)
+        data.update({
+            "date_of_birth": e.date_of_birth.isoformat() if e.date_of_birth else None, "national_id": e.national_id,
+            "rssb_number": e.rssb_number, "tin": e.tin, "address": e.address, "emergency_name": e.emergency_name,
+            "emergency_phone": e.emergency_phone, "bank_name": e.bank_name, "bank_account": e.bank_account,
+            "momo_number": e.momo_number, "note": e.note,
+            "contract": contract_out(contract) if contract else None,
+        })
+    return data
+
+
+class EmployeeIn(BaseModel):
+    first_name: str = Field(min_length=1, max_length=80)
+    last_name: str = Field(min_length=1, max_length=80)
+    gender: Literal["female", "male"] | None = None
+    date_of_birth: date | None = None
+    national_id: str | None = Field(default=None, max_length=24)
+    rssb_number: str | None = Field(default=None, max_length=20)
+    tin: str | None = Field(default=None, max_length=12)
+    phone: str | None = Field(default=None, max_length=32)
+    email: EmailStr | None = None
+    address: str | None = Field(default=None, max_length=200)
+    department_id: uuid.UUID | None = None
+    job_title: str | None = Field(default=None, max_length=80)
+    hire_date: date
+    emergency_name: str | None = Field(default=None, max_length=120)
+    emergency_phone: str | None = Field(default=None, max_length=32)
+    bank_name: str | None = Field(default=None, max_length=80)
+    bank_account: str | None = Field(default=None, max_length=40)
+    momo_number: str | None = Field(default=None, max_length=32)
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+        return v
+
+
+def _apply(db: Session, person: Person, e: Employee, data: EmployeeIn) -> None:
+    if data.department_id is not None:
+        get_department(db, person, data.department_id)
+    if data.date_of_birth and data.date_of_birth >= data.hire_date:
+        raise problem(422, "birth_after_hire", "date_of_birth")
+    email = str(data.email).lower() if data.email else None
+    if email:
+        query = select(Employee.id).where(Employee.org_id == person.org_id, func.lower(Employee.email) == email,
+                                          Employee.status == "active")
+        if e.id is not None:
+            query = query.where(Employee.id != e.id)
+        if db.scalar(query) is not None:
+            raise problem(409, "email_taken", "email")
+    national_id = _digits(data.national_id, 16, "national_id")
+    if national_id:
+        query = select(Employee.id).where(Employee.org_id == person.org_id, Employee.national_id == national_id)
+        if e.id is not None:
+            query = query.where(Employee.id != e.id)
+        if db.scalar(query) is not None:
+            raise problem(409, "national_id_taken", "national_id")
+    e.first_name, e.last_name, e.gender, e.date_of_birth = data.first_name, data.last_name, data.gender, data.date_of_birth
+    e.national_id, e.tin = national_id, _digits(data.tin, 9, "tin")
+    e.rssb_number, e.phone, e.email, e.address = clean(data.rssb_number), clean(data.phone), email, clean(data.address)
+    e.department_id, e.job_title, e.hire_date = data.department_id, clean(data.job_title), data.hire_date
+    e.emergency_name, e.emergency_phone = clean(data.emergency_name), clean(data.emergency_phone)
+    e.bank_name, e.bank_account, e.momo_number = clean(data.bank_name), clean(data.bank_account), clean(data.momo_number)
+    e.note = clean(data.note)
+
+
+def get_employee(db: Session, person: Person, employee_id: uuid.UUID) -> Employee:
+    found = db.scalar(select(Employee).where(Employee.id == employee_id, Employee.org_id == person.org_id))
+    if found is None:
+        raise problem(404, "not_found", "employee_id")
+    return found
+
+
+@router.get("/employees")
+def list_employees(q: str = "", department_id: uuid.UUID | None = None, status: str = "active",
+                   person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    query = select(Employee).where(Employee.org_id == person.org_id)
+    if status in ("active", "left"):
+        query = query.where(Employee.status == status)
+    if department_id is not None:
+        query = query.where(Employee.department_id == department_id)
+    if q.strip():
+        like = f"%{q.strip().lower()}%"
+        query = query.where(or_(func.lower(Employee.first_name + " " + Employee.last_name).like(like),
+                                func.lower(func.coalesce(Employee.phone, "")).like(like),
+                                func.lower(func.coalesce(Employee.job_title, "")).like(like),
+                                func.lower(func.coalesce(Employee.email, "")).like(like)))
+    rows = db.scalars(query.order_by(Employee.first_name, Employee.last_name).limit(1000)).all()
+    out = []
+    for e in rows:
+        c = current_contract(db, e.id)
+        out.append({**employee_out(db, e, private=False), "contract_kind": c.kind if c else None,
+                    "contract_end": c.end_date.isoformat() if c and c.end_date else None})
+    return out
+
+
+@router.post("/employees", status_code=201)
+def create_employee(data: EmployeeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"employees:{person.org_id}"})
+    number = (db.scalar(select(func.max(Employee.number)).where(Employee.org_id == person.org_id)) or 0) + 1
+    employee = Employee(org_id=person.org_id, number=number, status="active")
+    _apply(db, person, employee, data)
+    db.add(employee)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise problem(409, "national_id_taken", "national_id")
+    db.refresh(employee)
+    return employee_out(db, employee)
+
+
+@router.get("/employees/{employee_id}")
+def get_employee_(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    return employee_out(db, get_employee(db, person, employee_id))
+
+
+@router.patch("/employees/{employee_id}")
+def update_employee(employee_id: uuid.UUID, data: EmployeeIn, person: Person = Depends(manager),
+                    db: Session = Depends(tenant_db)):
+    employee = get_employee(db, person, employee_id)
+    _apply(db, person, employee, data)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise problem(409, "national_id_taken", "national_id")
+    db.refresh(employee)
+    return employee_out(db, employee)
+
+
+class LeftIn(BaseModel):
+    left_on: date
+    reason: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/employees/{employee_id}/left")
+def employee_left(employee_id: uuid.UUID, data: LeftIn, person: Person = Depends(manager),
+                  db: Session = Depends(tenant_db)):
+    """The employee leaves the business: their contract ends that day. The record stays."""
+    employee = get_employee(db, person, employee_id)
+    if employee.status == "left":
+        raise problem(409, "already_left")
+    if data.left_on < employee.hire_date:
+        raise problem(422, "left_before_hire", "left_on")
+    for c in db.scalars(select(Contract).where(Contract.employee_id == employee.id)):
+        if c.start_date > data.left_on:
+            raise problem(409, "contract_after_leaving", "left_on")
+        if c.end_date is None or c.end_date > data.left_on:
+            c.end_date = data.left_on
+    employee.status, employee.left_on, employee.left_reason = "left", data.left_on, clean(data.reason)
+    db.commit()
+    db.refresh(employee)
+    return employee_out(db, employee)
+
+
+@router.get("/me/employee")
+def my_record(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Staff see their own record (with their contract), nothing about others."""
+    employee = my_employee(db, person)
+    if employee is None:
+        raise problem(404, "no_employee_record")
+    out = employee_out(db, employee)
+    for hidden in ("note",):
+        out.pop(hidden, None)
+    return out
+
+
+# ---------- contracts ----------
+
+class ContractIn(BaseModel):
+    kind: Literal["permanent", "fixed_term", "casual", "internship"]
+    job_title: str | None = Field(default=None, max_length=80)
+    start_date: date
+    end_date: date | None = None
+    probation_end: date | None = None
+    gross_salary: int = Field(ge=0, le=1_000_000_000)
+    hours_per_week: int = Field(default=45, ge=1, le=84)
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/employees/{employee_id}/contracts")
+def list_contracts(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    employee = get_employee(db, person, employee_id)
+    rows = db.scalars(select(Contract).where(Contract.employee_id == employee.id).order_by(Contract.start_date.desc()))
+    return [contract_out(c) for c in rows]
+
+
+@router.post("/employees/{employee_id}/contracts", status_code=201)
+def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depends(manager),
+                 db: Session = Depends(tenant_db)):
+    """A new contract (renewal, raise, new position). The contract before it ends the day before."""
+    employee = get_employee(db, person, employee_id)
+    if employee.status == "left":
+        raise problem(409, "already_left")
+    if data.start_date < employee.hire_date:
+        raise problem(422, "contract_before_hire", "start_date")
+    if data.end_date is not None and data.end_date < data.start_date:
+        raise problem(422, "dates_in_order", "end_date")
+    if data.kind == "fixed_term" and data.end_date is None:
+        raise problem(422, "end_date_required", "end_date")
+    if data.probation_end is not None and data.probation_end < data.start_date:
+        raise problem(422, "dates_in_order", "probation_end")
+    previous = db.scalars(select(Contract).where(Contract.employee_id == employee.id)).all()
+    for c in previous:
+        if c.start_date >= data.start_date:
+            raise problem(409, "contract_overlaps", "start_date")
+        if c.end_date is None or c.end_date >= data.start_date:
+            c.end_date = data.start_date - timedelta(days=1)
+    contract = Contract(org_id=person.org_id, employee_id=employee.id, kind=data.kind, job_title=clean(data.job_title),
+                        start_date=data.start_date, end_date=data.end_date, probation_end=data.probation_end,
+                        gross_salary=data.gross_salary, hours_per_week=data.hours_per_week, note=clean(data.note),
+                        user_name=who(person))
+    db.add(contract)
+    if contract.job_title:
+        employee.job_title = contract.job_title
+    db.commit()
+    return contract_out(contract)

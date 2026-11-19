@@ -1,0 +1,209 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Api, Contract, ContractInput, Employee, EmployeeLeave, isoToday, problemCode, showDate } from '../core/api';
+import { I18n } from '../core/i18n';
+import { Session } from '../core/session';
+import { EmployeeForm } from './employee-form';
+import { LeaveForm } from './leave-form';
+
+function blankContract(): ContractInput {
+  return { kind: 'permanent', job_title: null, start_date: isoToday(), end_date: null, probation_end: null,
+           gross_salary: 0, hours_per_week: 45, note: null };
+}
+
+/** One employee: details, contracts and leave. */
+@Component({
+  selector: 'hr-employee',
+  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm],
+  template: `
+    @if (e(); as e) {
+      <div class="page-head">
+        <div>
+          <h1>{{ e.full_name }} @if (e.status === 'left') { <span class="pill off">{{ i18n.t('employees.left') }}</span> }</h1>
+          <p class="muted"><a routerLink="/employees">{{ i18n.t('employees.title') }}</a> · {{ e.code }} · {{ e.job_title || '–' }}@if (e.department) { · {{ e.department }} }</p>
+        </div>
+        <div class="tabs">
+          @for (t of tabs; track t) { <button type="button" [attr.aria-pressed]="tab() === t" (click)="tab.set(t)">{{ i18n.t('employee.tab.' + t) }}</button> }
+        </div>
+      </div>
+      @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+
+      @if (tab() === 'details') {
+        @if (editing()) {
+          <section class="panel"><hr-employee-form [employee]="e" (saved)="e2($event)" (cancelled)="editing.set(false)" /></section>
+        } @else {
+          <section class="panel">
+            <div class="facts">
+              <div><span class="label">{{ i18n.t('employee.national_id') }}</span>{{ e.national_id || '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.rssb') }}</span>{{ e.rssb_number || '–' }}</div>
+              <div><span class="label">TIN</span>{{ e.tin || '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.gender') }}</span>{{ e.gender ? i18n.t('gender.' + e.gender) : '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.birth') }}</span>{{ show(e.date_of_birth) }}</div>
+              <div><span class="label">{{ i18n.t('employee.hire_date') }}</span>{{ show(e.hire_date) }}</div>
+              <div><span class="label">{{ i18n.t('employee.phone') }}</span>{{ e.phone || '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.email') }}</span>{{ e.email || '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.address') }}</span>{{ e.address || '–' }}</div>
+              <div><span class="label">{{ i18n.t('employee.emergency') }}</span>{{ e.emergency_name || '–' }} {{ e.emergency_phone || '' }}</div>
+              <div><span class="label">{{ i18n.t('employee.bank') }}</span>{{ e.bank_name || '–' }} {{ e.bank_account || '' }}</div>
+              <div><span class="label">{{ i18n.t('employee.momo') }}</span>{{ e.momo_number || '–' }}</div>
+              @if (e.note) { <div><span class="label">{{ i18n.t('employee.note') }}</span>{{ e.note }}</div> }
+              @if (e.left_on) { <div><span class="label">{{ i18n.t('employees.left') }}</span>{{ show(e.left_on) }} · {{ e.left_reason || '' }}</div> }
+            </div>
+            @if (e.status === 'active') {
+              <div class="actions">
+                <button type="button" class="btn" (click)="editing.set(true)">{{ i18n.t('common.edit') }}</button>
+                <button type="button" class="btn ghost" (click)="leaving.set(!leaving())">{{ i18n.t('employee.leaves') }}</button>
+              </div>
+            }
+            @if (leaving()) {
+              <div class="grid">
+                <label>{{ i18n.t('employee.left_on') }}<input type="date" [(ngModel)]="leftOn"></label>
+                <label>{{ i18n.t('employee.left_reason') }}<input [(ngModel)]="leftReason" maxlength="200" [placeholder]="i18n.t('employee.left_example')"></label>
+                <div class="actions"><button type="button" class="btn danger-solid" (click)="markLeft(e)">{{ i18n.t('employee.confirm_left') }}</button></div>
+              </div>
+              <p class="muted small">{{ i18n.t('employee.left_hint') }}</p>
+            }
+          </section>
+        }
+      }
+
+      @if (tab() === 'contracts') {
+        @if (e.status === 'active') {
+          <section class="panel">
+            <h2>{{ i18n.t('contract.new') }}</h2>
+            <p class="muted small">{{ i18n.t('contract.new_hint') }}</p>
+            <form class="grid" (ngSubmit)="addContract(e)">
+              <label>{{ i18n.t('contract.kind') }}<select name="kind" [(ngModel)]="c.kind">
+                @for (k of kinds; track k) { <option [value]="k">{{ i18n.t('contract.kind.' + k) }}</option> }</select></label>
+              <label>{{ i18n.t('employee.job_title') }}<input name="job" [(ngModel)]="c.job_title" maxlength="80"></label>
+              <label [class.bad]="bad() === 'start_date'">{{ i18n.t('contract.start') }}<input name="start" type="date" [(ngModel)]="c.start_date" required></label>
+              <label [class.bad]="bad() === 'end_date'">{{ i18n.t('contract.end') }}<input name="end" type="date" [(ngModel)]="c.end_date"></label>
+              <label [class.bad]="bad() === 'probation_end'">{{ i18n.t('contract.probation_end') }}<input name="prob" type="date" [(ngModel)]="c.probation_end"></label>
+              <label>{{ i18n.t('contract.salary') }} (RWF)<input name="sal" type="number" min="0" step="1" [(ngModel)]="c.gross_salary" required></label>
+              <label>{{ i18n.t('contract.hours') }}<input name="hrs" type="number" min="1" max="84" step="1" [(ngModel)]="c.hours_per_week"></label>
+              <label>{{ i18n.t('employee.note') }}<input name="note" [(ngModel)]="c.note" maxlength="500"></label>
+              <div class="actions"><button type="submit" class="btn">{{ i18n.t('contract.save') }}</button></div>
+            </form>
+          </section>
+        }
+        <section class="panel">
+          <div class="table-wrap"><table class="data">
+            <thead><tr><th>{{ i18n.t('contract.kind') }}</th><th>{{ i18n.t('employee.job_title') }}</th><th>{{ i18n.t('contract.period') }}</th>
+              <th class="num">{{ i18n.t('contract.salary') }}</th><th class="num">{{ i18n.t('contract.hours') }}</th><th>{{ i18n.t('contract.by') }}</th></tr></thead>
+            <tbody>
+              @for (k of contracts(); track k.id) {
+                <tr>
+                  <td>{{ i18n.t('contract.kind.' + k.kind) }}@if (k.current) { <span class="tag">{{ i18n.t('contract.current') }}</span> }</td>
+                  <td>{{ k.job_title || '–' }}</td>
+                  <td>{{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}
+                    @if (k.probation_end) { <br><small class="muted">{{ i18n.t('contract.probation_until', { date: show(k.probation_end) }) }}</small> }</td>
+                  <td class="num">{{ session.money(k.gross_salary) }}</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
+                </tr>
+              } @empty { <tr><td colspan="6" class="muted">{{ i18n.t('employees.no_contract') }}</td></tr> }
+            </tbody>
+          </table></div>
+        </section>
+      }
+
+      @if (tab() === 'leave') {
+        @if (leave(); as l) {
+          <div class="kpis">
+            @for (b of l.balances; track b.leave_type_id) {
+              <div class="kpi"><strong>{{ b.entitled === null ? b.taken : b.left }}</strong>
+                <span>{{ b.entitled === null ? i18n.t('employee.days_taken', { name: b.name }) : i18n.t('home.days_left', { name: b.name }) }}</span>
+                @if (b.pending) { <small class="muted">{{ i18n.t('employee.pending_days', { n: b.pending }) }}</small> }</div>
+            }
+          </div>
+          @if (e.status === 'active') {
+            <section class="panel"><h2>{{ i18n.t('leave.ask_for', { name: e.first_name }) }}</h2>
+              <hr-leave-form [fixedEmployee]="e.id" (sent)="loadLeave()" /></section>
+          }
+          <section class="panel">
+            <ul class="list">
+              @for (r of l.requests; track r.id) {
+                <li><span class="grow"><strong>{{ r.leave_type }}</strong> · {{ show(r.start_date) }} – {{ show(r.end_date) }} · {{ i18n.t('leave.days', { n: r.days }) }}
+                  @if (r.reason) { <br><small class="muted">{{ r.reason }}</small> }</span>
+                  <span class="status" [attr.data-status]="r.status">{{ i18n.t('leave.status.' + r.status) }}</span></li>
+              } @empty { <li class="muted">{{ i18n.t('home.none') }}</li> }
+            </ul>
+          </section>
+        }
+      }
+    } @else {
+      <p class="muted">{{ i18n.t('common.loading') }}</p>
+    }
+  `,
+})
+export class EmployeePage implements OnInit {
+  readonly i18n = inject(I18n);
+  readonly session = inject(Session);
+  private api = inject(Api);
+  private route = inject(ActivatedRoute);
+  readonly tabs = ['details', 'contracts', 'leave'] as const;
+  readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'] as const;
+  readonly tab = signal<'details' | 'contracts' | 'leave'>('details');
+  readonly e = signal<Employee | null>(null);
+  readonly contracts = signal<Contract[]>([]);
+  readonly leave = signal<EmployeeLeave | null>(null);
+  readonly editing = signal(false);
+  readonly leaving = signal(false);
+  readonly error = signal('');
+  readonly bad = signal<string | undefined>(undefined);
+  readonly show = showDate;
+  c: ContractInput = blankContract();
+  leftOn = isoToday();
+  leftReason = '';
+
+  private get id(): string {
+    return this.route.snapshot.paramMap.get('id') ?? '';
+  }
+
+  ngOnInit(): void {
+    this.api.employee(this.id).subscribe((e) => this.e.set(e));
+    this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
+    this.loadLeave();
+  }
+
+  loadLeave(): void {
+    this.api.employeeLeave(this.id, new Date().getFullYear()).subscribe((l) => this.leave.set(l));
+  }
+
+  e2(saved: Employee): void {
+    this.e.set(saved);
+    this.editing.set(false);
+  }
+
+  addContract(e: Employee): void {
+    const data: ContractInput = { ...this.c, job_title: this.c.job_title?.trim() || null, end_date: this.c.end_date || null,
+      probation_end: this.c.probation_end || null, gross_salary: Math.round(Number(this.c.gross_salary) || 0),
+      hours_per_week: Math.round(Number(this.c.hours_per_week) || 45), note: this.c.note?.trim() || null };
+    this.api.addContract(e.id, data).subscribe({
+      next: () => {
+        this.ok();
+        this.c = blankContract();
+        this.api.contracts(e.id).subscribe((rows) => this.contracts.set(rows));
+        this.api.employee(e.id).subscribe((x) => this.e.set(x));
+      },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  markLeft(e: Employee): void {
+    this.api.employeeLeft(e.id, this.leftOn, this.leftReason.trim() || null).subscribe({
+      next: (x) => { this.ok(); this.e.set(x); this.leaving.set(false); },
+      error: (err) => this.fail(err),
+    });
+  }
+
+  private ok(): void {
+    this.error.set('');
+    this.bad.set(undefined);
+  }
+
+  private fail(err: unknown): void {
+    const p = problemCode(err);
+    this.bad.set(p.field);
+    this.error.set(this.i18n.t('error.' + p.code));
+  }
+}

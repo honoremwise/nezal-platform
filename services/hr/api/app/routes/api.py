@@ -1,0 +1,165 @@
+"""/api: the business's own data. Every query is for the signed-in person's business."""
+
+import uuid
+from collections.abc import Iterator
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..auth import Person, current_person, manager
+from ..db import session_for
+from ..models import Business, Department, Employee
+
+router = APIRouter(prefix="/api")
+
+try:
+    from zoneinfo import ZoneInfo
+
+    TIMEZONE = ZoneInfo("Africa/Kigali")
+except Exception:  # pragma: no cover
+    TIMEZONE = None
+
+
+def today() -> date:
+    return datetime.now(TIMEZONE).date()
+
+
+def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:
+    yield from session_for(person.org_id)
+
+
+def problem(status: int, code: str, field: str | None = None) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, **({"field": field} if field else {})})
+
+
+def clean(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value or None
+
+
+def who(person: Person) -> str:
+    return person.name[:120] or person.email[:120]
+
+
+def my_employee(db: Session, person: Person) -> Employee | None:
+    """The employee record of the signed-in person (matched by their Nezal email)."""
+    if not person.email:
+        return None
+    return db.scalar(select(Employee).where(Employee.org_id == person.org_id,
+                                            func.lower(Employee.email) == person.email.lower(),
+                                            Employee.status == "active"))
+
+
+@router.get("/health")
+def health():
+    return {"ok": True}
+
+
+@router.get("/me")
+def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    employee = my_employee(db, person)
+    return {
+        "user": {"id": str(person.user_id), "name": person.name, "email": person.email, "locale": person.locale},
+        "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug},
+        "role": person.role,
+        "can_manage": person.can_manage,
+        "employee_id": str(employee.id) if employee else None,
+        "expires": person.expires,
+    }
+
+
+# ---------- business settings ----------
+
+class SettingsIn(BaseModel):
+    work_days: list[int] = Field(min_length=1, max_length=7)
+    annual_leave_days: int = Field(ge=0, le=60)
+
+    @field_validator("work_days")
+    @classmethod
+    def _days(cls, v: list[int]) -> list[int]:
+        if any(d < 1 or d > 7 for d in v):
+            raise ValueError("1-7")
+        return sorted(set(v))
+
+
+def settings_out(b: Business) -> dict:
+    return {"name": b.name, "work_days": sorted(b.working_days), "annual_leave_days": b.annual_leave_days}
+
+
+@router.get("/settings")
+def get_settings_(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    return settings_out(db.get(Business, person.org_id))
+
+
+@router.put("/settings")
+def put_settings(data: SettingsIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    business = db.get(Business, person.org_id)
+    business.work_days = ",".join(str(d) for d in data.work_days)
+    business.annual_leave_days = data.annual_leave_days
+    db.commit()
+    return settings_out(business)
+
+
+# ---------- departments ----------
+
+class DepartmentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    is_active: bool = True
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+        return v
+
+
+def _department(d: Department, count: int = 0) -> dict:
+    return {"id": str(d.id), "name": d.name, "is_active": d.is_active, "employees": count}
+
+
+@router.get("/departments")
+def list_departments(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    counts = dict(db.execute(select(Employee.department_id, func.count()).where(
+        Employee.org_id == person.org_id, Employee.status == "active").group_by(Employee.department_id)).all())
+    rows = db.scalars(select(Department).where(Department.org_id == person.org_id).order_by(Department.name))
+    return [_department(d, counts.get(d.id, 0)) for d in rows]
+
+
+def get_department(db: Session, person: Person, department_id: uuid.UUID) -> Department:
+    found = db.scalar(select(Department).where(Department.id == department_id, Department.org_id == person.org_id))
+    if found is None:
+        raise problem(404, "not_found", "department_id")
+    return found
+
+
+def _taken(db: Session, person: Person, name: str, exclude=None) -> bool:
+    query = select(Department.id).where(Department.org_id == person.org_id, func.lower(Department.name) == name.lower())
+    if exclude is not None:
+        query = query.where(Department.id != exclude)
+    return db.scalar(query) is not None
+
+
+@router.post("/departments", status_code=201)
+def create_department(data: DepartmentIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    if _taken(db, person, data.name):
+        raise problem(409, "name_taken", "name")
+    department = Department(org_id=person.org_id, name=data.name, is_active=data.is_active)
+    db.add(department)
+    db.commit()
+    return _department(department)
+
+
+@router.patch("/departments/{department_id}")
+def update_department(department_id: uuid.UUID, data: DepartmentIn, person: Person = Depends(manager),
+                      db: Session = Depends(tenant_db)):
+    department = get_department(db, person, department_id)
+    if _taken(db, person, data.name, exclude=department.id):
+        raise problem(409, "name_taken", "name")
+    department.name, department.is_active = data.name, data.is_active
+    db.commit()
+    return _department(department)

@@ -1,0 +1,33 @@
+"""Nezal HR API."""
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from . import auth
+from .config import get_settings
+from .routes import api, attendance, dashboard, employees, leave, signin
+
+get_settings()  # refuse to start without a proper secret key
+
+app = FastAPI(title="Nezal HR", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def csrf(request: Request, call_next):
+    """Changes need the X-CSRF-Token header to match the hr_csrf cookie (Angular sends it)."""
+    if request.method in UNSAFE and request.url.path.startswith("/api/"):
+        cookie = request.cookies.get(auth.CSRF_COOKIE, "")
+        header = request.headers.get(auth.CSRF_HEADER, "")
+        if not cookie or cookie != header:
+            return JSONResponse({"detail": {"code": "csrf"}}, status_code=403)
+    return await call_next(request)
+
+
+app.include_router(signin.router)
+app.include_router(api.router)
+app.include_router(employees.router)
+app.include_router(leave.router)
+app.include_router(attendance.router)
+app.include_router(dashboard.router)
