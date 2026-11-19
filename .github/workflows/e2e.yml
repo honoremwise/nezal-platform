@@ -48,6 +48,7 @@ jobs:
         run: |
           docker compose exec -T identity python -m app.cli seed-demo --password "$DEMO_PASSWORD" > /dev/null
           docker compose exec -T hr-api python -m app.cli seed-demo
+          docker compose exec -T pos-api python -m app.cli seed-demo
 
       - name: Back up every database and restore each one into a scratch database
         run: docker compose run --rm --no-deps --entrypoint sh backup -c "/deploy/backup.sh && /deploy/restore-test.sh"
@@ -61,12 +62,19 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
-          npx playwright test
+          PLAYWRIGHT_JSON_OUTPUT_NAME=results.json npx playwright test --reporter=list,json
 
       - name: Data protection jobs run cleanly
         run: |
           docker compose exec -T hr-api python -m app.cli retention
           docker compose exec -T hr-api python -m app.cli send-reminders
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: e2e/results.json
+          retention-days: 14
 
       - name: Logs and report on failure
         if: failure()
