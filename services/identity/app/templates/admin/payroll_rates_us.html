@@ -47,7 +47,7 @@
     {% endfor %}
   </div>
   <button type="submit" class="btn">Save US payroll rules</button>
-  {% if editing %}<a href="/admin/payroll-rates-us" class="btn ghost">Cancel</a>{% endif %}
+  {% if editing %}<a href="/admin/payroll-rates-us" class="btn ghost-btn">Cancel</a>{% endif %}
 </form>
 {% if editing %}
 <form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rules</button></form>

@@ -510,8 +510,8 @@ class PayrollRateSet(Base):
 
 
 class SalaryScale(Base):
-    """A salary scale kept by Nezal super admins (e.g. Rwanda public service): its levels with their
-    index, and the index value that turns an index into pay. HR picks a level for each position."""
+    """A salary scale kept by Nezal super admins (e.g. Rwanda public service): its levels with their index.
+    Each company sets the index value it pays (pay of one index point); the one here is only a suggestion."""
 
     __tablename__ = "salary_scales"
     __table_args__ = (
@@ -522,7 +522,7 @@ class SalaryScale(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     country: Mapped[str] = mapped_column(String(2))
     name: Mapped[str] = mapped_column(String(120))
-    index_value: Mapped[int] = mapped_column(Integer)  # in the country's smallest currency unit
+    index_value: Mapped[int | None] = mapped_column(Integer)  # suggested; in the country's smallest currency unit
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     note: Mapped[str | None] = mapped_column(String(300))
     updated_by: Mapped[str] = mapped_column(String(120))

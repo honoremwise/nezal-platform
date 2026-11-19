@@ -127,7 +127,7 @@ def test_super_admin_keeps_salary_scales_and_hr_reads_them(client, db):
     scale = db.scalar(select(SalaryScale))
     assert scale.index_value == 700 and [(lv.level, lv.index) for lv in scale.levels] == [("1.I", 100), ("3.VI", 2096), ("4.II", 2500)]
     for change, message in [({"levels": "3.VI two"}, "Levels"), ({"levels": "1 10\n1 20"}, "Levels"),
-                            ({"index_value": "0"}, "index value"), ({"name": ""}, "name"), ({}, "already a scale")]:
+                            ({"index_value": "0"}, "index value"), ({"index_value": "abc"}, "index value"), ({"name": ""}, "name"), ({}, "already a scale")]:
         page = client.post("/admin/salary-scales", data=scale_form(client, **change))
         assert page.status_code == 400 and message in page.text, change
     edited = client.post("/admin/salary-scales", data=scale_form(client, scale_id=str(scale.id), index_value="750",
@@ -140,6 +140,10 @@ def test_super_admin_keeps_salary_scales_and_hr_reads_them(client, db):
     assert public["scales"] == [{"id": str(scale.id), "country": "RW", "name": "Public service", "index_value": 750,
                                  "is_active": True, "levels": [{"level": "3.VI", "index": 2100}, {"level": "5.I", "index": 3000}]}]
     assert client.get("/api/salary-scales?country=US").json()["scales"][0]["index_value"] == 1250
+    no_value = client.post("/admin/salary-scales", data=scale_form(client, name="Private", index_value="", levels="A 10"),
+                           follow_redirects=False)
+    assert no_value.status_code == 303  # each company sets its own
+    assert [s["index_value"] for s in client.get("/api/salary-scales").json()["scales"]] == [None, 750]
     assert "Public service" in client.get(f"/admin/salary-scales/{scale.id}").text
 
 

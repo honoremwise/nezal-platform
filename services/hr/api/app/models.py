@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -834,6 +834,29 @@ class Position(Base):
         if self.scale_id and self.index and self.index_value:
             return self.index * self.index_value
         return self.base_salary
+
+
+class ScaleValue(Base):
+    """The index value this company pays on a platform salary scale (pay of one index point)."""
+
+    __tablename__ = "scale_values"
+    __table_args__ = (
+        UniqueConstraint("org_id", "scale_id", name="uq_scale_values_org_scale"),
+        CheckConstraint("index_value > 0", name="index_value_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    scale_id: Mapped[str] = mapped_column(String(36))
+    index_value: Mapped[int] = mapped_column(Integer)  # in the scale country's smallest currency unit
+    user_name: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    @staticmethod
+    def of(db, org_id: uuid.UUID) -> dict[str, int]:
+        """This company's index values, by platform scale id."""
+        from sqlalchemy import select
+        return {v.scale_id: v.index_value for v in db.scalars(select(ScaleValue).where(ScaleValue.org_id == org_id))}
 
 
 class PositionItem(Base):

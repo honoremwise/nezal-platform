@@ -1017,7 +1017,8 @@ SCALE_COUNTRIES = {"RW": ("Rwanda", "RWF", 0), "US": ("United States", "USD", 2)
 def _scale_form(scale: SalaryScale | None) -> dict:
     places = SCALE_COUNTRIES[scale.country][2] if scale else 0
     return {"name": scale.name if scale else "", "country": scale.country if scale else "RW",
-            "index_value": (f"{scale.index_value / 10 ** places:.{places}f}" if places else str(scale.index_value)) if scale else "",
+            "index_value": ((f"{scale.index_value / 10 ** places:.{places}f}" if places else str(scale.index_value))
+                            if scale and scale.index_value else ""),
             "is_active": scale.is_active if scale else True, "note": (scale.note or "") if scale else "",
             "levels": "\n".join(f"{lv.level} {lv.index}" for lv in scale.levels) if scale else ""}
 
@@ -1082,12 +1083,13 @@ async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
         error = "Choose a country."
     else:
         places = SCALE_COUNTRIES[form["country"]][2]
-        try:
-            value = round(Decimal(form["index_value"].replace(",", "")) * 10 ** places)
-        except InvalidOperation:
-            value = None
-        if value is None or value <= 0:
-            error = "Write the index value: the pay of one index point."
+        if form["index_value"]:
+            try:
+                value = round(Decimal(form["index_value"].replace(",", "")) * 10 ** places)
+            except InvalidOperation:
+                value = 0
+        if value is not None and value <= 0:
+            error = "The suggested index value must be more than zero, or left empty."
         else:
             levels = _levels(form["levels"])
             if levels is None:

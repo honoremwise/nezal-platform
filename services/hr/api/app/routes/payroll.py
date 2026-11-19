@@ -14,7 +14,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, utcnow
+from ..models import Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, utcnow
 from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
@@ -324,6 +324,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
     skipped = []
     people = db.scalars(members(db, g).where(Employee.hire_date <= last, or_(Employee.left_on.is_(None), Employee.left_on >= first))
                         .order_by(Employee.first_name, Employee.last_name)).all()
+    own_values = ScaleValue.of(db, run.org_id)  # the index values this company pays
     for e in people:
         start, end = max(first, e.hire_date), min(last, e.left_on or last)
         contract = current_contract(db, e.id, end) or current_contract(db, e.id, start)
@@ -343,7 +344,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         s.employee_name, s.employee_code, s.job_title = e.full_name, e.code, contract.job_title or e.job_title
         pos = db.get(Position, contract.position_id) if contract.position_id else None
         if pos is not None:
-            follow_scale(pos)
+            follow_scale(pos, own_values)
         s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
         s.level, s.grade_index, s.index_value = (pos.level, pos.index, pos.index_value) if pos else (None, None, None)
         unit = (pos.department if pos and pos.department else None) or e.department

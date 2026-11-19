@@ -124,7 +124,7 @@ def _fetch_scales(country: str) -> list[dict]:
     scales = answer.json()["scales"]
     for s in scales:
         str(s["id"]), str(s["name"]), bool(s["is_active"])
-        assert int(s["index_value"]) > 0
+        assert s.get("index_value") is None or int(s["index_value"]) > 0
         for lv in s["levels"]:
             assert str(lv["level"]) and int(lv["index"]) > 0
     return scales
@@ -152,16 +152,23 @@ def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | 
     return None
 
 
-def follow_scale(position) -> bool:
-    """Bring a position's level, index and index value up to date from its platform scale; True if they changed.
-    When the platform cannot be reached, or the level is gone, the copies kept on the position stay."""
+def index_value_of(scale: dict, own: dict[str, int]) -> int | None:
+    """The index value a company pays on a scale: its own, else the platform's suggestion."""
+    return own.get(scale["id"]) or (int(scale["index_value"]) if scale.get("index_value") else None)
+
+
+def follow_scale(position, own: dict[str, int]) -> bool:
+    """Bring a position's level, index and index value up to date (the platform's level and index, the
+    company's index value); True if they changed. When the platform cannot be reached, or the level is gone,
+    the copies kept on the position stay, except a new index value set by the company."""
     if not position.scale_id or not position.level:
         return False
     found = scale_level(position.pay_group.country, position.scale_id, position.level)
     if found is None:
-        return False
-    scale, lv = found
-    now = (scale["name"][:120], int(lv["index"]), int(scale["index_value"]))
+        now = (position.scale_name, position.index, own.get(position.scale_id) or position.index_value)
+    else:
+        scale, lv = found
+        now = (scale["name"][:120], int(lv["index"]), index_value_of(scale, own) or position.index_value)
     if (position.scale_name, position.index, position.index_value) == now:
         return False
     position.scale_name, position.index, position.index_value = now

@@ -46,7 +46,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             @for (sc of scales(); track sc.id) {
               <optgroup [label]="sc.name">
                 @for (lv of sc.levels; track lv.level) {
-                  <option [value]="sc.id + '|' + lv.level">{{ lv.level }} · {{ lv.index }}@if (group(); as g) { · {{ money(lv.index * sc.index_value, g) }} }</option>
+                  <option [value]="sc.id + '|' + lv.level" [disabled]="!sc.index_value">{{ lv.level }} · {{ lv.index }}@if (group(); as g) { · @if (sc.index_value) { {{ money(lv.index * sc.index_value, g) }} } @else { {{ i18n.t('scale.no_value') }} } }</option>
                 }
               </optgroup>
             }
@@ -139,7 +139,7 @@ export class Positions implements OnInit {
     if (this.pick) {
       const p = this.picked();
       const e = this.editing();
-      const minor = p ? p.index * p.scale.index_value : e?.scale_id ? e.basic : 0;
+      const minor = p && p.scale.index_value ? p.index * p.scale.index_value : e?.scale_id ? e.basic : 0;
       return showMoney(minor, g.currency, g.decimals);
     }
     return showMoney(Math.round((Number(this.base) || 0) * 10 ** g.decimals), g.currency, g.decimals);

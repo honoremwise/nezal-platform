@@ -26,7 +26,9 @@ SCALE_ID = "7d6f8f0e-1111-4c1d-9d1e-000000000001"
 def scales(monkeypatch):
     """Salary scales as the platform's super admins keep them (a list the test can change)."""
     kept = {"RW": [{"id": SCALE_ID, "country": "RW", "name": "Public service", "index_value": 700, "is_active": True,
-                    "levels": [{"level": "3.VI", "index": 2096}, {"level": "M", "index": 1000}]}], "US": []}
+                    "levels": [{"level": "3.VI", "index": 2096}, {"level": "M", "index": 1000}]},
+                   {"id": "7d6f8f0e-1111-4c1d-9d1e-000000000002", "country": "RW", "name": "Private", "index_value": None,
+                    "is_active": True, "levels": [{"level": "A", "index": 10}]}], "US": []}
     monkeypatch.setattr(payroll, "_fetch_scales", lambda country: kept[country])
     return kept
 
@@ -157,14 +159,31 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     me = hire(c)
     c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": pos["id"]})
 
-    # The super admin raises the index value: the position, and the pay, follow.
+    # Until the company sets its own index value, the platform's suggestion is used.
     scales["RW"][0]["index_value"] = 750
     payroll._cache.clear()
     assert c.get("/api/positions").json()[0]["basic"] == 2096 * 750
-    scales["RW"][0]["index_value"] = 800
+    # The company knows what it pays: its own index value wins, whatever the suggestion becomes.
+    staff = client_for(kasha, role="member", email="eric@kasha.rw")
+    assert staff.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800}).status_code == 403
+    mine = c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800}).json()
+    assert (mine["own_value"], mine["suggested_value"], mine["index_value"]) == (800, 750, 800)
+    assert c.get("/api/positions").json()[0]["basic"] == 2096 * 800
+    scales["RW"][0]["index_value"] = 1_000
     payroll._cache.clear()
+    listed = {x["name"]: x for x in c.get("/api/salary-scales").json()["scales"]}
+    assert (listed["Public service"]["index_value"], listed["Public service"]["positions"]) == (800, 1)
     slip = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()["slips"][0]
     assert slip["basic"] == 2096 * 800 and (slip["level"], slip["grade_index"], slip["index_value"]) == ("3.VI", 2096, 800)
+
+    # A scale with no suggested value: the company sets one before picking a level.
+    private = "7d6f8f0e-1111-4c1d-9d1e-000000000002"
+    assert c.post("/api/positions", json={"name": "Clerk", "pay_group_id": rw["id"], "scale_id": private, "level": "A"}
+                  ).json()["detail"]["code"] == "no_index_value"
+    c.put(f"/api/salary-scales/{private}/value", json={"index_value": 25_000})
+    clerk = c.post("/api/positions", json={"name": "Clerk", "pay_group_id": rw["id"], "scale_id": private, "level": "A"}).json()
+    assert clerk["basic"] == 250_000
+    assert c.put("/api/salary-scales/nope/value", json={"index_value": 1}).status_code == 404
 
     # The platform cannot be reached: pay keeps the last copy, new levels cannot be picked.
     def down(country):
@@ -172,7 +191,7 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     payroll._cache.clear()
     monkeypatch.setattr(payroll, "_fetch_scales", down)
     assert c.get("/api/salary-scales").json()["detail"]["code"] == "scales_unavailable"
-    assert c.get("/api/positions").json()[0]["basic"] == 2096 * 800
+    assert {p["name"]: p["basic"] for p in c.get("/api/positions").json()}["Senior Software Developer"] == 2096 * 800
     assert c.post("/api/positions", json={"name": "Y", "pay_group_id": rw["id"], "scale_id": SCALE_ID, "level": "M"}
                   ).json()["detail"]["code"] == "scales_unavailable"
     # Positions not on a scale have a set basic pay.

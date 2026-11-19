@@ -55,7 +55,7 @@
   </div>
   {% if editing and current and editing.starts_on <= current.starts_on %}<p class="hint">These rates have already started. Draft payrolls pick up the change when updated; approved months keep their rates.</p>{% endif %}
   <button type="submit" class="btn">Save payroll rates</button>
-  {% if editing %}<a href="/admin/payroll-rates" class="btn ghost">Cancel</a>{% endif %}
+  {% if editing %}<a href="/admin/payroll-rates" class="btn ghost-btn">Cancel</a>{% endif %}
 </form>
 {% if editing %}
 <form method="post" action="/admin/payroll-rates/{{ editing.id }}/delete" class="danger-zone"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small danger">Remove these rates</button></form>

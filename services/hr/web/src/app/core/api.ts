@@ -178,7 +178,11 @@ export interface PayGroup {
 }
 /** A salary scale kept by Nezal super admins: basic pay = a level's index x the index value. */
 export interface ScaleLevel { level: string; index: number }
-export interface SalaryScaleDef { id: string; country: Country; name: string; index_value: number; is_active: boolean; levels: ScaleLevel[] }
+/** index_value: what this company pays (its own, else the platform's suggestion); null until one is set. */
+export interface SalaryScaleDef {
+  id: string; country: Country; name: string; index_value: number | null; own_value: number | null; suggested_value: number | null;
+  is_active: boolean; positions: number; levels: ScaleLevel[];
+}
 export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
@@ -630,6 +634,9 @@ export class Api {
   }
   salaryScales(country: Country): Observable<SalaryScales> {
     return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
+  }
+  setScaleValue(scaleId: string, indexValue: number | null): Observable<{ index_value: number | null }> {
+    return this.http.put<{ index_value: number | null }>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue });
   }
   positions(payGroupId?: string): Observable<Position[]> {
     return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
