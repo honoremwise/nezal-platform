@@ -75,6 +75,7 @@ export interface Dashboard {
   birthdays: { id: string; name: string; day: number }[];
   attendance_today: Record<string, number>; departments: number;
   anniversaries: { id: string; name: string; day: number; years: number }[]; overdue_tasks: number; open_tasks: number;
+  expiring_trainings: number; pending_reviews: number; open_jobs: number; new_applicants: number;
 }
 
 export interface Person {

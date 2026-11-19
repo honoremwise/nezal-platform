@@ -1,14 +1,15 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Task, showDate } from '../core/api';
+import { Announcement, Api, Dashboard, Employee, EmployeeDocument, EmployeeLeave, LeaveRequest, Survey, Task, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { LeaveForm } from './leave-form';
+import { Growth } from './growth';
 
 /** Owners and administrators: the business's people at a glance. Staff: their own record and leave. */
 @Component({
   selector: 'hr-home',
-  imports: [RouterLink, LeaveForm],
+  imports: [RouterLink, LeaveForm, Growth],
   template: `
     @if (session.me(); as me) {
       <div class="page-head">
@@ -17,6 +18,19 @@ import { LeaveForm } from './leave-form';
           <p class="muted">{{ i18n.t('home.lead', { business: me.business.name }) }}</p>
         </div>
       </div>
+
+      @for (s of surveys(); track s.id) {
+        <div class="alert ok" role="status"><span class="grow">{{ i18n.t('home.survey_waiting', { question: s.question }) }}</span>
+          <a class="btn small" routerLink="/news">{{ i18n.t('home.survey_answer') }}</a></div>
+      }
+      @if (news().length) {
+        <section class="panel">
+          <div class="row"><h2 class="grow">{{ i18n.t('home.news') }}</h2><a routerLink="/news" class="small">{{ i18n.t('home.all_news') }}</a></div>
+          @for (a of news(); track a.id) {
+            <article class="news"><h3>{{ a.title }}</h3><p class="body">{{ a.body }}</p><small class="muted">{{ a.user_name }} · {{ show(a.created_at) }}</small></article>
+          }
+        </section>
+      }
 
       @if (session.canManage()) {
         @if (dash(); as d) {
@@ -30,6 +44,10 @@ import { LeaveForm } from './leave-form';
               <span>{{ i18n.t('home.open_tasks') }}</span>@if (d.overdue_tasks) { <small class="minus">{{ i18n.t('home.overdue', { n: d.overdue_tasks }) }}</small> }</a> }
             <a class="kpi" routerLink="/attendance"><strong>{{ (d.attendance_today['present'] || 0) + (d.attendance_today['late'] || 0) }}</strong>
               <span>{{ i18n.t('home.at_work_today') }}</span></a>
+            @if (d.open_jobs) { <a class="kpi" routerLink="/jobs"><strong>{{ d.open_jobs }}</strong><span>{{ i18n.t('home.open_jobs') }}</span>
+              @if (d.new_applicants) { <small class="muted">{{ i18n.t('home.new_applicants', { n: d.new_applicants }) }}</small> }</a> }
+            @if (d.pending_reviews) { <a class="kpi" routerLink="/reviews"><strong>{{ d.pending_reviews }}</strong><span>{{ i18n.t('home.pending_reviews') }}</span></a> }
+            @if (d.expiring_trainings) { <a class="kpi" routerLink="/training"><strong class="minus">{{ d.expiring_trainings }}</strong><span>{{ i18n.t('home.expiring_trainings') }}</span></a> }
           </div>
           @if (d.headcount === 0) {
             <section class="panel"><p>{{ i18n.t('home.start') }}</p><a class="btn" routerLink="/employees">{{ i18n.t('employees.new') }}</a></section>
@@ -130,6 +148,8 @@ import { LeaveForm } from './leave-form';
                 } @empty { <li class="muted">{{ i18n.t('home.none') }}</li> }
               </ul>
             </section>
+            <h2 class="section-title">{{ i18n.t('home.my_growth') }}</h2>
+            <hr-growth [employeeId]="e.id" />
           }
         } @else if (noRecord()) {
           <section class="panel"><p>{{ i18n.t('home.no_record', { email: me.user.email }) }}</p></section>
@@ -149,8 +169,12 @@ export class Home implements OnInit {
   readonly myTasks = signal<Task[]>([]);
   readonly myDocs = signal<EmployeeDocument[]>([]);
   readonly show = showDate;
+  readonly news = signal<Announcement[]>([]);
+  readonly surveys = signal<Survey[]>([]);
 
   ngOnInit(): void {
+    this.api.announcements().subscribe((r) => this.news.set(r.slice(0, 3)));
+    this.api.surveys().subscribe((r) => this.surveys.set(r.filter((s) => s.status === 'open' && !s.answered)));
     this.api.me().subscribe((me) => {
       if (me.can_manage) {
         this.api.dashboard().subscribe((d) => this.dash.set(d));

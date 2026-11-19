@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { Api } from './core/api';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
@@ -40,6 +41,14 @@ import { Session } from './core/session';
         <a routerLink="/leave" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></span>{{ i18n.t('nav.leave') }}
         </a>
+        <a routerLink="/news" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2V5z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M8 9h5M8 13h5"/></svg></span>{{ i18n.t('nav.news') }}
+        </a>
+        @if (leads() > 0) {
+        <a routerLink="/my-team" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="17" r="2.5"/><circle cx="19" cy="17" r="2.5"/><path d="M12 10v3M7 15.5l3-2.5M17 15.5l-3-2.5"/></svg></span>{{ i18n.t('nav.my_team') }}
+        </a>
+        }
         @if (session.canManage()) {
         <a routerLink="/tasks" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg></span>{{ i18n.t('nav.tasks') }}
@@ -49,6 +58,18 @@ import { Session } from './core/session';
         </a>
         <a routerLink="/attendance" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>{{ i18n.t('nav.attendance') }}
+        </a>
+        <a routerLink="/reviews" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg></span>{{ i18n.t('nav.reviews') }}
+        </a>
+        <a routerLink="/training" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/></svg></span>{{ i18n.t('nav.training') }}
+        </a>
+        <a routerLink="/assets" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span>{{ i18n.t('nav.assets') }}
+        </a>
+        <a routerLink="/reports" routerLinkActive="on">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
         </a>
         <p class="group">{{ i18n.t('nav.group.setup') }}</p>
         <a [href]="accountUrl('/team')">
@@ -95,12 +116,18 @@ import { Session } from './core/session';
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  private api = inject(Api);
+  /** How many people report to the signed-in person: shows "My team". */
+  readonly leads = signal(0);
 
   /** The careers page is public: no sign-in, no menu. */
   readonly isPublic = window.location.pathname.startsWith('/careers');
 
   ngOnInit(): void {
-    if (!this.isPublic) this.session.load();
+    if (!this.isPublic) {
+      this.session.load();
+      this.api.myTeam().subscribe({ next: (r) => this.leads.set(r.length), error: () => this.leads.set(0) });
+    }
   }
 
   initials(name: string): string {

@@ -6,6 +6,7 @@ import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 import { EmployeeForm } from './employee-form';
 import { LeaveForm } from './leave-form';
+import { Growth } from './growth';
 
 function blankContract(): ContractInput {
   return { kind: 'permanent', job_title: null, start_date: isoToday(), end_date: null, probation_end: null,
@@ -15,7 +16,7 @@ function blankContract(): ContractInput {
 /** One employee: details, contracts and leave. */
 @Component({
   selector: 'hr-employee',
-  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm],
+  imports: [FormsModule, RouterLink, EmployeeForm, LeaveForm, Growth],
   template: `
     @if (e(); as e) {
       <div class="page-head">
@@ -161,6 +162,8 @@ function blankContract(): ContractInput {
         </section>
       }
 
+      @if (tab() === 'growth') { <hr-growth [employeeId]="e.id" /> }
+
       @if (tab() === 'leave') {
         @if (leave(); as l) {
           <div class="kpis">
@@ -195,10 +198,10 @@ export class EmployeePage implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   private route = inject(ActivatedRoute);
-  readonly tabs = ['details', 'contracts', 'leave', 'documents', 'tasks'] as const;
+  readonly tabs = ['details', 'contracts', 'leave', 'growth', 'documents', 'tasks'] as const;
   readonly docKinds: DocumentKind[] = ['contract', 'id', 'certificate', 'cv', 'other'];
   readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'] as const;
-  readonly tab = signal<'details' | 'contracts' | 'leave' | 'documents' | 'tasks'>('details');
+  readonly tab = signal<'details' | 'contracts' | 'leave' | 'growth' | 'documents' | 'tasks'>('details');
   readonly docs = signal<EmployeeDocument[]>([]);
   readonly tasks = signal<Task[]>([]);
   readonly checklists = signal<Checklist[]>([]);
@@ -228,6 +231,9 @@ export class EmployeePage implements OnInit {
   }
 
   ngOnInit(): void {
+    const asked = this.route.snapshot.queryParamMap.get('tab');
+    const known = this.tabs.find((t) => t === asked);
+    if (known) this.tab.set(known);
     this.api.employee(this.id).subscribe((e) => this.e.set(e));
     this.api.contracts(this.id).subscribe((rows) => this.contracts.set(rows));
     this.loadLeave();

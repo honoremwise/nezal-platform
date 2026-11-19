@@ -273,3 +273,24 @@ textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); bor
 .careers header { margin-bottom: 18px; }
 .pre { white-space: pre-wrap; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* growth, reviews, news and surveys */
+.review { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+.review:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.review h3, .news h3 { margin: 0 0 8px; font: 600 15px Inter, sans-serif; color: var(--ink); }
+.review .answer { background: var(--ground); border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; }
+input[type="range"] { accent-color: var(--green); width: 140px; }
+input.short { width: 90px; }
+.section-title { margin: 24px 0 10px; font: 600 18px "Space Grotesk", Inter, sans-serif; color: var(--ink); }
+.news .body { white-space: pre-wrap; margin: 6px 0 10px; }
+.panel .news + .news { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.alert.ok:has(.btn) { display: flex; align-items: center; gap: 12px; }
+.survey .scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; margin: 8px 0 4px; }
+.survey .scale button { height: 40px; border: 1px solid var(--field); border-radius: 10px; background: #fff; font: 600 14px Inter, sans-serif; cursor: pointer; color: var(--text); }
+.survey .scale button[aria-checked="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.scale-ends { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.bars { display: grid; grid-template-columns: repeat(11, 1fr); gap: 6px; align-items: end; height: 110px; margin: 12px 0; }
+.bars .bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+.bars .bar span { width: 100%; min-height: 2px; background: var(--green); border-radius: 4px 4px 0 0; }
+.bars .bar small { color: var(--muted); font-size: 11px; }
+@media (max-width: 640px) { .survey .scale { grid-template-columns: repeat(6, 1fr); } }

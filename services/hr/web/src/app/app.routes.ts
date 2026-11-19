@@ -13,6 +13,12 @@ import { Checklists } from './pages/checklists';
 import { Jobs } from './pages/jobs';
 import { JobPage } from './pages/job';
 import { Careers } from './pages/careers';
+import { Reviews } from './pages/reviews';
+import { TrainingPage } from './pages/training';
+import { Assets } from './pages/assets';
+import { News } from './pages/news';
+import { Reports } from './pages/reports';
+import { MyTeam } from './pages/team';
 
 export const routes: Routes = [
   { path: '', component: Home },
@@ -28,5 +34,11 @@ export const routes: Routes = [
   { path: 'jobs', component: Jobs, canActivate: [managersOnly] },
   { path: 'jobs/:id', component: JobPage, canActivate: [managersOnly] },
   { path: 'careers', component: Careers },
+  { path: 'news', component: News },
+  { path: 'my-team', component: MyTeam },
+  { path: 'reviews', component: Reviews, canActivate: [managersOnly] },
+  { path: 'training', component: TrainingPage, canActivate: [managersOnly] },
+  { path: 'assets', component: Assets, canActivate: [managersOnly] },
+  { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: '**', redirectTo: '' },
 ];
