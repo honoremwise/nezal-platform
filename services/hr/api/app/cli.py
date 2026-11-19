@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         from . import demo
 
         for company, added in demo.seed():
-            print(f"{company}: {added} employees added" if added else f"{company}: already has employees, left as is")
+            print(f"{company}: {added} employees added" if added else f"{company}: already up to date")
         print("Open http://hr.<company>.localhost, e.g. http://hr.simba-market.localhost")
     return 0
 

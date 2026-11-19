@@ -159,3 +159,13 @@ def demo_business(slug, name):
     b = Business(slug, name)
     b.id = demo.org_id(slug)
     return b
+
+
+def test_an_older_demo_gets_the_us_payroll():
+    from app import demo
+
+    simba = demo_business("simba-market", "Simba Market")
+    hire(client_for(simba), "Old", "Demo")  # seeded before the US payroll existed
+    assert dict(demo.seed())["Simba Market"] == 2
+    groups = [g["name"] for g in client_for(simba).get("/api/payroll/groups").json()]
+    assert groups == ["Rwanda payroll", "USA payroll"] and dict(demo.seed())["Simba Market"] == 0

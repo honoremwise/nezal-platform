@@ -57,14 +57,17 @@ def org_id(slug: str) -> uuid.UUID:
 
 
 def seed() -> list[tuple[str, int]]:
-    """Add the staff of each demo company that has none yet. Returns (company, employees added)."""
+    """Add the staff of each demo company that has none yet, and anything newer demos add. Returns (company, people added)."""
     done = []
     for slug, name, people, others in DEMO:
         org = org_id(slug)
         ensure_business(org, slug, name)
         with tenant_session(org) as db:
             if db.scalar(select(func.count()).select_from(Employee).where(Employee.org_id == org)):
-                done.append((name, 0))
+                # Already seeded: only what later versions of the demo added (the US payroll).
+                added = _add_us_payroll(db, org) if slug == "simba-market" else 0
+                db.commit()
+                done.append((name, added))
                 continue
             departments = {}
             for dept in ("Management", "Operations"):
@@ -90,23 +93,7 @@ def seed() -> list[tuple[str, int]]:
                     made[key] = e
                 bosses.append((e, boss))
             if slug == "simba-market":  # a few people on a US payroll, to try a second country
-                us = PayGroup(org_id=org, name="USA payroll", country="US", currency="USD", frequency="biweekly",
-                              anchor=date(2026, 1, 5), weekly_hours=40, overtime_multiplier="1.5", is_active=True)
-                db.add(us)
-                db.flush()
-                for i, (full, job, basis, amount, exempt, status) in enumerate(US_STAFF, start=len(rows) + 1):
-                    first, last = full.rsplit(" ", 1)
-                    e = Employee(org_id=org, number=i, first_name=first, last_name=last, job_title=job,
-                                 department_id=departments["Operations"].id, hire_date=date(2025, 6, 2), status="active",
-                                 pay_group_id=us.id, overtime_eligible=not exempt, w4_filing_status=status,
-                                 bank_name="Chase", bank_account=f"00{i:08d}")
-                    db.add(e)
-                    db.flush()
-                    db.add(Contract(org_id=org, employee_id=e.id, kind="permanent", job_title=job, start_date=e.hire_date,
-                                    pay_basis=basis, gross_salary=amount if basis == "salary" else 0,
-                                    hourly_rate=amount if basis == "hourly" else None, hours_per_week=40,
-                                    user_name="Nezal demo"))
-                    rows.append((None, full, job, "Operations", amount, None, None))
+                rows += [None] * _add_us_payroll(db, org)
             for e, boss_key in bosses:  # once everyone exists
                 boss = made.get(boss_key or "")
                 if boss is not None and boss.id != e.id:
@@ -114,3 +101,32 @@ def seed() -> list[tuple[str, int]]:
             db.commit()
             done.append((name, len(rows)))
     return done
+
+
+def _add_us_payroll(db, org) -> int:
+    """Simba Market's "USA payroll" group and its staff, whatever of them is missing. Returns people added."""
+    us = db.scalar(select(PayGroup).where(PayGroup.org_id == org, PayGroup.name == "USA payroll"))
+    if us is None:
+        us = PayGroup(org_id=org, name="USA payroll", country="US", currency="USD", frequency="biweekly",
+                      anchor=date(2026, 1, 5), weekly_hours=40, overtime_multiplier="1.5", is_active=True)
+        db.add(us)
+        db.flush()
+    operations = db.scalar(select(Department).where(Department.org_id == org, Department.name == "Operations"))
+    added = 0
+    for full, job, basis, amount, exempt, status in US_STAFF:
+        first, last = full.rsplit(" ", 1)
+        if db.scalar(select(Employee.id).where(Employee.org_id == org, Employee.first_name == first,
+                                               Employee.last_name == last)) is not None:
+            continue
+        number = (db.scalar(select(func.max(Employee.number)).where(Employee.org_id == org)) or 0) + 1
+        e = Employee(org_id=org, number=number, first_name=first, last_name=last, job_title=job,
+                     department_id=operations.id if operations else None, hire_date=date(2025, 6, 2), status="active",
+                     pay_group_id=us.id, overtime_eligible=not exempt, w4_filing_status=status,
+                     bank_name="Chase", bank_account=f"00{number:08d}")
+        db.add(e)
+        db.flush()
+        db.add(Contract(org_id=org, employee_id=e.id, kind="permanent", job_title=job, start_date=e.hire_date,
+                        pay_basis=basis, gross_salary=amount if basis == "salary" else 0,
+                        hourly_rate=amount if basis == "hourly" else None, hours_per_week=40, user_name="Nezal demo"))
+        added += 1
+    return added
