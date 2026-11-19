@@ -362,3 +362,17 @@ tr.current td { font-weight: 600; }
   .hbar .track { grid-column: 1 / -1; grid-row: 2; }
 }
 table.payroll input.hours { width: 70px; margin-top: 4px; }
+
+/* menu sections */
+.nav .section { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 14px Inter, sans-serif; cursor: pointer; text-align: left; }
+.nav .section:hover { background: var(--ground); }
+.nav .section.has-on { color: #1E2A5A; font-weight: 600; }
+.nav .section .grow { flex: 1; }
+.nav .section .chev { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; transition: transform .15s; }
+.nav .section[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.nav .sub { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px 22px; padding-left: 14px; border-left: 1px solid var(--line); }
+.nav .sub a { padding: 6px 10px; border-radius: 8px; color: var(--text); font-size: 13.5px; }
+.nav .sub a:hover { background: var(--ground); }
+.nav .sub a.on { background: #EEF2FF; color: #1E2A5A; font-weight: 600; }
+.nav .section.has-on .ico { background: var(--navy); }
+.nav .section.has-on .ico svg { stroke: #fff; }

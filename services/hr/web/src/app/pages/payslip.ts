@@ -34,17 +34,17 @@ import { Session } from '../core/session';
         </dl>
         <table class="data">
           <tbody>
-            @for (l of kind(s, 'earning'); track l.code) { <tr><td>{{ label(l) }}</td><td class="num">{{ m(l.amount, s) }}</td></tr> }
+            @for (l of kind(s, 'earning'); track $index) { <tr><td>{{ label(l) }}</td><td class="num">{{ m(l.amount, s) }}</td></tr> }
             <tr class="sum"><th>{{ i18n.t('payroll.gross') }}</th><th class="num">{{ m(s.gross, s) }}</th></tr>
-            @for (l of kind(s, 'tax'); track l.code) { <tr><td>{{ label(l) }}</td><td class="num">−{{ m(l.amount, s) }}</td></tr> }
-            @if (s.other_deductions) { <tr><td>{{ s.deduction_note || i18n.t('payroll.deductions') }}</td><td class="num">−{{ m(s.other_deductions, s) }}</td></tr> }
+            @for (l of kind(s, 'tax'); track $index) { <tr><td>{{ label(l) }}</td><td class="num">−{{ m(l.amount, s) }}</td></tr> }
+            @for (l of kind(s, 'deduction'); track $index) { <tr><td>{{ l.code === 'other_deductions' ? (s.deduction_note || i18n.t('payroll.deductions')) : label(l) }}</td><td class="num">−{{ m(l.amount, s) }}</td></tr> }
             <tr class="sum net"><th>{{ i18n.t('payroll.net_to_pay') }}</th><th class="num">{{ m(s.net, s) }} {{ s.currency }}</th></tr>
           </tbody>
         </table>
         @if (s.paid_to) { <p class="muted small">{{ i18n.t('payslip.paid_to', { to: s.paid_to }) }}</p> }
         <h3>{{ i18n.t('payslip.employer_part') }}</h3>
         <table class="data small-table">
-          <tbody>@for (l of kind(s, 'employer'); track l.code) { <tr><td>{{ label(l) }}</td><td class="num">{{ m(l.amount, s) }}</td></tr> }</tbody>
+          <tbody>@for (l of kind(s, 'employer'); track $index) { <tr><td>{{ label(l) }}</td><td class="num">{{ m(l.amount, s) }}</td></tr> }</tbody>
         </table>
       </article>
     }
@@ -71,7 +71,7 @@ export class PayslipPage implements OnInit {
   }
 
   label(l: PayLine): string {
-    const name = this.i18n.t('payslip.line.' + l.code);
+    const name = l.code === 'item' ? (l.label ?? '') : this.i18n.t('payslip.line.' + l.code);
     return l.rate ? `${name} (${+(Number(l.rate) * 100).toFixed(2)}%)` : name;
   }
 

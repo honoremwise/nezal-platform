@@ -152,7 +152,7 @@ export interface SurveyResults {
 }
 export interface Turnover { year: number; months: { month: string; hired: number; left: number; headcount: number }[]; turnover_percent: number | null }
 
-export interface PayLine { code: string; kind: 'earning' | 'tax' | 'deduction' | 'employer'; amount: number; rate?: string; base?: number }
+export interface PayLine { code: string; kind: 'earning' | 'tax' | 'deduction' | 'employer'; amount: number; rate?: string; base?: number; label?: string }
 export interface Payslip {
   id: string; run_id: string; month: string; period_start: string; period_end: string; status: 'draft' | 'approved' | 'paid';
   country: Country; currency: string; decimals: number; pay_group: string; employee_id: string; employee: string;
@@ -160,7 +160,7 @@ export interface Payslip {
   pay_basis: PayBasis; hourly_rate: number; regular_hours: number; overtime_hours: number; overtime_pay: number;
   basic: number; transport: number; housing: number; other_allowances: number; gross: number; paye: number;
   pension_ee: number; pension_er: number; maternity_ee: number; maternity_er: number; hazards_er: number; cbhi: number;
-  taxes_ee: number; taxes_er: number; other_deductions: number; deduction_note: string | null; net: number; employer_cost: number;
+  taxes_ee: number; taxes_er: number; other_deductions: number; deductions_all: number; deduction_note: string | null; net: number; employer_cost: number;
   lines: PayLine[]; rates: Record<string, unknown>;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
@@ -173,6 +173,13 @@ export interface PayGroup {
   id: string; name: string; country: Country; currency: string; decimals: number; frequency: Frequency; anchor: string | null;
   weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
 }
+export type ItemKind = 'earning' | 'deduction' | 'employer';
+export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
+export interface PayItem {
+  id: string; pay_group_id: string; name: string; kind: ItemKind; method: ItemMethod; amount: number; rate: string;
+  taxable: boolean; pre_tax: boolean; position: number; is_active: boolean;
+}
+export type PayItemInput = Omit<PayItem, 'id' | 'pay_group_id'>;
 export interface PayGroupInput {
   name: string; country: Country; frequency: Frequency; anchor: string | null; weekly_hours: number; overtime_multiplier: string;
   is_active: boolean;
@@ -180,7 +187,7 @@ export interface PayGroupInput {
 export interface PayrollRun {
   id: string; month: string; period_start: string; period_end: string; pay_group: PayGroup; status: 'draft' | 'approved' | 'paid';
   user_name: string; approved_by: string | null; approved_at: string | null; paid_at: string | null; employees: number;
-  totals: PayTotals; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
+  totals: PayTotals & { deductions_all: number }; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
 }
 export interface UsRules {
   ss_rate: string; ss_wage_base: number; medicare_rate: string; addl_medicare_rate: string; addl_medicare_threshold: number;
@@ -544,6 +551,18 @@ export class Api {
   }
   savePayGroup(id: string, data: PayGroupInput): Observable<PayGroup> {
     return this.http.put<PayGroup>(`/api/payroll/groups/${id}`, data);
+  }
+  payItems(groupId: string): Observable<PayItem[]> {
+    return this.http.get<PayItem[]>(`/api/payroll/groups/${groupId}/items`);
+  }
+  createPayItem(groupId: string, data: PayItemInput): Observable<PayItem> {
+    return this.http.post<PayItem>(`/api/payroll/groups/${groupId}/items`, data);
+  }
+  savePayItem(id: string, data: PayItemInput): Observable<PayItem> {
+    return this.http.put<PayItem>(`/api/payroll/items/${id}`, data);
+  }
+  deletePayItem(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/payroll/items/${id}`);
   }
   payPeriods(groupId: string): Observable<{ start: string; end: string }[]> {
     return this.http.get<{ start: string; end: string }[]>(`/api/payroll/groups/${groupId}/periods`);

@@ -61,10 +61,10 @@ import { I18n } from '../core/i18n';
                 <td class="num">{{ money(s.overtime_pay) }}@if (s.overtime_hours) { <br><small class="muted">{{ s.overtime_hours }} h</small> }</td>
                 <td class="num"><strong>{{ money(s.gross) }}</strong></td><td class="num">{{ money(s.taxes_ee) }}</td>
                 @if (r.status === 'draft') {
-                  <td class="num"><input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.other_deductions)" (ngModelChange)="put(s, 'other_deductions', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.deductions')">
+                  <td class="num">@if (s.deductions_all > s.other_deductions) { <small class="muted">{{ money(s.deductions_all - s.other_deductions) }} +</small><br> }<input type="number" min="0" [step]="step()" class="amount" [ngModel]="unit(s.other_deductions)" (ngModelChange)="put(s, 'other_deductions', $event)" (change)="save(s)" [attr.aria-label]="i18n.t('payroll.deductions')">
                     <input class="amount note" [(ngModel)]="s.deduction_note" (change)="save(s)" maxlength="200" [placeholder]="i18n.t('payroll.deduction_note')"></td>
                 } @else {
-                  <td class="num">{{ money(s.other_deductions) }}@if (s.deduction_note) { <br><small class="muted">{{ s.deduction_note }}</small> }</td>
+                  <td class="num">{{ money(s.deductions_all) }}@if (s.deduction_note) { <br><small class="muted">{{ s.deduction_note }}</small> }</td>
                 }
                 <td class="num"><strong>{{ money(s.net) }}</strong></td>
                 <td><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('payroll.payslip') }}</a></td>
@@ -74,7 +74,7 @@ import { I18n } from '../core/i18n';
           <tfoot><tr><th>{{ i18n.t('payroll.total') }}</th><th class="num">{{ money(r.totals.basic) }}</th><th class="num">{{ money(r.totals.transport) }}</th>
             <th class="num">{{ money(r.totals.housing) }}</th><th class="num">{{ money(r.totals.other_allowances) }}</th><th class="num">{{ money(r.totals.overtime_pay) }}</th>
             <th class="num">{{ money(r.totals.gross) }}</th><th class="num">{{ money(r.totals.taxes_ee) }}</th>
-            <th class="num">{{ money(r.totals.other_deductions) }}</th><th class="num">{{ money(r.totals.net) }}</th><th></th></tr></tfoot>
+            <th class="num">{{ money(r.totals.deductions_all) }}</th><th class="num">{{ money(r.totals.net) }}</th><th></th></tr></tfoot>
         </table></div>
         <p class="muted small">{{ i18n.t('payroll.amounts_in', { currency: r.pay_group.currency }) }}</p>
       </section>
