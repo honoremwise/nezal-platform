@@ -72,7 +72,7 @@ def employee_out(db: Session, e: Employee, private: bool = True) -> dict:
         contract = current_contract(db, e.id)
         data.update({
             "date_of_birth": e.date_of_birth.isoformat() if e.date_of_birth else None, "national_id": e.national_id,
-            "rssb_number": e.rssb_number, "tin": e.tin, "address": e.address, "emergency_name": e.emergency_name,
+            "rssb_number": e.rssb_number, "tin": e.tin, "declares_tax": e.declares_tax, "address": e.address, "emergency_name": e.emergency_name,
             "emergency_phone": e.emergency_phone, "bank_name": e.bank_name, "bank_account": e.bank_account,
             "momo_number": e.momo_number, "note": e.note,
             "pending_payment": ({**e.pending_payment, "by": e.pending_payment_by,
@@ -360,7 +360,7 @@ def my_record(person: Person = Depends(current_person), db: Session = Depends(te
 # ---------- contracts ----------
 
 class ContractIn(BaseModel):
-    kind: Literal["permanent", "fixed_term", "casual", "internship"]
+    kind: Literal["permanent", "fixed_term", "casual", "internship", "consultant"]
     job_title: str | None = Field(default=None, max_length=80)
     start_date: date
     end_date: date | None = None

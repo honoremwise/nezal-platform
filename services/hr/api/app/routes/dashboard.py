@@ -33,6 +33,8 @@ def dashboard(person: Person = Depends(manager), db: Session = Depends(tenant_db
         if c is None:
             without_contract.append({"id": str(e.id), "name": e.full_name})
             continue
+        if c.kind == "consultant":
+            continue  # not payroll
         group = pay_group_of(db, e)
         country = group.country if group else "RW"
         # Hourly pay: the contract's weekly hours, a month's worth.

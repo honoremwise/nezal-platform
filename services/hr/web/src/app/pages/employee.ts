@@ -83,6 +83,11 @@ function blankContract(): ContractInput {
                     @if (gap(k); as g) { <br><small class="tag">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(k.level_salary ?? 0, e) }) }}</small> }
                     @else if (k.level_salary) { <br><small class="muted">{{ i18n.t('pay.follows_level') }}</small> } }</div>
                   <div><span class="label">{{ i18n.t('employee.pay_group') }}</span>{{ e.pay_group || '–' }}</div>
+                  @if (k.kind === 'consultant') {
+                    <div class="wide"><span class="label">{{ i18n.t('consultants.title') }}</span>{{ i18n.t('consultants.on_record') }}
+                      <small class="muted">{{ e.declares_tax ? i18n.t('consultants.paid_in_full') : i18n.t('consultants.kept_back_short') }}</small>
+                      <a routerLink="/payroll/consultants">{{ i18n.t('consultants.open') }}</a></div>
+                  }
                 }
               </div>
             } @else {
@@ -170,6 +175,7 @@ function blankContract(): ContractInput {
             <form class="grid" (ngSubmit)="addContract(e)">
               <label>{{ i18n.t('contract.kind') }}<select name="kind" [(ngModel)]="c.kind">
                 @for (k of kinds; track k) { <option [value]="k">{{ i18n.t('contract.kind.' + k) }}</option> }</select></label>
+              @if (c.kind === 'consultant') { <p class="wide muted small">{{ i18n.t('consultants.contract_hint') }}</p> }
               <label>{{ i18n.t('employee.job_title') }}<input name="job" [(ngModel)]="c.job_title" maxlength="80"></label>
               <label [class.bad]="bad() === 'start_date'">{{ i18n.t('contract.start') }}<input name="start" type="date" [(ngModel)]="c.start_date" required></label>
               <label [class.bad]="bad() === 'end_date'">{{ i18n.t('contract.end') }}<input name="end" type="date" [(ngModel)]="c.end_date"></label>
@@ -306,7 +312,7 @@ export class EmployeePage implements OnInit {
   readonly history = signal<ChangeEntry[]>([]);
   readonly views = signal<AccessEntry[]>([]);
   readonly docKinds: DocumentKind[] = ['contract', 'id', 'certificate', 'cv', 'other'];
-  readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'] as const;
+  readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship', 'consultant'] as const;
   readonly tab = signal<'details' | 'contracts' | 'leave' | 'growth' | 'documents' | 'tasks' | 'history'>('details');
 
   /** Contracts show pay: only for roles that may see it. The history is for admins and auditors. */

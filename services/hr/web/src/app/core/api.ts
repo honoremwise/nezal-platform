@@ -85,7 +85,7 @@ export interface PaymentFileLayout { columns: string[]; delimiter: string; heade
 export interface JournalAccounts { accounts: Record<string, string>; lines: Record<string, string> }
 export interface SentEmail { id: string; kind: string; to: string; subject: string; created_at: string }
 
-export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
+export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship' | 'consultant';
 export interface Contract {
   id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
   probation_end: string | null; position_id: string | null; position?: string | null; level?: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
@@ -109,7 +109,7 @@ export interface EmployeeRow {
   pay_group_id: string | null; pay_group: string | null; country: Country; currency: string; decimals: number;
 }
 export interface Employee extends EmployeeRow {
-  date_of_birth: string | null; national_id: string | null; rssb_number: string | null; tin: string | null;
+  date_of_birth: string | null; national_id: string | null; rssb_number: string | null; tin: string | null; declares_tax?: boolean;
   address: string | null; emergency_name: string | null; emergency_phone: string | null; bank_name: string | null;
   bank_account: string | null; momo_number: string | null; note?: string | null; contract: Contract | null;
   overtime_eligible: boolean; w4_filing_status: W4Status | null; w4_step2: boolean; w4_credits: number;
@@ -323,6 +323,27 @@ export interface MyPay {
   charges: { id: string; component: string; kind: ItemKind; start_month: string; end_month: string | null; amount: number; note: string | null }[];
 }
 export type PayItemInput = Omit<PayItem, 'id' | 'pay_group_id'>;
+/** Someone on a consultant contract: paid outside payroll; rate is the withholding tax kept back ("0": none). */
+export interface Consultant {
+  id: string; name: string; code: string; job_title: string | null; tin: string | null; declares_tax: boolean; fee: number | null;
+  country: Country; currency: string; decimals: number; rate: string;
+}
+export interface ConsultantPayment {
+  id: string; employee_id: string; employee: string; code: string; month: string; description: string; currency: string;
+  decimals: number; amount: number; rate: string; withheld: number; net: number; tin: string | null; declares_tax: boolean;
+  status: 'draft' | 'approved' | 'paid'; approvals: { step: string; name: string; at: string }[]; steps: string[];
+  waiting_for: string | null; prepared_by: string; prepared_by_me: boolean; sent_back: string | null; can_approve: boolean;
+  paid_on: string | null; paid_to: string | null;
+}
+export interface MoneyTotals { currency: string; amount: number; withheld: number; net: number }
+export interface ConsultantMonth {
+  month: string; steps: string[]; payments: ConsultantPayment[]; totals: MoneyTotals[]; not_paid_yet: Consultant[];
+}
+export interface WithholdingReport {
+  month: string; due_by: string; rate: string; totals: MoneyTotals[];
+  rows: { employee: string; code: string; tin: string | null; national_id: string | null; paid_on: string; description: string;
+          currency: string; amount: number; rate: string; withheld: number }[];
+}
 export interface PayGroupInput {
   name: string; country: Country; frequency: Frequency; anchor: string | null; weekly_hours: number; overtime_multiplier: string;
   is_active: boolean;
@@ -1030,6 +1051,36 @@ export class Api {
   }
   deletePayroll(id: string): Observable<void> {
     return this.http.delete<void>(`/api/payroll/runs/${id}`);
+  }
+  consultants(): Observable<Consultant[]> {
+    return this.http.get<Consultant[]>('/api/consultants');
+  }
+  setTaxStatus(employeeId: string, declaresTax: boolean): Observable<{ declares_tax: boolean }> {
+    return this.http.put<{ declares_tax: boolean }>(`/api/employees/${employeeId}/tax-status`, { declares_tax: declaresTax });
+  }
+  consultantMonth(month: string): Observable<ConsultantMonth> {
+    return this.http.get<ConsultantMonth>('/api/consultant-payments', { params: { month } });
+  }
+  addConsultantPayment(data: { employee_id: string; month: string; description: string; amount: number }): Observable<ConsultantPayment> {
+    return this.http.post<ConsultantPayment>('/api/consultant-payments', data);
+  }
+  changeConsultantPayment(id: string, data: { description: string; amount: number }): Observable<ConsultantPayment> {
+    return this.http.put<ConsultantPayment>(`/api/consultant-payments/${id}`, data);
+  }
+  deleteConsultantPayment(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/consultant-payments/${id}`);
+  }
+  approveConsultantPayment(id: string): Observable<ConsultantPayment> {
+    return this.http.post<ConsultantPayment>(`/api/consultant-payments/${id}/approve`, {});
+  }
+  rejectConsultantPayment(id: string, note: string): Observable<ConsultantPayment> {
+    return this.http.post<ConsultantPayment>(`/api/consultant-payments/${id}/reject`, { note });
+  }
+  consultantPaid(id: string, paidOn: string): Observable<ConsultantPayment> {
+    return this.http.post<ConsultantPayment>(`/api/consultant-payments/${id}/paid`, { paid_on: paidOn });
+  }
+  withholding(month: string): Observable<WithholdingReport> {
+    return this.http.get<WithholdingReport>('/api/consultant-payments/withholding', { params: { month } });
   }
   approvePayroll(id: string): Observable<PayrollRun> {
     return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/approve`, {});

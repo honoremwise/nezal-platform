@@ -132,14 +132,14 @@ def run_for(org_id: str, today: date) -> int:
         for c in db.scalars(select(Course).where(Course.org_id == b.id, Course.is_active.is_(True), Course.audience != "none")):
             sync(db, c)  # new joiners get their training (and its email) even if nobody opened the page
         from .models import SignDocument
-        from .routes import feedback, signing
+        from .routes import consultants, feedback, signing
 
         for d in db.scalars(select(SignDocument).where(SignDocument.org_id == b.id, SignDocument.status == "open")):
             signing.sync(db, d)  # people who joined since get the documents meant for them
         from .routes.payroll import auto_payroll
 
         auto_payroll(db, b, today)  # the month's payroll, made automatically from the company's chosen day
-        total = sum(check(db, b, today) for check in CHECKS + EXTRA + [signing.due_reminders, feedback.due_reminders])
+        total = sum(check(db, b, today) for check in CHECKS + EXTRA + [signing.due_reminders, feedback.due_reminders, consultants.due_reminders])
         db.commit()
         return total
 

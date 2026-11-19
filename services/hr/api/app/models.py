@@ -41,14 +41,14 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
                  "sign_documents", "signatures", "pay_changes", "pay_change_steps",
                  "feedback_requests", "feedback_givers", "benefit_plans", "benefit_enrollments", "custom_fields",
-                 "hr_roles", "change_log", "access_log", "hr_sessions", "notifications")
+                 "hr_roles", "change_log", "access_log", "hr_sessions", "notifications", "consultant_payments")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
 TASK_ASSIGNEES = ("hr", "manager", "employee")
 GENDERS = ("female", "male")
 EMPLOYEE_STATUSES = ("active", "left")
-CONTRACT_KINDS = ("permanent", "fixed_term", "casual", "internship")
+CONTRACT_KINDS = ("permanent", "fixed_term", "casual", "internship", "consultant")
 LEAVE_STATUSES = ("pending", "approved", "rejected", "cancelled")
 ATTENDANCE_STATUSES = ("present", "late", "half_day", "absent", "off")
 
@@ -165,6 +165,9 @@ class Employee(Base):
     national_id: Mapped[str | None] = mapped_column(String(16))
     rssb_number: Mapped[str | None] = mapped_column(String(20))
     tin: Mapped[str | None] = mapped_column(String(9))
+    # A consultant registered with the tax office who files income tax declarations: paid in full, with no
+    # withholding tax kept back (they pay their own). Unticked: the withholding tax is kept back and declared.
+    declares_tax: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     phone: Mapped[str | None] = mapped_column(String(32))
     email: Mapped[str | None] = mapped_column(String(254), index=True)  # links the employee to their Nezal sign-in
     address: Mapped[str | None] = mapped_column(String(200))
@@ -225,7 +228,7 @@ class Contract(Base):
 
     __tablename__ = "contracts"
     __table_args__ = (
-        CheckConstraint("kind IN ('permanent', 'fixed_term', 'casual', 'internship')", name="kind_known"),
+        CheckConstraint("kind IN ('permanent', 'fixed_term', 'casual', 'internship', 'consultant')", name="kind_known"),
         CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
         CheckConstraint("gross_salary >= 0", name="salary_not_negative"),
         CheckConstraint("hours_per_week > 0 AND hours_per_week <= 84", name="hours_range"),
@@ -1495,3 +1498,39 @@ class AccessLog(Base):
     user_name: Mapped[str] = mapped_column(String(120))
     user_email: Mapped[str | None] = mapped_column(String(254))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class ConsultantPayment(Base):
+    """A payment for a consultant's services in a month: not payroll (no PAYE, no social security), but in Rwanda
+    the withholding tax on service fees is kept back unless the consultant files their own tax declarations.
+    Approved by the same steps as payroll; whoever made or changed it does not approve it."""
+
+    __tablename__ = "consultant_payments"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'approved', 'paid')", name="status_known"),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("withheld >= 0 AND withheld <= amount", name="withheld_in_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    month: Mapped[date] = mapped_column(Date, index=True)  # the first day of the month the service is paid for
+    description: Mapped[str] = mapped_column(String(200))
+    currency: Mapped[str] = mapped_column(String(3))
+    amount: Mapped[int] = mapped_column(Integer)  # the fee without VAT, in the smallest unit of the currency
+    rate: Mapped[str] = mapped_column(String(10), default="0")  # the withholding tax rate used, e.g. "0.15"
+    withheld: Mapped[int] = mapped_column(Integer, default=0)
+    net: Mapped[int] = mapped_column(Integer)
+    tin: Mapped[str | None] = mapped_column(String(9))  # as it was when the payment was worked out
+    declares_tax: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(8), default="draft", index=True)
+    approvals: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    prepared_by: Mapped[str] = mapped_column(String(120))
+    prepared_by_id: Mapped[str] = mapped_column(String(64))
+    sent_back: Mapped[str | None] = mapped_column(String(500))  # why it was sent back, until it is changed
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    paid_on: Mapped[date | None] = mapped_column(Date)
+
+    employee: Mapped[Employee] = relationship()

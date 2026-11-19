@@ -335,6 +335,8 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         if contract is None:
             skipped.append({"id": str(e.id), "name": e.full_name})
             continue
+        if contract.kind == "consultant":
+            continue  # paid for their services, outside payroll (Payroll → Consultants)
         worked = (end - start).days + 1
         share = Decimal(worked) / Decimal(days)
         s = have.get(e.id)

@@ -40,6 +40,7 @@ import { PayrollRunPage } from './pages/payroll-run';
 import { PayslipPage } from './pages/payslip';
 import { PayGroups } from './pages/pay-groups';
 import { OvertimePage } from './pages/overtime';
+import { ConsultantsPage } from './pages/consultants';
 import { Positions } from './pages/positions';
 import { Charges } from './pages/charges';
 import { MyPayPage } from './pages/my-pay';
@@ -89,6 +90,7 @@ export const routes: Routes = [
   { path: 'payroll', component: Payroll, canActivate: [managersOnly] },
   { path: 'payroll/groups', component: PayGroups, canActivate: [managersOnly] },
   { path: 'payroll/scale', component: SalaryScale, canActivate: [managersOnly] },
+  { path: 'payroll/consultants', component: ConsultantsPage, canActivate: [managersOnly] },
   { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
   { path: 'overtime', component: OvertimePage, canActivate: [managersOnly] },
   { path: 'positions', component: Positions, canActivate: [managersOnly] },
