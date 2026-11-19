@@ -1,5 +1,9 @@
 """Command line for the HR server.
 
+Daily email reminders (docker compose runs this every few hours; each reminder goes out once):
+
+    docker compose exec hr-api python -m app.cli send-reminders
+
 Demo employees for the demo companies (local machine only; run the account service's seed-demo first):
 
     docker compose exec hr-api python -m app.cli seed-demo
@@ -15,7 +19,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="employees, contracts and departments for the demo companies")
+    commands.add_parser("send-reminders", help="the daily email reminders, for every company (safe to run often)")
     args = parser.parse_args(argv)
+    if args.command == "send-reminders":
+        from . import reminders
+
+        sent = reminders.run()
+        print(f"Reminders queued: {sum(sent.values())} for {len(sent)} companies")
+        return 0
     if args.command == "seed-demo":
         domain = get_settings().base_domain
         if domain != "localhost" and not domain.endswith(".localhost"):

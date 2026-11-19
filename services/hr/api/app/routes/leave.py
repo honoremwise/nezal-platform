@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import notify
 from ..auth import Person, current_person, manager
 from ..models import Business, Employee, Holiday, LeaveRequest, LeaveType, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
@@ -317,6 +318,20 @@ def ask_leave(data: RequestIn, person: Person = Depends(current_person), db: Ses
     if approve:
         request.decided_by_id, request.decided_by_name, request.decided_at = person.user_id, who(person), utcnow()
     db.add(request)
+    db.flush()
+    business = db.get(Business, person.org_id)
+    period = f"{data.start_date:%d %b %Y} to {data.end_date:%d %b %Y} ({days} day(s))"
+    if approve:
+        if employee != my_employee(db, person):
+            notify.queue(db, person.org_id, employee.email, f"Leave recorded: {leave_type.name}",
+                         f"Hello {employee.first_name},\n\n{who(person)} recorded your {leave_type.name} from {period}.",
+                         "leave_decided", f"leave-decided:{request.id}")
+    else:
+        for to in notify.manager_or_hr(db, employee):
+            notify.queue(db, person.org_id, to, f"Leave request: {employee.full_name}",
+                         f"{employee.full_name} asks for {leave_type.name} from {period}."
+                         + (f"\nReason: {request.reason}" if request.reason else "")
+                         + f"\n\nDecide here: {notify.link(business.slug, '/leave')}", "leave_asked", f"leave-asked:{request.id}:{to}")
     db.commit()
     db.refresh(request)
     return request_out(request)
@@ -361,6 +376,15 @@ def decide(request_id: uuid.UUID, decision: Literal["approve", "reject", "cancel
         request.status = "approved" if decision == "approve" else "rejected"
     request.decided_by_id, request.decided_by_name, request.decided_at = person.user_id, who(person), utcnow()
     request.decision_note = clean(data.note)
+    if not own and request.status in ("approved", "rejected", "cancelled"):
+        e = request.employee
+        word = {"approved": "approved", "rejected": "not approved", "cancelled": "cancelled"}[request.status]
+        notify.queue(db, person.org_id, e.email, f"Your leave was {word}",
+                     f"Hello {e.first_name},\n\nYour {request.leave_type.name} from {request.start_date:%d %b %Y} to "
+                     f"{request.end_date:%d %b %Y} was {word} by {who(person)}."
+                     + (f"\nNote: {request.decision_note}" if request.decision_note else "")
+                     + f"\n\n{notify.link(db.get(Business, person.org_id).slug, '/leave')}", "leave_decided",
+                     f"leave-{request.status}:{request.id}")
     db.commit()
     db.refresh(request)
     return request_out(request)

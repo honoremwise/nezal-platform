@@ -18,6 +18,7 @@ os.environ.setdefault("HR_BASE_DOMAIN", "localhost")
 os.environ.setdefault("HR_IDENTITY_PUBLIC_URL", "http://account.localhost")
 # Nothing listens here: payroll falls back to its built-in rates unless a test supplies some.
 os.environ.setdefault("HR_IDENTITY_INTERNAL_URL", "http://127.0.0.1:9")
+os.environ["HR_MAIL_BACKEND"] = "memory"  # emails are kept in app.notify.OUTBOX
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

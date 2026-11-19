@@ -38,7 +38,7 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
-                 "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments")
+                 "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -88,6 +88,9 @@ class Business(Base):
     work_days: Mapped[str] = mapped_column(String(13), default="1,2,3,4,5")
     annual_leave_days: Mapped[int] = mapped_column(Integer, default=18)
     checklists_added: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Email reminders and notices: on or off for the whole company, and where HR's notices go.
+    emails_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    hr_email: Mapped[str | None] = mapped_column(String(254))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -1059,3 +1062,18 @@ class EmployeeCharge(Base):
     employee: Mapped[Employee] = relationship()
     item: Mapped[PayItem] = relationship()
 
+
+
+class EmailLog(Base):
+    """An email sent (or not) to someone; its key stops the same reminder going out twice."""
+
+    __tablename__ = "email_log"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_email_log_org_key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40))
+    to: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)

@@ -142,10 +142,29 @@ services:
       HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
       HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
       HR_IDENTITY_INTERNAL_URL: http://identity:8000
+      HR_SMTP_HOST: mailpit
+      HR_SMTP_PORT: "1025"
     depends_on:
       hr-db:
         condition: service_healthy
       identity:
+        condition: service_started
+
+  # Nezal HR's daily email reminders (training due, reviews, leave waiting...), checked every 3 hours;
+  # each reminder goes out once. Same image and settings as hr-api.
+  hr-reminders:
+    build: ./services/hr/api
+    environment:
+      HR_DATABASE_URL: postgresql+psycopg://hr:${HR_DB_PASSWORD:-change-me}@hr-db:5432/hr
+      HR_SECRET_KEY: ${HR_SECRET_KEY}
+      HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      HR_IDENTITY_INTERNAL_URL: http://identity:8000
+      HR_SMTP_HOST: mailpit
+      HR_SMTP_PORT: "1025"
+    command: ["sh", "-c", "while true; do if python -m app.cli send-reminders; then sleep 10800; else sleep 300; fi; done"]
+    depends_on:
+      hr-api:
         condition: service_started
 
   hr-web:

@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth
 from .config import get_settings
+from . import notify  # noqa: F401  (sends queued emails after each save)
 from .routes import api, attendance, dashboard, employees, growth, hiring, learning, leave, office, payroll, people, positions, signin, surveys
 
 get_settings()  # refuse to start without a proper secret key

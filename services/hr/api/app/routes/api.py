@@ -90,6 +90,8 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
 class SettingsIn(BaseModel):
     work_days: list[int] = Field(min_length=1, max_length=7)
     annual_leave_days: int = Field(ge=0, le=60)
+    emails_enabled: bool | None = None  # left out: unchanged
+    hr_email: str | None = Field(default=None, max_length=254)  # left out: unchanged; "" clears it
 
     @field_validator("work_days")
     @classmethod
@@ -100,7 +102,8 @@ class SettingsIn(BaseModel):
 
 
 def settings_out(b: Business) -> dict:
-    return {"name": b.name, "work_days": sorted(b.working_days), "annual_leave_days": b.annual_leave_days}
+    return {"name": b.name, "work_days": sorted(b.working_days), "annual_leave_days": b.annual_leave_days,
+            "emails_enabled": b.emails_enabled, "hr_email": b.hr_email}
 
 
 @router.get("/settings")
@@ -113,8 +116,27 @@ def put_settings(data: SettingsIn, person: Person = Depends(manager), db: Sessio
     business = db.get(Business, person.org_id)
     business.work_days = ",".join(str(d) for d in data.work_days)
     business.annual_leave_days = data.annual_leave_days
+    if data.emails_enabled is not None:
+        business.emails_enabled = data.emails_enabled
+    if data.hr_email is not None:
+        address = data.hr_email.strip()
+        if address:
+            from email_validator import EmailNotValidError, validate_email
+            try:
+                address = validate_email(address, check_deliverability=False).normalized
+            except EmailNotValidError:
+                raise problem(422, "invalid_email", "hr_email") from None
+        business.hr_email = address or None
     db.commit()
     return settings_out(business)
+
+
+@router.get("/emails")
+def sent_emails(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """The last emails Nezal HR sent for this company (notices and reminders)."""
+    from ..models import EmailLog
+    rows = db.scalars(select(EmailLog).where(EmailLog.org_id == person.org_id).order_by(EmailLog.created_at.desc()).limit(200))
+    return [{"id": str(e.id), "kind": e.kind, "to": e.to, "subject": e.subject, "created_at": e.created_at.isoformat()} for e in rows]
 
 
 # ---------- departments ----------

@@ -17,8 +17,9 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import notify
 from ..auth import Person, current_person, manager
-from ..models import Course, Employee, Goal, GoalComment, GoalMilestone, Review, ReviewCycle, Training, utcnow
+from ..models import Business, Course, Employee, Goal, GoalComment, GoalMilestone, Review, ReviewCycle, Training, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import get_employee
 
@@ -284,6 +285,12 @@ def evaluate_goal(goal_id: uuid.UUID, data: EvaluationIn, person: Person = Depen
     if relation == "self":
         raise problem(403, "forbidden")
     g.rating, g.evaluation, g.evaluated_by, g.evaluated_at = data.rating, clean(data.evaluation), who(person), utcnow()
+    emp = g.employee
+    notify.queue(db, person.org_id, emp.email, f"Your goal was evaluated: {g.title}",
+                 f"Hello {emp.first_name},\n\n{who(person)} evaluated your goal \"{g.title}\": {data.rating}/5."
+                 + (f"\n\n{g.evaluation}" if g.evaluation else "")
+                 + f"\n\n{notify.link(db.get(Business, person.org_id).slug, f'/goals/{g.id}')}", "goal_evaluated",
+                 f"goal-eval:{g.id}:{g.evaluated_at.isoformat()}")
     db.commit()
     return goal_out(g, relation, full=True)
 
@@ -328,8 +335,14 @@ def start_cycle(data: CycleIn, person: Person = Depends(manager), db: Session = 
                     status="open", user_name=who(person))
     db.add(c)
     db.flush()
+    business = db.get(Business, person.org_id)
+    due = f" Please finish it by {c.due_date:%d %b %Y}." if c.due_date else ""
     for e in db.scalars(select(Employee).where(Employee.org_id == person.org_id, Employee.status == "active")):
         db.add(Review(org_id=person.org_id, cycle_id=c.id, employee_id=e.id))
+        notify.queue(db, person.org_id, e.email, f"Your review is open: {c.name}",
+                     f"Hello {e.first_name},\n\nThe review \"{c.name}\" has started. Answer the questions about your work, "
+                     f"then your manager adds theirs.{due}\n\nOpen it here: {notify.link(business.slug, '/')}",
+                     "review_open", f"review-open:{c.id}:{e.id}")
     db.commit()
     return get_cycle(c.id, person, db)
 
@@ -400,6 +413,13 @@ def answer_review(review_id: uuid.UUID, data: AnswersIn, person: Person = Depend
         r.self_answers, r.self_rating = answers, data.rating
         if data.submit:
             r.self_done_at = utcnow()
+            emp, slug = r.employee, db.get(Business, person.org_id).slug
+            hr = notify.to_hr(db, person.org_id)
+            for to in notify.manager_or_hr(db, emp):
+                notify.queue(db, person.org_id, to, f"{emp.full_name} finished their part of {r.cycle.name}",
+                             f"{emp.full_name} answered their review \"{r.cycle.name}\". Add the manager's part here: "
+                             f"{notify.link(slug, f'/employees/{emp.id}' if to == hr else '/my-team')}",
+                             "review_self_done", f"review-self-done:{r.id}:{to}")
     else:
         if r.manager_done_at is not None:
             raise problem(409, "already_submitted")

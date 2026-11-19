@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     client_id: str = "hr-web"
     application_code: str = "hr"
 
+    # Email: "smtp" sends real mail (Mailpit locally); "memory" keeps it in a list (tests); "off" sends nothing.
+    mail_backend: str = "smtp"
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False
+    mail_from: str = "Nezal HR <no-reply@nezal.localhost>"
+
 
 @lru_cache
 def get_settings() -> Settings:

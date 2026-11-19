@@ -20,8 +20,10 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import notify
 from ..auth import Person, current_person, manager
 from ..models import (
+    Business,
     Course,
     CourseMaterial,
     CourseSession,
@@ -125,6 +127,20 @@ def maybe_complete(db: Session, e: Enrollment, user: str) -> None:
         complete(db, e, today(), user)
 
 
+def tell_assigned(db: Session, e: Enrollment, c: Course) -> None:
+    """Email the person that a training was given to them."""
+    if not c.is_active:
+        return
+    emp = e.employee or db.get(Employee, e.employee_id)
+    business = db.get(Business, c.org_id)
+    due = f" It is due on {e.due_date:%d %b %Y}." if e.due_date else ""
+    kind = "a mandatory training" if c.mandatory else "a training"
+    notify.queue(db, c.org_id, emp.email, f"New training: {c.name}",
+                 f"Hello {emp.first_name},\n\nYou have {kind}: \"{c.name}\".{due}\n"
+                 + (f"\n{c.description}\n" if c.description else "")
+                 + f"\nOpen it here: {notify.link(business.slug, '/my-training')}", "training_assigned", f"train-new:{e.id}")
+
+
 def sync(db: Session, c: Course) -> list[Enrollment]:
     """Bring a course's people in line with its audience; renewals come back when they expire."""
     now = today()
@@ -148,6 +164,8 @@ def sync(db: Session, c: Course) -> list[Enrollment]:
             e = Enrollment(org_id=c.org_id, course_id=c.id, course=c, employee_id=employee_id, source="rule", due_date=due,
                            attended=False, attempts=0)
             db.add(e)
+            db.flush()
+            tell_assigned(db, e, c)
             have[employee_id] = e
         elif e.source == "rule" and e.completed_on is None:
             e.due_date = due
@@ -273,8 +291,11 @@ def add_people(course_id: uuid.UUID, data: AddPeopleIn, person: Person = Depends
         if emp is None:
             raise problem(404, "not_found", "employee_ids")
         if emp.id not in have:
-            db.add(Enrollment(org_id=person.org_id, course_id=c.id, employee_id=emp.id, source="manual",
-                              due_date=data.due_date or c.due_date, attended=False, attempts=0))
+            e = Enrollment(org_id=person.org_id, course_id=c.id, employee_id=emp.id, employee=emp, source="manual",
+                           due_date=data.due_date or c.due_date, attended=False, attempts=0)
+            db.add(e)
+            db.flush()
+            tell_assigned(db, e, c)
             have.add(emp.id)
     db.commit()
     return course_detail(c.id, person, db)
