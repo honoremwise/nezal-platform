@@ -34,7 +34,9 @@ NAMING = {
 }
 
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
-                 "documents", "checklists", "checklist_items", "tasks")
+                 "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes")
+JOB_STATUSES = ("draft", "open", "closed")
+STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
 TASK_ASSIGNEES = ("hr", "manager", "employee")
 GENDERS = ("female", "male")
@@ -332,3 +334,74 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     employee: Mapped[Employee] = relationship()
+
+
+class Job(Base):
+    """A job opening. Open ones are listed on the business's public careers page."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'open', 'closed')", name="status_known"),
+        CheckConstraint("kind IN ('permanent', 'fixed_term', 'casual', 'internship')", name="kind_known"),
+        CheckConstraint("openings >= 1", name="openings_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
+    location: Mapped[str | None] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(12))
+    description: Mapped[str] = mapped_column(String(8000))
+    openings: Mapped[int] = mapped_column(Integer, default=1)
+    closes_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(6), default="draft", index=True)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    department: Mapped[Department | None] = relationship()
+
+
+class Applicant(Base):
+    __tablename__ = "applicants"
+    __table_args__ = (
+        CheckConstraint("stage IN ('new', 'screening', 'interview', 'offer', 'hired', 'rejected')", name="stage_known"),
+        CheckConstraint("rating >= 0 AND rating <= 5", name="rating_range"),
+        CheckConstraint("source IN ('careers', 'manual')", name="source_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    first_name: Mapped[str] = mapped_column(String(80))
+    last_name: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str] = mapped_column(String(254))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    message: Mapped[str | None] = mapped_column(String(3000))
+    source: Mapped[str] = mapped_column(String(8))
+    stage: Mapped[str] = mapped_column(String(10), default="new")
+    rating: Mapped[int] = mapped_column(Integer, default=0)
+    cv_filename: Mapped[str | None] = mapped_column(String(160))
+    cv_content_type: Mapped[str | None] = mapped_column(String(100))
+    cv_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    employee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    job: Mapped[Job] = relationship()
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
+
+
+class ApplicantNote(Base):
+    """What the hiring team wrote about an applicant, and every stage change."""
+
+    __tablename__ = "applicant_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    applicant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("applicants.id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(2000))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

@@ -7,7 +7,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
-from ..models import Attendance, Contract, Department, Employee, LeaveRequest, Task
+from ..models import Applicant, Attendance, Contract, Department, Employee, Job, LeaveRequest, Task
 from .api import tenant_db, today
 from .employees import current_contract
 from .leave import holidays_between, on_leave
@@ -70,6 +70,9 @@ def dashboard(person: Person = Depends(manager), db: Session = Depends(tenant_db
                                 key=lambda a: a["day"]),
         "overdue_tasks": int(db.scalar(select(func.count()).select_from(Task).where(
             Task.org_id == org, Task.done_at.is_(None), Task.due_date < now)) or 0),
+        "open_jobs": int(db.scalar(select(func.count()).select_from(Job).where(Job.org_id == org, Job.status == "open")) or 0),
+        "new_applicants": int(db.scalar(select(func.count()).select_from(Applicant).where(
+            Applicant.org_id == org, Applicant.stage == "new")) or 0),
         "open_tasks": int(db.scalar(select(func.count()).select_from(Task).where(
             Task.org_id == org, Task.done_at.is_(None))) or 0),
         "departments": int(db.scalar(select(func.count()).select_from(Department).where(Department.org_id == org)) or 0),

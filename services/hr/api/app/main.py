@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth
 from .config import get_settings
-from .routes import api, attendance, dashboard, employees, leave, people, signin
+from .routes import api, attendance, dashboard, employees, hiring, leave, people, signin
 
 get_settings()  # refuse to start without a proper secret key
 
@@ -17,7 +17,8 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 @app.middleware("http")
 async def csrf(request: Request, call_next):
     """Changes need the X-CSRF-Token header to match the hr_csrf cookie (Angular sends it)."""
-    if request.method in UNSAFE and request.url.path.startswith("/api/"):
+    # The public careers page (no sign-in, no cookies to protect) is the one exception.
+    if request.method in UNSAFE and request.url.path.startswith("/api/") and not request.url.path.startswith("/api/public/"):
         cookie = request.cookies.get(auth.CSRF_COOKIE, "")
         header = request.headers.get(auth.CSRF_HEADER, "")
         if not cookie or cookie != header:
@@ -32,3 +33,4 @@ app.include_router(leave.router)
 app.include_router(attendance.router)
 app.include_router(dashboard.router)
 app.include_router(people.router)
+app.include_router(hiring.router)
