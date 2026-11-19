@@ -41,10 +41,11 @@ class Person:
     email: str
     locale: str
     expires: int
+    app_role: str = "staff"  # "manager": staff made manager of this application only
 
     @property
     def can_manage(self) -> bool:
-        return self.role in MANAGERS
+        return self.role in MANAGERS or self.app_role == "manager"
 
 
 def _serializer(purpose: str) -> URLSafeSerializer:
@@ -132,7 +133,7 @@ def person_from_claims(claims: dict) -> Person:
         user_id=UUID(claims["sub"]), org_id=UUID(claims["org"]), org_slug=claims["org_slug"],
         org_name=claims.get("org_name") or claims["org_slug"], role=claims["role"],
         name=claims.get("name") or "", email=claims.get("email") or "", locale=claims.get("locale") or "en",
-        expires=int(claims["exp"]),
+        expires=int(claims["exp"]), app_role=claims.get("app_role") or "staff",
     )
 
 

@@ -188,7 +188,8 @@ class Membership(Base):
         ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[str] = mapped_column(String(20))
-    # Applications this person may open, e.g. "pos,hr". Owners can open every application.
+    # Applications this person may open, e.g. "hr:manager,pos" (":manager": they manage that
+    # application, like an administrator, but only there). Owners can open every application.
     applications: Mapped[str] = mapped_column(String(300), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
@@ -196,10 +197,20 @@ class Membership(Base):
 
     @property
     def application_codes(self) -> set[str]:
-        return {code for code in self.applications.split(",") if code}
+        return {entry.split(":")[0] for entry in self.applications.split(",") if entry}
+
+    @property
+    def managed_codes(self) -> set[str]:
+        return {entry.split(":")[0] for entry in self.applications.split(",") if entry.endswith(":manager")}
 
     def allows(self, application_code: str) -> bool:
         return self.role == "owner" or application_code in self.application_codes
+
+    def app_role(self, application_code: str) -> str:
+        """'manager' (owners, administrators, and staff made manager of this application) or 'staff'."""
+        if self.role in ("owner", "admin") or application_code in self.managed_codes:
+            return "manager"
+        return "staff"
     organization: Mapped[Organization] = relationship()
 
 

@@ -120,3 +120,5 @@ form.inline { display: inline-flex; flex-direction: row; gap: 6px; margin: 0; }
 .apps-field legend { font-weight: 600; margin-bottom: 6px; }
 .check-inline { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; font-size: 14px; }
 .apps-form { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.app-choice { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; margin: 2px 8px 2px 0; border: 1px solid #E4E7EC; border-radius: 10px; }
+.manager-choice { color: #475467; font-size: 13px; margin-right: 0; }

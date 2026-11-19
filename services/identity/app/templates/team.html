@@ -32,10 +32,13 @@
       <fieldset class="field apps-field">
         <legend>{{ t("team.applications") }}</legend>
         {% for a in applications %}
-        <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}"
-          {% if a.code in (form.applications or []) or (not form and applications|length == 1) %}checked{% endif %}> {{ a.name }}</label>
+        <span class="app-choice">
+          <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}"
+            {% if a.code in (form.applications or []) or (not form and applications|length == 1) %}checked{% endif %}> {{ a.name }}</label>
+          <label class="check-inline manager-choice"><input type="checkbox" name="managed" value="{{ a.code }}"> {{ t("team.as_manager") }}</label>
+        </span>
         {% endfor %}
-        <p class="hint">{{ t("team.applications_hint") }}</p>
+        <p class="hint">{{ t("team.applications_hint") }} {{ t("team.manager_hint") }}</p>
       </fieldset>
       <button type="submit" class="btn">{{ t("team.send") }}</button>
     </form>
@@ -72,11 +75,14 @@
           <form method="post" action="/team/{{ m.id }}/applications" class="inline apps-form">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             {% for a in applications %}
-            <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}" {% if a.code in m.application_codes %}checked{% endif %}> {{ a.name }}</label>
+            <span class="app-choice">
+              <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}" {% if a.code in m.application_codes %}checked{% endif %}> {{ a.name }}</label>
+              {% if m.role == "member" %}<label class="check-inline manager-choice"><input type="checkbox" name="managed" value="{{ a.code }}" {% if a.code in m.managed_codes %}checked{% endif %}> {{ t("team.as_manager") }}</label>{% endif %}
+            </span>
             {% endfor %}
             <button type="submit" class="btn link-btn">{{ t("team.save") }}</button>
           </form>
-          {% else %}{% for a in applications %}{% if a.code in m.application_codes %}{{ a.name }}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}{% endif %}
+          {% else %}{% for a in applications %}{% if a.code in m.application_codes %}{{ a.name }}{% if a.code in m.managed_codes %} ({{ t("team.as_manager") }}){% endif %}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}{% endif %}
         </td>
         <td class="end">
           {% if m.id != me.id and (me.role == "owner" or m.role == "member") and not (m.role == "owner" and owners <= 1) %}

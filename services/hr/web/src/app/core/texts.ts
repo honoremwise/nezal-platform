@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "role.app_manager": "HR manager",
     "common.active": "Active",
     "common.inactive": "Off",
     "common.cancel": "Cancel",
@@ -241,6 +242,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.csrf": "Reload the page and try again."
   },
   rw: {
+    "role.app_manager": "Ushinzwe abakozi",
     "common.active": "Birakora",
     "common.inactive": "Byahagaritswe",
     "common.cancel": "Reka",
@@ -471,6 +473,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.csrf": "Ongera ufungure urupapuro ugerageze."
   },
   fr: {
+    "role.app_manager": "Responsable RH",
     "common.active": "Actif",
     "common.inactive": "Désactivé",
     "common.cancel": "Annuler",
@@ -701,6 +704,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.csrf": "Rechargez la page et réessayez."
   },
   sw: {
+    "role.app_manager": "Meneja wa HR",
     "common.active": "Hai",
     "common.inactive": "Imezimwa",
     "common.cancel": "Ghairi",

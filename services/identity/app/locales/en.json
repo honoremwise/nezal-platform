@@ -197,5 +197,7 @@
   "team.error.no_application": "Choose at least one application.",
   "signout.title": "Sign out of Nezal?",
   "signout.lead": "You left the application, {name}. Sign out here so nobody else can use your account on this device.",
-  "signout.back": "Stay signed in"
+  "signout.back": "Stay signed in",
+  "team.as_manager": "manager",
+  "team.manager_hint": "“Manager” lets staff run that application like an administrator (e.g. an HR manager), without access to the others or to company settings."
 }

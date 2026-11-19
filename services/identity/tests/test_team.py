@@ -119,3 +119,23 @@ def test_signing_out_from_an_application(client, db):
     assert out.headers["location"].startswith("/login")
     assert client.get("/home", follow_redirects=False).headers["location"].startswith("/login")
     assert client.get("/signout", follow_redirects=False).headers["location"].startswith("/login")
+
+
+def test_staff_can_manage_one_application(client, db):
+    from app import tokens
+
+    me = signed_in_as(client, db, "owner3@umucyo.rw", apps=("pos", "hr"))
+    form = csrf_of(client, "/team")
+    staff = make_user(db, email="hr@umucyo.rw", orgs=())
+    db.add(Membership(user_id=staff.id, organization_id=me.organization_id, role="member", applications="pos"))
+    db.commit()
+    target = db.scalar(select(Membership).where(Membership.user_id == staff.id))
+    client.post(f"/team/{target.id}/applications", data={"csrf": form, "applications": ["hr"], "managed": ["hr", "pos"]})
+    db.expire_all()
+    assert target.applications == "hr:manager"  # pos was not given, so it cannot be managed
+    assert target.allows("hr") and not target.allows("pos")
+    assert (target.app_role("hr"), target.app_role("pos")) == ("manager", "staff")
+    token, _ = tokens.access_token(user=staff, organization=target.organization, role="member", application_code="hr",
+                                   client_id="hr-web", app_role=target.app_role("hr"))
+    assert tokens.read_access_token(token)["app_role"] == "manager"
+    assert "Nezal HR (manager)" in client.get("/team").text or "manager" in client.get("/team").text

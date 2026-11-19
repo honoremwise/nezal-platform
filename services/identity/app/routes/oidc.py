@@ -197,6 +197,7 @@ def token(
         role=membership.role,
         application_code=client.application_code,
         client_id=client.client_id,
+        app_role=membership.app_role(client.application_code),
     )
     return JSONResponse(
         {
@@ -219,7 +220,7 @@ def userinfo(request: Request):
         claims = tokens.read_access_token(header[7:])
     except jwt.InvalidTokenError:
         return JSONResponse({"error": "invalid_token"}, 401, headers={"WWW-Authenticate": "Bearer"})
-    keep = ("sub", "name", "email", "locale", "org", "org_slug", "org_name", "role", "apps")
+    keep = ("sub", "name", "email", "locale", "org", "org_slug", "org_name", "role", "app_role", "apps")
     return {k: claims[k] for k in keep if k in claims}
 
 

@@ -197,5 +197,7 @@
   "team.error.no_application": "Chagua angalau programu moja.",
   "signout.title": "Kutoka Nezal?",
   "signout.lead": "Umetoka kwenye programu, {name}. Toka hapa ili mtu mwingine asitumie akaunti yako kwenye kifaa hiki.",
-  "signout.back": "Endelea kuingia"
+  "signout.back": "Endelea kuingia",
+  "team.as_manager": "meneja",
+  "team.manager_hint": "“Meneja” humruhusu mfanyakazi kuendesha programu hiyo kama msimamizi (mfano meneja wa HR), bila kufikia nyingine wala mipangilio ya kampuni."
 }

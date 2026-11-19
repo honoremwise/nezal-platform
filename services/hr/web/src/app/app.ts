@@ -49,7 +49,7 @@ import { Session } from './core/session';
         @if (session.me(); as me) {
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t('role.' + me.role) }}</small></span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small></span>
             <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>

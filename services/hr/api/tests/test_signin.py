@@ -103,3 +103,18 @@ def test_a_session_only_works_on_its_own_address(kasha):
 def test_unknown_address():
     client = TestClient(app, base_url="http://localhost")
     assert client.get("/auth/login", follow_redirects=False).status_code == 404
+
+
+def test_staff_made_hr_manager_manage_hr(nezal, monkeypatch):
+    seen, answer = nezal
+
+    def fetch_tokens(code, redirect_uri, verifier):
+        return {"access_token": nezal_token(answer["org_id"], answer["slug"], ("hr",), role="member", app_role="manager")}
+
+    monkeypatch.setattr(auth, "fetch_tokens", fetch_tokens)
+    client = TestClient(app, base_url="http://hr.kasha.localhost")
+    asked = start(client)
+    client.get("/auth/callback", params={"code": "abc", "state": asked["state"]})
+    me = client.get("/api/me").json()
+    assert me["role"] == "member" and me["can_manage"] is True
+    assert client.get("/api/employees").status_code == 200

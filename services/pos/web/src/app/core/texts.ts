@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "role.app_manager": "Shop manager",
     "nav.home": "Overview",
     "nav.products": "Products",
     "nav.categories": "Categories",
@@ -694,6 +695,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choose_products": "Choose products or a category."
   },
   rw: {
+    "role.app_manager": "Umuyobozi w'iduka",
     "nav.home": "Incamake",
     "nav.products": "Ibicuruzwa",
     "nav.categories": "Ibyiciro",
@@ -1377,6 +1379,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choose_products": "Hitamo ibicuruzwa cyangwa icyiciro."
   },
   fr: {
+    "role.app_manager": "Responsable de la boutique",
     "nav.home": "Vue d'ensemble",
     "nav.products": "Produits",
     "nav.categories": "Catégories",
@@ -2060,6 +2063,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.choose_products": "Choisissez des produits ou une catégorie."
   },
   sw: {
+    "role.app_manager": "Meneja wa duka",
     "nav.home": "Muhtasari",
     "nav.products": "Bidhaa",
     "nav.categories": "Makundi",

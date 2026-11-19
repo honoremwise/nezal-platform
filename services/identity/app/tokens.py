@@ -72,7 +72,8 @@ def issuer() -> str:
     return get_settings().public_url
 
 
-def access_token(*, user, organization, role: str, application_code: str, client_id: str) -> tuple[str, int]:
+def access_token(*, user, organization, role: str, application_code: str, client_id: str,
+                 app_role: str = "staff") -> tuple[str, int]:
     lifetime = get_settings().access_token_minutes * 60
     now = utcnow()
     claims = {
@@ -87,6 +88,7 @@ def access_token(*, user, organization, role: str, application_code: str, client
         "org_slug": organization.slug,
         "org_name": organization.name,
         "role": role,
+        "app_role": app_role,  # manager or staff, in this application
         "apps": organization.current_applications(now),
         "name": user.full_name,
         "email": user.email,

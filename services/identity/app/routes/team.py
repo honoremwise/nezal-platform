@@ -36,9 +36,11 @@ def _applications(org) -> list[dict]:
             for s in sorted(org.subscriptions, key=lambda x: x.application_code) if s.is_current()]
 
 
-def _chosen(org, codes: list[str]) -> str:
+def _chosen(org, codes: list[str], managed: list[str] | None = None) -> str:
+    """"hr:manager,pos": the applications given, and which of them the person manages."""
     known = {a["code"] for a in _applications(org)}
-    return ",".join(sorted({c for c in codes if c in known}))
+    given = sorted({c for c in codes if c in known})
+    return ",".join(f"{c}:manager" if c in (managed or []) else c for c in given)
 
 
 def _manager(request: Request, db: Session) -> tuple:
@@ -79,7 +81,7 @@ def team_page(request: Request, db: Session = Depends(get_db)):
 @router.post("/invite")
 def team_invite(request: Request, db: Session = Depends(get_db), full_name: str = Form(""), email: str = Form(""),
                 role: str = Form("member"), csrf: str = Form(""),
-                applications: Annotated[list[str], Form()] = []):
+                applications: Annotated[list[str], Form()] = [], managed: Annotated[list[str], Form()] = []):
     check_csrf(request, csrf)
     session, me = _manager(request, db)
     form = {"full_name": full_name.strip()[:120], "email": email.strip(), "role": role, "applications": applications}
@@ -89,7 +91,7 @@ def team_invite(request: Request, db: Session = Depends(get_db), full_name: str 
         return _page(request, db, me, 403, "team.error.owners_only", **form)
     if not form["full_name"]:
         return _page(request, db, me, 400, "team.error.name", **form)
-    chosen = "" if role == "owner" else _chosen(me.organization, applications)
+    chosen = "" if role == "owner" else _chosen(me.organization, applications, managed if role == "member" else [])
     if role != "owner" and not chosen:
         return _page(request, db, me, 400, "team.error.no_application", **form)
     try:
@@ -133,7 +135,8 @@ def team_role(request: Request, membership_id: uuid.UUID, db: Session = Depends(
 
 @router.post("/{membership_id}/applications")
 def team_applications(request: Request, membership_id: uuid.UUID, db: Session = Depends(get_db),
-                      csrf: str = Form(""), applications: Annotated[list[str], Form()] = []):
+                      csrf: str = Form(""), applications: Annotated[list[str], Form()] = [],
+                      managed: Annotated[list[str], Form()] = []):
     check_csrf(request, csrf)
     session, me = _manager(request, db)
     target = _target(db, me, membership_id)
@@ -141,7 +144,7 @@ def team_applications(request: Request, membership_id: uuid.UUID, db: Session = 
         return redirect("/team")  # owners open every application
     if me.role != "owner" and target.role != "member":
         return _page(request, db, me, 403, "team.error.owners_only")
-    chosen = _chosen(me.organization, applications)
+    chosen = _chosen(me.organization, applications, managed if target.role == "member" else [])
     if not chosen:
         return _page(request, db, me, 400, "team.error.no_application")
     if chosen != target.applications:
