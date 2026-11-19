@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Contract, Employee, PayGroup
+from ..models import Contract, Employee, PayGroup, Position
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
 
@@ -43,7 +43,7 @@ def contract_out(c: Contract, on: date | None = None) -> dict:
     return {"id": str(c.id), "kind": c.kind, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
             "end_date": c.end_date.isoformat() if c.end_date else None,
             "probation_end": c.probation_end.isoformat() if c.probation_end else None,
-            "pay_basis": c.pay_basis, "gross_salary": c.gross_salary, "hourly_rate": c.hourly_rate,
+            "position_id": str(c.position_id) if c.position_id else None, "pay_basis": c.pay_basis, "gross_salary": c.gross_salary, "hourly_rate": c.hourly_rate,
             "hours_per_week": c.hours_per_week, "note": c.note,
             "user_name": c.user_name, "current": c.start_date <= on and (c.end_date is None or c.end_date >= on)}
 
@@ -282,6 +282,7 @@ class ContractIn(BaseModel):
     start_date: date
     end_date: date | None = None
     probation_end: date | None = None
+    position_id: uuid.UUID | None = None
     pay_basis: Literal["salary", "hourly"] = "salary"
     gross_salary: int = Field(default=0, ge=0, le=2_000_000_000)  # salary per month, in the pay group's smallest unit
     hourly_rate: int | None = Field(default=None, gt=0, le=100_000_000)
@@ -311,6 +312,14 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
         raise problem(422, "end_date_required", "end_date")
     if data.probation_end is not None and data.probation_end < data.start_date:
         raise problem(422, "dates_in_order", "probation_end")
+    position = None
+    if data.position_id is not None:
+        position = db.scalar(select(Position).where(Position.id == data.position_id, Position.org_id == person.org_id))
+        if position is None:
+            raise problem(404, "not_found", "position_id")
+    gross_salary = data.gross_salary
+    if position is not None and data.pay_basis == "salary" and not gross_salary:
+        gross_salary = position.basic  # the position's basic pay (index x index value)
     if data.pay_basis == "hourly" and not data.hourly_rate:
         raise problem(422, "hourly_rate_required", "hourly_rate")
     previous = db.scalars(select(Contract).where(Contract.employee_id == employee.id)).all()
@@ -321,11 +330,16 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
             c.end_date = data.start_date - timedelta(days=1)
     contract = Contract(org_id=person.org_id, employee_id=employee.id, kind=data.kind, job_title=clean(data.job_title),
                         start_date=data.start_date, end_date=data.end_date, probation_end=data.probation_end,
-                        pay_basis=data.pay_basis, gross_salary=data.gross_salary if data.pay_basis == "salary" else 0,
+                        position_id=position.id if position else None,
+                        pay_basis=data.pay_basis, gross_salary=gross_salary if data.pay_basis == "salary" else 0,
                         hourly_rate=data.hourly_rate if data.pay_basis == "hourly" else None,
                         hours_per_week=data.hours_per_week, note=clean(data.note),
                         user_name=who(person))
     db.add(contract)
+    if position is not None and not contract.job_title:
+        contract.job_title = position.name
+    if position is not None and position.department_id and employee.department_id is None:
+        employee.department_id = position.department_id  # the position's unit
     if contract.job_title:
         employee.job_title = contract.job_title
     db.commit()

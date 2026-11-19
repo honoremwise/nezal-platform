@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth
 from .config import get_settings
-from .routes import api, attendance, dashboard, employees, growth, hiring, leave, office, payroll, people, signin, surveys
+from .routes import api, attendance, dashboard, employees, growth, hiring, leave, office, payroll, people, positions, signin, surveys
 
 get_settings()  # refuse to start without a proper secret key
 
@@ -37,4 +37,5 @@ app.include_router(hiring.router)
 app.include_router(growth.router)
 app.include_router(office.router)
 app.include_router(payroll.router)
+app.include_router(positions.router)
 app.include_router(surveys.router)

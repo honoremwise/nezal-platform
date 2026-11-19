@@ -37,7 +37,7 @@ NAMING = {
 TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_requests", "holidays", "attendance",
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
-                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items")
+                 "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -193,6 +193,8 @@ class Contract(Base):
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     probation_end: Mapped[date | None] = mapped_column(Date)
+    # The position the contract is for: its salary components are paid on top of the salary.
+    position_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"), index=True)
     # Amounts are in the smallest unit of the pay group's currency (RWF; US cents).
     pay_basis: Mapped[str] = mapped_column(String(6), default="salary", server_default="salary")
     gross_salary: Mapped[int] = mapped_column(Integer)  # salary: per month
@@ -699,6 +701,13 @@ class Payslip(Base):
     regular_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     overtime_hours: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     overtime_pay: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The position and unit at the time (as on public-service payslips)
+    position_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    position_name: Mapped[str | None] = mapped_column(String(80))
+    level: Mapped[str | None] = mapped_column(String(20))
+    grade_index: Mapped[int | None] = mapped_column(Integer)
+    index_value: Mapped[int | None] = mapped_column(Integer)
+    unit: Mapped[str | None] = mapped_column(String(80))
     # Every amount on the payslip, whatever the country: [{"code", "kind": earning|tax|deduction|employer, "amount", ...}]
     lines: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     taxes_ee: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
@@ -766,6 +775,8 @@ class PayItem(Base):
         CheckConstraint("method IN ('fixed', 'percent_basic', 'percent_gross')", name="method_known"),
         CheckConstraint("kind <> 'earning' OR method <> 'percent_gross'", name="earning_not_on_gross"),
         CheckConstraint("amount >= 0", name="amount_not_negative"),
+        CheckConstraint("deduction_type IN ('contribution', 'withholding')", name="deduction_type_known"),
+        CheckConstraint("applies_to IN ('everyone', 'assigned')", name="applies_to_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -779,6 +790,91 @@ class PayItem(Base):
     # Earnings: counted in tax and contribution bases. Deductions: taken before income tax (US 401(k)).
     taxable: Mapped[bool] = mapped_column(Boolean, default=True)
     pre_tax: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Earnings: counted in maternity and occupational hazards (False for transport).
+    social_base: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Deductions: a contribution (medical insurance: before CBHI) or a withholding (loan, advance: from net pay).
+    deduction_type: Mapped[str] = mapped_column(String(12), default="withholding", server_default="withholding")
+    # Everyone in the pay group, or only people whose position or recorded charges carry it.
+    applies_to: Mapped[str] = mapped_column(String(8), default="everyone", server_default="everyone")
     position: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Position(Base):
+    """A job position in a unit (department): its grade and the salary components that go with it.
+    Basic pay = index x index value (public-service style), or a set amount."""
+
+    __tablename__ = "positions"
+    __table_args__ = (UniqueConstraint("org_id", "name", "department_id", name="uq_positions_org_name_department"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    pay_group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_groups.id", ondelete="RESTRICT"), index=True)
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    level: Mapped[str | None] = mapped_column(String(20))
+    index: Mapped[int | None] = mapped_column(Integer)
+    index_value: Mapped[int | None] = mapped_column(Integer)
+    base_salary: Mapped[int] = mapped_column(Integer, default=0)  # when there is no index
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    department: Mapped[Department | None] = relationship()
+    pay_group: Mapped["PayGroup"] = relationship()
+    items: Mapped[list["PositionItem"]] = relationship(cascade="all, delete-orphan", order_by="PositionItem.created_at")
+
+    @property
+    def basic(self) -> int:
+        if self.index and self.index_value:
+            return self.index * self.index_value
+        return self.base_salary
+
+
+class PositionItem(Base):
+    """A salary component's value for one position (Housing 20% of basic, Transport 326,143...)."""
+
+    __tablename__ = "position_items"
+    __table_args__ = (
+        UniqueConstraint("position_id", "item_id", name="uq_position_items_position_item"),
+        CheckConstraint("method IN ('fixed', 'percent_basic', 'percent_gross')", name="method_known"),
+        CheckConstraint("amount >= 0", name="amount_not_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    position_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("positions.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_items.id", ondelete="CASCADE"), index=True)
+    method: Mapped[str] = mapped_column(String(13))
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    rate: Mapped[str] = mapped_column(String(10), default="0")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    item: Mapped[PayItem] = relationship()
+
+
+class EmployeeCharge(Base):
+    """A bonus or a deduction recorded for one person before the pay run: one month, or each month
+    from start to end (a loan repaid over months). The pay run of that month takes it."""
+
+    __tablename__ = "employee_charges"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("EXTRACT(DAY FROM start_month) = 1 AND (end_month IS NULL OR EXTRACT(DAY FROM end_month) = 1)",
+                        name="months_first_day"),
+        CheckConstraint("end_month IS NULL OR end_month >= start_month", name="months_in_order"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_items.id", ondelete="RESTRICT"), index=True)
+    start_month: Mapped[date] = mapped_column(Date, index=True)
+    end_month: Mapped[date | None] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(Integer)  # in the pay group's smallest unit, each month
+    note: Mapped[str | None] = mapped_column(String(200))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    employee: Mapped[Employee] = relationship()
+    item: Mapped[PayItem] = relationship()

@@ -14,7 +14,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Employee, Overtime, PayGroup, PayItem, PayrollRun, Payslip, utcnow
+from ..models import Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, utcnow
 from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
@@ -194,8 +194,16 @@ def slip_out(s: Payslip) -> dict:
                  "contract_salary": s.contract_salary, "pay_basis": s.pay_basis, "hourly_rate": s.hourly_rate,
                  "regular_hours": s.regular_hours / 100, "overtime_hours": s.overtime_hours / 100,
                  "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates,
-                 "deductions_all": sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction")})
+                 "deductions_all": sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction"),
+                 "withheld": withheld(s), "partial_net": s.net + withheld(s),
+                 "position": s.position_name, "level": s.level, "grade_index": s.grade_index, "index_value": s.index_value,
+                 "unit": s.unit})
     return data
+
+
+def withheld(s: Payslip) -> int:
+    """Taken from net pay after the contributions: loans, advances, other withholdings."""
+    return sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction" and line.get("stage") == "withholding")
 
 
 def run_out(run: PayrollRun, with_slips: bool = True) -> dict:
@@ -227,11 +235,49 @@ def year_to_date(db: Session, s: Payslip) -> int:
         extract("year", PayrollRun.period_end) == run.period_end.year, PayrollRun.period_end < run.period_start)) or 0)
 
 
+def _as_dict(i: PayItem) -> dict:
+    return {"id": str(i.id), "name": i.name, "kind": i.kind, "method": i.method, "amount": i.amount, "rate": i.rate,
+            "taxable": i.taxable, "pre_tax": i.pre_tax, "social_base": i.social_base, "deduction_type": i.deduction_type,
+            "applies_to": i.applies_to, "order": i.position}
+
+
 def item_dicts(db: Session, g: PayGroup) -> list[dict]:
+    """The pay group's active salary components."""
     rows = db.scalars(select(PayItem).where(PayItem.pay_group_id == g.id, PayItem.is_active.is_(True))
                       .order_by(PayItem.position, PayItem.created_at)).all()
-    return [{"id": str(i.id), "name": i.name, "kind": i.kind, "method": i.method, "amount": i.amount, "rate": i.rate,
-             "taxable": i.taxable, "pre_tax": i.pre_tax} for i in rows]
+    return [_as_dict(i) for i in rows]
+
+
+def takes_monthly_charges(g: PayGroup, run: PayrollRun) -> bool:
+    """Charges are recorded by month: in groups paid more often, the first period ending in the month takes them."""
+    if g.frequency == "monthly":
+        return True
+    if g.frequency == "semimonthly":
+        return run.period_end.day == 15
+    return run.period_end.day <= (7 if g.frequency == "weekly" else 14)
+
+
+def slip_items(db: Session, s: Payslip, group_items: list[dict]) -> list[dict]:
+    """The components for this person: everyone's, their position's values, then their recorded charges."""
+    chosen = {i["id"]: dict(i) for i in group_items if i["applies_to"] == "everyone"}
+    by_id = {i["id"]: i for i in group_items}
+    if s.position_id:
+        for pi in db.scalars(select(PositionItem).where(PositionItem.position_id == s.position_id)):
+            base = by_id.get(str(pi.item_id))
+            if base is not None:  # inactive components are left out
+                chosen[base["id"]] = {**base, "method": pi.method, "amount": pi.amount, "rate": pi.rate}
+    out = sorted(chosen.values(), key=lambda i: i["order"])
+    run = s.run
+    if takes_monthly_charges(run.pay_group, run):
+        month = run.period_end.replace(day=1)
+        charges = db.scalars(select(EmployeeCharge).where(
+            EmployeeCharge.employee_id == s.employee_id, EmployeeCharge.start_month <= month,
+            or_(EmployeeCharge.end_month.is_(None) & (EmployeeCharge.start_month == month), EmployeeCharge.end_month >= month))
+            .order_by(EmployeeCharge.created_at)).all()
+        for c in charges:
+            base = by_id.get(str(c.item_id)) or _as_dict(c.item)
+            out.append({**base, "id": f"charge:{c.id}", "method": "fixed", "amount": c.amount, "rate": "0", "note": c.note})
+    return out
 
 
 def recompute(db: Session, s: Payslip, items: list[dict] | None = None) -> None:
@@ -241,7 +287,7 @@ def recompute(db: Session, s: Payslip, items: list[dict] | None = None) -> None:
     if items is None:
         items = item_dicts(db, g)
     before = s.basic + s.transport + s.housing + s.other_allowances + s.overtime_pay
-    extras = items_for(items, s.basic, before, rwf)
+    extras = items_for(slip_items(db, s, items), s.basic, before, rwf)
     if g.country == "US":
         w4 = W4(e.w4_filing_status or "single", e.w4_step2, e.w4_credits, e.w4_other_income, e.w4_deductions, e.w4_extra)
         pay = work_out_us(s.basic, s.transport, s.housing, s.other_allowances, s.other_deductions, s.rates, s.overtime_pay,
@@ -295,6 +341,11 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
                         other_allowances=last_slip.other_allowances if last_slip else 0, other_deductions=0)
             run.slips.append(s)
         s.employee_name, s.employee_code, s.job_title = e.full_name, e.code, contract.job_title or e.job_title
+        pos = db.get(Position, contract.position_id) if contract.position_id else None
+        s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
+        s.level, s.grade_index, s.index_value = (pos.level, pos.index, pos.index_value) if pos else (None, None, None)
+        unit = (pos.department if pos and pos.department else None) or e.department
+        s.unit = unit.name if unit else None
         s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, contract.gross_salary, rates
         if contract.pay_basis == "hourly":
             if new or s.pay_basis != "hourly":
@@ -630,6 +681,9 @@ class ItemIn(BaseModel):
     rate: str = Field(default="0", max_length=10)            # percent methods, a share: "0.075"
     taxable: bool = True
     pre_tax: bool = False
+    social_base: bool = True
+    deduction_type: Literal["contribution", "withholding"] = "withholding"
+    applies_to: Literal["everyone", "assigned"] = "everyone"
     position: int = Field(default=0, ge=0, le=999)
     is_active: bool = True
 
@@ -644,8 +698,8 @@ class ItemIn(BaseModel):
 
 def item_out(i: PayItem) -> dict:
     return {"id": str(i.id), "pay_group_id": str(i.pay_group_id), "name": i.name, "kind": i.kind, "method": i.method,
-            "amount": i.amount, "rate": i.rate, "taxable": i.taxable, "pre_tax": i.pre_tax, "position": i.position,
-            "is_active": i.is_active}
+            "amount": i.amount, "rate": i.rate, "taxable": i.taxable, "pre_tax": i.pre_tax, "social_base": i.social_base,
+            "deduction_type": i.deduction_type, "applies_to": i.applies_to, "position": i.position, "is_active": i.is_active}
 
 
 def _apply_item(i: PayItem, data: ItemIn) -> None:
@@ -664,6 +718,9 @@ def _apply_item(i: PayItem, data: ItemIn) -> None:
     i.rate = format(rate.normalize(), "f") if data.method != "fixed" else "0"
     i.taxable = data.taxable if data.kind == "earning" else True
     i.pre_tax = data.pre_tax if data.kind == "deduction" else False
+    i.social_base = data.social_base if data.kind == "earning" else True
+    i.deduction_type = data.deduction_type if data.kind == "deduction" else "withholding"
+    i.applies_to = data.applies_to
     i.position, i.is_active = data.position, data.is_active
 
 
@@ -702,5 +759,8 @@ def update_item(item_id: uuid.UUID, data: ItemIn, person: Person = Depends(manag
 
 @router.delete("/payroll/items/{item_id}", status_code=204)
 def delete_item(item_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    db.delete(_item(db, person, item_id))
+    i = _item(db, person, item_id)
+    if db.scalar(select(EmployeeCharge.id).where(EmployeeCharge.item_id == i.id).limit(1)):
+        raise problem(409, "component_in_use")  # recorded charges use it: switch it off instead
+    db.delete(i)
     db.commit()
