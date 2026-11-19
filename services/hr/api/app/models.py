@@ -38,7 +38,8 @@ TENANT_TABLES = ("departments", "employees", "contracts", "leave_types", "leave_
                  "documents", "checklists", "checklist_items", "tasks", "jobs", "applicants", "applicant_notes",
                  "goals", "review_cycles", "reviews", "courses", "trainings", "assets", "asset_events",
                  "announcements", "surveys", "survey_responses", "payroll_runs", "payslips", "pay_groups", "overtime", "pay_items", "positions", "position_items", "employee_charges", "scale_values",
-                 "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log")
+                 "course_sessions", "course_materials", "enrollments", "quiz_questions", "quiz_attempts", "goal_milestones", "goal_comments", "email_log",
+                 "sign_documents", "signatures")
 JOB_STATUSES = ("draft", "open", "closed")
 STAGES = ("new", "screening", "interview", "offer", "hired", "rejected")
 DOCUMENT_KINDS = ("contract", "id", "certificate", "cv", "other")
@@ -1077,3 +1078,63 @@ class EmailLog(Base):
     to: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
+
+class SignDocument(Base):
+    """A document people must sign (a contract) or acknowledge (a policy), sent to one person or many."""
+
+    __tablename__ = "sign_documents"
+    __table_args__ = (
+        CheckConstraint("kind IN ('sign', 'acknowledge')", name="kind_known"),
+        CheckConstraint("status IN ('draft', 'open', 'closed')", name="status_known"),
+        CheckConstraint("audience IN ('everyone', 'selected')", name="audience_known"),
+        CheckConstraint("size >= 0 AND size <= 10000000", name="size_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    message: Mapped[str | None] = mapped_column(String(2000))
+    kind: Mapped[str] = mapped_column(String(11), default="acknowledge")
+    filename: Mapped[str | None] = mapped_column(String(160))
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    sha256: Mapped[str | None] = mapped_column(String(64))  # fingerprint of the file people sign
+    audience: Mapped[str] = mapped_column(String(8), default="selected")
+    department_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    employee_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    include_new: Mapped[bool] = mapped_column(Boolean, default=False)  # people who join later get it too
+    due_date: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(6), default="draft")
+    sent_on: Mapped[date | None] = mapped_column(Date)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Signature(Base):
+    """One person's signature (or acknowledgement) of a document, with what proves it: the name they typed,
+    when, from where, and the fingerprint of the file they saw."""
+
+    __tablename__ = "signatures"
+    __table_args__ = (
+        UniqueConstraint("document_id", "employee_id", name="uq_signatures_document_employee"),
+        CheckConstraint("status IN ('pending', 'signed', 'declined')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sign_documents.id", ondelete="CASCADE"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    viewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    signed_name: Mapped[str | None] = mapped_column(String(160))
+    signed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(300))
+    sha256: Mapped[str | None] = mapped_column(String(64))
+    decline_reason: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    document: Mapped[SignDocument] = relationship()
+    employee: Mapped[Employee] = relationship()

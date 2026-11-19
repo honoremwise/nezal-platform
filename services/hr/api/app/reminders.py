@@ -131,7 +131,12 @@ def run_for(org_id: str, today: date) -> int:
             return 0
         for c in db.scalars(select(Course).where(Course.org_id == b.id, Course.is_active.is_(True), Course.audience != "none")):
             sync(db, c)  # new joiners get their training (and its email) even if nobody opened the page
-        total = sum(check(db, b, today) for check in CHECKS + EXTRA)
+        from .models import SignDocument
+        from .routes import signing
+
+        for d in db.scalars(select(SignDocument).where(SignDocument.org_id == b.id, SignDocument.status == "open")):
+            signing.sync(db, d)  # people who joined since get the documents meant for them
+        total = sum(check(db, b, today) for check in CHECKS + EXTRA + [signing.due_reminders])
         db.commit()
         return total
 
