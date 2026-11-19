@@ -115,7 +115,7 @@ def test_super_admin_keeps_us_rules(client, db):
 
 def scale_form(client, **overrides):
     data = {"csrf": csrf_of(client, "/admin/salary-scales"), "name": "Public service", "country": "RW",
-            "index_value": "700", "levels": "1.I 100\n3.VI\t2096\n\n4.II, 2500", "is_active": "on", "note": ""}
+            "levels": "1.I 100\n3.VI\t2096\n\n4.II, 2500", "is_active": "on", "note": ""}
     data.update(overrides)
     return data
 
@@ -125,26 +125,23 @@ def test_super_admin_keeps_salary_scales_and_hr_reads_them(client, db):
     saved = client.post("/admin/salary-scales", data=scale_form(client), follow_redirects=False)
     assert saved.status_code == 303
     scale = db.scalar(select(SalaryScale))
-    assert scale.index_value == 700 and [(lv.level, lv.index) for lv in scale.levels] == [("1.I", 100), ("3.VI", 2096), ("4.II", 2500)]
+    assert scale.index_value is None and [(lv.level, lv.index) for lv in scale.levels] == [("1.I", 100), ("3.VI", 2096), ("4.II", 2500)]
     for change, message in [({"levels": "3.VI two"}, "Levels"), ({"levels": "1 10\n1 20"}, "Levels"),
-                            ({"index_value": "0"}, "index value"), ({"index_value": "abc"}, "index value"), ({"name": ""}, "name"), ({}, "already a scale")]:
+                            ({"name": ""}, "name"), ({}, "already a scale")]:
         page = client.post("/admin/salary-scales", data=scale_form(client, **change))
         assert page.status_code == 400 and message in page.text, change
     edited = client.post("/admin/salary-scales", data=scale_form(client, scale_id=str(scale.id), index_value="750",
                                                                  levels="3.VI 2100\n5.I 3000"), follow_redirects=False)
-    assert edited.status_code == 303
-    us = client.post("/admin/salary-scales", data=scale_form(client, name="GS", country="US", index_value="12.50",
-                                                             levels="GS-1 100"), follow_redirects=False)
+    assert edited.status_code == 303  # an index value sent by an old form is ignored
+    us = client.post("/admin/salary-scales", data=scale_form(client, name="GS", country="US", levels="GS-1 100"),
+                     follow_redirects=False)
     assert us.status_code == 303
     public = client.get("/api/salary-scales?country=rw").json()
-    assert public["scales"] == [{"id": str(scale.id), "country": "RW", "name": "Public service", "index_value": 750,
+    assert public["scales"] == [{"id": str(scale.id), "country": "RW", "name": "Public service",
                                  "is_active": True, "levels": [{"level": "3.VI", "index": 2100}, {"level": "5.I", "index": 3000}]}]
-    assert client.get("/api/salary-scales?country=US").json()["scales"][0]["index_value"] == 1250
-    no_value = client.post("/admin/salary-scales", data=scale_form(client, name="Private", index_value="", levels="A 10"),
-                           follow_redirects=False)
-    assert no_value.status_code == 303  # each company sets its own
-    assert [s["index_value"] for s in client.get("/api/salary-scales").json()["scales"]] == [None, 750]
-    assert "Public service" in client.get(f"/admin/salary-scales/{scale.id}").text
+    assert "index_value" not in client.get("/api/salary-scales?country=US").json()["scales"][0]
+    page = client.get(f"/admin/salary-scales/{scale.id}").text
+    assert "Public service" in page and "index value" not in page.lower()
 
 
 def test_only_super_admins_edit_salary_scales(client, db):

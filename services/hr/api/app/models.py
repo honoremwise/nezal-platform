@@ -246,6 +246,8 @@ class Contract(Base):
     # Amounts are in the smallest unit of the pay group's currency (RWF; US cents).
     pay_basis: Mapped[str] = mapped_column(String(6), default="salary", server_default="salary")
     gross_salary: Mapped[int] = mapped_column(Integer)  # salary: per month
+    # True: this person's own agreed salary, paid as it is. False: follows the position's level salary.
+    own_salary: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     hourly_rate: Mapped[int | None] = mapped_column(Integer)  # hourly: per hour
     hours_per_week: Mapped[int] = mapped_column(Integer, default=45)
     note: Mapped[str | None] = mapped_column(String(500))
@@ -1036,9 +1038,15 @@ class Position(Base):
     def basic(self) -> int:
         if self.scale_id and self.scale_salary:
             return self.scale_salary  # the company's salary for this level
-        if self.scale_id and self.index and self.index_value:
-            return self.index * self.index_value
         return self.base_salary
+
+
+def monthly_salary(contract: "Contract", position: "Position | None") -> int:
+    """What a salaried contract pays a month: the person's own agreed salary when it has one, otherwise the
+    position's level salary (so it follows when the company changes that level), otherwise the contract's."""
+    if not contract.own_salary and position is not None and position.scale_id and position.basic:
+        return position.basic
+    return contract.gross_salary
 
 
 class ScaleValue(Base):

@@ -25,9 +25,9 @@ SCALE_ID = "7d6f8f0e-1111-4c1d-9d1e-000000000001"
 @pytest.fixture
 def scales(monkeypatch):
     """Salary scales as the platform's super admins keep them (a list the test can change)."""
-    kept = {"RW": [{"id": SCALE_ID, "country": "RW", "name": "Public service", "index_value": 700, "is_active": True,
+    kept = {"RW": [{"id": SCALE_ID, "country": "RW", "name": "Public service", "is_active": True,
                     "levels": [{"level": "3.VI", "index": 2096}, {"level": "M", "index": 1000}]},
-                   {"id": "7d6f8f0e-1111-4c1d-9d1e-000000000002", "country": "RW", "name": "Private", "index_value": None,
+                   {"id": "7d6f8f0e-1111-4c1d-9d1e-000000000002", "country": "RW", "name": "Private",
                     "is_active": True, "levels": [{"level": "A", "index": 10}]}], "US": []}
     monkeypatch.setattr(payroll, "_fetch_scales", lambda country: kept[country])
     return kept
@@ -49,6 +49,7 @@ def test_an_ippis_payslip_to_the_franc(kasha, simba, scales):
     component(c, rw, "Medical", "employer", method="percent_basic", rate="0.075")
     other = component(c, rw, "Other withholds", "deduction", applies_to="assigned")
     unit = c.post("/api/departments", json={"name": "SDEP PROJECT"}).json()["id"]
+    c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1_467_200}})  # what the company pays
 
     pos = c.post("/api/positions", json={
         "name": "Senior Software Developer", "pay_group_id": rw, "department_id": unit, "scale_id": SCALE_ID, "level": "3.VI",
@@ -83,8 +84,7 @@ def test_an_ippis_payslip_to_the_franc(kasha, simba, scales):
     assert s["pension_er"] + s["hazards_er"] == 191_322 and s["maternity_er"] == 6_441
     assert lines[("Medical", "employer")] == 110_040 and s["taxes_er"] == 307_803
     assert s["taxes_ee"] + s["deductions_all"] == 996_180
-    assert (s["position"], s["level"], s["grade_index"], s["index_value"], s["unit"]) == (
-        "Senior Software Developer", "3.VI", 2096, 700, "SDEP PROJECT")
+    assert (s["position"], s["level"], s["grade_index"], s["unit"]) == ("Senior Software Developer", "3.VI", 2096, "SDEP PROJECT")
 
     approve_payroll(kasha, run['id'])
     assert c.delete(f"/api/charges/{charge.json()['id']}").json()["detail"]["code"] == "payroll_approved"
@@ -152,50 +152,58 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     for wrong in ({"level": "9.IX"}, {"scale_id": "nope"}):
         made = c.post("/api/positions", json={"name": "X", "pay_group_id": rw["id"], "scale_id": SCALE_ID, "level": "3.VI", **wrong})
         assert made.json()["detail"]["code"] == "level_not_in_scale", wrong
-    pos = c.post("/api/positions", json={"name": "Senior Software Developer", "pay_group_id": rw["id"], "scale_id": SCALE_ID,
-                                         "level": "3.VI", "index": 1, "index_value": 1}).json()
-    assert (pos["scale_name"], pos["level"], pos["index"], pos["index_value"], pos["basic"]) == (
-        "Public service", "3.VI", 2096, 700, 1_467_200)
-    me = hire(c)
-    c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": pos["id"]})
-
-    # Until the company sets its own index value, the platform's suggestion is used.
-    scales["RW"][0]["index_value"] = 750
-    payroll._cache.clear()
-    assert c.get("/api/positions").json()[0]["basic"] == 2096 * 750
-    # The company knows what it pays: its own index value wins, whatever the suggestion becomes.
+    # A level is paid the salary the company types for it; without one it cannot be picked.
+    assert c.post("/api/positions", json={"name": "Senior Software Developer", "pay_group_id": rw["id"], "scale_id": SCALE_ID,
+                                          "level": "3.VI"}).json()["detail"]["code"] == "no_level_salary"
     staff = client_for(kasha, role="member", email="eric@kasha.rw")
-    assert staff.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800}).status_code == 403
-    mine = c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800}).json()
-    assert (mine["own_value"], mine["suggested_value"], mine["index_value"]) == (800, 750, 800)
-    assert c.get("/api/positions").json()[0]["basic"] == 2096 * 800
-    scales["RW"][0]["index_value"] = 1_000
-    payroll._cache.clear()
-    listed = {x["name"]: x for x in c.get("/api/salary-scales").json()["scales"]}
-    assert (listed["Public service"]["index_value"], listed["Public service"]["positions"]) == (800, 1)
-    slip = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()["slips"][0]
-    assert slip["basic"] == 2096 * 800 and (slip["level"], slip["grade_index"], slip["index_value"]) == ("3.VI", 2096, 800)
-
-    # HR puts the company's planned salary on a level: it wins over index x index value.
-    assert c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800, "level_salaries": {"9.Z": 1}}
+    assert staff.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1}}).status_code == 403
+    assert c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"9.Z": 1}}
                  ).json()["detail"]["code"] == "level_not_in_scale"
-    planned = c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 800, "level_salaries": {"3.VI": 1_600_000, "M": None}})
+    planned = c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1_467_200, "M": None}})
     assert planned.status_code == 200, planned.text
     levels = {lv["level"]: lv for lv in planned.json()["levels"]}
-    assert (levels["3.VI"]["planned_salary"], levels["3.VI"]["salary"], levels["3.VI"]["from_index"]) == (1_600_000, 1_600_000, 2096 * 800)
-    assert (levels["M"]["planned_salary"], levels["M"]["salary"]) == (None, 1000 * 800)
-    assert c.get("/api/positions").json()[0]["basic"] == 1_600_000
-    c.post(f"/api/payroll/runs/{c.get('/api/payroll/runs').json()[0]['id']}/refresh")
-    assert c.get(f"/api/payslips/{slip['id']}").json()["basic"] == 1_600_000
+    assert (levels["3.VI"]["salary"], levels["3.VI"]["index"], levels["M"]["salary"]) == (1_467_200, 2096, None)
+    assert "index_value" not in planned.json()
+    pos = c.post("/api/positions", json={"name": "Senior Software Developer", "pay_group_id": rw["id"], "scale_id": SCALE_ID,
+                                         "level": "3.VI", "index": 1, "index_value": 1}).json()
+    assert (pos["scale_name"], pos["level"], pos["index"], pos["basic"]) == ("Public service", "3.VI", 2096, 1_467_200)
+    assert "index_value" not in pos
 
-    # A scale with no suggested value: the company sets one before picking a level.
+    # Two people on the same position: one on the level salary, one hired at a higher agreed salary.
+    me = hire(c)
+    mine = c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15",
+                                                               "position_id": pos["id"]}).json()
+    assert (mine["gross_salary"], mine["level_salary"], mine["own_salary"]) == (1_467_200, 1_467_200, False)
+    star = hire(c, "Aline", "Uwase")
+    theirs = c.post(f"/api/employees/{star['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15",
+                                                                   "position_id": pos["id"], "gross_salary": 2_000_000}).json()
+    assert (theirs["gross_salary"], theirs["level_salary"], theirs["own_salary"]) == (2_000_000, 1_467_200, True)
+
+    # The company raises the level: the level's people follow, the agreed salary stays.
+    raised = c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1_600_000}})
+    assert raised.status_code == 200, raised.text
+    assert c.get("/api/positions").json()[0]["basic"] == 1_600_000
+    assert c.get(f"/api/employees/{me['id']}/contracts").json()[0]["gross_salary"] == 1_600_000
+    assert c.get(f"/api/employees/{star['id']}/contracts").json()[0]["gross_salary"] == 2_000_000
+    listed = {x["name"]: x for x in c.get("/api/salary-scales").json()["scales"]}
+    assert listed["Public service"]["positions"] == 1
+    run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()
+    basics = {s["employee"]: s["basic"] for s in run["slips"]}
+    assert basics == {"Eric Mugisha": 1_600_000, "Aline Uwase": 2_000_000}
+    slip = next(s for s in run["slips"] if s["employee"] == "Eric Mugisha")
+    assert (slip["level"], slip["grade_index"]) == ("3.VI", 2096) and "index_value" not in slip
+    c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1_650_000}})
+    c.post(f"/api/payroll/runs/{run['id']}/refresh")
+    assert c.get(f"/api/payslips/{slip['id']}").json()["basic"] == 1_650_000  # a draft payroll follows
+
+    # Another scale: its level needs the company's salary too.
     private = "7d6f8f0e-1111-4c1d-9d1e-000000000002"
     assert c.post("/api/positions", json={"name": "Clerk", "pay_group_id": rw["id"], "scale_id": private, "level": "A"}
-                  ).json()["detail"]["code"] == "no_index_value"
-    c.put(f"/api/salary-scales/{private}/value", json={"index_value": 25_000})
+                  ).json()["detail"]["code"] == "no_level_salary"
+    c.put(f"/api/salary-scales/{private}/value", json={"level_salaries": {"A": 250_000}})
     clerk = c.post("/api/positions", json={"name": "Clerk", "pay_group_id": rw["id"], "scale_id": private, "level": "A"}).json()
     assert clerk["basic"] == 250_000
-    assert c.put("/api/salary-scales/nope/value", json={"index_value": 1}).status_code == 404
+    assert c.put("/api/salary-scales/nope/value", json={"level_salaries": {}}).status_code == 404
 
     # The platform cannot be reached: pay keeps the last copy, new levels cannot be picked.
     def down(country):
@@ -203,7 +211,7 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     payroll._cache.clear()
     monkeypatch.setattr(payroll, "_fetch_scales", down)
     assert c.get("/api/salary-scales").json()["detail"]["code"] == "scales_unavailable"
-    assert {p["name"]: p["basic"] for p in c.get("/api/positions").json()}["Senior Software Developer"] == 1_600_000  # the planned salary is kept
+    assert {p["name"]: p["basic"] for p in c.get("/api/positions").json()}["Senior Software Developer"] == 1_650_000  # the level salary is kept
     assert c.post("/api/positions", json={"name": "Y", "pay_group_id": rw["id"], "scale_id": SCALE_ID, "level": "M"}
                   ).json()["detail"]["code"] == "scales_unavailable"
     # Positions not on a scale have a set basic pay.

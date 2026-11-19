@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
 from ..auth import Person, current_person, manager
-from ..models import Contract, Employee, PayGroup, Position, utcnow
+from ..models import Contract, Employee, PayGroup, Position, monthly_salary, utcnow
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
 from .photos import photo_url
@@ -46,7 +46,9 @@ def contract_out(c: Contract, on: date | None = None) -> dict:
     return {"id": str(c.id), "kind": c.kind, "position": pos.name if pos else None, "level": pos.level if pos else None, "job_title": c.job_title, "start_date": c.start_date.isoformat(),
             "end_date": c.end_date.isoformat() if c.end_date else None,
             "probation_end": c.probation_end.isoformat() if c.probation_end else None,
-            "position_id": str(c.position_id) if c.position_id else None, "pay_basis": c.pay_basis, "gross_salary": c.gross_salary, "hourly_rate": c.hourly_rate,
+            "position_id": str(c.position_id) if c.position_id else None, "pay_basis": c.pay_basis, "gross_salary": monthly_salary(c, pos), "hourly_rate": c.hourly_rate,
+            # The position's level salary, and whether this person has their own agreed salary instead.
+            "level_salary": pos.basic if pos is not None and pos.scale_id else None, "own_salary": c.own_salary,
             "hours_per_week": c.hours_per_week, "note": c.note,
             "user_name": c.user_name, "current": c.start_date <= on and (c.end_date is None or c.end_date >= on)}
 
@@ -230,7 +232,7 @@ def get_employee_(employee_id: uuid.UUID, person: Person = Depends(manager), db:
     e = get_employee(db, person, employee_id)
     data = employee_out(db, e)
     if not person.can("read_pay") and data.get("contract"):
-        data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None}  # HR officers do not see pay
+        data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None, "level_salary": None}  # HR officers do not see pay
     from ..audit import viewed
     viewed(db, person, e.id, "record")
     return data
@@ -402,7 +404,11 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
             raise problem(404, "not_found", "position_id")
     gross_salary = data.gross_salary
     if position is not None and data.pay_basis == "salary" and not gross_salary:
-        gross_salary = position.basic  # the position's basic pay (index x index value)
+        gross_salary = position.basic  # the position's salary (its level salary on a scale)
+    # A salary agreed with this person that differs from the level salary is theirs: it is paid as it is and
+    # does not follow later changes to the level. The same amount as the level follows the level.
+    own = bool(data.pay_basis == "salary" and position is not None and position.scale_id and position.basic
+               and gross_salary != position.basic)
     if data.pay_basis == "hourly" and not data.hourly_rate:
         raise problem(422, "hourly_rate_required", "hourly_rate")
     previous = db.scalars(select(Contract).where(Contract.employee_id == employee.id)).all()
@@ -414,7 +420,7 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
     contract = Contract(org_id=person.org_id, employee_id=employee.id, kind=data.kind, job_title=clean(data.job_title),
                         start_date=data.start_date, end_date=data.end_date, probation_end=data.probation_end,
                         position_id=position.id if position else None,
-                        pay_basis=data.pay_basis, gross_salary=gross_salary if data.pay_basis == "salary" else 0,
+                        pay_basis=data.pay_basis, gross_salary=gross_salary if data.pay_basis == "salary" else 0, own_salary=own,
                         hourly_rate=data.hourly_rate if data.pay_basis == "hourly" else None,
                         hours_per_week=data.hours_per_week, note=clean(data.note),
                         user_name=who(person))

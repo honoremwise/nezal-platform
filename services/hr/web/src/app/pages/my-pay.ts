@@ -32,7 +32,6 @@ const HIDE = 'nezal_hr_hide_pay';
           <dt>{{ i18n.t('payslip.position') }}</dt><dd>{{ p.position || '–' }}</dd>
           <dt>{{ i18n.t('positions.unit') }}</dt><dd>{{ p.unit || '–' }}</dd>
           @if (p.level) { <dt>{{ i18n.t('positions.level') }}</dt><dd>{{ p.level }}</dd> }
-          @if (p.index) { <dt>{{ i18n.t('positions.index') }}</dt><dd>{{ p.index }} × {{ p.index_value }}</dd> }
           <dt>{{ p.pay_basis === 'hourly' ? i18n.t('contract.hourly_rate') : i18n.t('positions.basic') }}</dt>
             <dd>{{ hide(p.pay_basis === 'hourly' ? (p.hourly_rate ?? 0) : (p.salary ?? 0), p.decimals) }} {{ p.currency }}</dd>
           <dt>{{ i18n.t('payslip.paid_to_short') }}</dt><dd>{{ p.paid_to || '–' }}</dd>

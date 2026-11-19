@@ -1016,10 +1016,7 @@ SCALE_COUNTRIES = {"RW": ("Rwanda", "RWF", 0), "US": ("United States", "USD", 2)
 
 
 def _scale_form(scale: SalaryScale | None) -> dict:
-    places = SCALE_COUNTRIES[scale.country][2] if scale else 0
     return {"name": scale.name if scale else "", "country": scale.country if scale else "RW",
-            "index_value": ((f"{scale.index_value / 10 ** places:.{places}f}" if places else str(scale.index_value))
-                            if scale and scale.index_value else ""),
             "is_active": scale.is_active if scale else True, "note": (scale.note or "") if scale else "",
             "levels": "\n".join(f"{lv.level} {lv.index}" for lv in scale.levels) if scale else ""}
 
@@ -1075,26 +1072,17 @@ async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
         if editing is None:
             raise HTTPException(status_code=404)
     form = {"name": (data.get("name") or "").strip()[:120], "country": data.get("country") or "RW",
-            "index_value": (data.get("index_value") or "").strip(), "is_active": data.get("is_active") == "on",
+            "is_active": data.get("is_active") == "on",
             "note": (data.get("note") or "").strip()[:300], "levels": data.get("levels") or ""}
-    error, value, levels = None, None, None
+    error, levels = None, None
     if not form["name"]:
         error = "Give the scale a name."
     elif form["country"] not in SCALE_COUNTRIES:
         error = "Choose a country."
     else:
-        places = SCALE_COUNTRIES[form["country"]][2]
-        if form["index_value"]:
-            try:
-                value = round(Decimal(form["index_value"].replace(",", "")) * 10 ** places)
-            except InvalidOperation:
-                value = 0
-        if value is not None and value <= 0:
-            error = "The suggested index value must be more than zero, or left empty."
-        else:
-            levels = _levels(form["levels"])
-            if levels is None:
-                error = "Levels: one per line, the level then its index (e.g. '3.VI 2096'), each level once."
+        levels = _levels(form["levels"])
+        if levels is None:
+            error = "Levels: one per line, the level then its index (e.g. '3.VI 2096'), each level once."
     if error is None:
         clash = db.scalar(select(SalaryScale.id).where(SalaryScale.country == form["country"], SalaryScale.name == form["name"]))
         if clash and (editing is None or clash != editing.id):
@@ -1104,7 +1092,7 @@ async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
     scale = editing or SalaryScale()
     if editing is None:
         db.add(scale)
-    scale.name, scale.country, scale.index_value = form["name"], form["country"], value
+    scale.name, scale.country, scale.index_value = form["name"], form["country"], None  # index values are not used
     scale.is_active, scale.note, scale.updated_by = form["is_active"], form["note"] or None, session.user.full_name
     have = {lv.level: lv for lv in scale.levels}
     keep = {name for name, _ in levels}
@@ -1117,6 +1105,6 @@ async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
             lv = ScaleLevel(level=name)
             scale.levels.append(lv)
         lv.index, lv.position = index, i
-    audit(db, session.user, "salary_scale.save", f"{form['country']} {form['name']}", index_value=value, levels=len(levels))
+    audit(db, session.user, "salary_scale.save", f"{form['country']} {form['name']}", levels=len(levels))
     db.commit()
     return redirect("/admin/salary-scales?notice=saved")

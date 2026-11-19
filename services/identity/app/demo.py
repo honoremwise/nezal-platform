@@ -130,7 +130,7 @@ def _demo_scale(db: Session) -> None:
         return
     if db.scalar(select(SalaryScale.id).where(SalaryScale.country == "RW", SalaryScale.name == DEMO_SCALE)):
         return
-    scale = SalaryScale(country="RW", name=DEMO_SCALE, index_value=300, updated_by="demo seeder",
+    scale = SalaryScale(country="RW", name=DEMO_SCALE, updated_by="demo seeder",
                         note="Demo: made-up numbers for local testing only. Replace them with the real scale.")
     scale.levels = [ScaleLevel(level=level, index=index, position=i) for i, (level, index) in enumerate(DEMO_LEVELS)]
     db.add(scale)

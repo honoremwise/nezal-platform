@@ -533,7 +533,7 @@ class SalaryScale(Base):
     levels: Mapped[list["ScaleLevel"]] = relationship(cascade="all, delete-orphan", order_by="ScaleLevel.position")
 
     def as_dict(self) -> dict:
-        return {"id": str(self.id), "country": self.country, "name": self.name, "index_value": self.index_value,
+        return {"id": str(self.id), "country": self.country, "name": self.name,
                 "is_active": self.is_active, "levels": [{"level": lv.level, "index": lv.index} for lv in self.levels]}
 
 

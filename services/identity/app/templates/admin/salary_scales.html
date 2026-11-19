@@ -3,19 +3,18 @@
 {% block main %}
 <div class="page-head"><div><h1>Salary scales</h1><p class="crumbs">Nezal platform <span>/</span> Salary scales</p></div>
   <button type="button" class="btn" data-open-dialog="edit-dialog">+ Add a salary scale</button></div>
-<p class="lead">Levels and their index (the index shows how senior a level is). Each company types the monthly salary it pays for each level, and HR picks a level for each position. The index value here is only an optional suggestion.</p>
+<p class="lead">Levels and their index (the index shows how senior a level is). Each company types the monthly salary it pays for each level, and HR picks a level for each position.</p>
 {% if notice %}<div class="alert ok" role="status">Salary scale saved.</div>{% endif %}
 <section class="panel">
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Scale</th><th>Country</th><th>Suggested index value</th><th>Levels</th><th></th></tr></thead>
+    <thead><tr><th>Scale</th><th>Country</th><th>Levels</th><th></th></tr></thead>
     <tbody>
     {% for s in scales %}
       <tr><td><strong>{{ s.name }}</strong>{% if not s.is_active %} <span class="pill cancelled">off</span>{% endif %}</td>
         <td>{{ countries[s.country][0] }}</td>
-        <td>{% if s.index_value %}{{ "{:,}".format(s.index_value) if countries[s.country][2] == 0 else "{:,.2f}".format(s.index_value / 100) }} {{ countries[s.country][1] }}{% else %}<span class="hint">set by each company</span>{% endif %}</td>
         <td>{{ s.levels|length }}{% if s.levels %} <span class="hint">({{ s.levels[0].level }} … {{ s.levels[-1].level }})</span>{% endif %}</td>
         <td><a href="/admin/salary-scales/{{ s.id }}">Edit</a></td></tr>
-    {% else %}<tr><td colspan="5" class="hint">No salary scales yet.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="4" class="hint">No salary scales yet.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>
@@ -30,7 +29,6 @@
     <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" maxlength="120" value="{{ form.name }}" placeholder="e.g. Rwanda public service" required></div>
     <div class="field"><label for="country">Country</label><select id="country" name="country">
       {% for code, c in countries.items() %}<option value="{{ code }}" {% if form.country == code %}selected{% endif %}>{{ c[0] }} ({{ c[1] }})</option>{% endfor %}</select></div>
-    <div class="field"><label for="index_value">Suggested index value (optional)</label><input id="index_value" name="index_value" type="text" inputmode="decimal" value="{{ form.index_value }}" placeholder="e.g. 700"></div>
     <div class="field"><label for="note">Source or note</label><input id="note" name="note" type="text" maxlength="300" value="{{ form.note }}"></div>
   </div>
   <div class="field"><label for="levels">Levels and index, one per line</label>

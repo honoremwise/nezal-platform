@@ -14,7 +14,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import Business, Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, utcnow
+from ..models import Business, Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, monthly_salary, utcnow
 from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, rates_for, rwf, work_out, work_out_us
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
@@ -196,7 +196,7 @@ def slip_out(s: Payslip) -> dict:
                  "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates,
                  "deductions_all": sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction"),
                  "withheld": withheld(s), "partial_net": s.net + withheld(s),
-                 "position": s.position_name, "level": s.level, "grade_index": s.grade_index, "index_value": s.index_value,
+                 "position": s.position_name, "level": s.level, "grade_index": s.grade_index,
                  "unit": s.unit})
     return data
 
@@ -328,7 +328,7 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
     skipped = []
     people = db.scalars(members(db, g).where(Employee.hire_date <= last, or_(Employee.left_on.is_(None), Employee.left_on >= first))
                         .order_by(Employee.first_name, Employee.last_name)).all()
-    own_values = ScaleValue.of(db, run.org_id)  # the index values this company pays
+    own_values = ScaleValue.of(db, run.org_id)  # the salary this company pays for each level
     for e in people:
         start, end = max(first, e.hire_date), min(last, e.left_on or last)
         contract = current_contract(db, e.id, end) or current_contract(db, e.id, start)
@@ -350,11 +350,10 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         if pos is not None:
             follow_scale(pos, own_values)
         s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
-        s.level, s.grade_index, s.index_value = (pos.level, pos.index, pos.index_value) if pos else (None, None, None)
+        s.level, s.grade_index, s.index_value = (pos.level, pos.index, None) if pos else (None, None, None)
         unit = (pos.department if pos and pos.department else None) or e.department
         s.unit = unit.name if unit else None
-        # A position on a salary scale is paid its level's index x index value, as they are now.
-        monthly = pos.basic if pos is not None and pos.scale_id and pos.basic else contract.gross_salary
+        monthly = monthly_salary(contract, pos)  # own agreed salary, else the level salary as it is now
         s.days_paid, s.days_in_month, s.contract_salary, s.rates = worked, days, monthly, rates
         if contract.pay_basis == "hourly":
             if new or s.pay_basis != "hourly":
@@ -705,9 +704,9 @@ def my_pay(person: Person = Depends(current_person), db: Session = Depends(tenan
         "pay_group": g.name if g else None, "country": g.country if g else "RW", "currency": g.currency if g else "RWF",
         "decimals": decimals(g) if g else 0, "frequency": g.frequency if g else "monthly",
         "position": pos.name if pos else (c.job_title if c else e.job_title), "level": pos.level if pos else None,
-        "index": pos.index if pos else None, "index_value": pos.index_value if pos else None,
+        "index": pos.index if pos else None,
         "unit": (pos.department.name if pos and pos.department else None) or (e.department.name if e.department else None),
-        "pay_basis": c.pay_basis if c else None, "salary": c.gross_salary if c else None,
+        "pay_basis": c.pay_basis if c else None, "salary": monthly_salary(c, pos) if c else None,
         "hourly_rate": c.hourly_rate if c else None, "contract_kind": c.kind if c else None,
         "paid_to": e.bank_account and f"{e.bank_name or ''} {e.bank_account}".strip() or e.momo_number,
         "rssb_number": e.rssb_number, "tin": e.tin,

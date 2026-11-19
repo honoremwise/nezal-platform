@@ -79,7 +79,9 @@ function blankContract(): ContractInput {
                 <div><span class="label">{{ i18n.t('employee.job_title') }}</span>{{ k.job_title || e.job_title || '–' }}</div>
                 <div><span class="label">{{ i18n.t('contract.kind') }}</span>{{ i18n.t('contract.kind.' + k.kind) }} · {{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}</div>
                 @if (session.can('read_pay')) {
-                  <div><span class="label">{{ i18n.t('contract.salary') }}</span>@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }} }</div>
+                  <div><span class="label">{{ i18n.t('contract.salary') }}</span>@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }}
+                    @if (gap(k); as g) { <br><small class="tag">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(k.level_salary ?? 0, e) }) }}</small> }
+                    @else if (k.level_salary) { <br><small class="muted">{{ i18n.t('pay.follows_level') }}</small> } }</div>
                   <div><span class="label">{{ i18n.t('employee.pay_group') }}</span>{{ e.pay_group || '–' }}</div>
                 }
               </div>
@@ -178,7 +180,9 @@ function blankContract(): ContractInput {
               <label>{{ i18n.t('contract.pay_basis') }}<select name="basis" [(ngModel)]="c.pay_basis">
                 <option value="salary">{{ i18n.t('contract.basis.salary') }}</option><option value="hourly">{{ i18n.t('contract.basis.hourly') }}</option></select></label>
               @if (c.pay_basis === 'salary') {
-                <label>{{ i18n.t('contract.salary') }} ({{ e.currency }})<input name="sal" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required></label>
+                <label>{{ i18n.t('contract.salary') }} ({{ e.currency }})<input name="sal" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required>
+                  @if (typedGap(e); as g) { <small class="hint">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(chosenLevel()!, e) }) }} {{ i18n.t('pay.own_hint') }}</small> }
+                  @else if (chosenLevel()) { <small class="hint">{{ i18n.t('pay.follows_level') }}</small> }</label>
               } @else {
                 <label [class.bad]="bad() === 'hourly_rate'">{{ i18n.t('contract.hourly_rate') }} ({{ e.currency }})<input name="rate" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required></label>
               }
@@ -200,7 +204,7 @@ function blankContract(): ContractInput {
                   <td>{{ k.job_title || '–' }}</td>
                   <td>{{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}
                     @if (k.probation_end) { <br><small class="muted">{{ i18n.t('contract.probation_until', { date: show(k.probation_end) }) }}</small> }</td>
-                  <td class="num">@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }} }</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
+                  <td class="num">@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }}@if (gap(k); as g) { <br><small class="tag">{{ i18n.t('pay.own_salary') }}</small> } }</td><td class="num">{{ k.hours_per_week }}</td><td>{{ k.user_name }}</td>
                 </tr>
               } @empty { <tr><td colspan="7" class="muted">{{ i18n.t('employees.no_contract') }}</td></tr> }
             </tbody>
@@ -441,7 +445,30 @@ export class EmployeePage implements OnInit {
     this.editing.set(false);
   }
 
-  /** A position brings its basic pay (index x index value) and its title. */
+  /** How far this contract's own agreed salary is from its position's level salary (0: it follows the level). */
+  gap(k: Contract): number {
+    return k.pay_basis === 'salary' && k.own_salary && k.level_salary ? k.gross_salary - k.level_salary : 0;
+  }
+
+  /** The level salary of the position picked in the new contract form (null: not a position on a level). */
+  chosenLevel(): number | null {
+    const p = this.positions().find((x) => x.id === this.c.position_id);
+    return p && p.scale_id && p.basic ? p.basic : null;
+  }
+
+  /** The salary typed in the new contract form against the level salary (0: the same, or no level). */
+  typedGap(e: Employee): number {
+    const level = this.chosenLevel();
+    if (!level || this.c.pay_basis !== 'salary') return 0;
+    const typed = Math.round((Number(this.amount) || 0) * 10 ** e.decimals);
+    return typed ? typed - level : 0;
+  }
+
+  abs(n: number): number {
+    return Math.abs(n);
+  }
+
+  /** A position brings its salary (its level salary on a scale) and its title. */
   positionChosen(id: string | null, e: Employee): void {
     const p = this.positions().find((x) => x.id === id);
     if (p) {

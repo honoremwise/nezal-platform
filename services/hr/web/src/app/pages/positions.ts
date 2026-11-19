@@ -25,7 +25,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
           @for (p of rows(); track p.id) {
             <tr [class.muted]="!p.is_active"><td><strong>{{ p.name }}</strong><br><small class="muted">{{ p.pay_group }}</small></td>
               <td>{{ p.unit || '–' }}</td><td>{{ p.level || '–' }}</td>
-              <td class="num">@if (p.scale_salary) { {{ i18n.t('scale.planned') }} } @else if (p.index) { {{ p.index }} × {{ p.index_value }} } @else { – }@if (p.scale_name) { <br><small class="muted">{{ p.scale_name }}</small> }</td>
+              <td class="num">{{ p.index ?? '–' }}@if (p.scale_name) { <br><small class="muted">{{ p.scale_name }}</small> }</td>
               <td class="num">{{ money(p.basic, p) }}</td>
               <td><small>@for (i of p.items; track i.item_id) { {{ i.name }}: {{ i.method === 'fixed' ? money(i.amount, p) : pct(i.rate) }}@if (!$last) { · } }</small></td>
               <td class="end"><button type="button" class="btn ghost small" (click)="edit(p)">{{ i18n.t('common.edit') }}</button></td></tr>
@@ -52,7 +52,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
             @for (sc of scales(); track sc.id) { @if (priced(sc).length) {
               <optgroup [label]="sc.name">
                 @for (lv of priced(sc); track lv.level) {
-                  <option [value]="sc.id + '|' + lv.level">{{ i18n.t('scale.level_n', { level: lv.level }) }}@if (group(); as g) { — {{ money(lv.planned_salary!, g) }} }</option>
+                  <option [value]="sc.id + '|' + lv.level">{{ i18n.t('scale.level_n', { level: lv.level }) }}@if (group(); as g) { — {{ money(lv.salary!, g) }} }</option>
                 }
               </optgroup>
             } }
@@ -139,7 +139,7 @@ export class Positions implements OnInit {
 
   /** Only the levels the company has given a salary appear. */
   priced(sc: SalaryScaleDef): ScaleLevel[] {
-    return sc.levels.filter((lv) => !!lv.planned_salary);
+    return sc.levels.filter((lv) => !!lv.salary);
   }
 
   anyPriced(): boolean {

@@ -25,8 +25,6 @@ import { Session } from '../core/session';
             <dl class="facts-list">
               <dt>{{ i18n.t('payslip.names') }}</dt><dd>{{ s.employee }} <small class="muted">{{ s.code }}</small></dd>
               @if (s.level) { <dt>{{ i18n.t('positions.level') }}</dt><dd>{{ s.level }}</dd> }
-              @if (s.grade_index) { <dt>{{ i18n.t('positions.index') }}</dt><dd>{{ s.grade_index }}</dd>
-                <dt>{{ i18n.t('positions.index_value') }}</dt><dd>{{ s.index_value }}</dd> }
               <dt>{{ i18n.t('payslip.position') }}</dt><dd>{{ s.position || s.job_title || '–' }}</dd>
               <dt>{{ i18n.t('positions.unit') }}</dt><dd>{{ s.unit || s.department || '–' }}</dd>
               <dt>{{ i18n.t('payslip.institution') }}</dt><dd>{{ session.me()?.business?.name }}</dd>

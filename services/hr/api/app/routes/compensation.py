@@ -112,6 +112,10 @@ def _apply(db: Session, c: PayChange) -> None:
                    note=f"Pay change ({c.reason.replace('_', ' ')})" + (f": {c.note}" if c.note else ""), user_name=c.requested_by)
     if base.kind == "fixed_term" and new.end_date is None:
         new.kind = "permanent"
+    pos = db.get(Position, new.position_id) if new.position_id else None
+    # An approved salary different from the level salary is this person's own; the level's amount follows the level.
+    new.own_salary = bool(new.pay_basis == "salary" and pos is not None and pos.scale_id and pos.basic
+                          and new.gross_salary != pos.basic)
     db.add(new)
     db.flush()
     c.contract_id, c.status = new.id, "approved"

@@ -89,6 +89,8 @@ export type ContractKind = 'permanent' | 'fixed_term' | 'casual' | 'internship';
 export interface Contract {
   id: string; kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null;
   probation_end: string | null; position_id: string | null; position?: string | null; level?: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
+  /** level_salary: the position's level salary; own_salary: this person has their own agreed salary instead. */
+  level_salary?: number | null; own_salary?: boolean;
   note: string | null; user_name: string; current: boolean;
 }
 export type PayBasis = 'salary' | 'hourly';
@@ -273,7 +275,7 @@ export interface Payslip {
   pension_ee: number; pension_er: number; maternity_ee: number; maternity_er: number; hazards_er: number; cbhi: number;
   taxes_ee: number; taxes_er: number; other_deductions: number; deductions_all: number; deduction_note: string | null; net: number; employer_cost: number;
   lines: PayLine[]; rates: Record<string, unknown>; withheld: number; partial_net: number;
-  position: string | null; level: string | null; grade_index: number | null; index_value: number | null; unit: string | null;
+  position: string | null; level: string | null; grade_index: number | null; unit: string | null;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
 export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'overtime_pay' | 'gross' | 'paye' | 'pension_ee' |
@@ -285,12 +287,11 @@ export interface PayGroup {
   id: string; name: string; country: Country; currency: string; decimals: number; frequency: Frequency; anchor: string | null;
   weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
 }
-/** A salary scale kept by Nezal super admins: basic pay = a level's index x the index value. */
-/** salary: what the level pays in this company (its planned salary, else index x index value); null until either is set. */
-export interface ScaleLevel { level: string; index: number; planned_salary?: number | null; from_index?: number | null; salary?: number | null }
-/** index_value: what this company pays (its own, else the platform's suggestion); null until one is set. */
+/** A salary scale kept by Nezal super admins: its levels, each with an index showing how senior it is. */
+/** salary: what the level pays a month in this company; null until the company sets it (then it cannot be picked). */
+export interface ScaleLevel { level: string; index: number; salary?: number | null }
 export interface SalaryScaleDef {
-  id: string; country: Country; name: string; index_value: number | null; own_value: number | null; suggested_value: number | null;
+  id: string; country: Country; name: string;
   is_active: boolean; positions: number; levels: ScaleLevel[];
 }
 export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[] }
@@ -305,7 +306,7 @@ export interface PositionItem { item_id: string; name?: string; kind?: ItemKind;
 export interface Position {
   id: string; name: string; pay_group_id: string; pay_group: string; currency: string; decimals: number;
   department_id: string | null; unit: string | null; scale_id: string | null; scale_name: string | null; level: string | null; index: number | null;
-  index_value: number | null; scale_salary: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
+  scale_salary: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
 }
 export interface PositionInput {
   name: string; pay_group_id: string; department_id: string | null; scale_id: string | null; level: string | null; base_salary: number; is_active: boolean; items: PositionItem[];
@@ -316,7 +317,7 @@ export interface Charge {
 }
 export interface MyPay {
   pay_group: string | null; country: Country; currency: string; decimals: number; frequency: Frequency; position: string | null;
-  level: string | null; index: number | null; index_value: number | null; unit: string | null; pay_basis: PayBasis | null;
+  level: string | null; index: number | null; unit: string | null; pay_basis: PayBasis | null;
   salary: number | null; hourly_rate: number | null; contract_kind: ContractKind | null; paid_to: string | null;
   rssb_number: string | null; tin: string | null;
   charges: { id: string; component: string; kind: ItemKind; start_month: string; end_month: string | null; amount: number; note: string | null }[];
@@ -1045,8 +1046,8 @@ export class Api {
   salaryScales(country: Country): Observable<SalaryScales> {
     return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
   }
-  setScaleValue(scaleId: string, indexValue: number | null, levelSalaries: Record<string, number | null> = {}): Observable<SalaryScaleDef> {
-    return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue, level_salaries: levelSalaries });
+  setScaleSalaries(scaleId: string, levelSalaries: Record<string, number | null>): Observable<SalaryScaleDef> {
+    return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { level_salaries: levelSalaries });
   }
   positions(payGroupId?: string): Observable<Position[]> {
     return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });

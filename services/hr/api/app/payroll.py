@@ -152,34 +152,51 @@ def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | 
     return None
 
 
-def index_value_of(scale: dict, own: dict[str, dict]) -> int | None:
-    """The index value a company pays on a scale: its own, else the platform's suggestion."""
-    return (own.get(scale["id"]) or {}).get("value") or (int(scale["index_value"]) if scale.get("index_value") else None)
-
-
 def level_salary(own: dict[str, dict], scale_id: str, level: str) -> int | None:
     """The salary the company planned for this level of the scale, if it set one."""
     return ((own.get(scale_id) or {}).get("levels") or {}).get(level) or None
 
 
 def follow_scale(position, own: dict[str, dict]) -> bool:
-    """Bring a position up to date: the platform's level and index, the company's planned salary for the level
-    and its index value. True if anything changed. When the platform cannot be reached, or the level is gone,
-    the copies kept on the position stay, except what the company itself set."""
+    """Bring a position up to date: the platform's scale name and level number, and the company's salary for the
+    level. True if anything changed (contracts that follow the level move with it). When the platform cannot be
+    reached, or the level is gone, the copies kept on the position stay, except the company's own salary."""
     if not position.scale_id or not position.level:
         return False
-    salary = level_salary(own, position.scale_id, position.level)
+    salary = level_salary(own, position.scale_id, position.level) or position.scale_salary
     found = scale_level(position.pay_group.country, position.scale_id, position.level)
     if found is None:
-        value = (own.get(position.scale_id) or {}).get("value") or position.index_value
-        now = (position.scale_name, position.index, value, salary)
+        now = (position.scale_name, position.index, salary)
     else:
         scale, lv = found
-        now = (scale["name"][:120], int(lv["index"]), index_value_of(scale, own) or position.index_value, salary)
-    if (position.scale_name, position.index, position.index_value, position.scale_salary) == now:
+        now = (scale["name"][:120], int(lv["index"]), salary)
+    if (position.scale_name, position.index, position.scale_salary) == now:
         return False
-    position.scale_name, position.index, position.index_value, position.scale_salary = now
+    position.scale_name, position.index, position.scale_salary = now
+    follow_level(position)
     return True
+
+
+def follow_level(position) -> int:
+    """Contracts now in force on this position that follow its level salary get the new amount (so every screen
+    and report shows what payroll will pay). Contracts with the person's own agreed salary are left as they are.
+    Returns how many changed."""
+    from sqlalchemy import or_, select
+    from sqlalchemy.orm import object_session
+
+    from .models import Contract
+    db = object_session(position)
+    if db is None or position.id is None or not position.scale_id or not position.basic:
+        return 0
+    on = date.today()
+    changed = 0
+    for c in db.scalars(select(Contract).where(Contract.position_id == position.id, Contract.own_salary.is_(False),
+                                              Contract.pay_basis == "salary", Contract.start_date <= on,
+                                              or_(Contract.end_date.is_(None), Contract.end_date >= on))):
+        if c.gross_salary != position.basic:
+            c.gross_salary = position.basic
+            changed += 1
+    return changed
 
 
 def rates_for(day: date, sets: list[dict] | None = None, country: str = "RW") -> dict:
