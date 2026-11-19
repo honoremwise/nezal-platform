@@ -982,6 +982,7 @@ class Position(Base):
     level: Mapped[str | None] = mapped_column(String(20))
     index: Mapped[int | None] = mapped_column(Integer)
     index_value: Mapped[int | None] = mapped_column(Integer)
+    scale_salary: Mapped[int | None] = mapped_column(Integer)  # the company's planned salary for the level, if set
     base_salary: Mapped[int] = mapped_column(Integer, default=0)  # positions not on a scale
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -992,13 +993,16 @@ class Position(Base):
 
     @property
     def basic(self) -> int:
+        if self.scale_id and self.scale_salary:
+            return self.scale_salary  # the company's salary for this level
         if self.scale_id and self.index and self.index_value:
             return self.index * self.index_value
         return self.base_salary
 
 
 class ScaleValue(Base):
-    """The index value this company pays on a platform salary scale (pay of one index point)."""
+    """What this company pays on a platform salary scale: the salary it plans for each level and/or an index
+    value (pay of one index point) for the levels without one."""
 
     __tablename__ = "scale_values"
     __table_args__ = (
@@ -1009,15 +1013,18 @@ class ScaleValue(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     scale_id: Mapped[str] = mapped_column(String(36))
-    index_value: Mapped[int] = mapped_column(Integer)  # in the scale country's smallest currency unit
+    index_value: Mapped[int | None] = mapped_column(Integer)  # in the scale country's smallest currency unit
+    # The company's planned monthly salary for each level, e.g. {"3.VI": 1600000}; it wins over index x value.
+    level_salaries: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     user_name: Mapped[str] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     @staticmethod
-    def of(db, org_id: uuid.UUID) -> dict[str, int]:
-        """This company's index values, by platform scale id."""
+    def of(db, org_id: uuid.UUID) -> dict[str, dict]:
+        """This company's pay on each platform scale: {scale id: {"value": index value, "levels": {level: salary}}}."""
         from sqlalchemy import select
-        return {v.scale_id: v.index_value for v in db.scalars(select(ScaleValue).where(ScaleValue.org_id == org_id))}
+        return {v.scale_id: {"value": v.index_value, "levels": dict(v.level_salaries or {})}
+                for v in db.scalars(select(ScaleValue).where(ScaleValue.org_id == org_id))}
 
 
 class PositionItem(Base):

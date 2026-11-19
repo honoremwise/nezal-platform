@@ -152,26 +152,33 @@ def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | 
     return None
 
 
-def index_value_of(scale: dict, own: dict[str, int]) -> int | None:
+def index_value_of(scale: dict, own: dict[str, dict]) -> int | None:
     """The index value a company pays on a scale: its own, else the platform's suggestion."""
-    return own.get(scale["id"]) or (int(scale["index_value"]) if scale.get("index_value") else None)
+    return (own.get(scale["id"]) or {}).get("value") or (int(scale["index_value"]) if scale.get("index_value") else None)
 
 
-def follow_scale(position, own: dict[str, int]) -> bool:
-    """Bring a position's level, index and index value up to date (the platform's level and index, the
-    company's index value); True if they changed. When the platform cannot be reached, or the level is gone,
-    the copies kept on the position stay, except a new index value set by the company."""
+def level_salary(own: dict[str, dict], scale_id: str, level: str) -> int | None:
+    """The salary the company planned for this level of the scale, if it set one."""
+    return ((own.get(scale_id) or {}).get("levels") or {}).get(level) or None
+
+
+def follow_scale(position, own: dict[str, dict]) -> bool:
+    """Bring a position up to date: the platform's level and index, the company's planned salary for the level
+    and its index value. True if anything changed. When the platform cannot be reached, or the level is gone,
+    the copies kept on the position stay, except what the company itself set."""
     if not position.scale_id or not position.level:
         return False
+    salary = level_salary(own, position.scale_id, position.level)
     found = scale_level(position.pay_group.country, position.scale_id, position.level)
     if found is None:
-        now = (position.scale_name, position.index, own.get(position.scale_id) or position.index_value)
+        value = (own.get(position.scale_id) or {}).get("value") or position.index_value
+        now = (position.scale_name, position.index, value, salary)
     else:
         scale, lv = found
-        now = (scale["name"][:120], int(lv["index"]), index_value_of(scale, own) or position.index_value)
-    if (position.scale_name, position.index, position.index_value) == now:
+        now = (scale["name"][:120], int(lv["index"]), index_value_of(scale, own) or position.index_value, salary)
+    if (position.scale_name, position.index, position.index_value, position.scale_salary) == now:
         return False
-    position.scale_name, position.index, position.index_value = now
+    position.scale_name, position.index, position.index_value, position.scale_salary = now
     return True
 
 
