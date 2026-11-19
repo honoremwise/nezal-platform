@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, LeaveType, PaymentFileLayout, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, PayrollStep, LeaveType, PaymentFileLayout, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -68,9 +68,24 @@ import { I18n } from '../core/i18n';
       }
       <p class="muted small">{{ i18n.t('roles.' + nr.role + '_hint') }} {{ i18n.t('roles.owners') }}</p>
       <h3>{{ i18n.t('roles.money') }}</h3>
-      <label class="check"><input type="checkbox" [(ngModel)]="twoPayroll"><span>{{ i18n.t('roles.two_payroll') }}</span></label>
       <label class="check"><input type="checkbox" [(ngModel)]="confirmPayment"><span>{{ i18n.t('roles.confirm_payment') }}</span></label>
       <div><button type="button" class="btn" (click)="saveMoney()">{{ i18n.t('common.save') }}</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>{{ i18n.t('approval.settings_title') }}</h2>
+      <p class="muted small">{{ i18n.t('approval.settings_lead') }}</p>
+      <div class="row">
+        @for (s of allSteps; track s) {
+          <label class="check"><input type="checkbox" [checked]="paySteps.includes(s)" (change)="flipStep(s)"><span>{{ i18n.t('approval.step.' + s) }}</span></label>
+        }
+      </div>
+      <p class="muted small">{{ i18n.t('approval.order') }} {{ stepsText() }}</p>
+      <div class="row">
+        <label class="check"><input type="checkbox" [(ngModel)]="autoOn"><span>{{ i18n.t('approval.auto_on') }}</span></label>
+        @if (autoOn) { <label>{{ i18n.t('approval.auto_day') }}<input type="number" min="1" max="28" class="amount" [(ngModel)]="autoDay"></label> }
+      </div>
+      <div><button type="button" class="btn" [disabled]="!paySteps.length" (click)="savePayroll()">{{ i18n.t('common.save') }}</button></div>
     </section>
 
     <section class="panel">
@@ -215,6 +230,10 @@ export class SettingsPage implements OnInit {
   readonly roleNames: HrRoleName[] = ['admin', 'payroll', 'hr', 'auditor', 'department_head'];
   nr: { email: string; role: HrRoleName; department_ids: string[] } = { email: '', role: 'hr', department_ids: [] };
   twoPayroll = false;
+  readonly allSteps: PayrollStep[] = ['payroll', 'hr', 'owner'];
+  paySteps: PayrollStep[] = ['hr', 'owner'];
+  autoOn = true;
+  autoDay = 25;
   confirmPayment = true;
   readonly kinds = ['text', 'number', 'date', 'choice', 'yes_no'] as const;
   readonly sections = ['personal', 'job', 'emergency', 'other'] as const;
@@ -244,10 +263,27 @@ export class SettingsPage implements OnInit {
     this.loadHolidays();
     this.loadFields();
     this.loadRoles();
+    this.api.payrollSettings().subscribe({ next: (p) => { this.paySteps = p.steps; this.autoOn = p.auto_day !== null; this.autoDay = p.auto_day ?? 25; },
+      error: () => undefined });
     this.api.privacy().subscribe({ next: (p) => this.usePrivacy(p), error: () => undefined });
     this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
     this.api.journalAccounts().subscribe({ next: (j) => { this.journal.set(j); this.accounts = { ...j.accounts }; }, error: () => this.journal.set(null) });
     this.api.departments().subscribe((d) => this.departments.set(d.filter((x) => x.is_active)));
+  }
+
+  flipStep(s: PayrollStep): void {
+    const next = this.paySteps.includes(s) ? this.paySteps.filter((x) => x !== s) : [...this.paySteps, s];
+    this.paySteps = this.allSteps.filter((x) => next.includes(x));
+  }
+
+  stepsText(): string {
+    return this.paySteps.map((s) => this.i18n.t('approval.step.' + s)).join(' → ');
+  }
+
+  savePayroll(): void {
+    const day = this.autoOn ? Math.min(28, Math.max(1, Math.round(Number(this.autoDay) || 25))) : null;
+    this.api.savePayrollSettings({ steps: this.paySteps, auto_day: day }).subscribe({
+      next: (p) => { this.paySteps = p.steps; this.done(); }, error: (e) => this.fail(e) });
   }
 
   usePrivacy(p: { retention_years: number | null; due: number }): void {

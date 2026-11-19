@@ -585,3 +585,11 @@ img.avatar { object-fit: cover; padding: 0; }
 .profile-panel .bad-text { padding: 8px 14px 0; margin: 0; }
 .search-full { width: 100%; flex: none; }
 .panel > input.grow, .panel > select.grow { flex: none; width: 100%; }
+.approvals .steps { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 8px 0; }
+.approvals .steps li { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 180px; }
+.approvals .steps li span:last-child { display: flex; flex-direction: column; }
+.approvals .steps .mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: #F2F4F7; color: #475467; flex: none; }
+.approvals .steps li.done .mark { background: var(--green); color: #fff; }
+.approvals .steps li.now { border-color: #F79009; background: #FFFAEB; }
+.approvals .steps li.now .mark { background: #F79009; color: #fff; }

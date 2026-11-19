@@ -330,7 +330,10 @@ export interface PayrollRun {
   id: string; month: string; period_start: string; period_end: string; pay_group: PayGroup; status: 'draft' | 'approved' | 'paid';
   user_name: string; approved_by: string | null; approved_at: string | null; paid_at: string | null; employees: number;
   totals: PayTotals & { deductions_all: number }; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
+  approvals?: { step: PayrollStep; user_id: string; name: string; at: string }[]; steps?: PayrollStep[]; waiting_for?: PayrollStep | null;
+  can_approve?: boolean; prepared_by_me?: boolean; made_automatically?: boolean;
 }
+export type PayrollStep = 'payroll' | 'hr' | 'owner';
 export interface UsRules {
   ss_rate: string; ss_wage_base: number; medicare_rate: string; addl_medicare_rate: string; addl_medicare_threshold: number;
   futa_rate: string; futa_wage_base: number; line_1g: { married: number; other: number };
@@ -619,6 +622,15 @@ export class Api {
   }
   removePhoto(employeeId: string): Observable<void> {
     return this.http.delete<void>(`/api/employees/${employeeId}/photo`);
+  }
+  rejectPayroll(id: string, note: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/reject`, { note });
+  }
+  payrollSettings(): Observable<{ steps: PayrollStep[]; auto_day: number | null }> {
+    return this.http.get<{ steps: PayrollStep[]; auto_day: number | null }>('/api/settings/payroll');
+  }
+  savePayrollSettings(data: { steps: PayrollStep[]; auto_day: number | null }): Observable<{ steps: PayrollStep[]; auto_day: number | null }> {
+    return this.http.put<{ steps: PayrollStep[]; auto_day: number | null }>('/api/settings/payroll', data);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

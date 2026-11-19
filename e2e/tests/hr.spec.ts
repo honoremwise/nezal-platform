@@ -25,8 +25,10 @@ test('HR manager sees the people, a record and the settings', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Payment file layout' })).toBeVisible();
 });
 
-test('owner runs a payroll and gets payslips, the payment file and the journal', async ({ page }) => {
-  await signIn(page, who('owner'));
+let runId = '';
+
+test('system administrator makes the payroll and may not approve it', async ({ page }) => {
+  await signIn(page, who('sysadmin'));
   const month = lastMonth();
   let run = await api(page, 'POST', '/api/payroll/runs', { month });
   if (run.status() !== 201) {  // already made by an earlier run of these tests on this machine
@@ -35,24 +37,40 @@ test('owner runs a payroll and gets payslips, the payment file and the journal',
     expect(found, await run.text()).toBeTruthy();
     run = await api(page, 'GET', `/api/payroll/runs/${found!.id}`);
   }
-  const r = await run.json() as { id: string; status: string; slips: { id: string; employee: string }[] };
+  const r = await run.json() as { id: string; status: string; slips: { id: string }[] };
   expect(r.slips.length).toBeGreaterThan(0);
-
-  await page.goto(hr(`/payroll/${r.id}`));
-  await expect(page.getByText('Aimable Mutabazi').first()).toBeVisible();
-
+  runId = r.id;
   if (r.status === 'draft') {
-    expect((await api(page, 'POST', `/api/payroll/runs/${r.id}/approve`)).ok()).toBeTruthy();
+    // Whoever made it does not approve it.
+    expect((await api(page, 'POST', `/api/payroll/runs/${r.id}/approve`)).status()).toBe(409);
   }
-  const pdf = await api(page, 'GET', `/api/payslips/${r.slips[0].id}/payslip.pdf`);
+});
+
+test('HR manager approves, then the CEO approves and gets the files', async ({ browser }) => {
+  const hrPage = await (await browser.newContext()).newPage();
+  await signIn(hrPage, who('hr-manager'));
+  await hrPage.goto(hr(`/payroll/${runId}`));
+  await expect(hrPage.getByText('Aimable Mutabazi').first()).toBeVisible();
+  const before = await (await api(hrPage, 'GET', `/api/payroll/runs/${runId}`)).json() as { status: string; waiting_for: string | null };
+  if (before.status === 'draft' && before.waiting_for === 'hr') {
+    expect((await api(hrPage, 'POST', `/api/payroll/runs/${runId}/approve`)).ok()).toBeTruthy();
+  }
+
+  const page = await (await browser.newContext()).newPage();
+  await signIn(page, who('owner'));
+  const now = await (await api(page, 'GET', `/api/payroll/runs/${runId}`)).json() as { status: string; waiting_for: string | null; slips: { id: string }[] };
+  if (now.status === 'draft') {
+    expect(now.waiting_for).toBe('owner');
+    expect((await api(page, 'POST', `/api/payroll/runs/${runId}/approve`)).ok()).toBeTruthy();
+  }
+  const pdf = await api(page, 'GET', `/api/payslips/${now.slips[0].id}/payslip.pdf`);
   expect(pdf.status()).toBe(200);
   expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
-  const file = await api(page, 'GET', `/api/payroll/runs/${r.id}/payment-file.csv`);
+  const file = await api(page, 'GET', `/api/payroll/runs/${runId}/payment-file.csv`);
   expect(file.status()).toBe(200);
   expect(await file.text()).toContain('Aimable');
-  expect((await api(page, 'GET', `/api/payroll/runs/${r.id}/journal.csv`)).status()).toBe(200);
-
-  await page.reload();
+  expect((await api(page, 'GET', `/api/payroll/runs/${runId}/journal.csv`)).status()).toBe(200);
+  await page.goto(hr(`/payroll/${runId}`));
   await expect(page.getByRole('link', { name: 'Accounting journal (for your accountant)' })).toBeVisible();
 });
 
