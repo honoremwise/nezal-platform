@@ -23,13 +23,6 @@ def upgrade() -> None:
     op.execute("UPDATE positions SET scale_salary = index * index_value WHERE scale_id IS NOT NULL "
                "AND scale_salary IS NULL AND index IS NOT NULL AND index_value IS NOT NULL")
     op.execute("UPDATE positions SET index_value = NULL")
-    # Contracts on a level were paid the level salary whatever they said: record that amount on them, so every
-    # screen shows what payroll pays (nobody's pay changes).
-    op.execute("ALTER TABLE contracts NO FORCE ROW LEVEL SECURITY")
-    op.execute("UPDATE contracts c SET gross_salary = p.scale_salary FROM positions p WHERE c.position_id = p.id "
-               "AND p.scale_id IS NOT NULL AND p.scale_salary IS NOT NULL AND c.pay_basis = 'salary' "
-               "AND (c.end_date IS NULL OR c.end_date >= CURRENT_DATE)")
-    op.execute("ALTER TABLE contracts FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE positions FORCE ROW LEVEL SECURITY")
 
 

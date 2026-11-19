@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..auth import Person, current_person, manager
 from ..db import session_for
-from ..models import Business, Department, Employee
+from ..models import Business, Department, Employee, monthly_salary
 
 router = APIRouter(prefix="/api")
 
@@ -309,7 +309,7 @@ def department_detail(department_id: uuid.UUID, person: Person = Depends(manager
             c: Contract | None = current_contract(db, e.id)
             g = pay_group_of(db, e)
             if c is not None and c.pay_basis == "salary" and g is not None:
-                cost[g.currency] = cost.get(g.currency, 0) + (c.gross_salary or 0)
+                cost[g.currency] = cost.get(g.currency, 0) + ((monthly_salary(c) if c.pay_basis == "salary" else c.gross_salary) or 0)
                 places[g.currency] = decimals(g)
         out["monthly_cost"] = [{"currency": k, "amount": v, "decimals": places[k]} for k, v in sorted(cost.items())]
     return out

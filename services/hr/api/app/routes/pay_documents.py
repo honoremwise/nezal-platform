@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .. import notify, pdf
 from ..auth import Person, current_person, manager
-from ..models import Business, Contract, Department, Employee, EmployeeCharge, LeaveType, PayGroup, PayItem, PayrollRun, Payslip
+from ..models import Business, Contract, Department, Employee, EmployeeCharge, LeaveType, PayGroup, PayItem, PayrollRun, Payslip, monthly_salary
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .leave import balances
@@ -368,7 +368,7 @@ def proposal(db: Session, person: Person, e: Employee, left_on: date) -> dict:
     """Unused annual leave earned this year (pro rata to the leaving day) and its pay at the daily rate."""
     business = db.get(Business, person.org_id)
     contract = current_contract(db, e.id, left_on) or current_contract(db, e.id)
-    monthly = (contract.gross_salary if contract and contract.pay_basis == "salary" else 0) or 0
+    monthly = (monthly_salary(contract) if contract and contract.pay_basis == "salary" else 0) or 0
     annual = next((b for b in balances(db, person, e, left_on.year)
                    if b["leave_type_id"] in {str(t) for t in db.scalars(select(LeaveType.id).where(
                        LeaveType.org_id == person.org_id, LeaveType.is_annual.is_(True)))}), None)

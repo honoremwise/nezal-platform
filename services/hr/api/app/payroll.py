@@ -159,7 +159,7 @@ def level_salary(own: dict[str, dict], scale_id: str, level: str) -> int | None:
 
 def follow_scale(position, own: dict[str, dict]) -> bool:
     """Bring a position up to date: the platform's scale name and level number, and the company's salary for the
-    level. True if anything changed (contracts that follow the level move with it). When the platform cannot be
+    level. True if anything changed (contracts that follow the level are paid the new amount). When the platform cannot be
     reached, or the level is gone, the copies kept on the position stay, except the company's own salary."""
     if not position.scale_id or not position.level:
         return False
@@ -173,30 +173,7 @@ def follow_scale(position, own: dict[str, dict]) -> bool:
     if (position.scale_name, position.index, position.scale_salary) == now:
         return False
     position.scale_name, position.index, position.scale_salary = now
-    follow_level(position)
     return True
-
-
-def follow_level(position) -> int:
-    """Contracts now in force on this position that follow its level salary get the new amount (so every screen
-    and report shows what payroll will pay). Contracts with the person's own agreed salary are left as they are.
-    Returns how many changed."""
-    from sqlalchemy import or_, select
-    from sqlalchemy.orm import object_session
-
-    from .models import Contract
-    db = object_session(position)
-    if db is None or position.id is None or not position.scale_id or not position.basic:
-        return 0
-    on = date.today()
-    changed = 0
-    for c in db.scalars(select(Contract).where(Contract.position_id == position.id, Contract.own_salary.is_(False),
-                                              Contract.pay_basis == "salary", Contract.start_date <= on,
-                                              or_(Contract.end_date.is_(None), Contract.end_date >= on))):
-        if c.gross_salary != position.basic:
-            c.gross_salary = position.basic
-            changed += 1
-    return changed
 
 
 def rates_for(day: date, sets: list[dict] | None = None, country: str = "RW") -> dict:

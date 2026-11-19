@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
 from ..models import Department, EmployeeCharge, PayGroup, PayItem, PayrollRun, Position, PositionItem, ScaleValue
-from ..payroll import COUNTRIES, follow_level, follow_scale, level_salary, salary_scales, scale_level
+from ..payroll import COUNTRIES, follow_scale, level_salary, salary_scales, scale_level
 from .api import clean, problem, tenant_db, today, who
 from .employees import get_employee
 from .payroll import decimals, get_group, group_of, parse_month
@@ -163,7 +163,6 @@ def update_position(position_id: uuid.UUID, data: PositionIn, person: Person = D
     """New values apply to draft payrolls when they are updated. Salaries already on contracts stay as they are."""
     p = _position(db, person, position_id)
     _apply(db, person, p, data)
-    follow_level(p)  # people on this position who follow its level salary move with it
     db.commit()
     return position_out(p)
 

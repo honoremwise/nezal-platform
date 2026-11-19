@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import notify
 from ..audit import viewed
 from ..auth import Person, current_person, manager
-from ..models import Business, Contract, Employee, PayChange, PayChangeStep, Position
+from ..models import Business, Contract, Employee, PayChange, PayChangeStep, Position, monthly_salary
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee, pay_group_of
 from .growth import reports_of
@@ -182,7 +182,7 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
         raise problem(404, "not_found", "new_position_id")
     if db.scalar(select(PayChange.id).where(PayChange.employee_id == e.id, PayChange.status == "pending").limit(1)):
         raise problem(409, "pay_change_pending")
-    current = contract.gross_salary if contract.pay_basis == "salary" else (contract.hourly_rate or 0)
+    current = monthly_salary(contract) if contract.pay_basis == "salary" else (contract.hourly_rate or 0)
     steps = [s for s in (db.get(Business, person.org_id).pay_change_steps or ["hr"]) if s in STEPS] or ["hr"]
     c = PayChange(org_id=person.org_id, employee_id=e.id, employee=e, reason=data.reason, effective_date=data.effective_date,
                   pay_basis=contract.pay_basis, current_salary=current, new_salary=data.new_salary,
@@ -266,7 +266,7 @@ def pay_history(employee_id: uuid.UUID, person: Person = Depends(current_person)
     reasons = {c.contract_id: c for c in db.scalars(select(PayChange).where(PayChange.employee_id == e.id, PayChange.contract_id.is_not(None)))}
     rows, previous = [], None
     for k in db.scalars(select(Contract).where(Contract.employee_id == e.id).order_by(Contract.start_date)):
-        pay = k.gross_salary if k.pay_basis == "salary" else (k.hourly_rate or 0)
+        pay = monthly_salary(k) if k.pay_basis == "salary" else (k.hourly_rate or 0)
         change = reasons.get(k.id)
         rows.append({"contract_id": str(k.id), "start_date": k.start_date.isoformat(), "end_date": k.end_date.isoformat() if k.end_date else None,
                      "job_title": k.job_title, "pay_basis": k.pay_basis, "pay": pay,

@@ -1041,9 +1041,17 @@ class Position(Base):
         return self.base_salary
 
 
-def monthly_salary(contract: "Contract", position: "Position | None") -> int:
+_ASK = object()
+
+
+def monthly_salary(contract: "Contract", position: "Position | None" = _ASK) -> int:  # type: ignore[assignment]
     """What a salaried contract pays a month: the person's own agreed salary when it has one, otherwise the
-    position's level salary (so it follows when the company changes that level), otherwise the contract's."""
+    position's level salary (so it follows when the company changes that level), otherwise the contract's.
+    Contracts are history and never edited: the level salary is read here, as it is now."""
+    if position is _ASK:
+        from sqlalchemy.orm import object_session
+        db = object_session(contract)
+        position = db.get(Position, contract.position_id) if db is not None and contract.position_id else None
     if not contract.own_salary and position is not None and position.scale_id and position.basic:
         return position.basic
     return contract.gross_salary

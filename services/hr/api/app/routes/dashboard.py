@@ -7,7 +7,7 @@ from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
-from ..models import Review, ReviewCycle, Applicant, Attendance, Contract, Department, Employee, Job, LeaveRequest, Task
+from ..models import Review, ReviewCycle, Applicant, Attendance, Contract, Department, Employee, Job, LeaveRequest, Task, monthly_salary
 from .api import tenant_db, today
 from ..payroll import COUNTRIES
 from .employees import current_contract, pay_group_of
@@ -36,7 +36,7 @@ def dashboard(person: Person = Depends(manager), db: Session = Depends(tenant_db
         group = pay_group_of(db, e)
         country = group.country if group else "RW"
         # Hourly pay: the contract's weekly hours, a month's worth.
-        monthly = c.gross_salary if c.pay_basis == "salary" else round((c.hourly_rate or 0) * c.hours_per_week * 52 / 12)
+        monthly = monthly_salary(c) if c.pay_basis == "salary" else round((c.hourly_rate or 0) * c.hours_per_week * 52 / 12)
         currency = COUNTRIES[country]["currency"]
         by_currency.setdefault(currency, {"currency": currency, "decimals": COUNTRIES[country]["decimals"], "amount": 0})
         by_currency[currency]["amount"] += monthly
