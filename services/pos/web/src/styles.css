@@ -264,10 +264,10 @@ body.modal-open { overflow: hidden; }
   @keyframes modal-in { from { transform: translateY(20px); } to { transform: none; } } }
 
 /* Get help (the service desk): a round "?" button with its name shown on hover or keyboard focus. */
-.help-btn { position: relative; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--text);
+.help-btn { position: relative; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line, #E4E7EC); background: #fff; color: #344054;
   display: inline-flex; align-items: center; justify-content: center; }
 .help-btn:hover, .help-btn:focus-visible { background: var(--ground); color: var(--ink); outline: none; }
-.help-btn svg { width: 20px; height: 20px; }
+.help-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .help-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap;
   background: #13203B; color: #fff; font: 500 12px Inter, sans-serif; padding: 5px 9px; border-radius: 6px; pointer-events: none; opacity: 0;
   transition: opacity .12s; z-index: 50; }
