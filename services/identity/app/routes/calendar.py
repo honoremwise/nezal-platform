@@ -258,7 +258,7 @@ def _mark_seen(db: Session, user_id: uuid.UUID, event_id: uuid.UUID) -> None:
 def _app(request: Request) -> None:
     key = get_settings().internal_key
     given = request.headers.get("X-Nezal-Key", "")
-    if not key or not hmac.compare_digest(key, given):
+    if len(key) < 32 or not hmac.compare_digest(key, given):  # a short key counts as none
         raise HTTPException(status_code=404)
 
 
@@ -332,3 +332,24 @@ def drop_app_item(request: Request, org: uuid.UUID, source: str, key: str, db: S
     gone = cal.drop_item(db, org, source, key)
     db.commit()
     return {"ok": True, "removed": gone}
+
+
+# ---------- certificates (the gateway asks before getting one) ----------
+
+APP_PREFIXES = ("pos", "hr", "servicedesk")
+
+
+@router.get("/internal/tls-allowed")
+def tls_allowed(domain: str, db: Session = Depends(get_db)):
+    """Caddy asks before getting a certificate for a name (on-demand TLS): only Nezal's own names and the address of an
+    existing company, so nobody can make the gateway fetch certificates for made-up names. Reached only inside the
+    platform (the public gateway answers 404 for /internal/)."""
+    base = get_settings().base_domain.lower()
+    name = domain.strip().lower().rstrip(".")
+    if name == f"account.{base}":
+        return {"ok": True}
+    parts = name.removesuffix(f".{base}").split(".") if name.endswith(f".{base}") else []
+    if len(parts) == 2 and parts[0] in APP_PREFIXES:
+        if db.scalar(select(Organization.id).where(Organization.slug == parts[1])) is not None:
+            return {"ok": True}
+    raise HTTPException(status_code=404)

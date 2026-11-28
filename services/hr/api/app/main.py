@@ -1,5 +1,6 @@
 """Nezal HR API."""
 
+import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -11,7 +12,10 @@ from .routes import calendar, gate, api, attendance, benefits, certificates, com
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("hr-api", "HR_")
 
-app = FastAPI(title="Nezal HR", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+# The API description is for development: in production it would map every endpoint for an attacker.
+_DOCS = os.environ.get("HR_ENVIRONMENT", "local") != "production"
+app = FastAPI(title="Nezal HR", docs_url="/api/docs" if _DOCS else None,
+              openapi_url="/api/openapi.json" if _DOCS else None, redoc_url=None)
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 

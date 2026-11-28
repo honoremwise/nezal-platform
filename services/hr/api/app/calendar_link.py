@@ -12,7 +12,7 @@ NOTHING = {"available": False, "due": [], "upcoming": [], "calendar_url": None, 
 
 def fetch(user_id: uuid.UUID, org_id: uuid.UUID) -> dict:
     s = get_settings()
-    if not s.internal_key:
+    if len(s.internal_key) < 32:
         return NOTHING
     try:
         r = httpx.get(f"{s.identity_internal_url}/internal/calendar", params={"user": str(user_id), "org": str(org_id)},
@@ -25,7 +25,7 @@ def fetch(user_id: uuid.UUID, org_id: uuid.UUID) -> dict:
 
 def seen(user_id: uuid.UUID, event_id: uuid.UUID) -> None:
     s = get_settings()
-    if not s.internal_key:
+    if len(s.internal_key) < 32:
         return
     try:
         httpx.post(f"{s.identity_internal_url}/internal/calendar/seen", params={"user": str(user_id), "event": str(event_id)},
@@ -38,7 +38,7 @@ def put_item(org_id: uuid.UUID, email: str | None, source: str, key: str, title:
     """Put an event on a person's Nezal calendar (best effort: the application carries on if the account service is
     down). `when`: first_day/last_day (dates, all day) or starts_at/ends_at (aware datetimes); link, remind_minutes."""
     s = get_settings()
-    if not s.internal_key or not email:
+    if len(s.internal_key) < 32 or not email:
         return
     body = {"org": str(org_id), "email": email, "source": source, "key": key, "title": title}
     for name, value in when.items():
@@ -52,7 +52,7 @@ def put_item(org_id: uuid.UUID, email: str | None, source: str, key: str, title:
 
 def drop_item(org_id: uuid.UUID, source: str, key: str) -> None:
     s = get_settings()
-    if not s.internal_key:
+    if len(s.internal_key) < 32:
         return
     try:
         httpx.delete(f"{s.identity_internal_url}/internal/calendar/items",

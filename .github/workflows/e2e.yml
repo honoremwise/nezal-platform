@@ -33,6 +33,12 @@ jobs:
           } > .env
           echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
 
+      - name: The production setup is valid (gateway with HTTPS, compose overlay)
+        run: |
+          docker run --rm -v "$PWD/deploy/Caddyfile.production:/etc/caddy/Caddyfile:ro" \
+            -e NEZAL_DOMAIN=nezal.example -e NEZAL_ACME_EMAIL=ops@nezal.example caddy:2.10 caddy validate --config /etc/caddy/Caddyfile
+          SMTP_HOST=smtp.example SMTP_USER=u SMTP_PASSWORD=p NEZAL_ACME_EMAIL=ops@nezal.example \
+            docker compose -f compose.yml -f compose.production.yml config --quiet
       - name: Start the platform
         run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web mailpit
 

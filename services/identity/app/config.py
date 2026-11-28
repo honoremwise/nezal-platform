@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     mail_backend: str = "smtp"
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False  # a real email provider: port 587 with STARTTLS
     mail_from: str = "Nezal <no-reply@nezal.localhost>"
 
     # Rules

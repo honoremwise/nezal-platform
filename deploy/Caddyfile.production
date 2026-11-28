@@ -1,0 +1,55 @@
+# Production gateway: HTTPS everywhere. Certificates come from Let's Encrypt automatically:
+# account.<domain> at start, and each company's addresses (hr.<company>.<domain>...) the first time they are
+# opened, after Nezal confirms the company exists (on-demand TLS; a wildcard certificate cannot cover them).
+# No Mailpit, no RabbitMQ screen: those never leave the server.
+{
+	email {$NEZAL_ACME_EMAIL}
+	on_demand_tls {
+		ask http://identity:8000/internal/tls-allowed
+	}
+}
+
+(secure) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(self)"
+		-Server
+	}
+	encode zstd gzip
+}
+
+(app) {
+	import secure
+	tls {
+		on_demand
+	}
+	handle /api/* {
+		reverse_proxy {args[0]}-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy {args[0]}-api:8000
+	}
+	handle {
+		reverse_proxy {args[0]}-web:80
+	}
+}
+
+account.{$NEZAL_DOMAIN} {
+	import secure
+	respond /internal/* 404
+	reverse_proxy identity:8000
+}
+
+pos.*.{$NEZAL_DOMAIN} {
+	import app pos
+}
+
+hr.*.{$NEZAL_DOMAIN} {
+	import app hr
+}
+
+servicedesk.*.{$NEZAL_DOMAIN} {
+	import app desk
+}

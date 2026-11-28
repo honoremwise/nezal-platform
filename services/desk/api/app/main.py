@@ -1,5 +1,6 @@
 """Nezal Service Desk API."""
 
+import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -10,7 +11,10 @@ from .routes import calendar, api, articles, desks, files, notices, public, repo
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("desk-api", "DESK_")
 
-app = FastAPI(title="Nezal Service Desk", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+# The API description is for development: in production it would map every endpoint for an attacker.
+_DOCS = os.environ.get("DESK_ENVIRONMENT", "local") != "production"
+app = FastAPI(title="Nezal Service Desk", docs_url="/api/docs" if _DOCS else None,
+              openapi_url="/api/openapi.json" if _DOCS else None, redoc_url=None)
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # No signed-in person, so no cookie to protect: the help centre's forms, ticket links and the mail provider.

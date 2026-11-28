@@ -12,7 +12,7 @@ NOTHING = {"available": False, "due": [], "upcoming": [], "calendar_url": None, 
 
 def fetch(user_id: uuid.UUID, org_id: uuid.UUID) -> dict:
     s = get_settings()
-    if not s.internal_key:
+    if len(s.internal_key) < 32:
         return NOTHING
     try:
         r = httpx.get(f"{s.identity_internal_url}/internal/calendar", params={"user": str(user_id), "org": str(org_id)},
@@ -25,7 +25,7 @@ def fetch(user_id: uuid.UUID, org_id: uuid.UUID) -> dict:
 
 def seen(user_id: uuid.UUID, event_id: uuid.UUID) -> None:
     s = get_settings()
-    if not s.internal_key:
+    if len(s.internal_key) < 32:
         return
     try:
         httpx.post(f"{s.identity_internal_url}/internal/calendar/seen", params={"user": str(user_id), "event": str(event_id)},

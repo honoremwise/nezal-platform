@@ -1,0 +1,87 @@
+# Production on top of compose.yml:
+#   docker compose -f compose.yml -f compose.production.yml up -d --build
+# HTTPS (deploy/Caddyfile.production), secure cookies, https addresses, and a real email provider.
+# Read deploy/PRODUCTION.md first.
+services:
+  gateway:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      NEZAL_ACME_EMAIL: ${NEZAL_ACME_EMAIL}
+    volumes:
+      - ./deploy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  identity:
+    environment:
+      IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      IDENTITY_PUBLIC_SCHEME: https
+      IDENTITY_COOKIE_SECURE: "true"
+      IDENTITY_ENVIRONMENT: production
+      IDENTITY_SMTP_HOST: ${SMTP_HOST}
+      IDENTITY_SMTP_PORT: ${SMTP_PORT:-587}
+      IDENTITY_SMTP_USER: ${SMTP_USER}
+      IDENTITY_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      IDENTITY_SMTP_STARTTLS: "true"
+      IDENTITY_MAIL_FROM: ${MAIL_FROM:-Nezal <no-reply@${NEZAL_DOMAIN}>}
+  identity-billing:
+    environment:
+      IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      IDENTITY_SMTP_HOST: ${SMTP_HOST}
+      IDENTITY_SMTP_PORT: ${SMTP_PORT:-587}
+      IDENTITY_SMTP_USER: ${SMTP_USER}
+      IDENTITY_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      IDENTITY_SMTP_STARTTLS: "true"
+      IDENTITY_MAIL_FROM: ${MAIL_FROM:-Nezal <no-reply@${NEZAL_DOMAIN}>}
+  identity-calendar:
+    environment:
+      IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      IDENTITY_SMTP_HOST: ${SMTP_HOST}
+      IDENTITY_SMTP_PORT: ${SMTP_PORT:-587}
+      IDENTITY_SMTP_USER: ${SMTP_USER}
+      IDENTITY_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      IDENTITY_SMTP_STARTTLS: "true"
+      IDENTITY_MAIL_FROM: ${MAIL_FROM:-Nezal <no-reply@${NEZAL_DOMAIN}>}
+
+  pos-api:
+    environment:
+      POS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      POS_PUBLIC_SCHEME: https
+      POS_COOKIE_SECURE: "true"
+      POS_ENVIRONMENT: production
+
+  hr-api:
+    environment: &hr_prod
+      HR_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      HR_PUBLIC_SCHEME: https
+      HR_COOKIE_SECURE: "true"
+      HR_ENVIRONMENT: production
+      HR_SMTP_HOST: ${SMTP_HOST}
+      HR_SMTP_PORT: ${SMTP_PORT:-587}
+      HR_SMTP_USER: ${SMTP_USER}
+      HR_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      HR_SMTP_STARTTLS: "true"
+      HR_MAIL_FROM: ${HR_MAIL_FROM:-Nezal HR <no-reply@${NEZAL_DOMAIN}>}
+  hr-reminders:
+    environment: *hr_prod
+
+  desk-api:
+    environment: &desk_prod
+      DESK_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      DESK_PUBLIC_SCHEME: https
+      DESK_COOKIE_SECURE: "true"
+      DESK_ENVIRONMENT: production
+      DESK_SMTP_HOST: ${SMTP_HOST}
+      DESK_SMTP_PORT: ${SMTP_PORT:-587}
+      DESK_SMTP_USER: ${SMTP_USER}
+      DESK_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      DESK_SMTP_STARTTLS: "true"
+      DESK_MAIL_FROM: ${DESK_MAIL_FROM:-Nezal Service Desk <no-reply@${NEZAL_DOMAIN}>}
+  desk-worker:
+    environment: *desk_prod
+
+volumes:
+  caddy-data:
+  caddy-config:

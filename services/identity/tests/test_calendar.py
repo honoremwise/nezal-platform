@@ -182,3 +182,12 @@ def test_events_from_the_applications_and_the_company_time_zone(client, db, peop
     db.commit()
     d = db.scalar(select(CalendarEvent).where(CalendarEvent.source == "desk"))
     assert cal.show_when(d).endswith("08:00–08:30")  # 07:00 UTC is 08:00 in Lagos
+
+
+def test_certificates_only_for_known_names(client, db, people):
+    base = get_settings().base_domain
+    assert client.get("/internal/tls-allowed", params={"domain": f"account.{base}"}).status_code == 200
+    slug = people[2].slug
+    assert client.get("/internal/tls-allowed", params={"domain": f"hr.{slug}.{base}"}).status_code == 200
+    for wrong in (f"hr.nobody.{base}", f"evil.{slug}.{base}", "account.example.com", f"a.b.hr.{slug}.{base}"):
+        assert client.get("/internal/tls-allowed", params={"domain": wrong}).status_code == 404, wrong

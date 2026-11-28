@@ -1,5 +1,6 @@
 """Nezal POS API."""
 
+import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -11,7 +12,10 @@ from .routes import (calendar, api, business, catalog, coupons, customers, dashb
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("pos-api", "POS_")
 
-app = FastAPI(title="Nezal POS", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+# The API description is for development: in production it would map every endpoint for an attacker.
+_DOCS = os.environ.get("POS_ENVIRONMENT", "local") != "production"
+app = FastAPI(title="Nezal POS", docs_url="/api/docs" if _DOCS else None,
+              openapi_url="/api/openapi.json" if _DOCS else None, redoc_url=None)
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
