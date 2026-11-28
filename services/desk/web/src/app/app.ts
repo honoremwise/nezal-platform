@@ -1,0 +1,146 @@
+import { Component, OnInit, inject } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { isPublicPath } from './core/api';
+import { I18n } from './core/i18n';
+import { Session } from './core/session';
+
+@Component({
+  selector: 'desk-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  template: `
+    @if (publicPage) {
+      <div class="public">
+        <header class="public-top">
+          <div class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>{{ i18n.t('public.help_centre') }}</span></div>
+          <label class="switch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
+        </header>
+        <main class="public-main"><router-outlet /></main>
+        <footer class="public-foot muted small">{{ i18n.t('public.by_nezal') }}</footer>
+      </div>
+    } @else {
+    <div class="shell">
+      <aside class="nav" aria-label="Nezal Service Desk">
+        <div class="brand">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Nezal <em>Desk</em></span>
+        </div>
+        @if (session.me(); as me) {
+          <div class="workspace">
+            <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
+            <span class="who"><strong>{{ me.business.name }}</strong><small>servicedesk.{{ me.business.slug }}</small></span>
+          </div>
+          @if (me.is_agent) {
+            <p class="group">{{ i18n.t('nav.group.work') }}</p>
+            <a routerLink="/tickets" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6Z"/><path d="M14 5v14"/></svg></span>{{ i18n.t('nav.tickets') }}
+            </a>
+          }
+          <p class="group">{{ i18n.t('nav.group.help') }}</p>
+          <a routerLink="/new" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>{{ i18n.t('nav.new') }}
+          </a>
+          <a routerLink="/requests" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>{{ i18n.t('nav.requests') }}
+          </a>
+          <a routerLink="/approvals" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg></span>{{ i18n.t('nav.approvals') }}
+            @if (me.approvals_waiting) { <span class="count">{{ me.approvals_waiting }}</span> }
+          </a>
+          <a routerLink="/kb" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4Z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/></svg></span>{{ i18n.t('nav.articles') }}
+          </a>
+          @if (me.leads.length) {
+            <p class="group">{{ i18n.t('nav.group.manage') }}</p>
+            <a routerLink="/reports" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
+            </a>
+          }
+          @if (me.is_admin) {
+            <a routerLink="/settings" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>{{ i18n.t('nav.settings') }}
+            </a>
+            @if (me.business.portal_enabled) {
+              <a href="/help" target="_blank" rel="noopener">
+                <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg></span>{{ i18n.t('nav.help_centre') }}
+              </a>
+            }
+          }
+          <div class="me">
+            <span class="avatar">{{ initials(me.user.name) }}</span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : me.is_agent ? 'role.agent' : 'role.member') }}</small></span>
+            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+              <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
+            </a>
+          </div>
+        }
+      </aside>
+      <div class="content">
+        <header class="top">
+          <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+          @if (session.me()?.applications; as apps) {
+            @if (apps.length > 1) {
+              <label class="switch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <select [attr.aria-label]="i18n.t('nav.switch_app')" (change)="openApp($event)">
+                  @for (a of apps; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+                </select>
+              </label>
+            }
+          }
+          <label class="switch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
+        </header>
+        <main>
+          @if (session.me()) { <router-outlet /> } @else { <p class="muted">{{ i18n.t('common.loading') }}</p> }
+        </main>
+      </div>
+    </div>
+    }
+  `,
+})
+export class App implements OnInit {
+  readonly i18n = inject(I18n);
+  readonly session = inject(Session);
+  readonly publicPage = isPublicPath();
+
+  ngOnInit(): void {
+    if (!this.publicPage) this.session.load();
+  }
+
+  initials(name: string): string {
+    return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'N';
+  }
+
+  /** servicedesk.kasha.localhost -> http://account.localhost/home */
+  accountUrl(page = '/home?stay=1'): string {
+    const parts = window.location.hostname.split('.');
+    return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
+  }
+
+  languageName(code: string): string {
+    return ({ en: 'English', rw: 'Kinyarwanda', fr: 'Français', sw: 'Kiswahili' } as Record<string, string>)[code] ?? code;
+  }
+
+  useLanguage(event: Event): void {
+    this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
+  }
+
+  appName(code: string): string {
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk' } as Record<string, string>)[code] ?? code.toUpperCase();
+  }
+
+  openApp(event: Event): void {
+    const url = (event.target as HTMLSelectElement).value;
+    if (url && !url.startsWith(window.location.origin)) window.location.href = url;
+  }
+}

@@ -37,7 +37,7 @@ def _clean(value: str | None) -> str | None:
 
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk")
 
 
 def applications(person: Person) -> list[dict]:

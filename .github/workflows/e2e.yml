@@ -28,11 +28,12 @@ jobs:
             echo "RABBITMQ_USER=nezal"; echo "RABBITMQ_PASSWORD=$(rnd)"
             echo "POS_SECRET_KEY=$(rnd)"; echo "POS_DB_PASSWORD=$(rnd)"
             echo "HR_SECRET_KEY=$(rnd)"; echo "HR_DB_PASSWORD=$(rnd)"
+            echo "DESK_SECRET_KEY=$(rnd)"; echo "DESK_DB_PASSWORD=$(rnd)"
           } > .env
           echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
 
       - name: Start the platform
-        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web mailpit
+        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web mailpit
 
       - name: Wait for the services through the gateway
         run: |
@@ -49,6 +50,7 @@ jobs:
           docker compose exec -T identity python -m app.cli seed-demo --password "$DEMO_PASSWORD" > /dev/null
           docker compose exec -T hr-api python -m app.cli seed-demo
           docker compose exec -T pos-api python -m app.cli seed-demo
+          docker compose exec -T desk-api python -m app.cli seed-demo
 
       - name: Back up every database and restore each one into a scratch database
         run: docker compose run --rm --no-deps --entrypoint sh backup -c "/deploy/backup.sh && /deploy/restore-test.sh"

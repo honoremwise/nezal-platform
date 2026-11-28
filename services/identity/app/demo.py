@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import catalog
-from .models import Membership, Organization, SalaryScale, ScaleLevel, Subscription, User, utcnow
+from .models import Application, Membership, Organization, SalaryScale, ScaleLevel, Subscription, User, utcnow
 from .security import hash_password
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
@@ -44,14 +44,14 @@ DEMO = [
     ("simba-market", "Simba Market", "supermarket", ("pos", "hr"),
      [("owner", "Theogene Bizimana"), ("shop-manager", "Christine Uwera"), ("cashier", "David Manzi"),
       ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")]),
-    ("sawa-city", "Sawa City", "supermarket", ("pos", "hr"),
+    ("sawa-city", "Sawa City", "supermarket", ("pos", "hr", "servicedesk"),
      [("owner", "Celestin Kayitare"), ("shop-manager", "Jeannette Uwamahoro"), ("cashier", "Fabrice Iradukunda"),
       ("hr-manager", "Esperance Mukandoli"), ("employee", "Gilbert Nsabimana"), ("sysadmin", "Yves Munyaneza")]),
     # Larger made-up organisations for Nezal HR (a digital services company and a mobile network operator).
     ("ikaze-digital", "Ikaze Digital Services", "other", ("hr",),
      [("owner", "Jean Claude Mugabo"), ("hr-manager", "Diane Uwase"), ("employee", "Josiane Mukamana"),
       ("sysadmin", "Eric Niyonsenga")]),
-    ("imena-telecom", "Imena Telecom", "other", ("hr",),
+    ("imena-telecom", "Imena Telecom", "other", ("hr", "servicedesk"),
      [("owner", "Alain Rwigema"), ("hr-manager", "Clementine Mukeshimana"), ("employee", "Aline Ingabire"),
       ("sysadmin", "Patrick Habimana")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
@@ -83,6 +83,9 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
     password = password or secrets.token_urlsafe(12)
     hashed = hash_password(password)
     catalog.ensure_catalog(db)
+    desk_app = db.get(Application, "servicedesk")
+    if desk_app is not None:
+        desk_app.available = True  # offered on the demo platform (super admins decide on a real one)
     rows = []
     admin = _user(db, SUPER_ADMIN[0], SUPER_ADMIN[1], hashed)
     admin.is_platform_admin = True

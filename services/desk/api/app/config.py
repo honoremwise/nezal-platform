@@ -1,0 +1,43 @@
+"""Settings, read from environment variables starting with DESK_."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="DESK_", extra="ignore")
+
+    # The connecting user owns the tables and runs migrations; the app then switches to the
+    # desk_app role, which row-level security applies to.
+    database_url: str = "postgresql+psycopg://desk:desk@desk-db:5432/desk"
+    # Signs the session cookie. Must be long and random in every real environment.
+    secret_key: str = ""
+    cookie_secure: bool = False
+
+    # Addresses are servicedesk.<business>.<base_domain>, e.g. servicedesk.kasha.nezal.com
+    base_domain: str = "localhost"
+    public_scheme: str = "http"
+
+    # Nezal sign-in. Browsers go to the public address; this service talks to the internal one.
+    identity_public_url: str = "http://account.localhost"
+    identity_internal_url: str = "http://identity:8000"
+    client_id: str = "servicedesk-web"
+    application_code: str = "servicedesk"
+
+    # Email: "smtp" sends real mail (Mailpit locally); "memory" keeps it in a list (tests); "off" sends nothing.
+    mail_backend: str = "smtp"
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False
+    mail_from: str = "Nezal Service Desk <no-reply@nezal.localhost>"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    settings = Settings()
+    if len(settings.secret_key) < 32:
+        raise RuntimeError("DESK_SECRET_KEY must be at least 32 random characters (see .env.example).")
+    return settings

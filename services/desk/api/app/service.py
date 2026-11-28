@@ -1,0 +1,435 @@
+"""The rules of a ticket: its number, its deadlines, the form of its request type, approvals, replies and status.
+
+Deadlines (response targets): each desk sets, per priority, the minutes to the first answer and to resolution.
+The clock starts when the ticket is created, stops while the ticket waits for approval or for the requester
+("waiting"), and starts again when it moves on: the deadlines move by the time it was stopped.
+"""
+
+import re
+import secrets
+import uuid
+from datetime import date, datetime, timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import notify
+from .models import DEFAULT_TARGETS, FIELD_KINDS, PRIORITIES, Agent, Business, Desk, Message, RequestType, Ticket, utcnow
+
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHONE = re.compile(r"^\+?[0-9 ]{7,20}$")
+KEY = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+MAX_FIELDS = 30
+
+
+def problem(status: int, code: str, field: str | None = None) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, **({"field": field} if field else {})})
+
+
+def clean(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value or None
+
+
+# ---------- deadlines ----------
+
+def targets_of(desk: Desk) -> dict:
+    """Minutes to respond and to resolve, per priority (the desk's own, else the defaults)."""
+    own = desk.targets or {}
+    return {p: {k: int((own.get(p) or {}).get(k) or DEFAULT_TARGETS[p][k]) for k in ("respond", "resolve")} for p in PRIORITIES}
+
+
+def set_deadlines(ticket: Ticket, start: datetime) -> None:
+    t = targets_of(ticket.desk)[ticket.priority]
+    if ticket.first_response_at is None:
+        ticket.respond_by = start + timedelta(minutes=t["respond"])
+    ticket.resolve_by = start + timedelta(minutes=t["resolve"])
+
+
+def pause(ticket: Ticket) -> None:
+    if ticket.paused_at is None:
+        ticket.paused_at = utcnow()
+
+
+def resume(ticket: Ticket) -> None:
+    """The clock goes on: the deadlines move by the time it was stopped."""
+    if ticket.paused_at is None:
+        return
+    stopped = utcnow() - ticket.paused_at
+    if ticket.first_response_at is None:
+        ticket.respond_by += stopped
+    ticket.resolve_by += stopped
+    ticket.paused_at = None
+
+
+# ---------- request types and their forms ----------
+
+def check_fields(fields: list[dict]) -> list[dict]:
+    """A form as the company designed it: each field's key, label, kind, required, help and options."""
+    if len(fields) > MAX_FIELDS:
+        raise problem(422, "too_many_fields", "fields")
+    out, keys = [], set()
+    for i, f in enumerate(fields):
+        label = clean(str(f.get("label") or ""))
+        kind = f.get("kind")
+        key = clean(str(f.get("key") or "")) or re.sub(r"[^a-z0-9]+", "_", (label or "").lower()).strip("_")[:40]
+        if not key or not key[0].isalpha():
+            key = f"field_{i + 1}"
+        if not label or len(label) > 80:
+            raise problem(422, "invalid", f"fields.{i}.label")
+        if kind not in FIELD_KINDS:
+            raise problem(422, "invalid", f"fields.{i}.kind")
+        if not KEY.match(key) or key in keys:
+            raise problem(422, "duplicate_field", f"fields.{i}.key")
+        keys.add(key)
+        field = {"key": key, "label": label, "kind": kind, "required": bool(f.get("required")),
+                 "help": (clean(str(f.get("help") or "")) or "")[:200] or None}
+        if kind == "select":
+            options = [o for o in (clean(str(x)) for x in f.get("options") or []) if o]
+            if not options or len(options) > 40 or len(set(options)) != len(options):
+                raise problem(422, "invalid", f"fields.{i}.options")
+            field["options"] = [o[:80] for o in options]
+        if kind == "money":
+            field["currency"] = (clean(str(f.get("currency") or "")) or "RWF")[:3].upper()
+        out.append(field)
+    return out
+
+
+def check_approvers(approvers: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for i, a in enumerate(approvers[:5]):
+        email = (clean(str(a.get("email") or "")) or "").lower()
+        if not EMAIL.match(email) or email in seen:
+            raise problem(422, "invalid", f"approvers.{i}.email")
+        seen.add(email)
+        out.append({"email": email, "name": (clean(str(a.get("name") or "")) or email)[:120]})
+    return out
+
+
+def _value(field: dict, raw, where: str):
+    """The answer to one field, checked; None when left empty."""
+    kind = field["kind"]
+    if raw is None or raw == "" or raw == [] or (kind == "daterange" and isinstance(raw, dict) and not any(raw.values())):
+        return None
+    try:
+        if kind in ("text", "textarea"):
+            text = str(raw).strip()
+            if len(text) > (300 if kind == "text" else 4000):
+                raise ValueError
+            return text or None
+        if kind == "number":
+            n = float(raw)
+            if n != n or abs(n) > 1e12:
+                raise ValueError
+            return int(n) if n == int(n) else n
+        if kind == "money":
+            n = int(round(float(raw)))
+            if n < 0 or n > 10**13:
+                raise ValueError
+            return n
+        if kind == "date":
+            return date.fromisoformat(str(raw)).isoformat()
+        if kind == "daterange":
+            start, end = date.fromisoformat(str(raw["from"])), date.fromisoformat(str(raw["to"]))
+            if end < start:
+                raise ValueError
+            return {"from": start.isoformat(), "to": end.isoformat()}
+        if kind == "select":
+            if str(raw) not in field.get("options", []):
+                raise ValueError
+            return str(raw)
+        if kind == "checkbox":
+            if not isinstance(raw, bool):
+                raise ValueError
+            return raw
+        if kind == "email":
+            text = str(raw).strip().lower()
+            if not EMAIL.match(text):
+                raise ValueError
+            return text
+        if kind == "phone":
+            text = str(raw).strip()
+            if not PHONE.match(text):
+                raise ValueError
+            return text
+    except (ValueError, TypeError, KeyError):
+        raise problem(422, "invalid_answer", where) from None
+    raise problem(422, "invalid_answer", where)
+
+
+def check_answers(rtype: RequestType, raw: dict) -> list[dict]:
+    """The form filled in, checked against the request type's fields (required ones must be answered)."""
+    out = []
+    for f in rtype.fields or []:
+        where = f"answers.{f['key']}"
+        value = _value(f, raw.get(f["key"]), where)
+        if f.get("required") and (value is None or (f["kind"] == "checkbox" and value is not True)):
+            raise problem(422, "answer_required", where)
+        if value is not None:
+            out.append({"key": f["key"], "label": f["label"], "kind": f["kind"], "value": value,
+                        **({"currency": f.get("currency", "RWF")} if f["kind"] == "money" else {})})
+    return out
+
+
+def show_answer(a: dict) -> str:
+    v = a["value"]
+    if a["kind"] == "money":
+        return f"{v:,} {a.get('currency', 'RWF')}"
+    if a["kind"] == "daterange":
+        return f"{v['from']} to {v['to']}"
+    if a["kind"] == "checkbox":
+        return "Yes" if v else "No"
+    return str(v)
+
+
+def answers_text(answers: list[dict]) -> str:
+    return "\n".join(f"{a['label']}: {show_answer(a)}" for a in answers)
+
+
+# ---------- people ----------
+
+def agents_of(db: Session, desk_id: uuid.UUID, leads_only: bool = False) -> list[Agent]:
+    q = select(Agent).where(Agent.desk_id == desk_id)
+    if leads_only:
+        q = q.where(Agent.role == "lead")
+    return list(db.scalars(q.order_by(Agent.name)))
+
+
+def leads_or_agents(db: Session, desk_id: uuid.UUID) -> list[Agent]:
+    return agents_of(db, desk_id, leads_only=True) or agents_of(db, desk_id)
+
+
+def requester_link(t: Ticket, slug: str) -> str:
+    """Staff follow their request in the portal; customers through the secret link in their email."""
+    return notify.link(slug, f"/requests/{t.id}" if t.requester_user_id else f"/t/{t.token}")
+
+
+def agent_link(t: Ticket, slug: str) -> str:
+    return notify.link(slug, f"/tickets/{t.id}")
+
+
+def ref(t: Ticket) -> str:
+    return f"#{t.number}"
+
+
+def subject_line(t: Ticket, text: str | None = None) -> str:
+    return f"[{ref(t)}] {text or t.subject}"
+
+
+# ---------- creating a ticket ----------
+
+def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, requester_email: str, requester_name: str,
+               requester_user_id: uuid.UUID | None, source: str, priority: str | None = None,
+               category_id: uuid.UUID | None = None, rtype: RequestType | None = None, answers: list[dict] | None = None,
+               context: dict | None = None, by_agent: str | None = None, via: str = "web") -> Ticket:
+    business = db.scalar(select(Business).where(Business.id == desk.org_id).with_for_update())
+    business.ticket_seq += 1
+    now = utcnow()
+    t = Ticket(org_id=desk.org_id, desk=desk, desk_id=desk.id, number=business.ticket_seq, subject=subject[:200],
+               priority=priority or (rtype.priority if rtype else "normal"), source=source,
+               category_id=category_id or (rtype.category_id if rtype else None), type_id=rtype.id if rtype else None,
+               answers=answers or [], context=context or {}, requester_email=requester_email.lower()[:254],
+               requester_name=requester_name[:120], requester_user_id=requester_user_id,
+               token=secrets.token_urlsafe(32), created_at=now, updated_at=now)
+    set_deadlines(t, now)
+    if rtype is not None and rtype.approvers:
+        t.status = "approval"
+        t.approvals = [{**a, "decision": None, "at": None, "note": None} for a in rtype.approvers]
+        t.paused_at = now  # the clock starts once it is approved
+    else:
+        t.status = "new"
+    db.add(t)
+    text = "\n\n".join(x for x in (answers_text(t.answers), body or "") if x)
+    t.messages.append(Message(org_id=t.org_id, kind="reply", author_kind="requester", author_name=t.requester_name,
+                              author_email=t.requester_email, body=text or subject, via=via, created_at=now))
+    if by_agent:
+        event(t, f"Raised by {by_agent} for {t.requester_name}.")
+    db.flush()
+    _tell_new(db, business, t)
+    return t
+
+
+def event(t: Ticket, text: str, who: str = "Nezal") -> None:
+    t.messages.append(Message(org_id=t.org_id, kind="event", author_kind="system", author_name=who[:120], body=text))
+
+
+def _tell_new(db: Session, business: Business, t: Ticket) -> None:
+    detail = answers_text(t.answers)
+    notify.queue(db, t.org_id, t.requester_email, subject_line(t, f"We received your request: {t.subject}"),
+                 f"Hello {t.requester_name},\n\nWe received your request {ref(t)} ({t.desk.name}).\n"
+                 + (f"\n{detail}\n" if detail else "")
+                 + ("\nIt now waits for approval; we will tell you when it is decided.\n" if t.status == "approval" else "")
+                 + f"\nFollow it and answer us here: {requester_link(t, business.slug)}", "ticket_received", f"received:{t.id}")
+    if t.status == "approval":
+        ask_next_approver(db, business, t)
+    else:
+        tell_desk_new(db, business, t)
+
+
+def tell_desk_new(db: Session, business: Business, t: Ticket) -> None:
+    for a in agents_of(db, t.desk_id):
+        notify.queue(db, t.org_id, a.email, subject_line(t, f"New request: {t.subject}"),
+                     f"{t.requester_name} raised {ref(t)} on {t.desk.name} ({t.priority}).\n"
+                     f"First answer due {t.respond_by:%d %b %H:%M} UTC.\n{agent_link(t, business.slug)}",
+                     "ticket_new", f"new:{t.id}:{a.email}")
+
+
+# ---------- approvals ----------
+
+def waiting_approver(t: Ticket) -> dict | None:
+    if t.status != "approval":
+        return None
+    return next((a for a in t.approvals or [] if a["decision"] is None), None)
+
+
+def ask_next_approver(db: Session, business: Business, t: Ticket) -> None:
+    a = waiting_approver(t)
+    if a is None:
+        return
+    notify.queue(db, t.org_id, a["email"], subject_line(t, f"Please approve: {t.subject}"),
+                 f"{t.requester_name} asks for: {t.subject} ({t.type.name if t.type else t.desk.name}).\n\n"
+                 f"{answers_text(t.answers)}\n\nApprove or decline it here: {notify.link(business.slug, f'/approvals/{t.id}')}",
+                 "approval_asked", f"approve:{t.id}:{a['email']}")
+
+
+def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: str | None) -> None:
+    a = waiting_approver(t)
+    if a is None:
+        raise problem(409, "not_waiting_for_approval")
+    if a["email"] != email.lower():
+        raise problem(403, "not_your_approval")
+    if email.lower() == t.requester_email:
+        raise problem(403, "approve_other_person")  # nobody approves their own request
+    if not approve and not clean(note):
+        raise problem(422, "note_required", "note")
+    business = db.get(Business, t.org_id)
+    now = utcnow()
+    approvals = [dict(x) for x in t.approvals]
+    for x in approvals:
+        if x["email"] == a["email"] and x["decision"] is None:
+            x.update(decision="approved" if approve else "declined", at=now.isoformat(), note=clean(note), name=name or x["name"])
+            break
+    t.approvals = approvals
+    if not approve:
+        t.status, t.closed_at, t.paused_at = "declined", now, None
+        event(t, f"Declined by {name}: {clean(note)}", name)
+        notify.queue(db, t.org_id, t.requester_email, subject_line(t, "Your request was declined"),
+                     f"Hello {t.requester_name},\n\n{name} declined your request {ref(t)}: {t.subject}.\n"
+                     f"Why: {clean(note)}\n\n{requester_link(t, business.slug)}", "approval_declined", f"declined:{t.id}")
+        return
+    event(t, f"Approved by {name}." + (f" {clean(note)}" if clean(note) else ""), name)
+    if waiting_approver(t) is not None:
+        ask_next_approver(db, business, t)
+        return
+    t.status = "new"  # everyone approved: the desk works on it, and the clock starts now
+    t.paused_at = None
+    set_deadlines(t, now)
+    notify.queue(db, t.org_id, t.requester_email, subject_line(t, "Your request was approved"),
+                 f"Hello {t.requester_name},\n\nYour request {ref(t)} ({t.subject}) was approved. {t.desk.name} now works on it.\n"
+                 f"\n{requester_link(t, business.slug)}", "approval_done", f"approved:{t.id}")
+    tell_desk_new(db, business, t)
+
+
+# ---------- replies and status ----------
+
+AGENT_STATUSES = ("new", "open", "waiting", "resolved", "closed")
+
+
+def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | None, body: str, internal: bool = False,
+          via: str = "web") -> Message:
+    if t.status in ("declined",):
+        raise problem(409, "ticket_declined")
+    if t.status == "approval" and author_kind == "agent" and not internal:
+        raise problem(409, "waiting_for_approval")
+    business = db.get(Business, t.org_id)
+    now = utcnow()
+    m = Message(org_id=t.org_id, kind="note" if internal else "reply", author_kind=author_kind, author_name=name[:120],
+                author_email=(email or "").lower() or None, body=body.strip(), via=via, created_at=now)
+    t.messages.append(m)
+    t.updated_at = now
+    if internal:
+        return m
+    if author_kind == "agent":
+        if t.first_response_at is None:
+            t.first_response_at = now
+            t.respond_breached = t.respond_breached or now > t.respond_by
+        if t.status == "new":
+            t.status = "open"
+        notify.queue(db, t.org_id, t.requester_email, subject_line(t), f"{name} wrote:\n\n{m.body}\n\n"
+                     f"Answer here (or reply to this email): {requester_link(t, business.slug)}", "reply_to_requester")
+    else:
+        if t.status in ("waiting", "resolved", "closed"):
+            if t.status in ("resolved", "closed"):
+                event(t, "Reopened by the requester's answer.")
+                t.resolved_at = t.closed_at = None
+            t.status = "open"
+            resume(t)
+        to = [t.assignee_email] if t.assignee_email else [a.email for a in agents_of(db, t.desk_id)]
+        for addr in to:
+            notify.queue(db, t.org_id, addr, subject_line(t), f"{t.requester_name} answered {ref(t)}:\n\n{m.body}\n\n"
+                         f"{agent_link(t, business.slug)}", "reply_to_agent")
+    return m
+
+
+def set_status(db: Session, t: Ticket, status: str, who: str) -> None:
+    if status not in AGENT_STATUSES:
+        raise problem(422, "invalid", "status")
+    if t.status in ("approval", "declined"):
+        raise problem(409, "waiting_for_approval" if t.status == "approval" else "ticket_declined")
+    if status == t.status:
+        return
+    business = db.get(Business, t.org_id)
+    now = utcnow()
+    before = t.status
+    if status == "waiting":
+        pause(t)
+    elif before == "waiting":
+        resume(t)
+    if status == "resolved":
+        t.resolved_at = now
+        t.resolve_breached = t.resolve_breached or now > t.resolve_by
+        notify.queue(db, t.org_id, t.requester_email, subject_line(t, f"Resolved: {t.subject}"),
+                     f"Hello {t.requester_name},\n\nWe think your request {ref(t)} is solved.\n"
+                     f"How did we do? Rate us, or answer if it is not solved: {requester_link(t, business.slug)}",
+                     "ticket_resolved", f"resolved:{t.id}:{int(now.timestamp())}")
+    elif status == "closed":
+        t.closed_at = now
+        if t.resolved_at is None:
+            t.resolved_at = now
+    else:
+        t.resolved_at = t.closed_at = None
+    t.status = status
+    event(t, f"Status: {before} → {status}.", who)
+
+
+def set_priority(t: Ticket, priority: str, who: str) -> None:
+    if priority not in PRIORITIES:
+        raise problem(422, "invalid", "priority")
+    if priority == t.priority:
+        return
+    event(t, f"Priority: {t.priority} → {priority}.", who)
+    # The deadlines move by the difference between the two priorities' targets (time already stopped is kept).
+    targets = targets_of(t.desk)
+    old, new = targets[t.priority], targets[priority]
+    if t.first_response_at is None:
+        t.respond_by += timedelta(minutes=new["respond"] - old["respond"])
+    t.resolve_by += timedelta(minutes=new["resolve"] - old["resolve"])
+    t.priority = priority
+
+
+def assign(db: Session, t: Ticket, agent: Agent | None, who: str) -> None:
+    if agent is None:
+        if t.assignee_email:
+            event(t, f"Unassigned from {t.assignee_name}.", who)
+        t.assignee_email = t.assignee_name = None
+        return
+    if t.assignee_email == agent.email:
+        return
+    t.assignee_email, t.assignee_name = agent.email, agent.name
+    event(t, f"Assigned to {agent.name}.", who)
+    business = db.get(Business, t.org_id)
+    notify.queue(db, t.org_id, agent.email, subject_line(t, f"Assigned to you: {t.subject}"),
+                 f"{who} gave you {ref(t)} ({t.priority}).\nFirst answer due {t.respond_by:%d %b %H:%M} UTC, "
+                 f"resolution by {t.resolve_by:%d %b %H:%M} UTC.\n{agent_link(t, business.slug)}",
+                 "ticket_assigned", f"assigned:{t.id}:{agent.email}:{int(utcnow().timestamp())}")

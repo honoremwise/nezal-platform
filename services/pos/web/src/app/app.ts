@@ -109,6 +109,7 @@ import { Session } from './core/session';
         <header class="top">
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
           @if (session.me()?.applications; as apps) {
+            @if (helpUrl(apps); as help) { <a class="chip" [href]="help">{{ i18n.t('nav.get_help') }}</a> }
             @if (apps.length > 1) {
               <label class="switch">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -163,8 +164,16 @@ export class App implements OnInit {
     this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
   }
 
+  /** The business's service desk, with a new request saying it comes from this page of POS. */
+  helpUrl(apps: { code: string; url: string }[]): string | null {
+    const desk = apps.find((a) => a.code === 'servicedesk');
+    if (!desk) return null;
+    const page = window.location.pathname.slice(0, 200);
+    return `${desk.url.replace(/\/$/, '')}/new?app=pos&page=${encodeURIComponent(page)}`;
+  }
+
   appName(code: string): string {
-    return ({ pos: 'Nezal POS', hr: 'Nezal HR' } as Record<string, string>)[code] ?? code.toUpperCase();
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk' } as Record<string, string>)[code] ?? code.toUpperCase();
   }
 
   /** Another Nezal application of this business: the Nezal sign-in is shared, so no new password. */

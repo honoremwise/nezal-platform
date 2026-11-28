@@ -1,0 +1,262 @@
+import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Api, Desk, PRIORITIES, Ticket, problemCode, showAnswer, showWhen } from '../core/api';
+import { I18n } from '../core/i18n';
+import { deadline } from '../core/ui';
+
+/** One ticket. Agents answer, write internal notes and change it; the requester answers and rates it;
+ *  the approver waited for approves or declines it. */
+@Component({
+  selector: 'desk-ticket',
+  imports: [FormsModule, RouterLink],
+  template: `
+    @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+    @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
+    @if (t(); as t) {
+      <div class="page-head">
+        <div>
+          <p class="muted small"><a [routerLink]="t.is_agent ? '/tickets' : t.can_decide ? '/approvals' : '/requests'">← {{ i18n.t(t.is_agent ? 'nav.tickets' : t.can_decide ? 'nav.approvals' : 'nav.requests') }}</a></p>
+          <h1>#{{ t.number }} {{ t.subject }}</h1>
+          <p class="muted">{{ t.desk }}@if (t.type) { · {{ t.type }} } · {{ i18n.t('ticket.from', { name: t.requester_name }) }} · {{ when(t.created_at) }}
+            @if (t.context['app']) { · {{ i18n.t('ticket.raised_in', { app: t.context['app'].toUpperCase(), page: t.context['page'] || '' }) }} }</p>
+        </div>
+        <div class="row">
+          <span class="status" [attr.data-status]="t.status">{{ i18n.t('status.' + t.status) }}</span>
+          <span class="prio" [attr.data-priority]="t.priority">{{ i18n.t('priority.' + t.priority) }}</span>
+        </div>
+      </div>
+
+      <div class="ticket-layout">
+        <div class="col">
+          @if (t.answers.length) {
+            <section class="panel">
+              <h2>{{ i18n.t('ticket.form') }}</h2>
+              <dl class="answers">
+                @for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt><dd>{{ show(a) }}</dd> }
+              </dl>
+            </section>
+          }
+
+          @if (t.approvals.length) {
+            <section class="panel">
+              <h2>{{ i18n.t('ticket.approvals') }}</h2>
+              <ol class="steps">
+                @for (a of t.approvals; track a.email) {
+                  <li [attr.data-decision]="a.decision || (t.waiting_for?.email === a.email ? 'waiting' : 'later')">
+                    <strong>{{ a.name }}</strong>
+                    <span class="muted small">
+                      @if (a.decision === 'approved') { {{ i18n.t('ticket.approved_on', { date: when(a.at!) }) }} }
+                      @else if (a.decision === 'declined') { {{ i18n.t('ticket.declined_on', { date: when(a.at!) }) }} }
+                      @else if (t.waiting_for?.email === a.email) { {{ i18n.t('ticket.waiting_for') }} }
+                      @else { {{ i18n.t('ticket.after') }} }
+                    </span>
+                    @if (a.note) { <em>“{{ a.note }}”</em> }
+                  </li>
+                }
+              </ol>
+              @if (t.can_decide) {
+                <label class="field">{{ i18n.t('ticket.decision_note') }}<textarea rows="2" [(ngModel)]="decisionNote" maxlength="500"></textarea></label>
+                <div class="actions">
+                  <button type="button" class="btn ok" (click)="decide(true)">{{ i18n.t('ticket.approve') }}</button>
+                  <button type="button" class="btn ghost danger" [disabled]="!decisionNote.trim()" (click)="decide(false)">{{ i18n.t('ticket.decline') }}</button>
+                </div>
+                <p class="muted small">{{ i18n.t('ticket.decline_hint') }}</p>
+              }
+            </section>
+          }
+
+          <section class="panel">
+            <h2>{{ i18n.t('ticket.conversation') }}</h2>
+            <ul class="thread">
+              @for (m of t.messages; track $index) {
+                <li [attr.data-kind]="m.kind" [attr.data-author]="m.author_kind">
+                  @if (m.kind === 'event') { <span class="muted small">{{ m.body }} · {{ m.author_name }} · {{ when(m.created_at) }}</span> }
+                  @else {
+                    <header><strong>{{ m.author_name }}</strong>
+                      @if (m.kind === 'note') { <span class="tag">{{ i18n.t('ticket.internal') }}</span> }
+                      @if (m.via === 'email') { <span class="tag plain">{{ i18n.t('ticket.by_email') }}</span> }
+                      <small class="muted">{{ when(m.created_at) }}</small></header>
+                    <p>{{ m.body }}</p>
+                  }
+                </li>
+              }
+            </ul>
+            @if (canWrite(t)) {
+              <textarea rows="4" [(ngModel)]="reply" maxlength="10000" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
+                [attr.aria-label]="i18n.t('ticket.reply')"></textarea>
+              <div class="row">
+                @if (t.is_agent && !t.is_requester) {
+                  <label class="inline"><input type="checkbox" [(ngModel)]="internal"> {{ i18n.t('ticket.internal_note') }}</label>
+                }
+                <span class="grow"></span>
+                <button type="button" class="btn" [disabled]="!reply.trim()" (click)="send()">{{ i18n.t(internal ? 'ticket.add_note' : 'ticket.send') }}</button>
+              </div>
+              @if (t.is_agent && t.status === 'approval' && !internal) { <p class="muted small">{{ i18n.t('ticket.approval_first') }}</p> }
+            }
+          </section>
+
+          @if (t.is_requester && (t.status === 'resolved' || t.status === 'closed')) {
+            <section class="panel">
+              <h2>{{ i18n.t('ticket.rate_title') }}</h2>
+              @if (t.rating) { <p>{{ stars(t.rating) }} @if (t.rating_comment) { <em>“{{ t.rating_comment }}”</em> }</p> }
+              @else {
+                <div class="stars" role="radiogroup" [attr.aria-label]="i18n.t('ticket.rate_title')">
+                  @for (n of [1, 2, 3, 4, 5]; track n) {
+                    <button type="button" [attr.aria-pressed]="rating === n" (click)="rating = n" [attr.aria-label]="n + '/5'">{{ n <= rating ? '★' : '☆' }}</button>
+                  }
+                </div>
+                <input [(ngModel)]="ratingComment" maxlength="500" [placeholder]="i18n.t('ticket.rate_comment')">
+                <div><button type="button" class="btn" [disabled]="!rating" (click)="rate()">{{ i18n.t('ticket.rate_send') }}</button></div>
+              }
+            </section>
+          }
+        </div>
+
+        <aside class="col side">
+          <section class="panel">
+            <h2>{{ i18n.t('ticket.deadlines') }}</h2>
+            @if (dl(t); as x) { <p><span class="clock" [attr.data-tone]="x.tone">{{ x.text }}</span></p> }
+            <dl class="facts-list">
+              <dt>{{ i18n.t('ticket.first_answer_by') }}</dt><dd>{{ when(t.clock.respond.due) }}@if (t.clock.respond.done) { · ✓ {{ when(t.clock.respond.done) }} }@if (t.clock.respond.breached) { <span class="tag">{{ i18n.t('ticket.missed') }}</span> }</dd>
+              <dt>{{ i18n.t('ticket.resolve_by') }}</dt><dd>{{ when(t.clock.resolve.due) }}@if (t.clock.resolve.done) { · ✓ {{ when(t.clock.resolve.done) }} }@if (t.clock.resolve.breached) { <span class="tag">{{ i18n.t('ticket.missed') }}</span> }</dd>
+            </dl>
+            @if (t.clock.stopped) { <p class="muted small">{{ i18n.t('ticket.clock_stopped') }}</p> }
+          </section>
+
+          @if (t.is_agent) {
+            <section class="panel">
+              <h2>{{ i18n.t('ticket.work') }}</h2>
+              @if (t.status !== 'approval' && t.status !== 'declined') {
+                <label class="field">{{ i18n.t('tickets.status') }}
+                  <select [ngModel]="t.status" (ngModelChange)="change({ status: $event })">
+                    @for (s of statuses; track s) { <option [value]="s">{{ i18n.t('status.' + s) }}</option> }
+                  </select></label>
+              }
+              <label class="field">{{ i18n.t('tickets.priority') }}
+                <select [ngModel]="t.priority" (ngModelChange)="change({ priority: $event })">
+                  @for (p of priorities; track p) { <option [value]="p">{{ i18n.t('priority.' + p) }}</option> }
+                </select></label>
+              <label class="field">{{ i18n.t('tickets.assignee') }}
+                <select [ngModel]="t.assignee_email || ''" (ngModelChange)="change({ assignee_email: $event })">
+                  <option value="">{{ i18n.t('tickets.nobody') }}</option>
+                  @for (a of t.agents ?? []; track a.email) { <option [value]="a.email">{{ a.name }}</option> }
+                </select></label>
+              @if (!t.assignee_email) { <button type="button" class="btn ghost small" (click)="take()">{{ i18n.t('ticket.take') }}</button> }
+              <label class="field">{{ i18n.t('ticket.category') }}
+                <select [ngModel]="t.category_id || ''" (ngModelChange)="$event && change({ category_id: $event })">
+                  <option value="">–</option>
+                  @for (c of t.categories ?? []; track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+                </select></label>
+              <label class="field">{{ i18n.t('ticket.move') }}
+                <select [ngModel]="t.desk_id" (ngModelChange)="$event !== t.desk_id && change({ desk_id: $event })">
+                  @for (d of desks(); track d.id) { <option [value]="d.id">{{ d.name }}</option> }
+                </select></label>
+            </section>
+            <section class="panel">
+              <h2>{{ i18n.t('ticket.requester') }}</h2>
+              <p><strong>{{ t.requester_name }}</strong><br><a [href]="'mailto:' + t.requester_email">{{ t.requester_email }}</a></p>
+              <p class="muted small">{{ i18n.t('source.' + t.source) }}</p>
+            </section>
+          }
+        </aside>
+      </div>
+    }
+  `,
+})
+export class TicketPage implements OnChanges {
+  @Input() id = '';
+  readonly i18n = inject(I18n);
+  private api = inject(Api);
+  readonly t = signal<Ticket | null>(null);
+  readonly desks = signal<Desk[]>([]);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly statuses = ['new', 'open', 'waiting', 'resolved', 'closed'];
+  readonly priorities = PRIORITIES;
+  reply = '';
+  internal = false;
+  decisionNote = '';
+  rating = 0;
+  ratingComment = '';
+
+  ngOnChanges(): void {
+    this.api.ticket(this.id).subscribe({
+      next: (t) => {
+        this.use(t);
+        if (t.is_agent) this.api.desks().subscribe((d) => this.desks.set(d.filter((x) => x.is_active || x.id === t.desk_id)));
+      },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  use(t: Ticket): void {
+    this.t.set(t);
+    this.error.set('');
+  }
+
+  canWrite(t: Ticket): boolean {
+    return t.status !== 'declined' && (t.is_agent || t.is_requester);
+  }
+
+  send(): void {
+    const t = this.t();
+    if (!t) return;
+    this.api.write(t.id, this.reply.trim(), this.internal).subscribe({
+      next: (x) => { this.use(x); this.reply = ''; this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  change(c: { status?: string; priority?: string; assignee_email?: string; category_id?: string; desk_id?: string }): void {
+    const t = this.t();
+    if (!t) return;
+    this.api.change(t.id, c).subscribe({ next: (x) => { this.use(x); this.say('ticket.saved'); }, error: (e) => this.fail(e) });
+  }
+
+  take(): void {
+    const t = this.t();
+    if (t) this.api.take(t.id).subscribe({ next: (x) => this.use(x), error: (e) => this.fail(e) });
+  }
+
+  decide(approve: boolean): void {
+    const t = this.t();
+    if (!t) return;
+    this.api.decide(t.id, approve, this.decisionNote.trim() || null).subscribe({
+      next: (x) => { this.use(x); this.decisionNote = ''; this.say(approve ? 'ticket.approved' : 'ticket.declined'); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  rate(): void {
+    const t = this.t();
+    if (!t) return;
+    this.api.rate(t.id, this.rating, this.ratingComment.trim() || null).subscribe({
+      next: (x) => { this.use(x); this.say('ticket.thanks'); }, error: (e) => this.fail(e) });
+  }
+
+  dl(t: Ticket) {
+    return ['closed', 'declined', 'approval'].includes(t.status) ? null : deadline(t.clock, this.i18n);
+  }
+
+  show(a: Ticket['answers'][number]): string {
+    return showAnswer(a, this.i18n.t('common.yes'), this.i18n.t('common.no'));
+  }
+
+  stars(n: number): string {
+    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  }
+
+  when(iso: string): string {
+    return showWhen(iso, this.i18n.lang());
+  }
+
+  private say(key: string): void {
+    this.notice.set(this.i18n.t(key));
+    setTimeout(() => this.notice.set(''), 2500);
+  }
+
+  private fail(e: unknown): void {
+    this.error.set(this.i18n.t('error.' + problemCode(e).code));
+  }
+}

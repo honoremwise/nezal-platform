@@ -1,0 +1,123 @@
+import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Api, HelpCentre as Help, problemCode } from '../core/api';
+import { I18n } from '../core/i18n';
+
+/** The public help centre: articles for customers, and a form to write to the company. No sign-in. */
+@Component({
+  selector: 'desk-help',
+  imports: [FormsModule, RouterLink],
+  template: `
+    @if (closed()) { <section class="panel"><h1>{{ i18n.t('public.closed') }}</h1></section> }
+    @if (help(); as h) {
+      <section class="hero">
+        <h1>{{ i18n.t('public.title', { business: h.business }) }}</h1>
+        <input type="search" [(ngModel)]="q" (keyup.enter)="load()" [placeholder]="i18n.t('public.search')" [attr.aria-label]="i18n.t('public.search')">
+      </section>
+
+      @if (reading(); as a) {
+        <section class="panel">
+          <p class="small"><a routerLink="/help">← {{ i18n.t('public.all_articles') }}</a></p>
+          <h2>{{ a.title }}</h2>
+          <div class="article-body">{{ a.body }}</div>
+          @if (!voted()) {
+            <p class="muted small">{{ i18n.t('articles.was_it_helpful') }}
+              <button type="button" class="btn ghost small" (click)="vote(a.id, true)">👍</button>
+              <button type="button" class="btn ghost small" (click)="vote(a.id, false)">👎</button></p>
+          } @else { <p class="muted small">{{ i18n.t('public.thanks_vote') }}</p> }
+        </section>
+      } @else {
+        <section class="panel">
+          <h2>{{ i18n.t('public.articles') }}</h2>
+          <ul class="list">
+            @for (a of h.articles; track a.id) {
+              <li><a class="grow" [routerLink]="['/help', a.id]"><strong>{{ a.title }}</strong><br><small class="muted">{{ a.summary }}</small></a></li>
+            } @empty { <li class="muted">{{ i18n.t('public.no_articles') }}</li> }
+          </ul>
+        </section>
+      }
+
+      @if (h.desks.length) {
+        <section class="panel">
+          <h2>{{ i18n.t('public.write_to_us') }}</h2>
+          @if (sent(); as n) {
+            <div class="alert ok" role="status">{{ i18n.t('public.sent', { number: n }) }}</div>
+          } @else {
+            <div class="grid">
+              @if (h.desks.length > 1) {
+                <label>{{ i18n.t('public.about') }}<select [(ngModel)]="deskId">
+                  @for (d of h.desks; track d.id) { <option [value]="d.id">{{ d.name }}</option> }</select></label>
+              }
+              @if (categories().length) {
+                <label>{{ i18n.t('ticket.category') }}<select [(ngModel)]="categoryId"><option [ngValue]="null">–</option>
+                  @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
+              }
+              <label>{{ i18n.t('public.name') }}<input [(ngModel)]="name" maxlength="120" autocomplete="name"></label>
+              <label>{{ i18n.t('public.email') }}<input type="email" [(ngModel)]="email" maxlength="254" autocomplete="email"></label>
+              <label class="wide">{{ i18n.t('new.subject') }}<input [(ngModel)]="subject" maxlength="200"></label>
+              <label class="wide">{{ i18n.t('public.message') }}<textarea rows="5" [(ngModel)]="body" maxlength="10000"></textarea></label>
+              <label class="trap" aria-hidden="true">Website<input tabindex="-1" autocomplete="off" [(ngModel)]="website"></label>
+            </div>
+            @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+            <div><button type="button" class="btn" [disabled]="!ready()" (click)="send()">{{ i18n.t('new.send') }}</button></div>
+            <p class="muted small">{{ i18n.t('public.privacy') }}</p>
+          }
+        </section>
+      }
+    }
+  `,
+})
+export class HelpCentre implements OnChanges {
+  @Input() article = '';
+  readonly i18n = inject(I18n);
+  private api = inject(Api);
+  readonly help = signal<Help | null>(null);
+  readonly reading = signal<Help['articles'][number] | null>(null);
+  readonly closed = signal(false);
+  readonly voted = signal(false);
+  readonly sent = signal<number | null>(null);
+  readonly error = signal('');
+  q = '';
+  deskId = '';
+  categoryId: string | null = null;
+  name = '';
+  email = '';
+  subject = '';
+  body = '';
+  website = '';
+
+  ngOnChanges(): void {
+    if (!this.help()) this.load();
+    this.voted.set(false);
+    if (this.article) this.api.publicArticle(this.article).subscribe((a) => this.reading.set(a));
+    else this.reading.set(null);
+  }
+
+  load(): void {
+    this.api.help(this.q).subscribe({
+      next: (h) => { this.help.set(h); if (!this.deskId && h.desks.length) this.deskId = h.desks[0].id; },
+      error: () => this.closed.set(true),
+    });
+  }
+
+  categories() {
+    return this.help()?.desks.find((d) => d.id === this.deskId)?.categories ?? [];
+  }
+
+  ready(): boolean {
+    return !!(this.deskId && this.name.trim() && this.email.trim() && this.subject.trim() && this.body.trim());
+  }
+
+  vote(id: string, helpful: boolean): void {
+    this.api.publicVote(id, helpful).subscribe(() => this.voted.set(true));
+  }
+
+  send(): void {
+    this.api.contact({ desk_id: this.deskId, category_id: this.categoryId, name: this.name.trim(), email: this.email.trim(),
+                       subject: this.subject.trim(), body: this.body.trim(), website: this.website }).subscribe({
+      next: (r) => this.sent.set(r.number ?? 0),
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
+  }
+}

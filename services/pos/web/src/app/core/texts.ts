@@ -697,7 +697,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.used_as_ingredient": "This is used as an ingredient elsewhere.",
     "error.plu_taken": "Another product has this PLU.",
     "error.choose_products": "Choose products or a category.",
-    "nav.switch_app": "Switch application"
+    "nav.switch_app": "Switch application",
+    "nav.get_help": "Get help"
   },
   rw: {
     "role.app_manager": "Umuyobozi w'iduka",
@@ -1386,7 +1387,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.used_as_ingredient": "Iki gikoreshwa nk'ikigize ahandi.",
     "error.plu_taken": "Hari ikindi gicuruzwa gifite iyi PLU.",
     "error.choose_products": "Hitamo ibicuruzwa cyangwa icyiciro.",
-    "nav.switch_app": "Hindura porogaramu"
+    "nav.switch_app": "Hindura porogaramu",
+    "nav.get_help": "Saba ubufasha"
   },
   fr: {
     "role.app_manager": "Responsable de la boutique",
@@ -2075,7 +2077,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.used_as_ingredient": "Ceci sert d'ingrédient ailleurs.",
     "error.plu_taken": "Un autre produit a ce PLU.",
     "error.choose_products": "Choisissez des produits ou une catégorie.",
-    "nav.switch_app": "Changer d'application"
+    "nav.switch_app": "Changer d'application",
+    "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
     "role.app_manager": "Meneja wa duka",
@@ -2764,6 +2767,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.used_as_ingredient": "Hiki kinatumika kama kiungo mahali pengine.",
     "error.plu_taken": "Bidhaa nyingine ina PLU hii.",
     "error.choose_products": "Chagua bidhaa au kundi.",
-    "nav.switch_app": "Badilisha programu"
+    "nav.switch_app": "Badilisha programu",
+    "nav.get_help": "Pata msaada"
   },
 };

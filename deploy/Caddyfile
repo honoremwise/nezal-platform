@@ -33,6 +33,19 @@ http://pos.*.{$NEZAL_DOMAIN} {
 	}
 }
 
+# Nezal Service Desk: servicedesk.<business>.<domain>. Same layout as POS; /help and /t/... are public pages.
+http://servicedesk.*.{$NEZAL_DOMAIN} {
+	handle /api/* {
+		reverse_proxy desk-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy desk-api:8000
+	}
+	handle {
+		reverse_proxy desk-web:80
+	}
+}
+
 # Nezal HR: hr.<business>.<domain>, e.g. hr.kasha.localhost. Same layout as POS.
 http://hr.*.{$NEZAL_DOMAIN} {
 	handle /api/* {

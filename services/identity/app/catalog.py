@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 APPLICATIONS = [
     ("pos", "Nezal POS", True, "Sell at the counter, manage stock, lots and expiry, for pharmacies, supermarkets and restaurants."),
     ("hr", "Nezal HR", True, "Employees, attendance with fingerprint devices, leave and payroll."),
-    ("servicedesk", "Nezal Service Desk", False, "Requests and incidents from staff and customers, with deadlines."),
+    ("servicedesk", "Nezal Service Desk", True, "Requests from staff and customers: forms per request type, approvals, deadlines and a help centre."),
     ("assets", "Nezal Assets", False, "Track equipment, who holds it, and its maintenance."),
     ("procurement", "Nezal Procurement", False, "Purchase requests, approvals, suppliers and orders."),
     ("banking", "Nezal Banking", False, "Core banking and microfinance."),
@@ -23,12 +23,13 @@ APPLICATIONS = [
 
 # Applications every member of a business that has them may open, for their own information
 # (staff see only themselves there; managing them is still given person by person).
-SELF_SERVICE = {"hr"}
+SELF_SERVICE = {"hr", "servicedesk"}
 
 # client id, application, where it may send people back to ({org} is the business short name)
 CLIENTS = [
     ("pos-web", "pos", "{scheme}://pos.{org}.{domain}/auth/callback"),
     ("hr-web", "hr", "{scheme}://hr.{org}.{domain}/auth/callback"),
+    ("servicedesk-web", "servicedesk", "{scheme}://servicedesk.{org}.{domain}/auth/callback"),
 ]
 
 RESERVED_SLUGS = {
