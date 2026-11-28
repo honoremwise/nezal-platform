@@ -1,7 +1,8 @@
-import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Desk, PRIORITIES, Ticket, problemCode, showAnswer, showWhen } from '../core/api';
+import { Api, Desk, FileMeta, FileRef, PRIORITIES, Ticket, problemCode, showAnswer, showWhen } from '../core/api';
+import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
 import { deadline } from '../core/ui';
 
@@ -9,7 +10,7 @@ import { deadline } from '../core/ui';
  *  the approver waited for approves or declines it. */
 @Component({
   selector: 'desk-ticket',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Files, FileLinks],
   template: `
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
@@ -33,7 +34,8 @@ import { deadline } from '../core/ui';
             <section class="panel">
               <h2>{{ i18n.t('ticket.form') }}</h2>
               <dl class="answers">
-                @for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt><dd>{{ show(a) }}</dd> }
+                @for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt>
+                  <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" /> } @else { {{ show(a) }} }</dd> }
               </dl>
             </section>
           }
@@ -77,7 +79,8 @@ import { deadline } from '../core/ui';
                       @if (m.kind === 'note') { <span class="tag">{{ i18n.t('ticket.internal') }}</span> }
                       @if (m.via === 'email') { <span class="tag plain">{{ i18n.t('ticket.by_email') }}</span> }
                       <small class="muted">{{ when(m.created_at) }}</small></header>
-                    <p>{{ m.body }}</p>
+                    @if (m.body) { <p>{{ m.body }}</p> }
+                    <desk-file-links [files]="m.files ?? []" />
                   }
                 </li>
               }
@@ -85,12 +88,13 @@ import { deadline } from '../core/ui';
             @if (canWrite(t)) {
               <textarea rows="4" [(ngModel)]="reply" maxlength="10000" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
                 [attr.aria-label]="i18n.t('ticket.reply')"></textarea>
+              <desk-files [paste]="true" (changed)="attachments = $event" />
               <div class="row">
                 @if (t.is_agent && !t.is_requester) {
                   <label class="inline"><input type="checkbox" [(ngModel)]="internal"> {{ i18n.t('ticket.internal_note') }}</label>
                 }
                 <span class="grow"></span>
-                <button type="button" class="btn" [disabled]="!reply.trim()" (click)="send()">{{ i18n.t(internal ? 'ticket.add_note' : 'ticket.send') }}</button>
+                <button type="button" class="btn" [disabled]="!reply.trim() && !attachments.length" (click)="send()">{{ i18n.t(internal ? 'ticket.add_note' : 'ticket.send') }}</button>
               </div>
               @if (t.is_agent && t.status === 'approval' && !internal) { <p class="muted small">{{ i18n.t('ticket.approval_first') }}</p> }
             }
@@ -176,6 +180,8 @@ export class TicketPage implements OnChanges {
   readonly priorities = PRIORITIES;
   reply = '';
   internal = false;
+  attachments: FileRef[] = [];
+  @ViewChild(Files) private box?: Files;
   decisionNote = '';
   rating = 0;
   ratingComment = '';
@@ -202,8 +208,10 @@ export class TicketPage implements OnChanges {
   send(): void {
     const t = this.t();
     if (!t) return;
-    this.api.write(t.id, this.reply.trim(), this.internal).subscribe({
-      next: (x) => { this.use(x); this.reply = ''; this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
+    if (this.box?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
+    this.api.write(t.id, this.reply.trim(), this.internal, this.attachments).subscribe({
+      next: (x) => { this.use(x); this.reply = ''; this.attachments = []; this.box?.reset();
+                     this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
       error: (e) => this.fail(e),
     });
   }
@@ -241,6 +249,10 @@ export class TicketPage implements OnChanges {
 
   show(a: Ticket['answers'][number]): string {
     return showAnswer(a, this.i18n.t('common.yes'), this.i18n.t('common.no'));
+  }
+
+  filesOf(value: unknown): FileMeta[] {
+    return Array.isArray(value) ? (value as FileMeta[]) : [];
   }
 
   stars(n: number): string {

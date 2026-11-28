@@ -13,7 +13,7 @@ from sqlalchemy import select, text
 from . import service
 from .db import owner_engine, tenant_session
 from .models import Agent, Article, Business, Desk, RequestType, Ticket, utcnow
-from .setup import starter_desks
+from .setup import add_missing_types, starter_desks
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
 EMAIL_DOMAIN = "demo.rw"
@@ -93,6 +93,7 @@ def seed() -> list[tuple[str, int]]:
                 db.add(business)
                 db.flush()
                 starter_desks(db, oid)
+            add_missing_types(db, oid)
             if db.scalar(select(Ticket.id).limit(1)) is not None:
                 results.append((name, 0))
                 db.commit()

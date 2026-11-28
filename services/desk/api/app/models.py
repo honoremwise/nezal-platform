@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     Text,
@@ -41,12 +42,12 @@ NAMING = {
     "pk": "pk_%(table_name)s",
 }
 
-TENANT_TABLES = ("desks", "categories", "agents", "request_types", "tickets", "messages", "articles", "email_log")
+TENANT_TABLES = ("desks", "categories", "agents", "request_types", "tickets", "messages", "articles", "email_log", "attachments")
 DESK_KINDS = ("staff", "customers")
 # approval: waiting for the request type's approvers before the desk works on it; declined: an approver said no.
 STATUSES = ("approval", "new", "open", "waiting", "resolved", "closed", "declined")
 OPEN_STATUSES = ("approval", "new", "open", "waiting")
-FIELD_KINDS = ("text", "textarea", "number", "money", "date", "daterange", "select", "checkbox", "email", "phone")
+FIELD_KINDS = ("text", "textarea", "number", "money", "date", "daterange", "select", "checkbox", "email", "phone", "file")
 PRIORITIES = ("low", "normal", "high", "urgent")
 SOURCES = ("portal", "web", "email", "agent", "hr", "pos")
 AUDIENCES = ("staff", "customers", "all")
@@ -292,3 +293,25 @@ class EmailLog(Base):
     to: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Attachment(Base):
+    """A file added to a request: a screenshot, a price quotation, a receipt. Uploaded first (with a claim, a secret
+    only the uploader's browser holds), then joined to the ticket, or to one of its messages, when that is sent.
+    Files never joined are removed by the worker after a day."""
+
+    __tablename__ = "attachments"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
+    field_key: Mapped[str | None] = mapped_column(String(40))  # the form field it answers, if any
+    claim: Mapped[str] = mapped_column(String(43))
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    uploaded_by: Mapped[str] = mapped_column(String(254))  # an email, or "public" from the help centre
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+

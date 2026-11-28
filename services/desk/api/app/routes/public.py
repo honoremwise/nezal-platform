@@ -120,6 +120,7 @@ class ContactIn(BaseModel):
     subject: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=10_000)
     website: str = ""  # left empty by people; filled in by robots that fill every field
+    attachments: list[dict] = Field(default_factory=list, max_length=10)  # uploaded first: [{"id", "claim"}]
 
 
 @router.post("/public/tickets", status_code=201)
@@ -141,8 +142,11 @@ def contact(data: ContactIn, db: Session = Depends(public_db)):
     category = data.category_id if data.category_id and any(c.id == data.category_id for c in desk.categories) else None
     if not clean(data.subject) or not clean(data.body) or not clean(data.name):
         raise problem(422, "invalid", "body")
+    from ..files import claimable
+    uploads = claimable(db, data.attachments, "public") if data.attachments else {}
     t = service.new_ticket(db, desk, subject=clean(data.subject), body=clean(data.body), requester_email=email,
-                           requester_name=clean(data.name), requester_user_id=None, source="web", category_id=category)
+                           requester_name=clean(data.name), requester_user_id=None, source="web", category_id=category,
+                           files=uploads)
     db.commit()
     return {"ok": True, "number": t.number, "business": b.name}
 
@@ -157,11 +161,16 @@ def _by_token(db: Session, token: str) -> Ticket:
 
 
 def token_out(t: Ticket) -> dict:
+    from sqlalchemy.orm import object_session
+
+    from ..files import of_ticket
+    from .tickets import with_files
     return {"number": t.number, "subject": t.subject, "status": t.status, "desk": t.desk.name,
             "requester_name": t.requester_name, "created_at": t.created_at.isoformat(), "rating": t.rating,
             "answers": t.answers or [], "clock": clock(t),
-            "messages": [{"kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name, "body": m.body,
-                          "created_at": m.created_at.isoformat()} for m in t.messages if m.kind != "note"]}
+            "messages": with_files([{"id": str(m.id), "kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name,
+                                     "body": m.body, "created_at": m.created_at.isoformat()}
+                                    for m in t.messages if m.kind != "note"], of_ticket(object_session(t), t.id))}
 
 
 @router.get("/public/t/{token}")
@@ -170,15 +179,19 @@ def by_token(token: str, db: Session = Depends(public_db)):
 
 
 class AnswerIn(BaseModel):
-    body: str = Field(min_length=1, max_length=10_000)
+    body: str = Field(default="", max_length=10_000)
+    attachments: list[dict] = Field(default_factory=list, max_length=10)
 
 
 @router.post("/public/t/{token}/messages", status_code=201)
 def answer_by_token(token: str, data: AnswerIn, db: Session = Depends(public_db)):
     t = _by_token(db, token)
-    if not clean(data.body):
+    from ..files import claimable
+    uploads = claimable(db, data.attachments, "public") if data.attachments else {}
+    if not clean(data.body) and not uploads:
         raise problem(422, "body_required", "body")
-    service.reply(db, t, author_kind="requester", name=t.requester_name, email=t.requester_email, body=data.body)
+    service.reply(db, t, author_kind="requester", name=t.requester_name, email=t.requester_email, body=data.body,
+                  files=uploads)
     db.commit()
     return token_out(t)
 

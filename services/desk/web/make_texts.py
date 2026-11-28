@@ -288,6 +288,17 @@ T = {
     "kind.checkbox": ["Tick box (yes/no)", "Agasanduku (yego/oya)", "Case à cocher (oui/non)", "Kisanduku (ndiyo/hapana)"],
     "kind.email": ["Email address", "Aderesi ya imeli", "Adresse e-mail", "Barua pepe"],
     "kind.phone": ["Phone number", "Nimero ya telefoni", "Numéro de téléphone", "Namba ya simu"],
+    # files
+    "files.attach": ["Attach files", "Ongeraho amadosiye", "Joindre des fichiers", "Ambatisha faili"],
+    "files.hint": ["Pictures, PDF, Word, Excel or text, up to 10 MB each. You can also drop them here.", "Amafoto, PDF, Word, Excel cyangwa inyandiko, kugeza kuri MB 10 buri imwe. Ushobora no kuyashyira hano.", "Images, PDF, Word, Excel ou texte, jusqu'à 10 Mo chacun. Vous pouvez aussi les déposer ici.", "Picha, PDF, Word, Excel au maandishi, hadi MB 10 kila moja. Unaweza pia kuziweka hapa."],
+    "files.hint_paste": ["Pictures, PDF, Word, Excel or text, up to 10 MB each. Drop them here, or paste a screenshot (Ctrl+V).", "Amafoto, PDF, Word, Excel cyangwa inyandiko, kugeza kuri MB 10. Bishyire hano, cyangwa ushyiremo ifoto ya ecran (Ctrl+V).", "Images, PDF, Word, Excel ou texte, jusqu'à 10 Mo. Déposez-les ici ou collez une capture d'écran (Ctrl+V).", "Picha, PDF, Word, Excel au maandishi, hadi MB 10. Ziweke hapa, au bandika picha ya skrini (Ctrl+V)."],
+    "files.wait": ["Wait until the files have finished uploading.", "Tegereza amadosiye arangize kujya ku rubuga.", "Attendez la fin de l'envoi des fichiers.", "Subiri faili zimalize kupakiwa."],
+    "kind.file": ["Files (pictures, PDF…)", "Amadosiye (amafoto, PDF…)", "Fichiers (images, PDF…)", "Faili (picha, PDF…)"],
+    "error.file_too_big": ["This file is bigger than 10 MB.", "Iyi dosiye irenze MB 10.", "Ce fichier dépasse 10 Mo.", "Faili hii ni kubwa kuliko MB 10."],
+    "error.file_type": ["This kind of file is not accepted (pictures, PDF, Word, Excel, PowerPoint, text).", "Ubu bwoko bwa dosiye ntibwemewe (amafoto, PDF, Word, Excel, PowerPoint, inyandiko).", "Ce type de fichier n'est pas accepté (images, PDF, Word, Excel, PowerPoint, texte).", "Aina hii ya faili haikubaliwi (picha, PDF, Word, Excel, PowerPoint, maandishi)."],
+    "error.file_empty": ["This file is empty.", "Iyi dosiye irimo ubusa.", "Ce fichier est vide.", "Faili hii ni tupu."],
+    "error.file_unknown": ["A file was not found: attach it again.", "Hari dosiye itabonetse: ongera uyishyireho.", "Un fichier est introuvable : joignez-le à nouveau.", "Faili moja haikupatikana: iambatishe tena."],
+    "error.too_many_files": ["Too many files at once.", "Amadosiye ni menshi icyarimwe.", "Trop de fichiers à la fois.", "Faili nyingi mno kwa wakati mmoja."],
     # public pages
     "public.help_centre": ["Help centre", "Ahabona ubufasha", "Centre d'aide", "Kituo cha msaada"],
     "public.by_nezal": ["Help centre by Nezal", "Ahabona ubufasha bya Nezal", "Centre d'aide par Nezal", "Kituo cha msaada cha Nezal"],

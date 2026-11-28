@@ -1,7 +1,8 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, ViewChildren, QueryList, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Desk, Field, PRIORITIES, Priority, RequestType, problemCode } from '../core/api';
+import { Api, Desk, Field, FileRef, PRIORITIES, Priority, RequestType, problemCode } from '../core/api';
+import { Files } from '../core/files';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -10,7 +11,7 @@ type DeskWithTypes = Desk & { types: RequestType[] };
 /** Ask for something: pick a desk, then what you need; the request type decides the form shown. */
 @Component({
   selector: 'desk-new-request',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Files],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('new.title') }}</h1><p class="muted">{{ i18n.t('new.lead') }}</p></div>
@@ -88,6 +89,11 @@ type DeskWithTypes = Desk & { types: RequestType[] };
                   <label>{{ i18n.t('new.to') }}<input type="date" [(ngModel)]="ranges[f.key].to" [min]="ranges[f.key].from"></label>
                   @if (f.help) { <small class="muted">{{ f.help }}</small> }</fieldset>
               }
+              @case ('file') {
+                <div class="wide field-file" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * }</span>
+                  @if (f.help) { <small class="muted">{{ f.help }}</small> }
+                  <desk-files (changed)="fileAnswers[f.key] = $event" /></div>
+              }
               @case ('money') {
                 <label [class.bad]="bad === f.key">{{ f.label }} ({{ f.currency || 'RWF' }})@if (f.required) { * }
                   <input type="number" min="0" step="1" [(ngModel)]="values[f.key]">@if (f.help) { <small class="muted">{{ f.help }}</small> }</label>
@@ -101,6 +107,7 @@ type DeskWithTypes = Desk & { types: RequestType[] };
           }
           <label class="wide">{{ i18n.t(type()?.fields?.length ? 'new.details_optional' : 'new.details') }}@if (other()) { * }
             <textarea rows="5" [(ngModel)]="body" maxlength="10000"></textarea></label>
+          <div class="wide"><desk-files [paste]="true" (changed)="attachments = $event" /></div>
         </div>
         <div class="actions">
           <button type="button" class="btn" [disabled]="saving()" (click)="send()">{{ i18n.t('new.send') }}</button>
@@ -127,6 +134,9 @@ export class NewRequest implements OnInit {
   context: Record<string, string> = {};
   values: Record<string, unknown> = {};
   ranges: Record<string, { from: string; to: string }> = {};
+  fileAnswers: Record<string, FileRef[]> = {};
+  attachments: FileRef[] = [];
+  @ViewChildren(Files) private boxes!: QueryList<Files>;
   subject = '';
   body = '';
   forEmail = '';
@@ -158,6 +168,7 @@ export class NewRequest implements OnInit {
     this.other.set(t === null);
     this.values = {};
     this.ranges = {};
+    this.fileAnswers = {};
     this.bad = '';
     for (const f of t?.fields ?? []) {
       if (f.kind === 'daterange') this.ranges[f.key] = { from: '', to: '' };
@@ -178,11 +189,13 @@ export class NewRequest implements OnInit {
     if (!d) return;
     const answers: Record<string, unknown> = { ...this.values };
     for (const [key, r] of Object.entries(this.ranges)) answers[key] = r.from || r.to ? { from: r.from, to: r.to } : null;
+    for (const [key, refs] of Object.entries(this.fileAnswers)) answers[key] = refs;
+    if (this.boxes?.some((b) => b.busy())) { this.error.set(this.i18n.t('files.wait')); return; }
     this.saving.set(true);
     this.api.raise({
       desk_id: d.id, type_id: this.type()?.id ?? null, subject: this.subject.trim() || null, body: this.body.trim() || null, answers,
       priority: this.priority || null, requester_email: this.forEmail.trim() || null, requester_name: this.forName.trim() || null,
-      context: this.context,
+      context: this.context, attachments: this.attachments,
     }).subscribe({
       next: (t) => this.router.navigate([t.is_agent ? '/tickets' : '/requests', t.id]),
       error: (e) => {

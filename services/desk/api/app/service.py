@@ -158,11 +158,25 @@ def _value(field: dict, raw, where: str):
     raise problem(422, "invalid_answer", where)
 
 
-def check_answers(rtype: RequestType, raw: dict) -> list[dict]:
-    """The form filled in, checked against the request type's fields (required ones must be answered)."""
+def check_answers(rtype: RequestType, raw: dict, files: dict | None = None) -> list[dict]:
+    """The form filled in, checked against the request type's fields (required ones must be answered).
+    A file field's answer is a list of uploads ({id, claim}); files holds those already checked (see files.claimable)."""
     out = []
     for f in rtype.fields or []:
         where = f"answers.{f['key']}"
+        if f["kind"] == "file":
+            given = raw.get(f["key"]) or []
+            given = given if isinstance(given, list) else [given]
+            try:
+                value = [files[str(g["id"])] for g in given] if given else None
+            except (KeyError, TypeError):
+                raise problem(422, "invalid_answer", where) from None
+            if f.get("required") and not value:
+                raise problem(422, "answer_required", where)
+            if value:
+                out.append({"key": f["key"], "label": f["label"], "kind": "file",
+                            "value": [{"id": str(a.id), "name": a.filename, "size": a.size} for a in value]})
+            continue
         value = _value(f, raw.get(f["key"]), where)
         if f.get("required") and (value is None or (f["kind"] == "checkbox" and value is not True)):
             raise problem(422, "answer_required", where)
@@ -180,6 +194,8 @@ def show_answer(a: dict) -> str:
         return f"{v['from']} to {v['to']}"
     if a["kind"] == "checkbox":
         return "Yes" if v else "No"
+    if a["kind"] == "file":
+        return ", ".join(x["name"] for x in v)
     return str(v)
 
 
@@ -222,7 +238,8 @@ def subject_line(t: Ticket, text: str | None = None) -> str:
 def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, requester_email: str, requester_name: str,
                requester_user_id: uuid.UUID | None, source: str, priority: str | None = None,
                category_id: uuid.UUID | None = None, rtype: RequestType | None = None, answers: list[dict] | None = None,
-               context: dict | None = None, by_agent: str | None = None, via: str = "web") -> Ticket:
+               context: dict | None = None, by_agent: str | None = None, via: str = "web",
+               files: dict | None = None) -> Ticket:
     business = db.scalar(select(Business).where(Business.id == desk.org_id).with_for_update())
     business.ticket_seq += 1
     now = utcnow()
@@ -241,11 +258,19 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
         t.status = "new"
     db.add(t)
     text = "\n\n".join(x for x in (answers_text(t.answers), body or "") if x)
+    loose = [f.filename for f in (files or {}).values()
+             if str(f.id) not in {x["id"] for a in t.answers if a["kind"] == "file" for x in a["value"]}]
+    if loose:
+        text = (text + "\n\nFiles: " + ", ".join(loose)).strip()
     t.messages.append(Message(org_id=t.org_id, kind="reply", author_kind="requester", author_name=t.requester_name,
                               author_email=t.requester_email, body=text or subject, via=via, created_at=now))
     if by_agent:
         event(t, f"Raised by {by_agent} for {t.requester_name}.")
     db.flush()
+    if files:
+        from .files import join
+        keys = {x["id"]: a["key"] for a in t.answers if a["kind"] == "file" for x in a["value"]}
+        join(files, t.id, t.messages[0].id, keys)
     _tell_new(db, business, t)
     return t
 
@@ -337,17 +362,24 @@ AGENT_STATUSES = ("new", "open", "waiting", "resolved", "closed")
 
 
 def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | None, body: str, internal: bool = False,
-          via: str = "web") -> Message:
+          via: str = "web", files: dict | None = None) -> Message:
     if t.status in ("declined",):
         raise problem(409, "ticket_declined")
     if t.status == "approval" and author_kind == "agent" and not internal:
         raise problem(409, "waiting_for_approval")
     business = db.get(Business, t.org_id)
     now = utcnow()
+    text = body.strip()
+    if files:
+        text = (text + "\n\nFiles: " + ", ".join(f.filename for f in files.values())).strip()
     m = Message(org_id=t.org_id, kind="note" if internal else "reply", author_kind=author_kind, author_name=name[:120],
-                author_email=(email or "").lower() or None, body=body.strip(), via=via, created_at=now)
+                author_email=(email or "").lower() or None, body=text, via=via, created_at=now)
     t.messages.append(m)
     t.updated_at = now
+    if files:
+        from .files import join
+        db.flush()
+        join(files, t.id, m.id)
     if internal:
         return m
     if author_kind == "agent":

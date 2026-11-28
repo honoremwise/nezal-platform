@@ -2,6 +2,7 @@
 raised from another Nezal application."""
 
 from .conftest import client_for
+from .test_files import PNG
 
 HR_MANAGER = "grace@kasha.rw"
 CEO = "patrick@kasha.rw"
@@ -137,8 +138,12 @@ def test_nobody_approves_their_own_request(kasha):
     refund = rtype(finance, "Refund of expenses")
     c.put(f"/api/types/{refund['id']}", json={**refund, "approvers": [{"email": HR_MANAGER, "name": "Grace"}]})
     hr = client_for(kasha, role="member", email=HR_MANAGER)
+    answers = {"what_was_paid": "Taxi to the airport", "amount": 15000, "date_paid": "2026-11-20"}
+    no_receipt = hr.post("/api/tickets", json={"desk_id": finance["id"], "type_id": refund["id"], "answers": answers})
+    assert no_receipt.json()["detail"] == {"code": "answer_required", "field": "answers.receipt"}
+    receipt = hr.post("/api/files", content=PNG, headers={"X-File-Name": "receipt.png", "Content-Type": "image/png"}).json()
     t = hr.post("/api/tickets", json={"desk_id": finance["id"], "type_id": refund["id"], "answers": {
-        "what_was_paid": "Taxi to the airport", "amount": 15000, "date_paid": "2026-11-20"}}).json()
+        **answers, "receipt": [{"id": receipt["id"], "claim": receipt["claim"]}]}}).json()
     assert hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "approve_other_person"
 
 

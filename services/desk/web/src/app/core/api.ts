@@ -4,9 +4,15 @@ import { Observable, catchError, throwError } from 'rxjs';
 
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 export type Status = 'approval' | 'new' | 'open' | 'waiting' | 'resolved' | 'closed' | 'declined';
-export type FieldKind = 'text' | 'textarea' | 'number' | 'money' | 'date' | 'daterange' | 'select' | 'checkbox' | 'email' | 'phone';
+export type FieldKind = 'text' | 'textarea' | 'number' | 'money' | 'date' | 'daterange' | 'select' | 'checkbox' | 'email' | 'phone' | 'file';
 export const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent'];
-export const FIELD_KINDS: FieldKind[] = ['text', 'textarea', 'number', 'money', 'date', 'daterange', 'select', 'checkbox', 'email', 'phone'];
+export const FIELD_KINDS: FieldKind[] = ['text', 'textarea', 'number', 'money', 'date', 'daterange', 'select', 'checkbox', 'email', 'phone', 'file'];
+/** A file sent with a request or an answer. */
+export interface FileMeta { id: string; name: string; size: number; type?: string }
+/** Uploaded, not sent yet: the claim proves it is mine when I send it. */
+export interface Upload extends FileMeta { claim: string }
+export interface FileRef { id: string; claim: string }
+export const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.odt,.ods,.txt,.csv';
 
 export interface Me {
   user: { id: string; name: string; email: string; locale: string };
@@ -48,7 +54,7 @@ export interface TicketRow {
   clock: Clock; rating: number | null; answers?: Answer[];
 }
 export interface Approval { email: string; name: string; decision: 'approved' | 'declined' | null; at: string | null; note: string | null }
-export interface Message { id?: string; kind: 'reply' | 'note' | 'event'; author_kind: 'requester' | 'agent' | 'system'; author_name: string; body: string; via?: string; created_at: string }
+export interface Message { id?: string; kind: 'reply' | 'note' | 'event'; author_kind: 'requester' | 'agent' | 'system'; author_name: string; body: string; via?: string; created_at: string; files?: FileMeta[] }
 export interface Ticket extends TicketRow {
   answers: Answer[]; approvals: Approval[]; context: Record<string, string>; category_id: string | null; rating_comment: string | null;
   waiting_for: Approval | null; can_decide: boolean; is_agent: boolean; is_requester: boolean; messages: Message[];
@@ -58,7 +64,7 @@ export interface Queue { tickets: TicketRow[]; counts: Record<string, number> }
 export interface NewTicket {
   desk_id: string; type_id?: string | null; subject?: string | null; body?: string | null; answers?: Record<string, unknown>;
   priority?: Priority | null; category_id?: string | null; requester_email?: string | null; requester_name?: string | null;
-  context?: Record<string, string>;
+  context?: Record<string, string>; attachments?: FileRef[];
 }
 export interface Article {
   id: string; title: string; audience: 'staff' | 'customers' | 'all'; status: 'draft' | 'published'; desk_id: string | null;
@@ -151,8 +157,14 @@ export class Api {
   myTickets(): Observable<TicketRow[]> { return this.http.get<TicketRow[]>('/api/my/tickets'); }
   ticket(id: string): Observable<Ticket> { return this.http.get<Ticket>(`/api/tickets/${id}`); }
   raise(t: NewTicket): Observable<Ticket> { return this.http.post<Ticket>('/api/tickets', t); }
-  write(id: string, body: string, internal = false): Observable<Ticket> {
-    return this.http.post<Ticket>(`/api/tickets/${id}/messages`, { body, internal });
+  write(id: string, body: string, internal = false, attachments: FileRef[] = []): Observable<Ticket> {
+    return this.http.post<Ticket>(`/api/tickets/${id}/messages`, { body, internal, attachments });
+  }
+  /** The file as it is, its name in a header; public: from the help centre or a ticket link (no sign-in). */
+  upload(file: File, isPublic = false): Observable<Upload> {
+    return this.http.post<Upload>(isPublic ? '/api/public/files' : '/api/files', file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name || 'pasted.png'), 'Content-Type': 'application/octet-stream' },
+    });
   }
   change(id: string, c: { status?: string; priority?: string; assignee_email?: string; category_id?: string; desk_id?: string }): Observable<Ticket> {
     return this.http.patch<Ticket>(`/api/tickets/${id}`, c);
@@ -185,13 +197,14 @@ export class Api {
     return this.http.get<HelpCentre['articles'][number]>(`/api/public/articles/${id}`);
   }
   publicVote(id: string, helpful: boolean): Observable<unknown> { return this.http.post(`/api/public/articles/${id}/vote`, { helpful }); }
-  contact(c: { desk_id: string; category_id: string | null; name: string; email: string; subject: string; body: string; website: string }):
+  contact(c: { desk_id: string; category_id: string | null; name: string; email: string; subject: string; body: string; website: string;
+             attachments: FileRef[] }):
     Observable<{ ok: boolean; number?: number }> {
     return this.http.post<{ ok: boolean; number?: number }>('/api/public/tickets', c);
   }
   byToken(token: string): Observable<TokenTicket> { return this.http.get<TokenTicket>(`/api/public/t/${token}`); }
-  answerByToken(token: string, body: string): Observable<TokenTicket> {
-    return this.http.post<TokenTicket>(`/api/public/t/${token}/messages`, { body });
+  answerByToken(token: string, body: string, attachments: FileRef[] = []): Observable<TokenTicket> {
+    return this.http.post<TokenTicket>(`/api/public/t/${token}/messages`, { body, attachments });
   }
   rateByToken(token: string, rating: number, comment: string | null): Observable<TokenTicket> {
     return this.http.post<TokenTicket>(`/api/public/t/${token}/rate`, { rating, comment });
@@ -204,9 +217,16 @@ export function showAnswer(a: Answer, yes = 'Yes', no = 'No'): string {
   if (a.kind === 'money') return `${Number(v).toLocaleString('en-US')} ${a.currency ?? 'RWF'}`;
   if (a.kind === 'daterange') return `${(v as { from: string }).from} → ${(v as { to: string }).to}`;
   if (a.kind === 'checkbox') return v ? yes : no;
+  if (a.kind === 'file') return (v as FileMeta[]).map((f) => f.name).join(', ');
   return String(v);
 }
 
 export function showWhen(iso: string, lang: string): string {
   return new Date(iso).toLocaleString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+export function showSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

@@ -26,11 +26,22 @@ STARTER = [
          f("Since when", "date"),
          f("Who is affected", "select", True, options=["Just me", "My team", "Everyone"]),
          f("Error message", "text", help="Copy it exactly if there is one."),
+         f("Screenshot or photo", "file", help="A picture of the screen or of the device helps us a lot."),
      ]),
+      ("Report a problem in a system", "Software", "normal", [
+          f("Which system or page", "text", True, help="For example: Nezal HR, payslips page."),
+          f("What happened", "textarea", True),
+          f("Steps to make it happen again", "textarea", True, help="1. Open … 2. Click … 3. See …"),
+          f("What you expected", "textarea"),
+          f("Since when", "date"),
+          f("Who is affected", "select", True, options=["Just me", "My team", "Everyone"]),
+          f("Screenshots", "file", help="Pictures of the screen, before and after the problem."),
+      ]),
       ("New equipment", "Laptop and devices", "low", [
           f("What do you need", "select", True, options=["Laptop", "Phone", "Monitor", "Headset", "Other"]),
           f("Why", "textarea", True),
           f("Needed by", "date"),
+          f("Price quotation", "file", help="A quotation from the supplier, if you have one."),
       ]),
       ("Access to a system", "Access", "normal", [
           f("Which system", "text", True),
@@ -65,11 +76,32 @@ STARTER = [
           f("What was paid", "textarea", True),
           f("Amount", "money", True, currency="RWF"),
           f("Date paid", "date", True),
-          f("Receipt number", "text", help="Keep the receipt: Finance may ask for it."),
+          f("Receipt number", "text"),
+          f("Receipt", "file", True, help="A photo or scan of the receipt."),
       ])]),
     ("Customer care", "customers", "Questions, complaints and problems from customers.",
      ["Question", "Complaint", "Order or delivery", "Payment"], []),
 ]
+
+
+def add_missing_types(db: Session, org_id: uuid.UUID) -> int:
+    """Starter request types added since a company began, for its desks that still have the starter names."""
+    from sqlalchemy import select
+
+    added = 0
+    for name, _kind, _description, _categories, types in STARTER:
+        desk = db.scalar(select(Desk).where(Desk.org_id == org_id, Desk.name == name))
+        if desk is None:
+            continue
+        have = set(db.scalars(select(RequestType.name).where(RequestType.desk_id == desk.id)))
+        cats = {c.name: c.id for c in desk.categories}
+        for i, (type_name, category, priority, fields) in enumerate(types):
+            if type_name not in have:
+                db.add(RequestType(org_id=org_id, desk_id=desk.id, name=type_name, category_id=cats.get(category),
+                                   priority=priority, fields=fields, approvers=[], is_active=True, position=i))
+                added += 1
+    db.flush()
+    return added
 
 
 def starter_desks(db: Session, org_id: uuid.UUID) -> None:

@@ -344,3 +344,13 @@ button.link.left { text-align: left; padding: 0; }
 .hero input { height: 50px; font-size: 16px; border: 0; }
 .panel.signed-in { background: #F5F8FF; border-color: #D1E0FF; }
 .panel.signed-in p { margin: 0; }
+
+/* Files */
+desk-files { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px dashed var(--field); border-radius: 12px; outline: none; }
+desk-files:focus-within, desk-files.dragging { border-color: var(--navy); background: #F5F8FF; }
+.file-chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.file-chips li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #F2F4F7; font-size: 13px; }
+.file-chips li.bad { background: var(--danger-soft); color: var(--danger); }
+.field-file { display: flex; flex-direction: column; gap: 6px; }
+.field-file .label { font-weight: 500; color: var(--text); }
+.field-file.bad desk-files { border-color: var(--danger); }

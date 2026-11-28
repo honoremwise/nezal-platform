@@ -78,6 +78,8 @@ def run_for(org_id: str, now=None) -> int:
                                                  Ticket.resolved_at < now - timedelta(days=b.auto_close_days))):
             t.status, t.closed_at = "closed", now
             service.event(t, f"Closed: no answer {b.auto_close_days} days after it was resolved.")
+        from .files import remove_unused
+        remove_unused(db)
         db.commit()
     return sent
 
