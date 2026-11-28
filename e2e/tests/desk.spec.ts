@@ -60,8 +60,8 @@ let missionId = '';
 test('an employee asks for mission money with the company form', async ({ page }) => {
   await signIn(page, who('employee'));
   await page.goto(desk('/new'));
-  await page.getByRole('button', { name: /Finance and travel/ }).click();
-  await page.getByRole('button', { name: /Mission money/ }).click();
+  await page.getByRole('button', { name: /^Finance and travel/ }).click();
+  await page.getByRole('button', { name: /^Mission money/ }).click();
   await expect(page.getByText('Destination')).toBeVisible();
   await expect(page.getByText('Amount requested (RWF)')).toBeVisible();
   // Sent through the API with the answers the form asks for.
