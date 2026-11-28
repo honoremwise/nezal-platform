@@ -199,11 +199,16 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     found = c.get("/api/payroll/salary-check").json()
     assert [(x["name"], x["agreed"], x["paid"]) for x in found] == [("Yves Munyaneza", 1_900_000, 1_600_000)]
     assert client_for(kasha, role="member", email="eric@kasha.rw").get("/api/payroll/salary-check").status_code == 403
+    # One click: keep the agreed salary from today (a new contract; the flag goes).
+    assert c.post(f"/api/payroll/salary-check/{old}", json={"keep": "agreed"}).json() == []
+    latest = c.get(f"/api/employees/{old}/contracts").json()[0]
+    assert (latest["gross_salary"], latest["own_salary"], latest["start_date"]) == (1_900_000, True, today().isoformat())
+    assert c.post(f"/api/payroll/salary-check/{old}", json={"keep": "agreed"}).status_code == 404  # nothing left to fix
     listed = {x["name"]: x for x in c.get("/api/salary-scales").json()["scales"]}
     assert listed["Public service"]["positions"] == 1
     run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()
     basics = {s["employee"]: s["basic"] for s in run["slips"]}
-    # Yves (flagged above) is still paid the level until HR saves a new contract for him.
+    # Yves: October is before today's new contract, so that month still follows the level (past months unchanged).
     assert basics == {"Eric Mugisha": 1_600_000, "Aline Uwase": 2_000_000, "Yves Munyaneza": 1_600_000}
     slip = next(s for s in run["slips"] if s["employee"] == "Eric Mugisha")
     assert (slip["level"], slip["grade_index"]) == ("3.VI", 2096) and "index_value" not in slip

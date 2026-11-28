@@ -15,7 +15,7 @@ import math
 import secrets
 import time as clock
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 import segno
 from fastapi import APIRouter, Depends, Request, Response
@@ -214,13 +214,14 @@ def clock_in(data: ClockIn, person: Person = Depends(current_person), db: Sessio
     if last is not None and now - last.at < AGAIN_AFTER:
         return {"direction": last.direction, "time": _hhmm(last.at), "site": s.name, "repeated": True}
     note = f"Gate: {s.name}"[:200]
+    status = arrival_status(db.get(Business, person.org_id), at)
     if a is None:
-        a = Attendance(org_id=person.org_id, employee_id=e.id, day=day, status="present", check_in=at, note=note,
+        a = Attendance(org_id=person.org_id, employee_id=e.id, day=day, status=status, check_in=at, note=note,
                        user_name=e.full_name[:120])
         db.add(a)
         direction = "in"
     elif a.check_in is None:
-        a.check_in, a.status, a.note, a.user_name = at, "present", note, e.full_name[:120]
+        a.check_in, a.status, a.note, a.user_name = at, status, note, e.full_name[:120]
         direction = "in"
     else:
         a.check_out, a.user_name = at, e.full_name[:120]
@@ -228,9 +229,36 @@ def clock_in(data: ClockIn, person: Person = Depends(current_person), db: Sessio
     db.add(GateScan(org_id=person.org_id, site_id=s.id, employee_id=e.id, at=now, direction=direction, accepted=True,
                     distance_m=round(away), accuracy_m=round(data.accuracy)))
     db.commit()
-    return {"direction": direction, "time": at.strftime("%H:%M"), "site": s.name, "repeated": False,
+    return {"direction": direction, "time": at.strftime("%H:%M"), "site": s.name, "repeated": False, "status": a.status,
             "check_in": a.check_in.strftime("%H:%M") if a.check_in else None,
             "check_out": a.check_out.strftime("%H:%M") if a.check_out else None}
+
+
+def arrival_status(b: Business | None, at) -> str:
+    """'late' after the working day's start plus the minutes allowed, else 'present'."""
+    if b is None or b.work_starts is None:
+        return "present"
+    limit = datetime.combine(datetime.min, b.work_starts) + timedelta(minutes=b.late_after_minutes or 0)
+    return "late" if datetime.combine(datetime.min, at) > limit else "present"
+
+
+class RulesIn(BaseModel):
+    work_starts: time
+    late_after_minutes: int = Field(ge=0, le=240)
+
+
+@router.get("/attendance-rules")
+def attendance_rules(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    return {"work_starts": b.work_starts.strftime("%H:%M"), "late_after_minutes": b.late_after_minutes}
+
+
+@router.put("/attendance-rules")
+def save_attendance_rules(data: RulesIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    b.work_starts, b.late_after_minutes = data.work_starts.replace(second=0, microsecond=0), data.late_after_minutes
+    db.commit()
+    return attendance_rules(person, db)
 
 
 def _hhmm(moment: datetime) -> str:

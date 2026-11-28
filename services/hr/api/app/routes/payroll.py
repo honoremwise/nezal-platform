@@ -428,6 +428,30 @@ def check_salaries(person: Person = Depends(manager), db: Session = Depends(tena
     return salary_check(db, person.org_id)
 
 
+class SalaryFixIn(BaseModel):
+    keep: Literal["agreed", "level"]
+
+
+@router.post("/payroll/salary-check/{employee_id}")
+def fix_salary(employee_id: uuid.UUID, data: SalaryFixIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """One click for a flagged person: a new contract from today, the same in every way except the salary: the agreed
+    amount as their own ("agreed"), or following the level ("level"). Past months are not changed."""
+    from .employees import ContractIn, add_contract
+
+    found = next((x for x in salary_check(db, person.org_id) if x["employee_id"] == str(employee_id)), None)
+    if found is None:
+        raise problem(404, "not_found")
+    c = current_contract(db, employee_id, today())
+    fresh = ContractIn(kind=c.kind, job_title=c.job_title, start_date=today(), end_date=c.end_date,
+                       probation_end=c.probation_end if c.probation_end and c.probation_end >= today() else None,
+                       position_id=c.position_id, pay_basis="salary",
+                       gross_salary=found["agreed"] if data.keep == "agreed" else 0, hours_per_week=c.hours_per_week,
+                       note=("Agreed salary kept" if data.keep == "agreed" else "Follows the level's salary")
+                       + f" (salary check, {today():%d/%m/%Y})")
+    add_contract(employee_id, fresh, person, db)
+    return salary_check(db, person.org_id)
+
+
 @router.get("/payroll/rates")
 def current_rates(pay_group_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     """The rates a payroll paid today would use for this pay group (default: the first), and where they come from."""

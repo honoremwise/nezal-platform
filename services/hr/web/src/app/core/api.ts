@@ -1040,6 +1040,9 @@ export class Api {
     return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });
   }
 
+  fixSalary(employeeId: string, keep: 'agreed' | 'level'): Observable<SalaryCheck[]> {
+    return this.http.post<SalaryCheck[]>(`/api/payroll/salary-check/${employeeId}`, { keep });
+  }
   salaryCheck(): Observable<SalaryCheck[]> {
     return this.http.get<SalaryCheck[]>('/api/payroll/salary-check');
   }

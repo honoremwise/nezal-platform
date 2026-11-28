@@ -25,7 +25,10 @@ import { I18n } from '../core/i18n';
             @for (x of toCheck(); track x.employee_id) {
               <tr><td>{{ x.name }} <small class="muted">{{ x.code }}</small></td><td>{{ x.position }}@if (x.level) { · {{ x.level }} }</td>
                 <td class="num">{{ money(x.agreed) }}</td><td class="num minus">{{ money(x.paid) }}</td>
-                <td><a [routerLink]="['/employees', x.employee_id]">{{ i18n.t('salary_check.open') }}</a></td></tr>
+                <td class="row-end">
+                  <button type="button" class="btn small" (click)="fixSalary(x, 'agreed')" [title]="i18n.t('salary_check.keep_hint', { amount: money(x.agreed) })">{{ i18n.t('salary_check.keep') }}</button>
+                  <button type="button" class="btn ghost small" (click)="fixSalary(x, 'level')" [title]="i18n.t('salary_check.level_hint', { amount: money(x.paid) })">{{ i18n.t('salary_check.level') }}</button>
+                  <a [routerLink]="['/employees', x.employee_id]">{{ i18n.t('salary_check.open') }}</a></td></tr>
             }
           </tbody>
         </table></div>
@@ -114,6 +117,15 @@ export class Payroll implements OnInit {
 
   money(n: number): string {
     return showMoney(n, 'RWF', 0);
+  }
+
+  fixSalary(x: SalaryCheck, keep: 'agreed' | 'level'): void {
+    const amount = this.money(keep === 'agreed' ? x.agreed : x.paid);
+    if (!window.confirm(this.i18n.t('salary_check.confirm', { name: x.name, amount }))) return;
+    this.api.fixSalary(x.employee_id, keep).subscribe({
+      next: (left) => this.toCheck.set(left),
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
   }
 
   ngOnInit(): void {

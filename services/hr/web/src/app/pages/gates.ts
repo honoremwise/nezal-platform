@@ -17,6 +17,16 @@ interface Scan { at: string; employee_id: string; direction: string; accepted: b
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     <section class="panel">
+      <h2>{{ i18n.t('gates.rules') }}</h2>
+      <div class="toolbar">
+        <label>{{ i18n.t('gates.work_starts') }}<input type="time" [(ngModel)]="rules.work_starts"></label>
+        <label><span>{{ i18n.t('gates.late_after') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('gates.late_after_hint')" [attr.aria-label]="i18n.t('gates.late_after_hint')">i</span></span>
+          <input type="number" min="0" max="240" [(ngModel)]="rules.late_after_minutes"></label>
+        <button type="button" class="btn" (click)="saveRules()">{{ i18n.t('common.save') }}</button>
+        @if (rulesSaved()) { <span class="muted">{{ i18n.t('common.saved') }}</span> }
+      </div>
+    </section>
+    <section class="panel">
       <h2>{{ i18n.t(editing ? 'gates.edit' : 'gates.new') }}</h2>
       <div class="grid">
         <label>{{ i18n.t('gates.name') }}<input [(ngModel)]="form.name" maxlength="80" [placeholder]="i18n.t('gates.name_example')"></label>
@@ -78,9 +88,18 @@ export class GatesPage implements OnInit {
   readonly copied = signal('');
   form = { name: '', latitude: null as number | null, longitude: null as number | null, radius_m: 150, is_active: true };
   editing: string | null = null;
+  rules = { work_starts: '08:00', late_after_minutes: 15 };
+  readonly rulesSaved = signal(false);
+
+  saveRules(): void {
+    this.http.put<typeof this.rules>('/api/attendance-rules', this.rules).subscribe({
+      next: (r) => { this.rules = r; this.rulesSaved.set(true); this.error.set(''); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
+  }
 
   ngOnInit(): void {
     this.load();
+    this.http.get<{ work_starts: string; late_after_minutes: number }>('/api/attendance-rules').subscribe({ next: (r) => this.rules = r, error: () => undefined });
     this.http.get<unknown>('/api/employees').subscribe({
       next: (got) => {
         const list = (Array.isArray(got) ? got : (got as { items?: unknown[] }).items ?? []) as { id: string; full_name: string }[];

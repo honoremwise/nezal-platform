@@ -114,6 +114,9 @@ class Business(Base):
     payroll_auto_day: Mapped[int | None] = mapped_column(Integer, default=25, server_default="25")
     # Unpaid break taken off a day's clocked time when the day is 5 hours or more (people paid by the hour).
     break_minutes: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    # Gate attendance: arriving after work_starts + late_after_minutes is "late".
+    work_starts: Mapped[time] = mapped_column(Time, default=time(8, 0), server_default="08:00")
+    late_after_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
     retention_years: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

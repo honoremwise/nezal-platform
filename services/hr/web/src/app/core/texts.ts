@@ -11,6 +11,15 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "salary_check.keep": "Keep agreed salary",
+    "salary_check.level": "Use level salary",
+    "salary_check.keep_hint": "A new contract from today paying {amount}, the person's own salary",
+    "salary_check.level_hint": "A new contract from today that follows the level ({amount} now)",
+    "salary_check.confirm": "Save a new contract for {name} from today, paying {amount} a month? Past months are not changed.",
+    "gates.rules": "Working day",
+    "gates.work_starts": "Work starts at",
+    "gates.late_after": "Late after (minutes)",
+    "gates.late_after_hint": "Someone clocking in later than the start time plus these minutes is marked late on the attendance sheet.",
     "nav.gates": "Gate attendance",
     "gates.title": "Gate attendance",
     "gates.lead": "People clock in by scanning the QR code on a screen at the gate with their phone. The code changes every 30 seconds and the phone must be at the site.",
@@ -1796,6 +1805,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "salary_check.keep": "Gumana umushahara mwumvikanye",
+    "salary_check.level": "Koresha umushahara w'urwego",
+    "salary_check.keep_hint": "Amasezerano mashya guhera uyu munsi ahemba {amount}",
+    "salary_check.level_hint": "Amasezerano mashya akurikira urwego ({amount} ubu)",
+    "salary_check.confirm": "Kubika amasezerano mashya ya {name} guhera uyu munsi, ahemba {amount} ku kwezi? Amezi yashize ntahinduka.",
+    "gates.rules": "Umunsi w'akazi",
+    "gates.work_starts": "Akazi gatangira saa",
+    "gates.late_after": "Yakererewe nyuma y'iminota",
+    "gates.late_after_hint": "Uwinjiye nyuma y'isaha yo gutangira wongeyeho iyi minota yandikwa ko yakererewe.",
     "nav.gates": "Kwinjira ku irembo",
     "gates.title": "Kwinjira ku irembo",
     "gates.lead": "Abakozi binjira basikana QR iri kuri ecran y'irembo bakoresheje telefoni. Kode ihinduka buri masegonda 30 kandi telefoni igomba kuba ku kazi.",
@@ -3581,6 +3599,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "salary_check.keep": "Garder le salaire convenu",
+    "salary_check.level": "Salaire du niveau",
+    "salary_check.keep_hint": "Nouveau contrat dès aujourd'hui à {amount}, salaire propre",
+    "salary_check.level_hint": "Nouveau contrat qui suit le niveau ({amount} actuellement)",
+    "salary_check.confirm": "Enregistrer un nouveau contrat pour {name} dès aujourd'hui, à {amount} par mois ? Les mois passés ne changent pas.",
+    "gates.rules": "Journée de travail",
+    "gates.work_starts": "Le travail commence à",
+    "gates.late_after": "En retard après (minutes)",
+    "gates.late_after_hint": "Une arrivée après l'heure de début plus ces minutes est marquée en retard.",
     "nav.gates": "Pointage à l'entrée",
     "gates.title": "Pointage à l'entrée",
     "gates.lead": "Le personnel pointe en scannant avec son téléphone le QR affiché à l'entrée. Le code change toutes les 30 secondes et le téléphone doit être sur le site.",
@@ -5366,6 +5393,15 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "salary_check.keep": "Baki na mshahara uliokubaliwa",
+    "salary_check.level": "Tumia mshahara wa ngazi",
+    "salary_check.keep_hint": "Mkataba mpya kuanzia leo wa {amount}",
+    "salary_check.level_hint": "Mkataba mpya unaofuata ngazi ({amount} sasa)",
+    "salary_check.confirm": "Hifadhi mkataba mpya wa {name} kuanzia leo, wa {amount} kwa mwezi? Miezi iliyopita haibadiliki.",
+    "gates.rules": "Siku ya kazi",
+    "gates.work_starts": "Kazi inaanza saa",
+    "gates.late_after": "Amechelewa baada ya (dakika)",
+    "gates.late_after_hint": "Anayeingia baada ya saa ya kuanza pamoja na dakika hizi anaandikwa amechelewa.",
     "nav.gates": "Mahudhurio langoni",
     "gates.title": "Mahudhurio langoni",
     "gates.lead": "Wafanyakazi huingia kwa kuskani QR kwenye skrini ya langoni kwa simu. Msimbo hubadilika kila sekunde 30 na simu lazima iwe eneo la kazi.",
