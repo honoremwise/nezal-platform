@@ -460,3 +460,11 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .cal-toast-actions { display: flex; gap: 8px; margin-top: 8px; }
 .cal-toast-actions .btn { text-decoration: none; display: inline-flex; align-items: center; }
 .nav > a.cal-nav .count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #0B7A5C; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+/* "Install on this phone" (core/install.ts) */
+.install-tip { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 150; display: flex; gap: 12px; align-items: center;
+               background: #fff; border: 1px solid #E4E7EC; border-radius: 14px; box-shadow: 0 12px 32px -8px rgba(16,24,40,.3); padding: 12px 14px; }
+.install-tip img { border-radius: 10px; flex: none; }
+.install-tip .grow { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.install-tip small { color: #475467; }
+@media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }

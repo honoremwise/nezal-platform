@@ -836,3 +836,16 @@ test('phone screens do not scroll sideways', async ({ browser }) => {
   }
   expect(found, found.join('\n')).toEqual([]);
 });
+
+test('each application can be installed on a phone (manifest, icons, background script)', async ({ browser }) => {
+  const c = await cashier(browser);
+  for (const base of [pos(''), hr(''), `http://servicedesk.${ORG}.${DOMAIN}`, account('')]) {
+    const m = await c.page.request.get(`${base}/manifest.webmanifest`);
+    expect(m.status(), base).toBe(200);
+    const manifest = await m.json();
+    expect(manifest.display, base).toBe('standalone');
+    const icon = manifest.icons.find((i: any) => i.sizes === '512x512');
+    expect((await c.page.request.get(new URL(icon.src, base + '/').toString())).status(), base).toBe(200);
+    if (base !== account('')) expect((await c.page.request.get(`${base}/sw.js`)).status(), base).toBe(200);
+  }
+});

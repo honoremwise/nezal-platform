@@ -11,6 +11,11 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "install.title": "Install Nezal on this phone",
+    "install.android": "Opens like an app, from your home screen.",
+    "install.ios": "In Safari, tap Share (the square with an arrow), then \"Add to Home Screen\".",
+    "install.button": "Install",
+    "install.later": "Not now",
     "bell.title": "Notifications",
     "bell.empty": "Nothing needs you right now.",
     "attention.refund_waiting": "Refund {title} to approve",
@@ -809,6 +814,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "install.title": "Shyira Nezal kuri iyi telefoni",
+    "install.android": "Ifunguka nka porogaramu, uhereye ku rupapuro rw'ibanze.",
+    "install.ios": "Muri Safari, kanda Share (agasanduku gafite akambi), hanyuma \"Add to Home Screen\".",
+    "install.button": "Shyiraho",
+    "install.later": "Si ubu",
     "bell.title": "Amatangazo",
     "bell.empty": "Nta kigukeneye ubu.",
     "attention.refund_waiting": "Gusubiza amafaranga {title} bitegereje kwemezwa",
@@ -1607,6 +1617,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "install.title": "Installer Nezal sur ce téléphone",
+    "install.android": "S'ouvre comme une application, depuis l'écran d'accueil.",
+    "install.ios": "Dans Safari, touchez Partager (le carré avec une flèche), puis « Sur l'écran d'accueil ».",
+    "install.button": "Installer",
+    "install.later": "Pas maintenant",
     "bell.title": "Notifications",
     "bell.empty": "Rien ne vous attend.",
     "attention.refund_waiting": "Remboursement {title} à approuver",
@@ -2405,6 +2420,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "install.title": "Sakinisha Nezal kwenye simu hii",
+    "install.android": "Inafunguka kama programu, kutoka skrini ya nyumbani.",
+    "install.ios": "Kwenye Safari, gusa Share (kisanduku chenye mshale), kisha \"Add to Home Screen\".",
+    "install.button": "Sakinisha",
+    "install.later": "Si sasa",
     "bell.title": "Arifa",
     "bell.empty": "Hakuna kinachokuhitaji sasa.",
     "attention.refund_waiting": "Marejesho {title} yanasubiri idhini",

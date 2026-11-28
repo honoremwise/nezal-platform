@@ -251,3 +251,12 @@ def test_owners_set_the_time_zone(client, db, people):
     db.expire_all()
     assert db.get(Organization, org.id).timezone == "Africa/Nairobi"
     assert "Africa/Nairobi" in client.get("/calendar/new").text  # "Times are in ... (Africa/Nairobi)"
+
+
+def test_installable_on_phones(client):
+    m = client.get("/manifest.webmanifest")
+    assert m.headers["content-type"].startswith("application/manifest+json")
+    assert m.json()["start_url"] == "/calendar" and {i["sizes"] for i in m.json()["icons"]} == {"192x192", "512x512"}
+    assert client.get("/static/icons/icon-512.png").status_code == 200
+    page = client.get("/login").text
+    assert 'rel="manifest"' in page and 'rel="apple-touch-icon"' in page

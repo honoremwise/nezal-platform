@@ -664,3 +664,11 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .clock-bad .clock-big { background: #FEF3F2; color: #B42318; }
 .clock-wait .spinner { display: inline-block; width: 40px; height: 40px; border: 4px solid #EAECF0; border-top-color: #0B7A5C; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* "Install on this phone" (core/install.ts) */
+.install-tip { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 150; display: flex; gap: 12px; align-items: center;
+               background: #fff; border: 1px solid #E4E7EC; border-radius: 14px; box-shadow: 0 12px 32px -8px rgba(16,24,40,.3); padding: 12px 14px; }
+.install-tip img { border-radius: 10px; flex: none; }
+.install-tip .grow { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.install-tip small { color: #475467; }
+@media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }

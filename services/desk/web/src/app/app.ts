@@ -4,11 +4,12 @@ import { isPublicPath } from './core/api';
 import { Bell, BellService } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
+import { InstallTip } from './core/install';
 import { Session } from './core/session';
 
 @Component({
   selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, Bell, CalendarButton, Reminders],
   template: `
     @if (publicPage) {
       <div class="public">
@@ -89,7 +90,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><nz-reminders />
+            <nz-calendar /><nz-reminders /><nz-install />
             <desk-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"

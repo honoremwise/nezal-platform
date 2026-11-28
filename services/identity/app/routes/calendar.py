@@ -404,3 +404,16 @@ def turn_on_push(data: DeviceIn, request: Request, db: Session = Depends(get_db)
     d.user_id, d.p256dh, d.auth = session.user_id, data.keys["p256dh"][:200], data.keys["auth"][:100]
     db.commit()
     return {"ok": True}
+
+
+@router.get("/manifest.webmanifest")
+def web_manifest():
+    """Nezal (the account site) on the home screen: opens on the calendar; needed on iPhone for reminders."""
+    from fastapi.responses import JSONResponse as Json
+
+    return Json({"name": "Nezal", "short_name": "Nezal", "start_url": "/calendar", "scope": "/", "display": "standalone",
+                 "background_color": "#F5F6F8", "theme_color": "#13203B",
+                 "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                           {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                           {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png",
+                            "purpose": "maskable"}]}, media_type="application/manifest+json")

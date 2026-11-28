@@ -11,6 +11,11 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "install.title": "Install Nezal on this phone",
+    "install.android": "Opens like an app, from your home screen.",
+    "install.ios": "In Safari, tap Share (the square with an arrow), then \"Add to Home Screen\".",
+    "install.button": "Install",
+    "install.later": "Not now",
     "salary_check.keep": "Keep agreed salary",
     "salary_check.level": "Use level salary",
     "salary_check.keep_hint": "A new contract from today paying {amount}, the person's own salary",
@@ -1805,6 +1810,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "install.title": "Shyira Nezal kuri iyi telefoni",
+    "install.android": "Ifunguka nka porogaramu, uhereye ku rupapuro rw'ibanze.",
+    "install.ios": "Muri Safari, kanda Share (agasanduku gafite akambi), hanyuma \"Add to Home Screen\".",
+    "install.button": "Shyiraho",
+    "install.later": "Si ubu",
     "salary_check.keep": "Gumana umushahara mwumvikanye",
     "salary_check.level": "Koresha umushahara w'urwego",
     "salary_check.keep_hint": "Amasezerano mashya guhera uyu munsi ahemba {amount}",
@@ -3599,6 +3609,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "install.title": "Installer Nezal sur ce téléphone",
+    "install.android": "S'ouvre comme une application, depuis l'écran d'accueil.",
+    "install.ios": "Dans Safari, touchez Partager (le carré avec une flèche), puis « Sur l'écran d'accueil ».",
+    "install.button": "Installer",
+    "install.later": "Pas maintenant",
     "salary_check.keep": "Garder le salaire convenu",
     "salary_check.level": "Salaire du niveau",
     "salary_check.keep_hint": "Nouveau contrat dès aujourd'hui à {amount}, salaire propre",
@@ -5393,6 +5408,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "install.title": "Sakinisha Nezal kwenye simu hii",
+    "install.android": "Inafunguka kama programu, kutoka skrini ya nyumbani.",
+    "install.ios": "Kwenye Safari, gusa Share (kisanduku chenye mshale), kisha \"Add to Home Screen\".",
+    "install.button": "Sakinisha",
+    "install.later": "Si sasa",
     "salary_check.keep": "Baki na mshahara uliokubaliwa",
     "salary_check.level": "Tumia mshahara wa ngazi",
     "salary_check.keep_hint": "Mkataba mpya kuanzia leo wa {amount}",

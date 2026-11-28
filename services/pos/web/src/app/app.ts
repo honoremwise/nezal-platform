@@ -3,11 +3,12 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Bell } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
+import { InstallTip } from './core/install';
 import { Session } from './core/session';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CalendarButton, Reminders, Bell],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders, Bell],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
@@ -114,7 +115,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
-          @if (session.me()) { <nz-calendar /><pos-bell /><nz-reminders /> }
+          @if (session.me()) { <nz-calendar /><pos-bell /><nz-reminders /><nz-install /> }
           @if (session.me()?.applications; as apps) {
             @if (helpUrl(apps); as help) {
               <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
