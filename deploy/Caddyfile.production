@@ -20,11 +20,7 @@
 	encode zstd gzip
 }
 
-(app) {
-	import secure
-	tls {
-		on_demand
-	}
+(routes) {
 	handle /api/* {
 		reverse_proxy {args[0]}-api:8000
 	}
@@ -42,14 +38,26 @@ account.{$NEZAL_DOMAIN} {
 	reverse_proxy identity:8000
 }
 
-pos.*.{$NEZAL_DOMAIN} {
-	import app pos
-}
-
-hr.*.{$NEZAL_DOMAIN} {
-	import app hr
-}
-
-servicedesk.*.{$NEZAL_DOMAIN} {
-	import app desk
+# Every company's addresses (pos.<company>.<domain>, hr..., servicedesk...): one HTTPS site that gets each
+# certificate on demand and sends each name to its application.
+https:// {
+	import secure
+	tls {
+		on_demand
+	}
+	@pos host pos.*.{$NEZAL_DOMAIN}
+	handle @pos {
+		import routes pos
+	}
+	@hr host hr.*.{$NEZAL_DOMAIN}
+	handle @hr {
+		import routes hr
+	}
+	@desk host servicedesk.*.{$NEZAL_DOMAIN}
+	handle @desk {
+		import routes desk
+	}
+	handle {
+		respond 404
+	}
 }

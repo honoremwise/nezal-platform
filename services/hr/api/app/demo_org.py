@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from .models import Contract, Department, Employee, LeaveRequest, LeaveType, PayGroup, Position
+from .routes.api import today as hr_today
 
 # Department: code, name, parent code, cost centre, location, staff.
 # Staff: (job title, monthly gross RWF, how many, sign-in role key or None, reports to (a title in the same
@@ -206,7 +207,7 @@ def _leave(db, org, people: list[Employee]) -> None:
     annual = db.scalar(select(LeaveType).where(LeaveType.org_id == org, LeaveType.is_annual.is_(True)))
     if annual is None:
         return
-    today = date.today()
+    today = hr_today()  # the company's day (Kigali), not the server's
     for i, e in enumerate(people[3::7][:6]):
         start = today - timedelta(days=30 + i * 9)
         while start.weekday() > 4:

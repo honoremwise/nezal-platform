@@ -21,6 +21,7 @@ from . import auth
 from .config import get_settings
 from .db import tenant_session
 from .models import TENANT_TABLES, Sale, SaleLine
+from .pricing import today as shop_today
 from .routes.signin import remember_business
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
@@ -229,7 +230,7 @@ def _shop(slug: str, shop: dict, owner: Till) -> int:
     org = org_id(slug)
     clock = Clock(org)
     manager = Till(shop, slug, shop["staff"]["shop-manager"], app_role="manager")
-    today = date.today()
+    today = shop_today()  # the shop's day (Kigali), not the server's: they differ around midnight
     first_day = today - timedelta(days=DAYS - 1)
     started = clock.now()
 
