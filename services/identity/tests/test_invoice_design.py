@@ -17,7 +17,8 @@ def form(csrf, **changes):
     data = {"csrf": csrf, "paper": "a4", "title": "Tax invoice", "accent": "#123456", "font": "serif", "size": "normal",
             "align": "left", "logo": "right", "seller": "Nezal Ltd\nKigali\nTIN 999999999", "bank": "BK 000-111",
             "notes": "Prices include VAT.", "footer_text": "Murakoze",
-            "detail_period": "on", "detail_due": "on", "detail_users": "on", "detail_customer_tin": "on"}
+            "detail_period": "on", "detail_due": "on", "detail_users": "on", "detail_customer_tin": "on",
+            "detail_customer_address": "on", "detail_customer_contact": "on"}
     order = ["title", "seller", "customer", "meta", "lines", "totals", "bank", "notes", "status", "footer"]
     for i, key in enumerate(order, 1):
         data[f"pos_{key}"] = str(i)
