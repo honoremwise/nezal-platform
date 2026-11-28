@@ -23,7 +23,7 @@ def _asset_version() -> str:
     import hashlib
 
     digest = hashlib.sha256()
-    for path in sorted((Path(__file__).parent / "static").glob("*")):
+    for path in sorted(p for p in (Path(__file__).parent / "static").rglob("*") if p.is_file()):
         digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
