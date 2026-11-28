@@ -802,3 +802,37 @@ test('calendar: an event with a Meet link, then seen from the calendar button in
   await emp.page.getByRole('button', { name: /^Calendar/ }).click();
   await expect(emp.page.locator('.cal-panel').getByText('Team check-in (test)')).toBeVisible();
 });
+
+// Phone screens: nothing may make the page scroll sideways (a common phone bug), on the screens people use on a
+// phone most: the till, HR's own pages, the calendar, and the clock-in page opened from the gate.
+async function sideways(w: Who, url: string): Promise<string[]> {
+  await w.page.setViewportSize({ width: 390, height: 844 });
+  await w.page.goto(url);
+  await w.page.waitForLoadState('networkidle');
+  const out = await w.page.evaluate(() => {
+    const width = window.innerWidth;
+    if (document.documentElement.scrollWidth <= width + 1) return [];
+    const wide: string[] = [];
+    document.querySelectorAll('body *').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (r.right > width + 1 && r.width > 0 && style.position !== 'fixed' && !el.closest('.table-wrap, .cal-scroll, [data-scrolls]')) {
+        wide.push(`${el.tagName.toLowerCase()}.${String((el as HTMLElement).className).trim().replace(/\s+/g, '.')} (${Math.round(r.right)}px)`);
+      }
+    });
+    return wide.slice(0, 5);
+  });
+  await w.page.setViewportSize({ width: 1280, height: 720 });
+  return out.map((x) => `${url}: ${x}`);
+}
+
+test('phone screens do not scroll sideways', async ({ browser }) => {
+  const c = await cashier(browser);
+  const emp = await employee(browser);
+  const found: string[] = [];
+  for (const url of [pos('/'), pos('/sell')]) found.push(...await sideways(c, url));
+  for (const url of [hr('/'), hr('/leave'), hr('/my-pay'), hr('/clock?c=x'), account('/calendar'), account('/calendar/new'), account('/home?stay=1')]) {
+    found.push(...await sideways(emp, url));
+  }
+  expect(found, found.join('\n')).toEqual([]);
+});
