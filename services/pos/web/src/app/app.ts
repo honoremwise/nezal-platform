@@ -109,7 +109,11 @@ import { Session } from './core/session';
         <header class="top">
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
           @if (session.me()?.applications; as apps) {
-            @if (helpUrl(apps); as help) { <a class="chip" [href]="help">{{ i18n.t('nav.get_help') }}</a> }
+            @if (helpUrl(apps); as help) {
+              <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
+              </a>
+            }
             @if (apps.length > 1) {
               <label class="switch">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
