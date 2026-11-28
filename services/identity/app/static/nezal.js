@@ -37,11 +37,36 @@ document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
   if (!holder) return;
   var shown = {};
   var allow = document.querySelector("[data-allow-popups]");
-  if (allow && "Notification" in window && Notification.permission === "default") {
-    allow.hidden = false;
-    allow.addEventListener("click", function () { Notification.requestPermission().then(function () { allow.hidden = true; }); });
+  var pushKey = holder.dataset.pushKey;
+  function keyBytes(b64) {
+    var s = atob((b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
   }
-  function csrf() { var m = document.cookie.match(/(?:^|; )nezal_csrf=([^;]+)/); return m ? decodeURIComponent(m[1]) : ""; }
+  // Reminders on this device even when Nezal is closed (Web Push), when the platform has its keys.
+  function subscribe() {
+    if (!pushKey || !("serviceWorker" in navigator) || !("PushManager" in window)) return Promise.resolve(false);
+    return navigator.serviceWorker.register("/sw.js").then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
+      });
+    }).then(function (sub) {
+      return fetch("/calendar/push", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+        body: JSON.stringify(sub.toJSON()) }).then(function (r) { return r.ok; });
+    }).catch(function () { return false; });
+  }
+  if (allow && "Notification" in window) {
+    if (Notification.permission === "default") {
+      allow.hidden = false;
+      allow.addEventListener("click", function () {
+        Notification.requestPermission().then(function (p) { allow.hidden = true; if (p === "granted") subscribe(); });
+      });
+    } else if (Notification.permission === "granted") {
+      subscribe();  // keep this device's subscription up to date
+    }
+  }
+  function csrf() { return holder.dataset.csrf || ""; }  // the cookie itself is hidden from scripts
   function seen(id) { fetch("/calendar/due/" + id + "/seen", { method: "POST", headers: { "X-CSRF-Token": csrf() } }); }
   function toast(r) {
     var box = document.createElement("div");

@@ -43,6 +43,8 @@ services:
       IDENTITY_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
       IDENTITY_MEET_URL: ${NEZAL_MEET_URL:-}
       IDENTITY_MEET_APP_SECRET: ${NEZAL_MEET_SECRET:-}
+      IDENTITY_PUSH_PUBLIC_KEY: ${NEZAL_PUSH_PUBLIC:-}
+      IDENTITY_PUSH_PRIVATE_KEY: ${NEZAL_PUSH_PRIVATE:-}
     volumes:
       # The key that signs product tokens; kept across restarts.
       - identity-keys:/data
@@ -64,6 +66,8 @@ services:
       IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
       IDENTITY_MEET_URL: ${NEZAL_MEET_URL:-}
       IDENTITY_MEET_APP_SECRET: ${NEZAL_MEET_SECRET:-}
+      IDENTITY_PUSH_PUBLIC_KEY: ${NEZAL_PUSH_PUBLIC:-}
+      IDENTITY_PUSH_PRIVATE_KEY: ${NEZAL_PUSH_PRIVATE:-}
     command: ["sh", "-c", "while true; do python -m app.cli calendar-reminders || true; sleep 60; done"]
     depends_on:
       identity:

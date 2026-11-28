@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     meet_app_id: str = "nezal"
     meet_app_secret: str = ""
     meet_xmpp_domain: str = "meet.jitsi"
+    # Reminders on devices even when Nezal is closed (Web Push). Make the pair with: python -m app.cli push-keys
+    push_public_key: str = ""
+    push_private_key: str = ""
+    push_contact: str = "mailto:ops@nezal.localhost"
     # The Nezal applications (HR, POS, Service Desk) ask for a person's calendar with this key (server to server).
     internal_key: str = ""
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t("cal.title") }}{% endblock %}
 {% block main %}
-<div class="wide-page cal-page" data-reminders data-join="{{ t('cal.join_short') }}" data-ok="{{ t('cal.ok') }}" data-starts-in="{{ t('cal.starts_in', n='{n}') }}" data-started="{{ t('cal.started') }}">
+<div class="wide-page cal-page" data-reminders data-join="{{ t('cal.join_short') }}" data-ok="{{ t('cal.ok') }}" data-starts-in="{{ t('cal.starts_in', n='{n}') }}" data-started="{{ t('cal.started') }}" data-csrf="{{ csrf }}" data-push-key="{{ push_key }}">
   <div class="head left">
     {% with small=True %}{% include "_brand.html" %}{% endwith %}
     <div>

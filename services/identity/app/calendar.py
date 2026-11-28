@@ -18,7 +18,7 @@ import jwt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import i18n, mailer
+from . import i18n, mailer, push
 from zoneinfo import ZoneInfo, available_timezones
 
 from .billing import _tz
@@ -285,6 +285,8 @@ def send_reminders(db: Session, now: datetime | None = None) -> int:
         g.reminded_at = now
         if e.starts_at > now:  # not for an event already under way
             _tell(g.user, "event_reminder", e, None)
+            push.send(db, g.user_id, e.title, show_when(e) + (f" · {meeting_name(e)}" if meeting_name(e) else ""),
+                      join_url(e) or e.link or f"{get_settings().public_url}/calendar/events/{e.id}")
             sent += 1
     db.commit()
     return sent

@@ -191,3 +191,51 @@ def test_certificates_only_for_known_names(client, db, people):
     assert client.get("/internal/tls-allowed", params={"domain": f"hr.{slug}.{base}"}).status_code == 200
     for wrong in (f"hr.nobody.{base}", f"evil.{slug}.{base}", "account.example.com", f"a.b.hr.{slug}.{base}"):
         assert client.get("/internal/tls-allowed", params={"domain": wrong}).status_code == 404, wrong
+
+
+def test_reminders_on_devices(client, db, people, monkeypatch):
+    from app import push
+    from app.models import PushDevice
+
+    aline, eric, org = people
+    sign_in(client)
+    enter_code(client)
+    assert "self.addEventListener('push'" in client.get("/sw.js").text
+    csrf = csrf_of(client, "/calendar/new")  # the page script sends the same token as a header
+    device = {"endpoint": "https://push.example.com/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
+    assert client.post("/calendar/push", json=device, headers={"X-CSRF-Token": csrf}).status_code == 422  # no keys set
+    public, private = push.new_keys()
+    monkeypatch.setattr(get_settings(), "push_public_key", public)
+    monkeypatch.setattr(get_settings(), "push_private_key", private)
+    assert f'data-push-key="{public}"' in client.get("/calendar").text
+    assert client.post("/calendar/push", json={**device, "endpoint": "http://plain.example"},
+                       headers={"X-CSRF-Token": csrf}).status_code == 422
+    assert client.post("/calendar/push", json=device, headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert db.scalar(select(func.count()).select_from(PushDevice)) == 1
+
+    sent = []
+    import pywebpush
+
+    monkeypatch.setattr(pywebpush, "webpush", lambda **kw: sent.append(kw))
+    day = (cal.local(utcnow()) + timedelta(days=1)).date().isoformat()
+    client.post("/calendar/events", data=event_form(csrf, day, guests=str(eric.id)))
+    e = db.scalar(select(CalendarEvent).where(CalendarEvent.title == "Weekly sales meeting"))
+    cal.send_reminders(db, e.starts_at - timedelta(minutes=10))
+    assert len(sent) == 1 and sent[0]["subscription_info"]["endpoint"] == "https://push.example.com/abc"
+    assert '"title": "Weekly sales meeting"' in sent[0]["data"] and "meet.google.com" in sent[0]["data"]
+
+
+def test_closing_a_reminder_on_the_calendar_page(client, db, people):
+    aline, eric, org = people
+    sign_in(client)
+    enter_code(client)
+    start = cal.local(utcnow() + timedelta(minutes=5))
+    end = start + timedelta(minutes=30)
+    csrf = csrf_of(client, "/calendar/new")
+    client.post("/calendar/events", data=event_form(csrf, start.date().isoformat(), start=f"{start:%H:%M}", end=f"{end:%H:%M}",
+                                                    end_day=end.date().isoformat(), remind_minutes="10"))
+    due = client.get("/calendar/due").json()["due"]
+    assert len(due) == 1 and due[0]["seen"] is False
+    token = re.search(r'data-csrf="([^"]+)"', client.get("/calendar").text).group(1)  # what the page script sends
+    assert client.post(f"/calendar/due/{due[0]['id']}/seen", headers={"X-CSRF-Token": token}).status_code == 200
+    assert client.get("/calendar/due").json()["due"][0]["seen"] is True

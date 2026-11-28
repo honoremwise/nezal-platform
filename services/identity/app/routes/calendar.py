@@ -70,7 +70,10 @@ def calendar_page(request: Request, m: str | None = None, db: Session = Depends(
     today = cal.local(utcnow(), tz).date()
     prev_m = (first - timedelta(days=1)).replace(day=1)
     next_m = (first + timedelta(days=32)).replace(day=1)
+    from .. import push
+
     return render(request, "calendar.html", user=user, org=membership.organization, weeks=weeks, first=first,
+                  push_key=get_settings().push_public_key if push.enabled() else "",
                   by_day=by_day, today=today, prev_m=prev_m, next_m=next_m, local=lambda m: cal.local(m, tz),
                   soon=cal.upcoming(db, user.id, membership.organization_id, limit=8),
                   show_when=cal.show_when, meeting_name=cal.meeting_name)
@@ -353,3 +356,51 @@ def tls_allowed(domain: str, db: Session = Depends(get_db)):
         if db.scalar(select(Organization.id).where(Organization.slug == parts[1])) is not None:
             return {"ok": True}
     raise HTTPException(status_code=404)
+
+
+# ---------- reminders on this device even when Nezal is closed (Web Push) ----------
+
+SERVICE_WORKER = """// Nezal calendar reminders, shown even when no Nezal page is open.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Nezal', body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Nezal', {
+    body: data.body || '', tag: data.url || 'nezal', data: { url: data.url || '/calendar' } }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(event.notification.data.url));
+});
+"""
+
+
+@router.get("/sw.js")
+def service_worker():
+    from fastapi import Response
+
+    return Response(SERVICE_WORKER, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+class DeviceIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: dict[str, str]
+
+
+@router.post("/calendar/push")
+def turn_on_push(data: DeviceIn, request: Request, db: Session = Depends(get_db)):
+    from .. import push
+    from ..models import PushDevice
+
+    session = current_session(request, db)
+    check_csrf(request, request.headers.get("X-CSRF-Token", ""))
+    if session is None:
+        raise HTTPException(status_code=401)
+    if not push.enabled() or not data.endpoint.startswith("https://") or not data.keys.get("p256dh") or not data.keys.get("auth"):
+        raise HTTPException(status_code=422)
+    d = db.scalar(select(PushDevice).where(PushDevice.endpoint == data.endpoint))
+    if d is None:
+        d = PushDevice(endpoint=data.endpoint)
+        db.add(d)
+    d.user_id, d.p256dh, d.auth = session.user_id, data.keys["p256dh"][:200], data.keys["auth"][:100]
+    db.commit()
+    return {"ok": True}
