@@ -20,6 +20,7 @@ from ..models import (
     Branch,
     Business,
     CreditNote,
+    Customer,
     CustomerPayment,
     Insurer,
     InsurerProduct,
@@ -509,5 +510,7 @@ def get_sale(sale_id: uuid.UUID, person: Person = Depends(current_person), db: S
     from .returns import credit_note_out
 
     notes = db.scalars(select(CreditNote).where(CreditNote.sale_id == sale.id).order_by(CreditNote.seq)).all()
+    customer = db.get(Customer, sale.customer_id) if sale.customer_id else None
     return {**_sale(sale, db), "business": business_out(db.get(Business, person.org_id)),
+            "customer_tin": customer.tin if customer else None, "customer_address": customer.address if customer else None,
             "returns": [credit_note_out(cn) for cn in notes]}

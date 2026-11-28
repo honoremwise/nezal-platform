@@ -1,12 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Api, BusinessProfile, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
 @Component({
   selector: 'pos-settings',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('settings.title') }}</h1><p class="muted">{{ i18n.t('settings.lead') }}</p></div></div>
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
@@ -20,11 +21,14 @@ import { Session } from '../core/session';
           <label>{{ i18n.t('suppliers.phone') }}<input [(ngModel)]="f.phone" maxlength="32"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="f.vat_registered">
             <span>{{ i18n.t('settings.vat_registered') }}<small class="muted">{{ i18n.t('settings.vat_hint') }}</small></span></label>
-          <label class="wide">{{ i18n.t('settings.header') }}<input [(ngModel)]="f.receipt_header" maxlength="300" [placeholder]="i18n.t('settings.header_example')"></label>
-          <label class="wide">{{ i18n.t('settings.footer') }}<input [(ngModel)]="f.receipt_footer" maxlength="300" [placeholder]="i18n.t('settings.footer_example')"></label>
           <div class="actions"><button type="button" class="btn" (click)="save(f)">{{ i18n.t('common.save') }}</button></div>
         </div>
         <p class="muted small">{{ i18n.t('settings.name_hint') }}</p>
+      </section>
+      <section class="panel">
+        <h2>{{ i18n.t('print.title') }}</h2>
+        <p class="muted small">{{ i18n.t('print.open_hint') }}</p>
+        <div class="actions"><a class="btn ghost" routerLink="/settings/print">{{ i18n.t('print.open') }}</a></div>
       </section>
       <section class="panel">
         <h2>{{ i18n.t('modules.title') }}</h2>

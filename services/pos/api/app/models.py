@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -23,7 +24,8 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
-from sqlalchemy import true, false
+from sqlalchemy import false, true
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -107,6 +109,11 @@ class Business(Base):
     # Scale barcodes (EAN-13): 2-digit flag starting with this prefix, 5-digit PLU, 5-digit value, check digit.
     scale_prefix: Mapped[str] = mapped_column(String(2), default="2", server_default="2")
     scale_mode: Mapped[str] = mapped_column(String(6), default="weight", server_default="weight")  # weight (g) or price
+    # How receipts and A4 invoices look (app/designs.py), and the logo printed on them.
+    print_designs: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=sql_text("'{}'::jsonb"))
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    logo_type: Mapped[str | None] = mapped_column(String(10))
+    logo_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 

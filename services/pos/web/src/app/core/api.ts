@@ -150,6 +150,7 @@ export interface Sale extends Quote {
   paid: number; change: number; note: string | null;
   payments: { method: string; amount: number; reference: string | null }[];
   business?: BusinessProfile;
+  customer_tin?: string | null; customer_address?: string | null;
   delivery?: Delivery | null;
   returns?: CreditNote[];
 }
@@ -168,6 +169,21 @@ export interface BusinessProfile {
   address: string | null; phone: string | null; receipt_header: string | null; receipt_footer: string | null;
   insurance_enabled: boolean; restaurant_enabled: boolean; scale_enabled: boolean; scale_prefix: string;
   scale_mode: 'weight' | 'price';
+  designs?: Record<DocKind, PrintDesign>; logo_url?: string | null;
+}
+
+/** How a printed receipt or A4 invoice looks (designed in Business details → Receipt and invoice design). */
+export type DocKind = 'receipt' | 'invoice';
+export type SectionKey = 'business' | 'title' | 'meta' | 'customer' | 'lines' | 'totals' | 'payments' | 'notes' | 'bank' | 'footer';
+export const SECTION_KEYS: SectionKey[] = ['business', 'title', 'meta', 'customer', 'lines', 'totals', 'payments', 'notes', 'bank', 'footer'];
+export const ALWAYS_SHOWN: SectionKey[] = ['lines', 'totals'];
+export const DETAIL_KEYS = ['address', 'phone', 'tin', 'branch', 'cashier', 'customer_tin', 'sku', 'unit_price', 'vat_class',
+                            'line_discounts', 'vat', 'prescription'] as const;
+export interface PrintDesign {
+  paper: '58mm' | '80mm' | 'a5' | 'a4'; title: string; accent: string; font: 'sans' | 'serif' | 'mono';
+  size: 'small' | 'normal' | 'large'; align: 'left' | 'center'; logo: 'none' | 'left' | 'center' | 'right';
+  sections: { key: SectionKey; show: boolean }[]; details: Record<string, boolean>;
+  header_text: string; footer_text: string; notes: string; bank: string;
 }
 
 export interface Insurer { id: string; name: string; coverage: number; listed_only: boolean; tin: string | null;
@@ -624,6 +640,18 @@ export class Api {
   }
   saveBusiness(data: Partial<BusinessProfile>): Observable<BusinessProfile> {
     return this.http.put<BusinessProfile>('/api/business', data);
+  }
+  saveDesign(kind: DocKind, design: PrintDesign): Observable<BusinessProfile> {
+    return this.http.put<BusinessProfile>(`/api/business/designs/${kind}`, design);
+  }
+  resetDesign(kind: DocKind): Observable<BusinessProfile> {
+    return this.http.delete<BusinessProfile>(`/api/business/designs/${kind}`);
+  }
+  uploadLogo(file: File): Observable<BusinessProfile> {
+    return this.http.put<BusinessProfile>('/api/business/logo', file, { headers: { 'Content-Type': 'application/octet-stream' } });
+  }
+  removeLogo(): Observable<BusinessProfile> {
+    return this.http.delete<BusinessProfile>('/api/business/logo');
   }
   returnable(saleId: string): Observable<Returnable[]> {
     return this.http.get<Returnable[]>(`/api/sales/${saleId}/returnable`);

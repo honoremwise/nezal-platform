@@ -280,6 +280,23 @@ test('3.2 cola and bread, cash with change, 18% VAT', async ({ browser }) => {
   state.saleForReturn = sale.body.id;
 });
 
+test('3.2b the owner designs the A4 invoice; the sale prints with it', async ({ browser }) => {
+  const o = await shopOwner(browser);
+  await o.page.goto(pos('/settings/print'));
+  await o.page.getByRole('tab', { name: 'A4 invoice' }).click();
+  await o.page.getByRole('textbox', { name: /^Title/ }).fill('Tax invoice (test)');
+  await o.page.getByRole('textbox', { name: 'Payment details' }).fill('MoMo Pay 123456 (test)');
+  await expect(o.page.locator('.preview-pane .d-title')).toHaveText('Tax invoice (test)');
+  await o.page.getByRole('button', { name: 'Save' }).click();
+  await expect(o.page.getByText('Saved.')).toBeVisible();
+  await o.page.goto(pos(`/receipt/${state.saleForReturn}`));
+  await expect(o.page.locator('.doc.paper-80mm')).toBeVisible();
+  await o.page.getByRole('link', { name: 'Invoice (A4)' }).click();
+  await expect(o.page.locator('.doc.paper-a4 .d-title')).toHaveText('Tax invoice (test)');
+  await expect(o.page.getByText('MoMo Pay 123456 (test)')).toBeVisible();
+  expect((await call(o, 'DELETE', '/api/business/designs/invoice')).status).toBe(200);
+});
+
 test('3.3 scale label: tomatoes 1.25 kg, no VAT', async ({ browser }) => {
   await shopReady(browser);
   const c = await cashier(browser);

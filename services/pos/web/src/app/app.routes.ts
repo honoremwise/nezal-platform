@@ -12,6 +12,8 @@ import { PurchaseOrderPage } from './pages/purchase-order';
 import { Sell } from './pages/sell';
 import { Sales } from './pages/sales';
 import { Receipt } from './pages/receipt';
+import { Invoice } from './pages/invoice';
+import { PrintDesigner } from './pages/print-designer';
 import { Coupons } from './pages/coupons';
 import { Reports } from './pages/reports';
 import { Deliveries } from './pages/deliveries';
@@ -31,6 +33,7 @@ export const routes: Routes = [
   { path: 'sell', component: Sell },
   { path: 'sales', component: Sales },
   { path: 'receipt/:id', component: Receipt },
+  { path: 'invoice/:id', component: Invoice },
   { path: 'coupons', component: Coupons, canActivate: [managersOnly] },
   { path: 'reports', component: Reports, canActivate: [managersOnly] },
   { path: 'deliveries', component: Deliveries },
@@ -46,6 +49,7 @@ export const routes: Routes = [
   { path: 'customers/:id', component: CustomerPage },
   { path: 'returns', component: Returns },
   { path: 'settings', component: Settings, canActivate: [managersOnly] },
+  { path: 'settings/print', component: PrintDesigner, canActivate: [managersOnly] },
   { path: 'categories', component: Categories, canActivate: [managersOnly] },
   { path: 'stock', component: Stock },
   { path: 'stock/history', component: History },

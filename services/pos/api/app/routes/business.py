@@ -1,12 +1,15 @@
-"""/api/business: this business's details on receipts (TIN, address, phone, header and footer)."""
+"""/api/business: this business's details on receipts (TIN, address, phone, header and footer), how its
+receipts and A4 invoices look, and its logo."""
 
-from fastapi import APIRouter, Depends
 from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
+from .. import designs
 from ..models import Business
 from .api import _clean, problem, tenant_db
 
@@ -18,7 +21,8 @@ def business_out(b: Business) -> dict:
             "vat_registered": b.vat_registered, "address": b.address, "phone": b.phone,
             "receipt_header": b.receipt_header, "receipt_footer": b.receipt_footer,
             "insurance_enabled": b.insurance_enabled, "restaurant_enabled": b.restaurant_enabled,
-            "scale_enabled": b.scale_enabled, "scale_prefix": b.scale_prefix, "scale_mode": b.scale_mode}
+            "scale_enabled": b.scale_enabled, "scale_prefix": b.scale_prefix, "scale_mode": b.scale_mode,
+            "designs": designs.all_of(b), "logo_url": f"/api/business/logo?v={b.logo_version}" if b.logo_type else None}
 
 
 @router.get("")
@@ -58,3 +62,73 @@ def update_business(data: BusinessIn, person: Person = Depends(manager), db: Ses
     business.scale_enabled, business.scale_prefix, business.scale_mode = data.scale_enabled, data.scale_prefix, data.scale_mode
     db.commit()
     return business_out(business)
+
+
+def _mine(person: Person, db: Session) -> Business:
+    business = db.get(Business, person.org_id)
+    if business is None:
+        raise problem(404, "not_found")
+    return business
+
+
+@router.put("/designs/{kind}")
+def save_design(kind: Literal["receipt", "invoice"], data: designs.Design, person: Person = Depends(manager),
+                db: Session = Depends(tenant_db)):
+    business = _mine(person, db)
+    business.print_designs = {**(business.print_designs or {}), kind: data.model_dump()}
+    db.commit()
+    return business_out(business)
+
+
+@router.delete("/designs/{kind}")
+def reset_design(kind: Literal["receipt", "invoice"], person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Back to how it looked before any design."""
+    business = _mine(person, db)
+    business.print_designs = {k: v for k, v in (business.print_designs or {}).items() if k != kind}
+    db.commit()
+    return business_out(business)
+
+
+LOGO_MAX = 300 * 1024
+LOGO_TYPES = {"image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",)}
+
+
+def _logo_type(data: bytes) -> str | None:
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return next((t for t, marks in LOGO_TYPES.items() if any(data.startswith(m) for m in marks)), None)
+
+
+@router.put("/logo")
+async def upload_logo(request: Request, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """The logo, sent as the request body: PNG, JPEG or WebP up to 300 KB (no SVG: it can carry scripts)."""
+    data = await request.body()
+    if not data:
+        raise problem(422, "file_empty", "logo")
+    if len(data) > LOGO_MAX:
+        raise problem(413, "logo_too_big", "logo")
+    kind = _logo_type(data)
+    if kind is None:
+        raise problem(422, "logo_type", "logo")
+    business = _mine(person, db)
+    business.logo, business.logo_type, business.logo_version = data, kind, (business.logo_version or 0) + 1
+    db.commit()
+    return business_out(business)
+
+
+@router.delete("/logo")
+def remove_logo(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    business = _mine(person, db)
+    business.logo, business.logo_type, business.logo_version = None, None, (business.logo_version or 0) + 1
+    db.commit()
+    return business_out(business)
+
+
+@router.get("/logo")
+def get_logo(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    business = _mine(person, db)
+    if not business.logo_type or business.logo is None:
+        raise problem(404, "not_found")
+    return Response(business.logo, media_type=business.logo_type, headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400",
+        "Content-Security-Policy": "default-src 'none'; sandbox"})
