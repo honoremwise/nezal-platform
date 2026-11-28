@@ -853,7 +853,7 @@ test('each application can be installed on a phone (manifest, icons, background 
 test('the public page at the main domain leads to sign-in and access requests', async ({ page }) => {
   await page.goto(`http://${DOMAIN}/`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Pay your people');
-  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', /account\..*\/login/);
+  await expect(page.getByRole('link', { name: 'Sign in' }).first()).toHaveAttribute('href', /account\..*\/login/);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
