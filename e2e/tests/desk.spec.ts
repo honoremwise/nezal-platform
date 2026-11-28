@@ -77,7 +77,7 @@ test('an employee asks for mission money with the company form', async ({ page }
   missionId = made.body.id;
   await page.goto(desk(`/requests/${missionId}`));
   await expect(page.getByText('Waiting for approval').first()).toBeVisible();
-  await expect(page.getByText('90,000 RWF')).toBeVisible();
+  await expect(page.getByText('90,000 RWF').first()).toBeVisible();
 });
 
 test('the HR manager, then the owner approve it; Finance sees it in the queue', async ({ browser }) => {
@@ -96,7 +96,7 @@ test('the HR manager, then the owner approve it; Finance sees it in the queue', 
   const queue = await api(hrPage, 'GET', '/api/tickets');  // the HR manager also leads Finance and travel
   expect(queue.body.tickets.some((t: any) => t.id === missionId)).toBe(true);
   await hrPage.goto(desk('/tickets'));
-  await expect(hrPage.getByText('Mission to Huye (test)')).toBeVisible();
+  await expect(hrPage.getByText('Mission to Huye (test)').first()).toBeVisible();
 });
 
 test('a customer writes through the help centre and follows it by the emailed link', async ({ page }) => {
@@ -115,8 +115,8 @@ test('a customer writes through the help centre and follows it by the emailed li
   const text = await (await page.request.get(`http://mail.${DOMAIN}/api/v1/message/${msg.ID}`)).json() as { Text: string };
   const link = text.Text.match(/https?:\/\/\S+\/t\/[\w-]+/)![0];
   await page.goto(link);
-  await expect(page.getByText('Charged twice (test)')).toBeVisible();
+  await expect(page.getByText('Charged twice (test)').first()).toBeVisible();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('It was at the Kimironko branch.');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('It was at the Kimironko branch.')).toBeVisible();
+  await expect(page.getByText('It was at the Kimironko branch.').first()).toBeVisible();
 });
