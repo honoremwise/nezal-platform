@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "profile.menu": "My profile",
     "install.title": "Install Nezal on this phone",
     "install.android": "Opens like an app, from your home screen.",
     "install.ios": "In Safari, tap Share (the square with an arrow), then \"Add to Home Screen\".",
@@ -814,6 +815,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "profile.menu": "Umwirondoro wanjye",
     "install.title": "Shyira Nezal kuri iyi telefoni",
     "install.android": "Ifunguka nka porogaramu, uhereye ku rupapuro rw'ibanze.",
     "install.ios": "Muri Safari, kanda Share (agasanduku gafite akambi), hanyuma \"Add to Home Screen\".",
@@ -1617,6 +1619,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "profile.menu": "Mon profil",
     "install.title": "Installer Nezal sur ce téléphone",
     "install.android": "S'ouvre comme une application, depuis l'écran d'accueil.",
     "install.ios": "Dans Safari, touchez Partager (le carré avec une flèche), puis « Sur l'écran d'accueil ».",
@@ -2420,6 +2423,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "profile.menu": "Wasifu wangu",
     "install.title": "Sakinisha Nezal kwenye simu hii",
     "install.android": "Inafunguka kama programu, kutoka skrini ya nyumbani.",
     "install.ios": "Kwenye Safari, gusa Share (kisanduku chenye mshale), kisha \"Add to Home Screen\".",

@@ -1,4 +1,4 @@
-import { Component, OnInit, effect, inject } from '@angular/core';
+import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Bell } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
@@ -114,8 +114,29 @@ import { Session } from './core/session';
       </aside>
       <div class="content">
         <header class="top">
-          <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
-          @if (session.me()) { <nz-calendar /><pos-bell /><nz-reminders /><nz-install /> }
+          @if (session.me(); as me) {
+            <nz-calendar /><pos-bell /><nz-reminders /><nz-install />
+            <div class="profile">
+              <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
+                      [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
+                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ initials(me.user.name) }}</span> }
+              </button>
+              @if (profileOpen()) {
+                <div class="profile-panel" role="menu">
+                  <div class="profile-head">
+                    <span class="avatar big">@if (photo() && !photoFailed()) { <img [src]="photo()" alt=""> } @else { {{ initials(me.user.name) }} }</span>
+                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
+                      <small class="muted">{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }} · {{ me.business.name }}</small></span>
+                  </div>
+                  <ul>
+                    <li><a class="profile-item" routerLink="/sales" (click)="profileOpen.set(false)">{{ i18n.t('nav.sales') }}</a></li>
+                    <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                  </ul>
+                </div>
+              }
+            </div>
+          }
           @if (session.me()?.applications; as apps) {
             @if (helpUrl(apps); as help) {
               <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
@@ -160,6 +181,24 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     this.session.load();
+  }
+
+  readonly profileOpen = signal(false);
+  readonly photoFailed = signal(false);
+  /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
+  readonly photo = computed(() => {
+    const hr = this.session.me()?.applications?.find((a) => a.code === 'hr');
+    return hr ? hr.url.replace(/\/+$/, '') + '/api/me/photo' : null;
+  });
+
+  @HostListener('document:click', ['$event'])
+  closeProfile(ev: MouseEvent): void {
+    if (this.profileOpen() && !(ev.target as HTMLElement).closest('.profile')) this.profileOpen.set(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  escape(): void {
+    this.profileOpen.set(false);
   }
 
   initials(name: string): string {

@@ -417,3 +417,22 @@ input.bad { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(1
 .install-tip .grow { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .install-tip small { color: #475467; }
 @media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+
+/* profile menu in the top bar (as in Nezal HR) */
+.profile { position: relative; }
+.profile-btn { width: 38px; height: 38px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line, #E4E7EC);
+  background: var(--navy); color: #fff; font: 700 13px "Space Grotesk", Inter, sans-serif; cursor: pointer; padding: 0; overflow: hidden;
+  display: grid; place-items: center; }
+.profile-btn img, .profile-head .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.profile-panel { position: absolute; right: 0; top: 46px; width: min(300px, calc(100vw - 32px)); z-index: 50; background: #fff;
+  border: 1px solid var(--line, #E4E7EC); border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 40, .14); overflow: hidden; }
+.profile-head { display: flex; gap: 12px; align-items: center; padding: 14px; border-bottom: 1px solid #F2F4F7; }
+.profile-head .avatar.big { width: 52px; height: 52px; font-size: 18px; overflow: hidden; }
+.profile-head .who { display: flex; flex-direction: column; min-width: 0; }
+.profile-head .who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-panel ul { list-style: none; margin: 0; padding: 6px 0; }
+.profile-item { display: block; width: 100%; text-align: left; padding: 9px 16px; background: none; border: 0; font: inherit; font-size: 14px;
+  color: inherit; cursor: pointer; text-decoration: none; }
+.profile-item:hover { background: #F9FAFB; }
+.profile-item.danger { color: var(--danger); border-top: 1px solid #F2F4F7; }
+.profile-panel .bad-text { padding: 8px 14px 0; margin: 0; }
