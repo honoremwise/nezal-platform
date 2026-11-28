@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import SessionLocal
-from .models import Business, EmailLog
+from .models import Business, EmailLog, Notice
 
 log = logging.getLogger("desk.email")
 OUTBOX: list[EmailMessage] = []  # tests read what was "sent" here
@@ -81,3 +81,16 @@ def _send(session: Session) -> None:
 @event.listens_for(SessionLocal, "after_rollback")
 def _drop(session: Session) -> None:
     session.info.pop("mail", None)
+
+
+def tell(db: Session, ticket, to: str | None, subject: str, body: str, kind: str, key: str | None = None) -> bool:
+    """A bell notice in the app, and the email (when the company sends emails). True when the email was queued."""
+    if to:
+        email = to.strip().lower()
+        notice_key = (f"{key}:{email}" if key else f"{kind}:{uuid.uuid4()}")[:200]
+        if not db.scalar(select(Notice.id).where(Notice.org_id == ticket.org_id, Notice.key == notice_key)):
+            title = subject.split("] ", 1)[-1] if subject.startswith("[") else subject
+            first = next((line.strip() for line in body.splitlines() if line.strip()), "")
+            db.add(Notice(org_id=ticket.org_id, email=email, ticket_id=ticket.id, key=notice_key, kind=kind[:40],
+                          title=f"{title[:180]}", body=first[:300]))
+    return queue(db, ticket.org_id, to, subject, body, kind, key)

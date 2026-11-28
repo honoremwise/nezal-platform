@@ -316,3 +316,22 @@ class Attachment(Base):
     uploaded_by: Mapped[str] = mapped_column(String(254))  # an email, or "public" from the help centre
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
+
+
+class Notice(Base):
+    """A bell notice for one person (by email), made with the email about the same thing: a reply, an
+    assignment, an approval to give, a deadline. Shown in the app even when the company turned emails off."""
+
+    __tablename__ = "notices"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_notices_org_key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime)

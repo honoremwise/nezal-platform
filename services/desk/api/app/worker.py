@@ -43,7 +43,7 @@ def run_for(org_id: str, now=None) -> int:
             if t.status == "approval":
                 a = service.waiting_approver(t)
                 if a and now - t.updated_at > timedelta(days=1):
-                    sent += notify.queue(db, b.id, a["email"], service.subject_line(t, f"Still waiting for your approval: {t.subject}"),
+                    sent += notify.tell(db, t, a["email"], service.subject_line(t, f"Still waiting for your approval: {t.subject}"),
                                          f"{t.requester_name}'s request {service.ref(t)} still waits for you.\n"
                                          f"{notify.link(b.slug, f'/approvals/{t.id}')}", "approval_reminder",
                                          f"approve-remind:{t.id}:{a['email']}:{now:%Y-%m-%d}")
@@ -61,7 +61,7 @@ def run_for(org_id: str, now=None) -> int:
                     else:
                         t.resolve_breached = True
                     for lead in service.leads_or_agents(db, t.desk_id):
-                        sent += notify.queue(db, b.id, lead.email, service.subject_line(t, f"Late: {t.subject}"),
+                        sent += notify.tell(db, t, lead.email, service.subject_line(t, f"Late: {t.subject}"),
                                              f"{service.ref(t)} ({t.priority}, {t.desk.name}) missed its "
                                              f"{'first answer' if which == 'respond' else 'resolution'} deadline "
                                              f"({deadline:%d %b %H:%M} UTC). Assigned to: {t.assignee_name or 'nobody'}.\n"
@@ -69,7 +69,7 @@ def run_for(org_id: str, now=None) -> int:
                                              f"late-{which}:{t.id}:{lead.email}:{int(deadline.timestamp())}")
                 elif now >= deadline - timedelta(minutes=minutes * (1 - WARN_AT)):
                     for person in _people(db, t):
-                        sent += notify.queue(db, b.id, person, service.subject_line(t, f"Due soon: {t.subject}"),
+                        sent += notify.tell(db, t, person, service.subject_line(t, f"Due soon: {t.subject}"),
                                              f"{service.ref(t)} ({t.priority}) is due by {deadline:%d %b %H:%M} UTC "
                                              f"({'first answer' if which == 'respond' else 'resolution'}).\n"
                                              f"{service.agent_link(t, b.slug)}", "deadline_near",

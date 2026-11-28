@@ -299,7 +299,7 @@ def event(t: Ticket, text: str, who: str = "Nezal") -> None:
 
 def _tell_new(db: Session, business: Business, t: Ticket) -> None:
     detail = answers_text(t.answers)
-    notify.queue(db, t.org_id, t.requester_email, subject_line(t, f"We received your request: {t.subject}"),
+    notify.tell(db, t, t.requester_email, subject_line(t, f"We received your request: {t.subject}"),
                  f"Hello {t.requester_name},\n\nWe received your request {ref(t)} ({t.desk.name}).\n"
                  + (f"\n{detail}\n" if detail else "")
                  + ("\nIt now waits for approval; we will tell you when it is decided.\n" if t.status == "approval" else "")
@@ -312,7 +312,7 @@ def _tell_new(db: Session, business: Business, t: Ticket) -> None:
 
 def tell_desk_new(db: Session, business: Business, t: Ticket) -> None:
     for a in agents_of(db, t.desk_id):
-        notify.queue(db, t.org_id, a.email, subject_line(t, f"New request: {t.subject}"),
+        notify.tell(db, t, a.email, subject_line(t, f"New request: {t.subject}"),
                      f"{t.requester_name} raised {ref(t)} on {t.desk.name} ({t.priority}).\n"
                      f"First answer due {t.respond_by:%d %b %H:%M} UTC.\n{agent_link(t, business.slug)}",
                      "ticket_new", f"new:{t.id}:{a.email}")
@@ -330,7 +330,7 @@ def ask_next_approver(db: Session, business: Business, t: Ticket) -> None:
     a = waiting_approver(t)
     if a is None:
         return
-    notify.queue(db, t.org_id, a["email"], subject_line(t, f"Please approve: {t.subject}"),
+    notify.tell(db, t, a["email"], subject_line(t, f"Please approve: {t.subject}"),
                  f"{t.requester_name} asks for: {t.subject} ({t.type.name if t.type else t.desk.name}).\n\n"
                  f"{answers_text(t.answers)}\n\nApprove or decline it here: {notify.link(business.slug, f'/approvals/{t.id}')}",
                  "approval_asked", f"approve:{t.id}:{a['email']}")
@@ -357,7 +357,7 @@ def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: s
     if not approve:
         t.status, t.closed_at, t.paused_at = "declined", now, None
         event(t, f"Declined by {name}: {clean(note)}", name)
-        notify.queue(db, t.org_id, t.requester_email, subject_line(t, "Your request was declined"),
+        notify.tell(db, t, t.requester_email, subject_line(t, "Your request was declined"),
                      f"Hello {t.requester_name},\n\n{name} declined your request {ref(t)}: {t.subject}.\n"
                      f"Why: {clean(note)}\n\n{requester_link(t, business.slug)}", "approval_declined", f"declined:{t.id}")
         return
@@ -368,7 +368,7 @@ def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: s
     t.status = "new"  # everyone approved: the desk works on it, and the clock starts now
     t.paused_at = None
     set_deadlines(t, now)
-    notify.queue(db, t.org_id, t.requester_email, subject_line(t, "Your request was approved"),
+    notify.tell(db, t, t.requester_email, subject_line(t, "Your request was approved"),
                  f"Hello {t.requester_name},\n\nYour request {ref(t)} ({t.subject}) was approved. {t.desk.name} now works on it.\n"
                  f"\n{requester_link(t, business.slug)}", "approval_done", f"approved:{t.id}")
     tell_desk_new(db, business, t)
@@ -414,7 +414,7 @@ def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | N
             t.respond_breached = t.respond_breached or now > t.respond_by
         if t.status == "new":
             t.status = "open"
-        notify.queue(db, t.org_id, t.requester_email, subject_line(t), f"{name} wrote:\n\n{words(m)}\n\n"
+        notify.tell(db, t, t.requester_email, subject_line(t), f"{name} wrote:\n\n{words(m)}\n\n"
                      f"Answer here (or reply to this email): {requester_link(t, business.slug)}", "reply_to_requester")
     else:
         if t.status in ("waiting", "resolved", "closed"):
@@ -425,7 +425,7 @@ def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | N
             resume(t)
         to = [t.assignee_email] if t.assignee_email else [a.email for a in agents_of(db, t.desk_id)]
         for addr in to:
-            notify.queue(db, t.org_id, addr, subject_line(t), f"{t.requester_name} answered {ref(t)}:\n\n{words(m)}\n\n"
+            notify.tell(db, t, addr, subject_line(t), f"{t.requester_name} answered {ref(t)}:\n\n{words(m)}\n\n"
                          f"{agent_link(t, business.slug)}", "reply_to_agent")
     return m
 
@@ -447,7 +447,7 @@ def set_status(db: Session, t: Ticket, status: str, who: str) -> None:
     if status == "resolved":
         t.resolved_at = now
         t.resolve_breached = t.resolve_breached or now > t.resolve_by
-        notify.queue(db, t.org_id, t.requester_email, subject_line(t, f"Resolved: {t.subject}"),
+        notify.tell(db, t, t.requester_email, subject_line(t, f"Resolved: {t.subject}"),
                      f"Hello {t.requester_name},\n\nWe think your request {ref(t)} is solved.\n"
                      f"How did we do? Rate us, or answer if it is not solved: {requester_link(t, business.slug)}",
                      "ticket_resolved", f"resolved:{t.id}:{int(now.timestamp())}")
@@ -487,7 +487,7 @@ def assign(db: Session, t: Ticket, agent: Agent | None, who: str) -> None:
     t.assignee_email, t.assignee_name = agent.email, agent.name
     event(t, f"Assigned to {agent.name}.", who)
     business = db.get(Business, t.org_id)
-    notify.queue(db, t.org_id, agent.email, subject_line(t, f"Assigned to you: {t.subject}"),
+    notify.tell(db, t, agent.email, subject_line(t, f"Assigned to you: {t.subject}"),
                  f"{who} gave you {ref(t)} ({t.priority}).\nFirst answer due {t.respond_by:%d %b %H:%M} UTC, "
                  f"resolution by {t.resolve_by:%d %b %H:%M} UTC.\n{agent_link(t, business.slug)}",
                  "ticket_assigned", f"assigned:{t.id}:{agent.email}:{int(utcnow().timestamp())}")

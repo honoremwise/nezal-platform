@@ -27,6 +27,7 @@ def test_own_and_hr_photos(kasha):
     with Image.open(io.BytesIO(got.content)) as img:
         assert img.size == (320, 320) and not img.getexif()
     assert me.get("/api/me").json()["photo"] == put.json()["photo"]
+    assert me.get("/api/me/photo").content == got.content  # shown in the other applications' header
     assert any(p["photo"] for p in me.get("/api/directory").json() if p["id"] == eric["id"])
 
     # Not someone else's, unless HR.
@@ -36,4 +37,5 @@ def test_own_and_hr_photos(kasha):
 
     assert me.put("/api/me/photo", content=b"%PDF-1.4 not a picture").json()["detail"]["code"] == "photo_type"
     assert me.delete("/api/me/photo").status_code == 204
+    assert me.get("/api/me/photo").status_code == 404
     assert me.get(f"/api/employees/{eric['id']}/photo").status_code == 404

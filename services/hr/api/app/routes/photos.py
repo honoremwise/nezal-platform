@@ -82,6 +82,17 @@ async def set_my_photo(request: Request, person: Person = Depends(current_person
     return await _set(request, db, _mine(db, person))
 
 
+@router.get("/me/photo")
+def get_my_photo(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """The signed-in person's own picture (the other Nezal applications show it in their header)."""
+    e = my_employee(db, person)
+    if e is not None:
+        e = db.scalar(select(Employee).options(undefer(Employee.photo)).where(Employee.id == e.id))
+    if e is None or not e.photo or e.anonymised_at is not None:
+        raise problem(404, "not_found")
+    return Response(e.photo, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
 @router.delete("/me/photo", status_code=204)
 def remove_my_photo(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     return _clear(db, _mine(db, person))

@@ -1,12 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { isPublicPath } from './core/api';
+import { Bell, BellService } from './core/bell';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
 @Component({
   selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell],
   template: `
     @if (publicPage) {
       <div class="public">
@@ -82,7 +83,33 @@ import { Session } from './core/session';
       </aside>
       <div class="content">
         <header class="top">
-          <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+          @if (session.me(); as me) {
+            <desk-bell />
+            <div class="profile">
+              <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
+                      [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
+                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ initials(me.user.name) }}</span> }
+              </button>
+              @if (profileOpen()) {
+                <div class="profile-panel" role="menu">
+                  <div class="profile-head">
+                    <span class="avatar big">@if (photo() && !photoFailed()) { <img [src]="photo()" alt=""> } @else { {{ initials(me.user.name) }} }</span>
+                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
+                      <small class="muted">{{ i18n.t(me.is_admin ? 'role.admin' : me.is_agent ? 'role.agent' : 'role.member') }} · {{ me.business.name }}</small></span>
+                  </div>
+                  <ul>
+                    <li><a class="profile-item" routerLink="/requests" (click)="profileOpen.set(false)">{{ i18n.t('nav.requests') }}</a></li>
+                    @if (me.approvals_waiting) { <li><a class="profile-item" routerLink="/approvals" (click)="profileOpen.set(false)">{{ i18n.t('nav.approvals') }} ({{ me.approvals_waiting }})</a></li> }
+                    <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                  </ul>
+                </div>
+              }
+            </div>
+            <a class="help-btn" routerLink="/new" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
+            </a>
+          }
           @if (session.me()?.applications; as apps) {
             @if (apps.length > 1) {
               <label class="switch">
@@ -112,9 +139,31 @@ export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   readonly publicPage = isPublicPath();
+  private bell = inject(BellService);
+  readonly profileOpen = signal(false);
+  readonly photoFailed = signal(false);
+  /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
+  readonly photo = computed(() => {
+    const hr = this.session.me()?.applications?.find((a) => a.code === 'hr');
+    return hr ? hr.url.replace(/\/+$/, '') + '/api/me/photo' : null;
+  });
+
+  constructor() {
+    effect(() => { if (this.session.me()) this.bell.start(); });
+  }
 
   ngOnInit(): void {
     if (!this.publicPage) this.session.load();
+  }
+
+  @HostListener('document:click', ['$event'])
+  closeProfile(ev: MouseEvent): void {
+    if (this.profileOpen() && !(ev.target as HTMLElement).closest('.profile')) this.profileOpen.set(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  escape(): void {
+    this.profileOpen.set(false);
   }
 
   initials(name: string): string {
