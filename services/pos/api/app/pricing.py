@@ -147,7 +147,18 @@ def _eligible(coupon: Coupon, line: Line) -> bool:
     return line.product.id in products
 
 
-def check_coupon(db: Session, coupon: Coupon, basket: Basket, phone: str | None, on: date) -> None:
+def same_phone(value: str | None) -> str:
+    """A phone number in one form, to recognise a customer: digits only, Rwandan numbers as 07XXXXXXXX."""
+    digits = "".join(ch for ch in (value or "") if ch.isdigit())
+    if digits.startswith("250") and len(digits) == 12:
+        return "0" + digits[3:]
+    if len(digits) == 9 and digits.startswith("7"):
+        return "0" + digits
+    return digits
+
+
+def check_coupon(db: Session, coupon: Coupon, basket: Basket, phone: str | None, on: date,
+                 customer_id: uuid.UUID | None = None) -> None:
     """Raises PricingProblem if this coupon cannot be used on this basket."""
     if not coupon.is_active:
         raise PricingProblem("coupon_unknown", "coupon_code")
@@ -164,11 +175,13 @@ def check_coupon(db: Session, coupon: Coupon, basket: Basket, phone: str | None,
     if coupon.once_per_customer:
         if not phone:
             raise PricingProblem("coupon_phone_required", "customer_phone")
-        used = db.scalar(
-            select(func.count()).select_from(SaleDiscount).join(Sale, Sale.id == SaleDiscount.sale_id)
-            .where(SaleDiscount.coupon_id == coupon.id, Sale.customer_phone == phone)
-        )
-        if used:
+        # The same number written another way (spaces, +250, 250) is the same customer.
+        mine = same_phone(phone)
+        used_by = db.execute(
+            select(Sale.customer_phone, Sale.customer_id).join(SaleDiscount, SaleDiscount.sale_id == Sale.id)
+            .where(SaleDiscount.coupon_id == coupon.id)
+        ).all()
+        if any(same_phone(p) == mine or (customer_id is not None and c == customer_id) for p, c in used_by):
             raise PricingProblem("coupon_once_per_customer", "coupon_code")
 
 
@@ -206,7 +219,7 @@ def apply_coupon(coupon: Coupon, basket: Basket) -> int:
 
 
 def price_basket(db: Session, org_id: uuid.UUID, lines: list[Line], code: str | None, phone: str | None,
-                 delivery_fee: int = 0, on: date | None = None) -> Basket:
+                 delivery_fee: int = 0, on: date | None = None, customer_id: uuid.UUID | None = None) -> Basket:
     on = on or today()
     basket = Basket(lines=lines, delivery_fee=delivery_fee)
     automatic = db.scalars(
@@ -215,7 +228,7 @@ def price_basket(db: Session, org_id: uuid.UUID, lines: list[Line], code: str | 
     ).all()
     for coupon in automatic:
         try:
-            check_coupon(db, coupon, basket, phone, on)
+            check_coupon(db, coupon, basket, phone, on, customer_id)
         except PricingProblem:
             continue  # a promotion that does not apply is simply skipped
         taken = apply_coupon(coupon, basket)
@@ -229,7 +242,7 @@ def price_basket(db: Session, org_id: uuid.UUID, lines: list[Line], code: str | 
             raise PricingProblem("coupon_unknown", "coupon_code")
         if any(a.coupon.id == coupon.id for a in basket.applied):
             return basket
-        check_coupon(db, coupon, basket, phone, on)
+        check_coupon(db, coupon, basket, phone, on, customer_id)
         taken = apply_coupon(coupon, basket)
         if not taken:
             raise PricingProblem("coupon_no_items", "coupon_code")

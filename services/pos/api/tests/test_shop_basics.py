@@ -106,3 +106,27 @@ def test_low_stock_and_expiry_alerts(till):
     assert [(l["sku"], l["quantity"]) for l in found["low"]] == [("SODA", "24")]
     near = c.get("/api/stock/alerts", params={"branch_id": till["branch"], "days": 365}).json()["expiring"]
     assert [b["batch"] for b in near] in (["SOON"], [])  # depends on today's date vs 31/01/2027
+
+
+def test_a_cash_refund_comes_out_of_the_cashiers_till(kasha, till):
+    """The approver does not need a till of their own: the cashier who asked hands the money over."""
+    c = till["c"]
+    cashier = client_for(kasha, role="member")
+    assert cashier.post("/api/shifts/open", json={"branch_id": till["branch"], "opening_float": 5000}).status_code in (200, 201)
+    sale = sell({**till, "c": cashier}, (till["soda"], 2), payments=[{"method": "cash", "amount": 2000}]).json()
+    line = cashier.get(f"/api/sales/{sale['id']}/returnable").json()[0]["sale_line_id"]
+    cn = cashier.post("/api/returns", json={"id": new_id(), "sale_id": sale["id"], "reason": "Wrong drink",
+                                            "lines": [{"sale_line_id": line, "quantity": 1}]}).json()
+    # The owner closes their own till first: approving still works.
+    own = c.get("/api/shifts/current", params={"branch_id": till["branch"]}).json()
+    c.post(f"/api/shifts/{own['id']}/close", json={"counted_cash": own["expected_cash"]})
+    approved = c.post(f"/api/returns/{cn['id']}/approve", json={"note": "ok"})
+    assert approved.status_code == 200, approved.text
+    mine = cashier.get("/api/shifts/current", params={"branch_id": till["branch"]}).json()
+    assert mine["cash_refunds"] == 1000 and mine["expected_cash"] == 5000 + 2000 - 1000
+
+    # No till open at the branch at all: refused, with a clear reason.
+    cashier.post(f"/api/shifts/{mine['id']}/close", json={"counted_cash": mine["expected_cash"]})
+    cn2 = cashier.post("/api/returns", json={"id": new_id(), "sale_id": sale["id"], "reason": "Second one",
+                                             "lines": [{"sale_line_id": line, "quantity": 1}]}).json()
+    assert c.post(f"/api/returns/{cn2['id']}/approve", json={}).json()["detail"]["code"] == "no_open_shift_here"

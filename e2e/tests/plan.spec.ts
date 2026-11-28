@@ -417,12 +417,9 @@ test('3.15-3.17 cashier returns wait for the manager: one approved, one rejected
   expect(cn.status, JSON.stringify(cn.body)).toBe(201);
   expect(cn.body.status).toBe('pending');
   const m = await manager(browser);
-  const noShift = await call(m, 'POST', `/api/returns/${cn.body.id}/approve`, { note: 'Checked' });
-  if (noShift.status === 409) {  // a cash refund comes out of the approver's own till: open one first
-    expect(noShift.body.detail.code).toBe('no_open_shift');
-    await call(m, 'POST', '/api/shifts/open', { branch_id: state.branch, opening_float: 20_000 });
-  }
-  const ok = noShift.status === 200 ? noShift : await call(m, 'POST', `/api/returns/${cn.body.id}/approve`, { note: 'Checked' });
+  // The cash comes out of the cashier's open till: the manager approves without opening one.
+  const ok = await call(m, 'POST', `/api/returns/${cn.body.id}/approve`, { note: 'Checked' });
+  expect(ok.status, JSON.stringify(ok.body)).toBe(200);
   expect(ok.body.status).toBe('approved');
   const second = await call(c, 'POST', '/api/returns', { id: crypto.randomUUID(), sale_id: state.saleForReturn, reason: 'Changed mind',
     restock: true, refund_method: 'cash', lines: [{ sale_line_id: sold.body[1].sale_line_id, quantity: 1 }] });

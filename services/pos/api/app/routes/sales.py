@@ -243,7 +243,8 @@ def _build(db: Session, person: Person, data: BasketIn, for_sale: bool) -> tuple
         lines.append(Line(product=product, quantity=item.quantity, taxed=taxed, pack=pack, price=price,
                           coverage=coverage))
     try:
-        basket = price_basket(db, person.org_id, lines, data.coupon_code, phone, data.delivery_fee)
+        basket = price_basket(db, person.org_id, lines, data.coupon_code, phone, data.delivery_fee,
+                              customer_id=data.customer_id)
     except PricingProblem as err:
         raise problem(422, err.code, err.field)
     return basket, data.lines

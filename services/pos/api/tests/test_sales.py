@@ -166,6 +166,22 @@ def test_coupons(till):
                 ).json()["detail"]["code"] == "coupon_used_up"
 
 
+def test_once_per_customer_however_the_phone_is_written(till):
+    c = till["c"]
+    c.post("/api/coupons", json={"name": "Welcome", "code": "WELCOME", "kind": "percent", "percent": 10,
+                                 "once_per_customer": True})
+    assert sell(till, (till["soda"], 2), coupon_code="WELCOME", customer_phone="0788 123 456").status_code == 201
+    for again in ("+250788123456", "250788123456", "0788123456", "788123456"):
+        assert sell(till, (till["soda"], 2), coupon_code="WELCOME", customer_phone=again
+                    ).json()["detail"]["code"] == "coupon_once_per_customer", again
+    # A saved customer: recognised by who they are, even with another number typed.
+    buyer = c.post("/api/customers", json={"name": "Aline", "phone": "0788999000"}).json()
+    assert sell(till, (till["soda"], 2), coupon_code="WELCOME", customer_id=buyer["id"]).status_code == 201
+    assert sell(till, (till["soda"], 2), coupon_code="WELCOME", customer_id=buyer["id"], customer_phone="0722000111"
+                ).json()["detail"]["code"] == "coupon_once_per_customer"
+    assert sell(till, (till["soda"], 2), coupon_code="WELCOME", customer_phone="0788000555").status_code == 201
+
+
 def test_buy_two_get_one_free_applies_by_itself(till):
     c = till["c"]
     c.post("/api/coupons", json={"name": "Soda 2+1", "automatic": True, "kind": "buy_get", "buy_qty": 2, "get_qty": 1,

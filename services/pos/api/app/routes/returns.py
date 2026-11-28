@@ -4,7 +4,8 @@
 - A cashier's return waits for an owner's or administrator's approval (a second person);
   an owner's or administrator's return is approved at once, under their name.
 - On approval: goods go back on the shelf (unless marked damaged), into the same batches they
-  left from, and a cash refund comes out of the approver's open shift at that branch.
+  left from, and a cash refund comes out of a till open at that branch: the cashier's who asked for it
+  (they hand the money over), else the approver's, else any open till there.
 - Nothing can be returned twice: pending and approved returns count against what was sold.
 """
 
@@ -85,10 +86,13 @@ def _approve(db: Session, person: Person, cn: CreditNote) -> None:
     cn.status, cn.decided_at = "approved", utcnow()
     cn.decided_by_id, cn.decided_by_name = person.user_id, person.name[:120] or person.email[:120]
     if cn.refund_method == "cash":
-        shift = db.scalar(select(Shift).where(Shift.org_id == person.org_id, Shift.branch_id == cn.branch_id,
-                                              Shift.user_id == person.user_id, Shift.closed_at.is_(None)))
+        open_here = (select(Shift).where(Shift.org_id == person.org_id, Shift.branch_id == cn.branch_id,
+                                         Shift.closed_at.is_(None)))
+        shift = (db.scalar(open_here.where(Shift.user_id == cn.requested_by_id))
+                 or db.scalar(open_here.where(Shift.user_id == person.user_id))
+                 or db.scalar(open_here.order_by(Shift.opened_at.desc()).limit(1)))
         if shift is None:
-            raise problem(409, "no_open_shift")
+            raise problem(409, "no_open_shift_here")
         cn.shift_id = shift.id
     if not cn.restock:
         return

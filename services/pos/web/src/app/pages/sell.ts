@@ -173,7 +173,7 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
                 } @else {
                   <div class="row">
                     <input class="grow" [(ngModel)]="customerName" [ngModelOptions]="{ standalone: true }" [placeholder]="i18n.t('sell.customer_name')" maxlength="120">
-                    <input class="grow" [(ngModel)]="customerPhone" [ngModelOptions]="{ standalone: true }" (change)="requote()" [placeholder]="i18n.t('sell.customer_phone')" maxlength="32">
+                    <input #phoneBox class="grow" [class.bad]="needPhone()" [(ngModel)]="customerPhone" [ngModelOptions]="{ standalone: true }" (change)="needPhone.set(false); requote()" [placeholder]="i18n.t('sell.customer_phone')" maxlength="32" type="tel" inputmode="tel">
                   </div>
                 }
               }
@@ -272,6 +272,8 @@ export class Sell implements OnInit {
   couponCode = '';
   customerName = '';
   customerPhone = '';
+  readonly needPhone = signal(false);
+  @ViewChild('phoneBox') private phoneBox?: ElementRef<HTMLInputElement>;
   delivery = false;
   deliveryFee: number | null = null;
   deliveryAddress = '';
@@ -609,6 +611,7 @@ export class Sell implements OnInit {
     this.deliveryFee = null;
     this.deliveryAddress = '';
     this.pays = [{ method: 'cash', amount: null, reference: '' }];
+    this.needPhone.set(false);
     this.saleId = newId();
     this.focus();
   }
@@ -618,6 +621,12 @@ export class Sell implements OnInit {
   }
 
   private fail(err: unknown): void {
-    this.error.set(this.i18n.t('error.' + problemCode(err).code));
+    const code = problemCode(err).code;
+    this.error.set(this.i18n.t('error.' + code));
+    if (code === 'coupon_phone_required') {
+      // Once-per-customer coupons: take the cashier to the phone box.
+      this.needPhone.set(true);
+      setTimeout(() => this.phoneBox?.nativeElement.focus(), 0);
+    }
   }
 }

@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "error.no_open_shift_here": "No till is open at this branch. The cashier (or you) must open one to pay the refund in cash.",
     "cal.title": "Calendar",
     "cal.open": "Open calendar",
     "cal.new": "New event",
@@ -801,6 +802,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "error.no_open_shift_here": "Nta kesi ifunguye kuri iri shami. Umucuruzi (cyangwa wowe) agomba gufungura imwe kugira ngo yishyure amafaranga.",
     "cal.title": "Kalendari",
     "cal.open": "Fungura kalendari",
     "cal.new": "Gahunda nshya",
@@ -1591,6 +1593,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "error.no_open_shift_here": "Aucune caisse n'est ouverte dans cette agence. Le caissier (ou vous) doit en ouvrir une pour rembourser en espèces.",
     "cal.title": "Calendrier",
     "cal.open": "Ouvrir le calendrier",
     "cal.new": "Nouvel événement",
@@ -2381,6 +2384,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "error.no_open_shift_here": "Hakuna keshia iliyofunguliwa kwenye tawi hili. Keshia (au wewe) afungue moja ili kurudisha pesa taslimu.",
     "cal.title": "Kalenda",
     "cal.open": "Fungua kalenda",
     "cal.new": "Tukio jipya",
