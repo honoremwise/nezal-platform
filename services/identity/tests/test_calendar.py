@@ -239,3 +239,15 @@ def test_closing_a_reminder_on_the_calendar_page(client, db, people):
     token = re.search(r'data-csrf="([^"]+)"', client.get("/calendar").text).group(1)  # what the page script sends
     assert client.post(f"/calendar/due/{due[0]['id']}/seen", headers={"X-CSRF-Token": token}).status_code == 200
     assert client.get("/calendar/due").json()["due"][0]["seen"] is True
+
+
+def test_owners_set_the_time_zone(client, db, people):
+    aline, eric, org = people
+    sign_in(client)
+    enter_code(client)
+    csrf = csrf_of(client, "/team")
+    assert client.post("/team/timezone", data={"csrf": csrf, "timezone": "Mars/Olympus"}).status_code == 400
+    assert client.post("/team/timezone", data={"csrf": csrf, "timezone": "Africa/Nairobi"}, follow_redirects=False).status_code == 303
+    db.expire_all()
+    assert db.get(Organization, org.id).timezone == "Africa/Nairobi"
+    assert "Africa/Nairobi" in client.get("/calendar/new").text  # "Times are in ... (Africa/Nairobi)"

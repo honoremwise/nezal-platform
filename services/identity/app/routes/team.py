@@ -28,7 +28,7 @@ from ..services import audit, invite
 from ..web import check_csrf, current_session, redirect, render
 
 router = APIRouter(prefix="/team")
-NOTICES = {"invited", "role", "removed", "revoked", "applications"}
+NOTICES = {"invited", "role", "removed", "revoked", "applications", "timezone"}
 
 
 def _applications(org) -> list[dict]:
@@ -70,7 +70,29 @@ def _page(request: Request, db: Session, me: Membership, status_code: int = 200,
     notice = request.query_params.get("notice")
     return render(request, "team.html", status_code, me=me, org=me.organization, members=members,
                   invitations=invitations, notice=notice if notice in NOTICES else None, error=error,
-                  owners=_owners(db, me.organization_id), form=form, applications=_applications(me.organization))
+                  owners=_owners(db, me.organization_id), form=form, applications=_applications(me.organization),
+                  zones=_zones())
+
+
+def _zones() -> list[str]:
+    from .. import calendar as cal
+
+    return cal.ZONES
+
+
+@router.post("/timezone")
+def team_timezone(request: Request, db: Session = Depends(get_db), timezone: str = Form(""), csrf: str = Form("")):
+    """The company's time zone (calendar times are entered and shown in it). Owners only."""
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    if me.role != "owner":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    if timezone not in _zones():
+        raise HTTPException(status_code=400)
+    me.organization.timezone = timezone
+    audit(db, session.user, "team.timezone", me.organization.slug, timezone=timezone)
+    db.commit()
+    return redirect("/team?notice=timezone")
 
 
 @router.get("")

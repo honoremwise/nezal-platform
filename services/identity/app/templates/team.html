@@ -106,6 +106,18 @@
     </table></div>
   </section>
 
+  {% if me.role == "owner" %}
+  <section class="card wide-card">
+    <h2>{{ t("team.timezone") }}</h2>
+    <form method="post" action="/team/timezone" class="team-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="timezone">{{ t("team.timezone_hint") }}</label>
+        <select id="timezone" name="timezone">{% for z in zones %}<option value="{{ z }}" {% if z == org.timezone %}selected{% endif %}>{{ z }}</option>{% endfor %}</select></div>
+      <button type="submit" class="btn">{{ t("team.timezone_save") }}</button>
+    </form>
+  </section>
+  {% endif %}
+
   {% if invitations %}
   <section class="card wide-card">
     <h2>{{ t("team.waiting") }}</h2>

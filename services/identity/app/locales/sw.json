@@ -327,5 +327,9 @@
   "cal.from_app.pos": "Kutoka Nezal POS.",
   "cal.open_in.hr": "Fungua katika Nezal HR",
   "cal.open_in.desk": "Fungua katika Service Desk",
-  "cal.open_in.pos": "Fungua katika Nezal POS"
+  "cal.open_in.pos": "Fungua katika Nezal POS",
+  "team.timezone": "Saa za eneo",
+  "team.timezone_hint": "Muda wa kalenda huandikwa na kuonyeshwa kwa saa hizi, kwa kila mtu katika kampuni.",
+  "team.timezone_save": "Hifadhi saa",
+  "team.notice.timezone": "Saa zimehifadhiwa."
 }

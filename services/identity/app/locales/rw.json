@@ -327,5 +327,9 @@
   "cal.from_app.pos": "Biva muri Nezal POS.",
   "cal.open_in.hr": "Fungura muri Nezal HR",
   "cal.open_in.desk": "Fungura muri Service Desk",
-  "cal.open_in.pos": "Fungura muri Nezal POS"
+  "cal.open_in.pos": "Fungura muri Nezal POS",
+  "team.timezone": "Isaha y'aho muri",
+  "team.timezone_hint": "Amasaha ya kalendari yandikwa kandi akagaragara muri iyi saha, ku bantu bose bo mu kigo.",
+  "team.timezone_save": "Bika isaha",
+  "team.notice.timezone": "Isaha yabitswe."
 }

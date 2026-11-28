@@ -327,5 +327,9 @@
   "cal.from_app.pos": "Depuis Nezal POS.",
   "cal.open_in.hr": "Ouvrir dans Nezal HR",
   "cal.open_in.desk": "Ouvrir dans Service Desk",
-  "cal.open_in.pos": "Ouvrir dans Nezal POS"
+  "cal.open_in.pos": "Ouvrir dans Nezal POS",
+  "team.timezone": "Fuseau horaire",
+  "team.timezone_hint": "Les heures du calendrier sont saisies et affichées dans ce fuseau, pour toute l'entreprise.",
+  "team.timezone_save": "Enregistrer le fuseau",
+  "team.notice.timezone": "Fuseau horaire enregistré."
 }

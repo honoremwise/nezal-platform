@@ -79,6 +79,7 @@ ACTIVITY = {
     "billing.due": "Payment due date changed for {target}",
     "team.invite": "An owner invited someone to {target}",
     "team.role": "A role was changed in {target}",
+    "team.timezone": "The time zone of {target} was changed",
     "team.remove": "Someone was removed from {target}",
     "team.revoke": "An invitation was cancelled in {target}",
     "application.save": "Application {target} was updated",
