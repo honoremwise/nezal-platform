@@ -85,7 +85,8 @@ def _form_page(request: Request, db: Session, user: User, membership: Membership
 def _values_of(e: CalendarEvent) -> dict:
     start, end = cal.local(e.starts_at), cal.local(e.ends_at)
     return {"title": e.title, "day": start.date().isoformat(), "start": f"{start:%H:%M}",
-            "end_day": end.date().isoformat(), "end": f"{end:%H:%M}", "location": e.location or "",
+            "end_day": end.date().isoformat() if end.date() != start.date() else "", "end": f"{end:%H:%M}",
+            "location": e.location or "",
             "description": e.description or "", "meeting": e.meeting, "meeting_url": e.meeting_url or "",
             "remind_minutes": e.remind_minutes, "guests": {str(g.user_id) for g in e.guests}}
 
@@ -121,7 +122,7 @@ def new_event_page(request: Request, d: str | None = None, db: Session = Depends
     except ValueError:
         day = now.date()
     start = (now + timedelta(hours=1)).replace(minute=0) if day == now.date() else now.replace(hour=9, minute=0)
-    values = {"title": "", "day": day.isoformat(), "start": f"{start:%H:%M}", "end_day": day.isoformat(),
+    values = {"title": "", "day": day.isoformat(), "start": f"{start:%H:%M}", "end_day": "",
               "end": f"{start + timedelta(minutes=30):%H:%M}", "location": "", "description": "",
               "meeting": "nezal" if cal.meet_enabled() else "none", "meeting_url": "", "remind_minutes": 10,
               "guests": set()}

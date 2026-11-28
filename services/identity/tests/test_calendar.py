@@ -72,6 +72,9 @@ def test_events_guests_answers_and_reminders(client, db, people, monkeypatch):
     page = client.get(f"/calendar/events/{event_id}").text
     assert "Join · Google Meet" in page and "Eric Mugisha" in page
     assert "Weekly sales meeting" in client.get(f"/calendar?m={day[:7]}").text
+    form = client.get(f"/calendar/events/{event_id}/edit").text
+    assert 'name="end_day" type="date" value=""' in form  # same day: "ends on" stays empty
+    assert 'id="end_day" name="end_day" type="date" value=""' in client.get("/calendar/new").text
 
     # Eric answers; someone from another company cannot see it.
     eric_browser = browser(client, "eric@umucyo.rw")
