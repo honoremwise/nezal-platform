@@ -319,5 +319,7 @@
   "cal.month.9": "Septemba",
   "cal.month.10": "Oktoba",
   "cal.month.11": "Novemba",
-  "cal.month.12": "Desemba"
+  "cal.month.12": "Desemba",
+  "cal.starts_in": "Inaanza baada ya dakika {n}",
+  "cal.started": "Imeanza"
 }

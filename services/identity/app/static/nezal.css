@@ -125,7 +125,7 @@ form.inline { display: inline-flex; flex-direction: row; gap: 6px; margin: 0; }
 
 /* Calendar */
 .cal-page { max-width: 1240px; }
-.head.left { align-items: flex-start; text-align: left; flex-direction: row; }
+.cal-page .head.left { flex-direction: row; align-items: center; gap: 20px; }
 .cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 @media (max-width: 1000px) { .cal-layout { grid-template-columns: minmax(0, 1fr); } }
 .cal-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -166,7 +166,11 @@ fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16p
 .join-row { display: flex; gap: 12px; align-items: center; }
 .btn.join-btn { width: auto; padding: 0 22px; background: var(--green); }
 .btn.join-btn:hover { background: var(--green-dark); }
-.respond { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+form.respond { flex-direction: row; gap: 8px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #FAFBFC; }
+form.respond > span { font-weight: 600; margin-right: 8px; }
+.row-actions form { flex-direction: row; }
+.event-card .btn.small-btn { width: auto; }
+.reminder-toast .soon { color: var(--faint); font-size: 13px; }
 .btn.chosen { background: var(--navy); color: #fff; }
 .guest-answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .guest-answers li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }

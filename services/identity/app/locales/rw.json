@@ -319,5 +319,7 @@
   "cal.month.9": "Nzeli",
   "cal.month.10": "Ukwakira",
   "cal.month.11": "Ugushyingo",
-  "cal.month.12": "Ukuboza"
+  "cal.month.12": "Ukuboza",
+  "cal.starts_in": "Iratangira mu minota {n}",
+  "cal.started": "Yatangiye"
 }

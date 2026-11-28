@@ -319,5 +319,7 @@
   "cal.month.9": "September",
   "cal.month.10": "October",
   "cal.month.11": "November",
-  "cal.month.12": "December"
+  "cal.month.12": "December",
+  "cal.starts_in": "Starts in {n} min",
+  "cal.started": "Started"
 }

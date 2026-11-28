@@ -49,7 +49,11 @@ document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
     box.setAttribute("role", "alert");
     var title = document.createElement("strong"); title.textContent = r.title;
     var when = document.createElement("span"); when.textContent = r.when;
-    box.appendChild(title); box.appendChild(when);
+    var soon = document.createElement("span"); soon.className = "soon";
+    soon.textContent = r.started ? (holder.dataset.started || "Started")
+      : (holder.dataset.startsIn || "Starts in {n} min").replace("{n}", r.minutes_to_start);
+    if (r.meeting) when.textContent += " · " + r.meeting;
+    box.appendChild(title); box.appendChild(when); box.appendChild(soon);
     var row = document.createElement("div"); row.className = "reminder-actions";
     if (r.join_url) { var j = document.createElement("a"); j.href = r.join_url; j.target = "_blank"; j.rel = "noopener"; j.className = "btn"; j.textContent = holder.dataset.join || "Join"; row.appendChild(j); }
     var close = document.createElement("button"); close.type = "button"; close.className = "btn secondary"; close.textContent = holder.dataset.ok || "OK";
