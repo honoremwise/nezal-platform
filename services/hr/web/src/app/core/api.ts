@@ -1040,6 +1040,9 @@ export class Api {
     return this.http.get<Turnover>('/api/reports/turnover', { params: { year } });
   }
 
+  salaryCheck(): Observable<SalaryCheck[]> {
+    return this.http.get<SalaryCheck[]>('/api/payroll/salary-check');
+  }
   payrollRuns(payGroupId?: string): Observable<PayrollRun[]> {
     return this.http.get<PayrollRun[]>('/api/payroll/runs', { params: payGroupId ? { pay_group_id: payGroupId } : {} });
   }
@@ -1193,3 +1196,8 @@ export function showDate(iso: string | null): string {
   const [y, m, d] = iso.slice(0, 10).split('-');
   return `${d}/${m}/${y}`;
 }
+
+/** Someone paid less than the salary in their contract, because it follows the level's salary (hired above the level
+ *  before "own salary" existed). HR confirms with a new contract. */
+export interface SalaryCheck { employee_id: string; name: string; code: string; position: string; level: string | null;
+  agreed: number; paid: number; since: string; difference: number }

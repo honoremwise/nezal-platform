@@ -11,6 +11,13 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "salary_check.title": "Check {n} salary(ies): paid less than their contract says",
+    "salary_check.lead": "These people were hired above their level's salary before a contract could keep a salary of its own, so payroll now pays them the level's salary. Open each person and save a new contract: with their agreed salary as their own, or with the level's salary if that is right.",
+    "salary_check.person": "Person",
+    "salary_check.position": "Position",
+    "salary_check.agreed": "In the contract",
+    "salary_check.paid": "Paid now",
+    "salary_check.open": "Open",
     "cal.title": "Calendar",
     "cal.open": "Open calendar",
     "cal.new": "New event",
@@ -1745,6 +1752,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "salary_check.title": "Genzura imishahara {n}: bahembwa munsi y'ibyanditse mu masezerano",
+    "salary_check.lead": "Aba bakozi bahawe akazi ku mushahara uruta uw'urwego rwabo mbere y'uko amasezerano agumana umushahara wayo, none bahembwa umushahara w'urwego. Fungura buri wese ubike amasezerano mashya: n'umushahara mwumvikanye nk'uwe, cyangwa uw'urwego niba ari wo ukwiye.",
+    "salary_check.person": "Umukozi",
+    "salary_check.position": "Umwanya",
+    "salary_check.agreed": "Mu masezerano",
+    "salary_check.paid": "Ahembwa ubu",
+    "salary_check.open": "Fungura",
     "cal.title": "Kalendari",
     "cal.open": "Fungura kalendari",
     "cal.new": "Gahunda nshya",
@@ -3479,6 +3493,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "salary_check.title": "Vérifier {n} salaire(s) : payé(s) moins que le contrat",
+    "salary_check.lead": "Ces personnes ont été embauchées au-dessus du salaire de leur niveau avant qu'un contrat puisse garder son propre salaire ; la paie leur verse donc le salaire du niveau. Ouvrez chaque personne et enregistrez un nouveau contrat : avec le salaire convenu comme le sien, ou celui du niveau si c'est juste.",
+    "salary_check.person": "Personne",
+    "salary_check.position": "Poste",
+    "salary_check.agreed": "Au contrat",
+    "salary_check.paid": "Payé maintenant",
+    "salary_check.open": "Ouvrir",
     "cal.title": "Calendrier",
     "cal.open": "Ouvrir le calendrier",
     "cal.new": "Nouvel événement",
@@ -5213,6 +5234,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "salary_check.title": "Kagua mshahara {n}: wanalipwa chini ya mkataba",
+    "salary_check.lead": "Watu hawa waliajiriwa juu ya mshahara wa ngazi yao kabla mkataba haujaweza kuwa na mshahara wake, hivyo malipo yanawalipa mshahara wa ngazi. Fungua kila mmoja na uhifadhi mkataba mpya: na mshahara uliokubaliwa kama wake, au wa ngazi kama ndio sahihi.",
+    "salary_check.person": "Mtu",
+    "salary_check.position": "Nafasi",
+    "salary_check.agreed": "Kwenye mkataba",
+    "salary_check.paid": "Analipwa sasa",
+    "salary_check.open": "Fungua",
     "cal.title": "Kalenda",
     "cal.open": "Fungua kalenda",
     "cal.new": "Tukio jipya",

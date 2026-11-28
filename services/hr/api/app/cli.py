@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="employees, contracts and departments for the demo companies")
     commands.add_parser("send-reminders", help="the daily email reminders, for every company (safe to run often)")
+    commands.add_parser("salary-check", help="people paid less than their contract says, for every company")
     commands.add_parser("retention", help="erase former staff whose retention time is up, for every company (safe to run often)")
     args = parser.parse_args(argv)
     from . import monitoring
@@ -34,6 +35,23 @@ def main(argv: list[str] | None = None) -> int:
 
         sent = reminders.run()
         print(f"Reminders queued: {sum(sent.values())} for {len(sent)} companies")
+        return 0
+    if args.command == "salary-check":
+        from .db import tenant_session
+        from .models import Business
+        from .reminders import business_ids
+        from .routes.payroll import salary_check
+
+        total = 0
+        for org_id in business_ids():
+            with tenant_session(org_id) as db:
+                b = db.get(Business, org_id)
+                name = b.name if b else org_id
+                found = salary_check(db, org_id)
+            for x in found:
+                print(f"{name}: {x['name']} ({x['code']}), {x['position']}: contract {x['agreed']:,}, paid {x['paid']:,}")
+            total += len(found)
+        print(f"{total} salary(ies) to check" if total else "All salaries match their contracts.")
         return 0
     if args.command == "retention":
         from .routes.privacy import run_retention

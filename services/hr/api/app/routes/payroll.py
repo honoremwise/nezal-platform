@@ -398,6 +398,36 @@ def _draft(run: PayrollRun) -> None:
         raise problem(409, "payroll_approved")
 
 
+def salary_check(db: Session, org_id: uuid.UUID, on: date | None = None) -> list[dict]:
+    """People paid less than the salary written in their contract, because the contract follows the level's salary:
+    people hired above their level before "own salary" existed. (Paid more than written is normal: the level was
+    raised since.) HR confirms each one with a new contract: the agreed salary as the person's own, or the level's."""
+    on = on or today()
+    own_values = ScaleValue.of(db, org_id)
+    out = []
+    people = db.scalars(select(Employee).where(Employee.org_id == org_id, or_(Employee.left_on.is_(None), Employee.left_on >= on))
+                        .order_by(Employee.first_name, Employee.last_name)).all()
+    for e in people:
+        c = current_contract(db, e.id, on)
+        if c is None or c.kind == "consultant" or c.pay_basis != "salary" or c.own_salary or not c.position_id:
+            continue
+        pos = db.get(Position, c.position_id)
+        if pos is None or not pos.scale_id:
+            continue
+        follow_scale(pos, own_values)
+        paid = monthly_salary(c, pos)
+        if c.gross_salary and paid < c.gross_salary:
+            out.append({"employee_id": str(e.id), "name": e.full_name, "code": e.code, "position": pos.name,
+                        "level": pos.level, "agreed": c.gross_salary, "paid": paid, "since": c.start_date.isoformat(),
+                        "difference": paid - c.gross_salary})
+    return out
+
+
+@router.get("/payroll/salary-check")
+def check_salaries(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    return salary_check(db, person.org_id)
+
+
 @router.get("/payroll/rates")
 def current_rates(pay_group_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     """The rates a payroll paid today would use for this pay group (default: the first), and where they come from."""

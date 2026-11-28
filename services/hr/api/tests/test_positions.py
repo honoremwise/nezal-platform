@@ -1,11 +1,14 @@
 """Positions with salary components, charges recorded before the pay run, and a Rwanda public-service
 payslip (IPPIS, November 2026) reproduced to the franc."""
 
-from datetime import timedelta
+import uuid
+from datetime import date, timedelta
 
 import pytest
 
 from app import payroll
+from app.db import tenant_session
+from app.models import Contract
 from app.routes.api import today
 
 from .conftest import approve_payroll, client_for
@@ -185,6 +188,17 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     assert c.get("/api/positions").json()[0]["basic"] == 1_600_000
     assert c.get(f"/api/employees/{me['id']}/contracts").json()[0]["gross_salary"] == 1_600_000
     assert c.get(f"/api/employees/{star['id']}/contracts").json()[0]["gross_salary"] == 2_000_000
+    assert c.get("/api/payroll/salary-check").json() == []  # a raised level is not a problem
+
+    # Before "own salary" existed: hired above the level, but the contract follows the level (paid less).
+    old = uuid.UUID(hire(c, "Yves", "Munyaneza")["id"])
+    with tenant_session(kasha.id) as db:
+        db.add(Contract(org_id=kasha.id, employee_id=old, kind="permanent", start_date=date(2023, 5, 1),
+                        position_id=uuid.UUID(pos["id"]), gross_salary=1_900_000, own_salary=False))
+        db.commit()
+    found = c.get("/api/payroll/salary-check").json()
+    assert [(x["name"], x["agreed"], x["paid"]) for x in found] == [("Yves Munyaneza", 1_900_000, 1_600_000)]
+    assert client_for(kasha, role="member", email="eric@kasha.rw").get("/api/payroll/salary-check").status_code == 403
     listed = {x["name"]: x for x in c.get("/api/salary-scales").json()["scales"]}
     assert listed["Public service"]["positions"] == 1
     run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()

@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Api, PayGroup, PayRates, PayrollRun, problemCode, showDate, showMoney } from '../core/api';
+import { Api, PayGroup, PayRates, PayrollRun, SalaryCheck, problemCode, showDate, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Payroll by pay group (Rwanda, USA...): choose a period, prepare it, then open it to check and approve. */
@@ -14,6 +14,23 @@ import { I18n } from '../core/i18n';
       <a class="btn ghost" routerLink="/charges">{{ i18n.t('nav.charges') }}</a>
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+    @if (toCheck().length) {
+      <section class="panel warn-panel" role="alert">
+        <h2>{{ i18n.t('salary_check.title', { n: toCheck().length }) }}</h2>
+        <p class="muted">{{ i18n.t('salary_check.lead') }}</p>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>{{ i18n.t('salary_check.person') }}</th><th>{{ i18n.t('salary_check.position') }}</th>
+            <th class="num">{{ i18n.t('salary_check.agreed') }}</th><th class="num">{{ i18n.t('salary_check.paid') }}</th><th></th></tr></thead>
+          <tbody>
+            @for (x of toCheck(); track x.employee_id) {
+              <tr><td>{{ x.name }} <small class="muted">{{ x.code }}</small></td><td>{{ x.position }}@if (x.level) { · {{ x.level }} }</td>
+                <td class="num">{{ money(x.agreed) }}</td><td class="num minus">{{ money(x.paid) }}</td>
+                <td><a [routerLink]="['/employees', x.employee_id]">{{ i18n.t('salary_check.open') }}</a></td></tr>
+            }
+          </tbody>
+        </table></div>
+      </section>
+    }
     @if (groups().length > 1) {
       <div class="tabs" role="tablist">
         @for (g of active(); track g.id) {
@@ -93,7 +110,14 @@ export class Payroll implements OnInit {
   month = this.thisMonth;
   periodStart = '';
 
+  readonly toCheck = signal<SalaryCheck[]>([]);
+
+  money(n: number): string {
+    return showMoney(n, 'RWF', 0);
+  }
+
   ngOnInit(): void {
+    this.api.salaryCheck().subscribe({ next: (x) => this.toCheck.set(x), error: () => undefined });
     this.api.payGroups().subscribe((gs) => {
       this.groups.set(gs);
       const first = this.active()[0];

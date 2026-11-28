@@ -646,3 +646,4 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .cal-toast-actions { display: flex; gap: 8px; margin-top: 8px; }
 .cal-toast-actions .btn { text-decoration: none; display: inline-flex; align-items: center; }
 .nav > a.cal-nav .count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #0B7A5C; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.warn-panel { border-left: 4px solid #B54708; background: #FFFAEB; }
