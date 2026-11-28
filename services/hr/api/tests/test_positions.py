@@ -203,7 +203,8 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     assert listed["Public service"]["positions"] == 1
     run = c.post("/api/payroll/runs", json={"month": "2026-10"}).json()
     basics = {s["employee"]: s["basic"] for s in run["slips"]}
-    assert basics == {"Eric Mugisha": 1_600_000, "Aline Uwase": 2_000_000}
+    # Yves (flagged above) is still paid the level until HR saves a new contract for him.
+    assert basics == {"Eric Mugisha": 1_600_000, "Aline Uwase": 2_000_000, "Yves Munyaneza": 1_600_000}
     slip = next(s for s in run["slips"] if s["employee"] == "Eric Mugisha")
     assert (slip["level"], slip["grade_index"]) == ("3.VI", 2096) and "index_value" not in slip
     c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"level_salaries": {"3.VI": 1_650_000}})
