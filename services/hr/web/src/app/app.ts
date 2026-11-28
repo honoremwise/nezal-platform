@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, inject, signal } from '@angu
 import { Api } from './core/api';
 import { Presence } from './core/presence';
 import { Bell, BellService } from './core/bell';
+import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
@@ -13,7 +14,7 @@ interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
   selector: 'hr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell, CalendarButton, Reminders],
   template: `
     @if (isPublic) {
       <router-outlet />
@@ -77,6 +78,7 @@ interface MenuSection { key: string; items: MenuItem[] }
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
+            <nz-calendar /><nz-reminders />
             <hr-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -148,6 +150,7 @@ export class App implements OnInit {
   private router = inject(Router);
   private presence = inject(Presence);
   private bell = inject(BellService);
+  private calendar = inject(CalendarService);
   /** How many people report to the signed-in person: shows "My team". */
   readonly leads = signal(0);
   private readonly url = signal(window.location.pathname);
@@ -234,6 +237,7 @@ export class App implements OnInit {
       this.session.load();
       this.presence.start();
       this.bell.start();
+      this.calendar.start();
       this.api.myTeam().subscribe({ next: (r) => this.leads.set(r.length), error: () => this.leads.set(0) });
     }
   }

@@ -630,3 +630,18 @@ body.modal-open { overflow: hidden; }
   transition: opacity .12s; z-index: 60; }
 .tip:hover::after, .tip:focus::after { opacity: 1; }
 label > span:first-child:has(> .tip) { display: inline-flex; align-items: center; flex-wrap: wrap; }
+
+/* Calendar button, panel and reminder notes (core/calendar.ts) */
+.calbox { position: relative; }
+.cal-panel .cal-links { display: flex; gap: 12px; font-size: 13px; }
+.cal-panel .cal-group { margin: 0; padding: 8px 14px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #667085; }
+.cal-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; }
+.cal-row .bell-text { color: inherit; text-decoration: none; }
+.cal-row .cal-answer { color: #B54708; font-weight: 600; }
+.cal-join { flex: none; height: 30px !important; padding: 0 12px !important; display: inline-flex; align-items: center; background: #0B7A5C !important; color: #fff !important; border-radius: 8px; text-decoration: none; font-size: 13px; }
+.cal-allow { padding: 10px 14px; border-top: 1px solid #F2F4F7; }
+.cal-toasts { position: fixed; right: 20px; bottom: 20px; z-index: 200; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 40px)); }
+.cal-toast { background: #fff; border: 1px solid #E4E7EC; border-left: 4px solid #0B7A5C; border-radius: 12px; box-shadow: 0 12px 32px -8px rgba(16,24,40,.25);
+             padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.cal-toast-actions { display: flex; gap: 8px; margin-top: 8px; }
+.cal-toast-actions .btn { text-decoration: none; display: inline-flex; align-items: center; }

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Nezal sign-in. Browsers go to the public address; this service talks to the internal one.
     identity_public_url: str = "http://account.localhost"
     identity_internal_url: str = "http://identity:8000"
+    # Reads the person's Nezal calendar from the account service (server to server). Empty: no calendar shown.
+    internal_key: str = ""
     client_id: str = "hr-web"
     application_code: str = "hr"
 

@@ -788,3 +788,20 @@ test('8.7 an Imena account cannot open Simba Market HR', async ({ browser }) => 
   expect(h.page.url()).not.toMatch(new RegExp(`^http://hr\\.${SHOP}\\.[^/]+/(employees|payroll)`));
   await expect(h.page.getByText(/not a member|no access|not part|does not use|cannot open/i).first()).toBeVisible();
 });
+
+test('calendar: an event with a Meet link, then seen from the calendar button in HR', async ({ browser }) => {
+  const emp = await employee(browser);
+  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+  await emp.page.goto(account('/calendar/new'));
+  await emp.page.locator('#title').fill('Team check-in (test)');
+  await emp.page.locator('#day').fill(tomorrow);
+  await emp.page.locator('#start').fill('10:00');
+  await emp.page.locator('#end').fill('10:30');
+  await emp.page.locator('input[name="meeting"][value="link"]').check();
+  await emp.page.locator('#meeting_url').fill('https://meet.google.com/abc-defg-hij');
+  await emp.page.getByRole('button', { name: 'Create and invite' }).click();
+  await expect(emp.page.getByRole('link', { name: /Join · Google Meet/ })).toBeVisible();
+  await emp.page.goto(hr('/'));
+  await emp.page.getByRole('button', { name: /^Calendar/ }).click();
+  await expect(emp.page.locator('.cal-panel').getByText('Team check-in (test)')).toBeVisible();
+});

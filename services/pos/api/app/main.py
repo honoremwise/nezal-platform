@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import (api, business, catalog, coupons, customers, dashboard, deliveries, held, insurance, purchases,
+from .routes import (calendar, api, business, catalog, coupons, customers, dashboard, deliveries, held, insurance, purchases,
                      reports, restaurant, returns, sales, signin, stock)
 
 get_settings()  # refuse to start without a proper secret key
@@ -29,6 +29,7 @@ async def csrf(request: Request, call_next):
 
 app.include_router(signin.router)
 app.include_router(api.router)
+app.include_router(calendar.router)
 app.include_router(stock.router)
 app.include_router(purchases.router)
 app.include_router(sales.router)

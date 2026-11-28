@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from . import auth, monitoring
 from .config import get_settings
 from . import audit, notify  # noqa: F401  (change history on each save; queued emails after it)
-from .routes import api, attendance, benefits, certificates, compensation, consultants, dashboard, employees, feedback, governance, growth, hiring, learning, leave, office, pay_documents, payroll, people, photos, positions, privacy, sessions, notifications, signin, signing, surveys, timesheets
+from .routes import calendar, api, attendance, benefits, certificates, compensation, consultants, dashboard, employees, feedback, governance, growth, hiring, learning, leave, office, pay_documents, payroll, people, photos, positions, privacy, sessions, notifications, signin, signing, surveys, timesheets
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("hr-api", "HR_")
@@ -30,6 +30,7 @@ async def csrf(request: Request, call_next):
 
 app.include_router(signin.router)
 app.include_router(api.router)
+app.include_router(calendar.router)
 app.include_router(employees.router)
 app.include_router(leave.router)
 app.include_router(attendance.router)

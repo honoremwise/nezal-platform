@@ -2,12 +2,13 @@ import { Component, HostListener, OnInit, computed, effect, inject, signal } fro
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { isPublicPath } from './core/api';
 import { Bell, BellService } from './core/bell';
+import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
 @Component({
   selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Bell, CalendarButton, Reminders],
   template: `
     @if (publicPage) {
       <div class="public">
@@ -84,6 +85,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
+            <nz-calendar /><nz-reminders />
             <desk-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -140,6 +142,7 @@ export class App implements OnInit {
   readonly session = inject(Session);
   readonly publicPage = isPublicPath();
   private bell = inject(BellService);
+  private calendar = inject(CalendarService);
   readonly profileOpen = signal(false);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
@@ -149,7 +152,7 @@ export class App implements OnInit {
   });
 
   constructor() {
-    effect(() => { if (this.session.me()) this.bell.start(); });
+    effect(() => { if (this.session.me()) { this.bell.start(); this.calendar.start(); } });
   }
 
   ngOnInit(): void {

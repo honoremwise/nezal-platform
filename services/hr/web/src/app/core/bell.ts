@@ -1,6 +1,7 @@
-import { Component, HostListener, Injectable, inject, signal } from '@angular/core';
+import { Component, HostListener, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { CalItem, CalendarService } from './calendar';
 import { I18n } from './i18n';
 
 export interface BellItem { id: string; kind: string; title: string; body: string; link: string; created_at: string; read: boolean; for_hr: boolean }
@@ -44,15 +45,25 @@ export class BellService {
   template: `
     <div class="bell">
       <button type="button" class="bell-btn" (click)="open.set(!open())" [attr.aria-expanded]="open()"
-              [attr.aria-label]="i18n.t('bell.title') + (bell.unread() ? ' (' + bell.unread() + ')' : '')">
+              [attr.aria-label]="i18n.t('bell.title') + (count() ? ' (' + count() + ')' : '')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-        @if (bell.unread()) { <span class="bell-count">{{ bell.unread() > 99 ? '99+' : bell.unread() }}</span> }
+        @if (count()) { <span class="bell-count">{{ count() > 99 ? '99+' : count() }}</span> }
       </button>
       @if (open()) {
         <div class="bell-panel" role="dialog" [attr.aria-label]="i18n.t('bell.title')">
           <div class="bell-head"><strong>{{ i18n.t('bell.title') }}</strong>
             @if (bell.unread()) { <button type="button" class="btn ghost small" (click)="bell.readAll()">{{ i18n.t('bell.read_all') }}</button> }</div>
           <ul>
+            @for (e of cal.data()?.due ?? []; track e.id) {
+              <li [class.unread]="!e.seen">
+                <button type="button" (click)="openEvent(e)">
+                  <span class="bell-kind" data-kind="act">⏰</span>
+                  <span class="bell-text"><strong>{{ e.title }}</strong><small>{{ e.when }}@if (e.meeting) { · {{ e.meeting }} }</small>
+                    <small class="muted">{{ e.started ? i18n.t('cal.started') : i18n.t('cal.starts_in', { n: e.minutes_to_start }) }}</small></span>
+                  @if (!e.seen) { <span class="bell-dot" aria-hidden="true"></span> }
+                </button>
+              </li>
+            }
             @for (n of bell.items(); track n.id) {
               <li [class.unread]="!n.read">
                 <button type="button" (click)="go(n)">
@@ -72,6 +83,9 @@ export class BellService {
 export class Bell {
   readonly i18n = inject(I18n);
   readonly bell = inject(BellService);
+  readonly cal = inject(CalendarService);
+  /** Unread notices plus calendar reminders not yet closed. */
+  readonly count = computed(() => this.bell.unread() + this.cal.unseen());
   private router = inject(Router);
   readonly open = signal(false);
 
@@ -83,6 +97,13 @@ export class Bell {
   @HostListener('document:keydown.escape')
   close(): void {
     this.open.set(false);
+  }
+
+  /** A calendar reminder: open the meeting (or the event) and stop reminding. */
+  openEvent(e: CalItem): void {
+    this.cal.dismiss(e);
+    this.open.set(false);
+    window.open(e.join_url || e.url, '_blank', 'noopener');
   }
 
   go(n: BellItem): void {

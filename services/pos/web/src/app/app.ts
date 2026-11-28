@@ -1,11 +1,12 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, effect, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
 import { Session } from './core/session';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CalendarButton, Reminders],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
@@ -108,6 +109,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           <a class="chip" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+          @if (session.me()) { <nz-calendar /><nz-reminders /> }
           @if (session.me()?.applications; as apps) {
             @if (helpUrl(apps); as help) {
               <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
@@ -144,6 +146,11 @@ import { Session } from './core/session';
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  private calendar = inject(CalendarService);
+
+  constructor() {
+    effect(() => { if (this.session.me()) this.calendar.start(); });
+  }
 
   ngOnInit(): void {
     this.session.load();
