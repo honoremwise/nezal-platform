@@ -1,7 +1,8 @@
 import { Component, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Desk, FileMeta, FileRef, PRIORITIES, Ticket, problemCode, showAnswer, showWhen } from '../core/api';
+import { Api, Desk, FileMeta, FileRef, PRIORITIES, Ticket, looseFiles, problemCode, showAnswer, showWhen } from '../core/api';
+import { Editor, Rich } from '../core/editor';
 import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
 import { deadline } from '../core/ui';
@@ -10,7 +11,7 @@ import { deadline } from '../core/ui';
  *  the approver waited for approves or declines it. */
 @Component({
   selector: 'desk-ticket',
-  imports: [FormsModule, RouterLink, Files, FileLinks],
+  imports: [FormsModule, RouterLink, Files, FileLinks, Editor, Rich],
   template: `
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
@@ -35,7 +36,8 @@ import { deadline } from '../core/ui';
               <h2>{{ i18n.t('ticket.form') }}</h2>
               <dl class="answers">
                 @for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt>
-                  <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" /> } @else { {{ show(a) }} }</dd> }
+                  <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" /> }
+                    @else if (a.format === 'html') { <desk-rich [body]="$any(a.value)" format="html" /> } @else { {{ show(a) }} }</dd> }
               </dl>
             </section>
           }
@@ -79,15 +81,15 @@ import { deadline } from '../core/ui';
                       @if (m.kind === 'note') { <span class="tag">{{ i18n.t('ticket.internal') }}</span> }
                       @if (m.via === 'email') { <span class="tag plain">{{ i18n.t('ticket.by_email') }}</span> }
                       <small class="muted">{{ when(m.created_at) }}</small></header>
-                    @if (m.body) { <p>{{ m.body }}</p> }
-                    <desk-file-links [files]="m.files ?? []" />
+                    @if (m.body) { <desk-rich [body]="m.body" [format]="m.format" /> }
+                    <desk-file-links [files]="loose(m)" />
                   }
                 </li>
               }
             </ul>
             @if (canWrite(t)) {
-              <textarea rows="4" [(ngModel)]="reply" maxlength="10000" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
-                [attr.aria-label]="i18n.t('ticket.reply')"></textarea>
+              <desk-editor [label]="i18n.t('ticket.reply')" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
+                (valueChange)="reply = $event" (pictures)="pictures = $event" />
               <desk-files [paste]="true" (changed)="attachments = $event" />
               <div class="row">
                 @if (t.is_agent && !t.is_requester) {
@@ -169,6 +171,7 @@ import { deadline } from '../core/ui';
   `,
 })
 export class TicketPage implements OnChanges {
+  readonly loose = looseFiles;
   @Input() id = '';
   readonly i18n = inject(I18n);
   private api = inject(Api);
@@ -181,7 +184,9 @@ export class TicketPage implements OnChanges {
   reply = '';
   internal = false;
   attachments: FileRef[] = [];
+  pictures: FileRef[] = [];
   @ViewChild(Files) private box?: Files;
+  @ViewChild(Editor) private editor?: Editor;
   decisionNote = '';
   rating = 0;
   ratingComment = '';
@@ -208,9 +213,9 @@ export class TicketPage implements OnChanges {
   send(): void {
     const t = this.t();
     if (!t) return;
-    if (this.box?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
-    this.api.write(t.id, this.reply.trim(), this.internal, this.attachments).subscribe({
-      next: (x) => { this.use(x); this.reply = ''; this.attachments = []; this.box?.reset();
+    if (this.box?.busy() || this.editor?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
+    this.api.write(t.id, this.reply.trim(), this.internal, [...this.attachments, ...this.pictures]).subscribe({
+      next: (x) => { this.use(x); this.reply = ''; this.attachments = []; this.pictures = []; this.box?.reset(); this.editor?.reset();
                      this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
       error: (e) => this.fail(e),
     });

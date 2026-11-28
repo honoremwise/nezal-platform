@@ -2,6 +2,7 @@ import { Component, OnInit, ViewChildren, QueryList, computed, inject, signal } 
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Desk, Field, FileRef, PRIORITIES, Priority, RequestType, problemCode } from '../core/api';
+import { Editor } from '../core/editor';
 import { Files } from '../core/files';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
@@ -11,7 +12,7 @@ type DeskWithTypes = Desk & { types: RequestType[] };
 /** Ask for something: pick a desk, then what you need; the request type decides the form shown. */
 @Component({
   selector: 'desk-new-request',
-  imports: [FormsModule, RouterLink, Files],
+  imports: [FormsModule, RouterLink, Files, Editor],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('new.title') }}</h1><p class="muted">{{ i18n.t('new.lead') }}</p></div>
@@ -70,8 +71,8 @@ type DeskWithTypes = Desk & { types: RequestType[] };
           @for (f of type()?.fields ?? []; track f.key) {
             @switch (f.kind) {
               @case ('textarea') {
-                <label class="wide" [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
-                  <textarea rows="3" [(ngModel)]="values[f.key]" maxlength="4000"></textarea></label>
+                <div class="wide field-rich" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <desk-editor [label]="f.label" [rows]="3" (valueChange)="values[f.key] = $event" (pictures)="inline[f.key] = $event" /></div>
               }
               @case ('select') {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
@@ -105,8 +106,8 @@ type DeskWithTypes = Desk & { types: RequestType[] };
               }
             }
           }
-          <label class="wide">{{ i18n.t(type()?.fields?.length ? 'new.details_optional' : 'new.details') }}@if (other()) { * }
-            <textarea rows="5" [(ngModel)]="body" maxlength="10000"></textarea></label>
+          <div class="wide field-rich"><span class="label">{{ i18n.t(type()?.fields?.length ? 'new.details_optional' : 'new.details') }}@if (other()) { * }</span>
+            <desk-editor [label]="i18n.t('new.details')" [rows]="5" (valueChange)="body = $event" (pictures)="inline['_body'] = $event" /></div>
           <div class="wide"><desk-files [paste]="true" (changed)="attachments = $event" /></div>
         </div>
         <div class="actions">
@@ -137,6 +138,8 @@ export class NewRequest implements OnInit {
   fileAnswers: Record<string, FileRef[]> = {};
   attachments: FileRef[] = [];
   @ViewChildren(Files) private boxes!: QueryList<Files>;
+  @ViewChildren(Editor) private editors!: QueryList<Editor>;
+  inline: Record<string, FileRef[]> = {};
   subject = '';
   body = '';
   forEmail = '';
@@ -169,6 +172,7 @@ export class NewRequest implements OnInit {
     this.values = {};
     this.ranges = {};
     this.fileAnswers = {};
+    this.inline = { _body: this.inline['_body'] ?? [] };  // the details box stays as written
     this.bad = '';
     for (const f of t?.fields ?? []) {
       if (f.kind === 'daterange') this.ranges[f.key] = { from: '', to: '' };
@@ -190,12 +194,13 @@ export class NewRequest implements OnInit {
     const answers: Record<string, unknown> = { ...this.values };
     for (const [key, r] of Object.entries(this.ranges)) answers[key] = r.from || r.to ? { from: r.from, to: r.to } : null;
     for (const [key, refs] of Object.entries(this.fileAnswers)) answers[key] = refs;
-    if (this.boxes?.some((b) => b.busy())) { this.error.set(this.i18n.t('files.wait')); return; }
+    if (this.boxes?.some((b) => b.busy()) || this.editors?.some((e) => e.busy())) { this.error.set(this.i18n.t('files.wait')); return; }
+    const pictures = Object.values(this.inline).flat();
     this.saving.set(true);
     this.api.raise({
       desk_id: d.id, type_id: this.type()?.id ?? null, subject: this.subject.trim() || null, body: this.body.trim() || null, answers,
       priority: this.priority || null, requester_email: this.forEmail.trim() || null, requester_name: this.forName.trim() || null,
-      context: this.context, attachments: this.attachments,
+      context: this.context, attachments: [...this.attachments, ...pictures], format: 'html',
     }).subscribe({
       next: (t) => this.router.navigate([t.is_agent ? '/tickets' : '/requests', t.id]),
       error: (e) => {

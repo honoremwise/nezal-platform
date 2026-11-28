@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import notify
+from . import notify, richtext
 from .models import DEFAULT_TARGETS, FIELD_KINDS, PRIORITIES, Agent, Business, Desk, Message, RequestType, Ticket, utcnow
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -107,9 +107,16 @@ def check_approvers(approvers: list[dict]) -> list[dict]:
     return out
 
 
-def _value(field: dict, raw, where: str):
-    """The answer to one field, checked; None when left empty."""
+def _value(field: dict, raw, where: str, html: bool = False):
+    """The answer to one field, checked; None when left empty. html: long texts come from the rich text editor."""
     kind = field["kind"]
+    if kind == "textarea" and html and raw not in (None, ""):
+        cleaned = richtext.clean(str(raw))
+        if richtext.is_empty(cleaned):
+            return None
+        if len(richtext.plain(cleaned)) > 4000:
+            raise problem(422, "invalid_answer", where)
+        return cleaned
     if raw is None or raw == "" or raw == [] or (kind == "daterange" and isinstance(raw, dict) and not any(raw.values())):
         return None
     try:
@@ -158,7 +165,7 @@ def _value(field: dict, raw, where: str):
     raise problem(422, "invalid_answer", where)
 
 
-def check_answers(rtype: RequestType, raw: dict, files: dict | None = None) -> list[dict]:
+def check_answers(rtype: RequestType, raw: dict, files: dict | None = None, html: bool = False) -> list[dict]:
     """The form filled in, checked against the request type's fields (required ones must be answered).
     A file field's answer is a list of uploads ({id, claim}); files holds those already checked (see files.claimable)."""
     out = []
@@ -177,12 +184,13 @@ def check_answers(rtype: RequestType, raw: dict, files: dict | None = None) -> l
                 out.append({"key": f["key"], "label": f["label"], "kind": "file",
                             "value": [{"id": str(a.id), "name": a.filename, "size": a.size} for a in value]})
             continue
-        value = _value(f, raw.get(f["key"]), where)
+        value = _value(f, raw.get(f["key"]), where, html)
         if f.get("required") and (value is None or (f["kind"] == "checkbox" and value is not True)):
             raise problem(422, "answer_required", where)
         if value is not None:
             out.append({"key": f["key"], "label": f["label"], "kind": f["kind"], "value": value,
-                        **({"currency": f.get("currency", "RWF")} if f["kind"] == "money" else {})})
+                        **({"currency": f.get("currency", "RWF")} if f["kind"] == "money" else {}),
+                        **({"format": "html"} if f["kind"] == "textarea" and html else {})})
     return out
 
 
@@ -196,6 +204,8 @@ def show_answer(a: dict) -> str:
         return "Yes" if v else "No"
     if a["kind"] == "file":
         return ", ".join(x["name"] for x in v)
+    if a.get("format") == "html":
+        return richtext.plain(v)
     return str(v)
 
 
@@ -239,7 +249,7 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
                requester_user_id: uuid.UUID | None, source: str, priority: str | None = None,
                category_id: uuid.UUID | None = None, rtype: RequestType | None = None, answers: list[dict] | None = None,
                context: dict | None = None, by_agent: str | None = None, via: str = "web",
-               files: dict | None = None) -> Ticket:
+               files: dict | None = None, body_format: str = "text") -> Ticket:
     business = db.scalar(select(Business).where(Business.id == desk.org_id).with_for_update())
     business.ticket_seq += 1
     now = utcnow()
@@ -257,13 +267,21 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
     else:
         t.status = "new"
     db.add(t)
-    text = "\n\n".join(x for x in (answers_text(t.answers), body or "") if x)
+    html = body_format == "html"
+    inline = richtext.picture_ids(body or "") if html else set()
     loose = [f.filename for f in (files or {}).values()
-             if str(f.id) not in {x["id"] for a in t.answers if a["kind"] == "file" for x in a["value"]}]
-    if loose:
-        text = (text + "\n\nFiles: " + ", ".join(loose)).strip()
+             if str(f.id) not in {x["id"] for a in t.answers if a["kind"] == "file" for x in a["value"]} and str(f.id) not in inline]
+    if html:
+        text = richtext.from_text(answers_text(t.answers)) + (body or "")
+        if loose:
+            text += richtext.from_text("Files: " + ", ".join(loose))
+    else:
+        text = "\n\n".join(x for x in (answers_text(t.answers), body or "") if x)
+        if loose:
+            text = (text + "\n\nFiles: " + ", ".join(loose)).strip()
     t.messages.append(Message(org_id=t.org_id, kind="reply", author_kind="requester", author_name=t.requester_name,
-                              author_email=t.requester_email, body=text or subject, via=via, created_at=now))
+                              author_email=t.requester_email, body=text or subject, format="html" if html and text else "text",
+                              via=via, created_at=now))
     if by_agent:
         event(t, f"Raised by {by_agent} for {t.requester_name}.")
     db.flush()
@@ -361,19 +379,27 @@ def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: s
 AGENT_STATUSES = ("new", "open", "waiting", "resolved", "closed")
 
 
+def words(m: Message) -> str:
+    """A message as plain text, for emails."""
+    return richtext.plain(m.body) if m.format == "html" else m.body
+
+
 def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | None, body: str, internal: bool = False,
-          via: str = "web", files: dict | None = None) -> Message:
+          via: str = "web", files: dict | None = None, fmt: str = "text") -> Message:
     if t.status in ("declined",):
         raise problem(409, "ticket_declined")
     if t.status == "approval" and author_kind == "agent" and not internal:
         raise problem(409, "waiting_for_approval")
     business = db.get(Business, t.org_id)
     now = utcnow()
-    text = body.strip()
-    if files:
-        text = (text + "\n\nFiles: " + ", ".join(f.filename for f in files.values())).strip()
+    html = fmt == "html"
+    text = richtext.clean(body) if html else body.strip()
+    inline = richtext.picture_ids(text) if html else set()
+    names = [f.filename for f in (files or {}).values() if str(f.id) not in inline]
+    if names:
+        text = text + richtext.from_text("Files: " + ", ".join(names)) if html else (text + "\n\nFiles: " + ", ".join(names)).strip()
     m = Message(org_id=t.org_id, kind="note" if internal else "reply", author_kind=author_kind, author_name=name[:120],
-                author_email=(email or "").lower() or None, body=text, via=via, created_at=now)
+                author_email=(email or "").lower() or None, body=text, format="html" if html else "text", via=via, created_at=now)
     t.messages.append(m)
     t.updated_at = now
     if files:
@@ -388,7 +414,7 @@ def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | N
             t.respond_breached = t.respond_breached or now > t.respond_by
         if t.status == "new":
             t.status = "open"
-        notify.queue(db, t.org_id, t.requester_email, subject_line(t), f"{name} wrote:\n\n{m.body}\n\n"
+        notify.queue(db, t.org_id, t.requester_email, subject_line(t), f"{name} wrote:\n\n{words(m)}\n\n"
                      f"Answer here (or reply to this email): {requester_link(t, business.slug)}", "reply_to_requester")
     else:
         if t.status in ("waiting", "resolved", "closed"):
@@ -399,7 +425,7 @@ def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | N
             resume(t)
         to = [t.assignee_email] if t.assignee_email else [a.email for a in agents_of(db, t.desk_id)]
         for addr in to:
-            notify.queue(db, t.org_id, addr, subject_line(t), f"{t.requester_name} answered {ref(t)}:\n\n{m.body}\n\n"
+            notify.queue(db, t.org_id, addr, subject_line(t), f"{t.requester_name} answered {ref(t)}:\n\n{words(m)}\n\n"
                          f"{agent_link(t, business.slug)}", "reply_to_agent")
     return m
 

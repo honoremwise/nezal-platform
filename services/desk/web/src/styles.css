@@ -371,3 +371,25 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .range .pair { display: flex; align-items: center; gap: 6px; }
 .range .pair input { flex: 1 1 0; min-width: 0; }
 .range.bad input { border-color: var(--danger); }
+
+/* rich text editor */
+.field-rich { display: flex; flex-direction: column; gap: 4px; }
+.field-rich .label { font-size: 0.9rem; }
+.field-rich.bad .editor { border-color: var(--danger, #b42318); }
+.editor { border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: var(--surface, #fff); overflow: hidden; }
+.editor.focus { border-color: var(--accent, #1d4ed8); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #1d4ed8) 18%, transparent); }
+.editor .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line, #d0d5dd); background: var(--soft, #f8f9fb); }
+.editor .toolbar button { min-width: 30px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 0.9rem; }
+.editor .toolbar button:hover, .editor .toolbar button:focus-visible { background: color-mix(in srgb, currentColor 10%, transparent); }
+.editor .toolbar .sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line, #d0d5dd); }
+.editor .toolbar small { margin-left: 8px; }
+.editor .area { padding: 8px 10px; outline: none; overflow-wrap: anywhere; line-height: 1.5; max-height: 420px; overflow-y: auto; }
+.editor .area:empty::before { content: attr(data-placeholder); color: var(--muted, #667085); pointer-events: none; }
+.editor .error-text { display: block; padding: 4px 10px; }
+.rich, .editor .area { overflow-wrap: anywhere; }
+.rich p, .editor .area p { margin: 0 0 0.5em; }
+.rich ul, .rich ol, .editor .area ul, .editor .area ol { margin: 0.25em 0 0.5em; padding-left: 1.5em; }
+.rich blockquote, .editor .area blockquote { margin: 0.5em 0; padding-left: 10px; border-left: 3px solid var(--line, #d0d5dd); color: var(--muted, #667085); }
+.rich img, .editor .area img { display: block; max-width: 100%; max-height: 360px; margin: 6px 0; border-radius: 6px; border: 1px solid var(--line, #d0d5dd); }
+.rich pre, .rich code { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.plain-text { white-space: pre-wrap; margin: 0; }

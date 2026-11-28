@@ -2,13 +2,14 @@ import { Component, Input, OnChanges, ViewChild, inject, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, FileRef, HelpCentre as Help, Me, problemCode } from '../core/api';
+import { Editor } from '../core/editor';
 import { Files } from '../core/files';
 import { I18n } from '../core/i18n';
 
 /** The public help centre: articles for customers, and a form to write to the company. No sign-in. */
 @Component({
   selector: 'desk-help',
-  imports: [FormsModule, RouterLink, Files],
+  imports: [FormsModule, RouterLink, Files, Editor],
   template: `
     @if (closed()) { <section class="panel"><h1>{{ i18n.t('public.closed') }}</h1></section> }
     @if (help(); as h) {
@@ -71,7 +72,8 @@ import { I18n } from '../core/i18n';
                 <label>{{ i18n.t('public.email') }}<input type="email" [(ngModel)]="email" maxlength="254" autocomplete="email"></label>
               }
               <label class="wide">{{ i18n.t('new.subject') }}<input [(ngModel)]="subject" maxlength="200"></label>
-              <label class="wide">{{ i18n.t('public.message') }}<textarea rows="5" [(ngModel)]="body" maxlength="10000"></textarea></label>
+              <div class="wide field-rich"><span class="label">{{ i18n.t('public.message') }}</span>
+                <desk-editor [label]="i18n.t('public.message')" [rows]="5" [isPublic]="true" (valueChange)="body = $event" (pictures)="pictures = $event" /></div>
               <div class="wide"><desk-files [isPublic]="true" [paste]="true" (changed)="attachments = $event" /></div>
               <label class="trap" aria-hidden="true">Website<input tabindex="-1" autocomplete="off" [(ngModel)]="website"></label>
             </div>
@@ -105,7 +107,9 @@ export class HelpCentre implements OnChanges {
   body = '';
   website = '';
   attachments: FileRef[] = [];
+  pictures: FileRef[] = [];
   @ViewChild(Files) private box?: Files;
+  @ViewChild(Editor) private editor?: Editor;
 
   ngOnChanges(): void {
     if (!this.help()) {
@@ -140,10 +144,10 @@ export class HelpCentre implements OnChanges {
   }
 
   send(): void {
-    if (this.box?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
+    if (this.box?.busy() || this.editor?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
     this.api.contact({ desk_id: this.deskId, category_id: this.categoryId, name: this.name.trim(), email: this.email.trim(),
                        subject: this.subject.trim(), body: this.body.trim(), website: this.website,
-                       attachments: this.attachments }).subscribe({
+                       attachments: [...this.attachments, ...this.pictures], format: 'html' }).subscribe({
       next: (r) => this.sent.set(r.number ?? 0),
       error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
     });

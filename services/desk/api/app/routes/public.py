@@ -12,12 +12,14 @@ import uuid
 from collections.abc import Iterator
 from datetime import timedelta
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from .. import auth, service
+from .. import auth, richtext, service
 from ..db import owner_engine, session_for
 from ..models import Agent, Article, Business, Desk, Ticket, utcnow
 from ..service import EMAIL, clean, problem
@@ -118,9 +120,10 @@ class ContactIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=3, max_length=254)
     subject: str = Field(min_length=1, max_length=200)
-    body: str = Field(min_length=1, max_length=10_000)
+    body: str = Field(min_length=1, max_length=100_000)
     website: str = ""  # left empty by people; filled in by robots that fill every field
     attachments: list[dict] = Field(default_factory=list, max_length=10)  # uploaded first: [{"id", "claim"}]
+    format: Literal["text", "html"] = "text"
 
 
 @router.post("/public/tickets", status_code=201)
@@ -140,13 +143,15 @@ def contact(data: ContactIn, db: Session = Depends(public_db)):
     if recent >= PER_HOUR:
         raise problem(429, "too_many_requests")
     category = data.category_id if data.category_id and any(c.id == data.category_id for c in desk.categories) else None
-    if not clean(data.subject) or not clean(data.body) or not clean(data.name):
+    html = data.format == "html"
+    body = richtext.clean(data.body) if html else clean(data.body)
+    if not clean(data.subject) or not body or (html and richtext.is_empty(body)) or not clean(data.name):
         raise problem(422, "invalid", "body")
     from ..files import claimable
     uploads = claimable(db, data.attachments, "public") if data.attachments else {}
-    t = service.new_ticket(db, desk, subject=clean(data.subject), body=clean(data.body), requester_email=email,
+    t = service.new_ticket(db, desk, subject=clean(data.subject), body=body, requester_email=email,
                            requester_name=clean(data.name), requester_user_id=None, source="web", category_id=category,
-                           files=uploads)
+                           files=uploads, body_format=data.format)
     db.commit()
     return {"ok": True, "number": t.number, "business": b.name}
 
@@ -169,7 +174,7 @@ def token_out(t: Ticket) -> dict:
             "requester_name": t.requester_name, "created_at": t.created_at.isoformat(), "rating": t.rating,
             "answers": t.answers or [], "clock": clock(t),
             "messages": with_files([{"id": str(m.id), "kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name,
-                                     "body": m.body, "created_at": m.created_at.isoformat()}
+                                     "body": m.body, "format": m.format, "created_at": m.created_at.isoformat()}
                                     for m in t.messages if m.kind != "note"], of_ticket(object_session(t), t.id))}
 
 
@@ -179,7 +184,8 @@ def by_token(token: str, db: Session = Depends(public_db)):
 
 
 class AnswerIn(BaseModel):
-    body: str = Field(default="", max_length=10_000)
+    body: str = Field(default="", max_length=100_000)
+    format: Literal["text", "html"] = "text"
     attachments: list[dict] = Field(default_factory=list, max_length=10)
 
 
@@ -188,10 +194,11 @@ def answer_by_token(token: str, data: AnswerIn, db: Session = Depends(public_db)
     t = _by_token(db, token)
     from ..files import claimable
     uploads = claimable(db, data.attachments, "public") if data.attachments else {}
-    if not clean(data.body) and not uploads:
+    empty = richtext.is_empty(data.body) if data.format == "html" else not clean(data.body)
+    if empty and not uploads:
         raise problem(422, "body_required", "body")
     service.reply(db, t, author_kind="requester", name=t.requester_name, email=t.requester_email, body=data.body,
-                  files=uploads)
+                  files=uploads, fmt=data.format)
     db.commit()
     return token_out(t)
 

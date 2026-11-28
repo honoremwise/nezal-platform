@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..auth import Person, current_person
 from ..models import OPEN_STATUSES, Agent, Category, Desk, RequestType, Ticket, utcnow
 from .. import files as filestore
+from .. import richtext
 from .. import service
 from ..service import EMAIL, clean
 from .api import my_desks, problem, tenant_db, who
@@ -67,7 +68,8 @@ def detail(t: Ticket, agent: bool, person: Person) -> dict:
                                                        and person.email.lower() != t.requester_email),
             "is_agent": agent, "is_requester": t.requester_email == person.email.lower(),
             "messages": with_files([{"id": str(m.id), "kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name,
-                                     "body": m.body, "via": m.via, "created_at": m.created_at.isoformat()} for m in messages], found)}
+                                     "body": m.body, "format": m.format, "via": m.via, "created_at": m.created_at.isoformat()}
+                                    for m in messages], found)}
 
 
 def _ticket(db: Session, person: Person, ticket_id: uuid.UUID) -> tuple[Ticket, bool]:
@@ -141,7 +143,7 @@ class TicketIn(BaseModel):
     desk_id: uuid.UUID
     type_id: uuid.UUID | None = None
     subject: str | None = Field(default=None, max_length=200)
-    body: str | None = Field(default=None, max_length=10_000)
+    body: str | None = Field(default=None, max_length=100_000)
     answers: dict = Field(default_factory=dict)
     priority: Literal["low", "normal", "high", "urgent"] | None = None  # agents only
     category_id: uuid.UUID | None = None
@@ -152,6 +154,8 @@ class TicketIn(BaseModel):
     context: dict = Field(default_factory=dict)
     # Files uploaded first (POST /api/files): [{"id", "claim"}]. Files answering a form field go in answers instead.
     attachments: list[dict] = Field(default_factory=list, max_length=filestore.MAX_PER_SEND)
+    # html: the body and the long-text answers come from the rich text editor (cleaned here before they are kept).
+    format: Literal["text", "html"] = "text"
 
 
 @router.post("/tickets", status_code=201)
@@ -172,11 +176,15 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
     me = person.email.lower()
     refs = (filestore.refs_in(data.answers, rtype.fields or []) if rtype else []) + list(data.attachments)
     uploads = filestore.claimable(db, refs, me) if refs else {}
-    answers = service.check_answers(rtype, data.answers, uploads) if rtype else []
+    html = data.format == "html"
+    answers = service.check_answers(rtype, data.answers, uploads, html) if rtype else []
+    body = richtext.clean(data.body or "") if html else clean(data.body)
+    if html and richtext.is_empty(body or ""):
+        body = None
     subject = clean(data.subject) or (rtype.name if rtype else None)
     if not subject:
         raise problem(422, "subject_required", "subject")
-    if not rtype and not clean(data.body):
+    if not rtype and not body:
         raise problem(422, "body_required", "body")
     category_id = None
     if data.category_id:
@@ -192,11 +200,11 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
         requester = (person.email.lower(), who(person), person.user_id)
     context = {k: str(v)[:300] for k, v in (data.context or {}).items() if k in ("app", "page", "record")}
     source = context.get("app") if context.get("app") in ("hr", "pos") else ("agent" if on_behalf else "portal")
-    t = service.new_ticket(db, desk, subject=subject, body=clean(data.body), requester_email=requester[0],
+    t = service.new_ticket(db, desk, subject=subject, body=body, requester_email=requester[0],
                            requester_name=requester[1], requester_user_id=requester[2], source=source,
                            priority=data.priority if agent else None, category_id=category_id, rtype=rtype,
                            answers=answers, context=context, by_agent=who(person) if on_behalf else None,
-                           files=uploads)
+                           files=uploads, body_format=data.format)
     db.commit()
     return detail(t, agent, person)
 
@@ -221,7 +229,8 @@ def get_ticket(ticket_id: uuid.UUID, person: Person = Depends(current_person), d
 # ---------- the conversation ----------
 
 class MessageIn(BaseModel):
-    body: str = Field(default="", max_length=10_000)
+    body: str = Field(default="", max_length=100_000)
+    format: Literal["text", "html"] = "text"
     internal: bool = False  # an internal note: agents only, the requester never sees it
     attachments: list[dict] = Field(default_factory=list, max_length=filestore.MAX_PER_SEND)  # [{"id", "claim"}]
 
@@ -230,7 +239,8 @@ class MessageIn(BaseModel):
 def add_message(ticket_id: uuid.UUID, data: MessageIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, agent = _ticket(db, person, ticket_id)
     uploads = filestore.claimable(db, data.attachments, person.email.lower()) if data.attachments else {}
-    if not clean(data.body) and not uploads:
+    empty = richtext.is_empty(data.body) if data.format == "html" else not clean(data.body)
+    if empty and not uploads:
         raise problem(422, "body_required", "body")
     if data.internal and not agent:
         raise problem(403, "agents_only")
@@ -239,7 +249,7 @@ def add_message(ticket_id: uuid.UUID, data: MessageIn, person: Person = Depends(
         raise problem(403, "not_your_ticket")  # an approver answers through the approval itself
     as_agent = agent and t.requester_email != me
     service.reply(db, t, author_kind="agent" if as_agent else "requester", name=who(person), email=me, body=data.body,
-                  internal=data.internal, files=uploads)
+                  internal=data.internal, files=uploads, fmt=data.format)
     db.commit()
     return detail(t, agent, person)
 

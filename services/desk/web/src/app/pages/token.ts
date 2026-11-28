@@ -1,13 +1,14 @@
 import { Component, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, FileMeta, FileRef, TokenTicket, problemCode, showAnswer, showWhen } from '../core/api';
+import { Api, FileMeta, FileRef, TokenTicket, looseFiles, problemCode, showAnswer, showWhen } from '../core/api';
+import { Editor, Rich } from '../core/editor';
 import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
 
 /** A ticket through the secret link in the requester's email: read the answers, write back, rate it. No sign-in. */
 @Component({
   selector: 'desk-token',
-  imports: [FormsModule, Files, FileLinks],
+  imports: [FormsModule, Files, FileLinks, Editor, Rich],
   template: `
     @if (missing()) { <section class="panel"><h1>{{ i18n.t('public.link_unknown') }}</h1><p class="muted">{{ i18n.t('public.link_unknown_hint') }}</p></section> }
     @if (t(); as t) {
@@ -17,7 +18,8 @@ import { I18n } from '../core/i18n';
         <p><span class="status" [attr.data-status]="t.status">{{ i18n.t('status.' + t.status) }}</span></p>
         @if (t.answers.length) {
           <dl class="answers">@for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt>
-            <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" [token]="token" /> } @else { {{ show(a) }} }</dd> }</dl>
+            <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" [token]="token" /> }
+              @else if (a.format === 'html') { <desk-rich [body]="$any(a.value)" format="html" [token]="token" /> } @else { {{ show(a) }} }</dd> }</dl>
         }
       </section>
       <section class="panel">
@@ -27,13 +29,14 @@ import { I18n } from '../core/i18n';
             <li [attr.data-kind]="m.kind" [attr.data-author]="m.author_kind">
               @if (m.kind === 'event') { <span class="muted small">{{ m.body }} · {{ when(m.created_at) }}</span> }
               @else { <header><strong>{{ m.author_name }}</strong> <small class="muted">{{ when(m.created_at) }}</small></header>
-                @if (m.body) { <p>{{ m.body }}</p> }
-                <desk-file-links [files]="m.files ?? []" [token]="token" /> }
+                @if (m.body) { <desk-rich [body]="m.body" [format]="m.format" [token]="token" /> }
+                <desk-file-links [files]="loose(m)" [token]="token" /> }
             </li>
           }
         </ul>
         @if (t.status !== 'declined') {
-          <textarea rows="4" [(ngModel)]="reply" maxlength="10000" [placeholder]="i18n.t('ticket.reply_placeholder')" [attr.aria-label]="i18n.t('ticket.reply')"></textarea>
+          <desk-editor [label]="i18n.t('ticket.reply')" [placeholder]="i18n.t('ticket.reply_placeholder')" [isPublic]="true"
+            (valueChange)="reply = $event" (pictures)="pictures = $event" />
           <desk-files [isPublic]="true" [paste]="true" (changed)="attachments = $event" />
           <div><button type="button" class="btn" [disabled]="!reply.trim() && !attachments.length" (click)="send()">{{ i18n.t('ticket.send') }}</button></div>
         }
@@ -58,6 +61,7 @@ import { I18n } from '../core/i18n';
   `,
 })
 export class TokenPage implements OnChanges {
+  readonly loose = looseFiles;
   @Input() token = '';
   readonly i18n = inject(I18n);
   private api = inject(Api);
@@ -66,7 +70,9 @@ export class TokenPage implements OnChanges {
   readonly error = signal('');
   reply = '';
   attachments: FileRef[] = [];
+  pictures: FileRef[] = [];
   @ViewChild(Files) private box?: Files;
+  @ViewChild(Editor) private editor?: Editor;
   rating = 0;
   comment = '';
 
@@ -75,9 +81,10 @@ export class TokenPage implements OnChanges {
   }
 
   send(): void {
-    if (this.box?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
-    this.api.answerByToken(this.token, this.reply.trim(), this.attachments).subscribe({
-      next: (t) => { this.t.set({ ...this.t(), ...t }); this.reply = ''; this.attachments = []; this.box?.reset(); this.error.set(''); },
+    if (this.box?.busy() || this.editor?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
+    this.api.answerByToken(this.token, this.reply.trim(), [...this.attachments, ...this.pictures]).subscribe({
+      next: (t) => { this.t.set({ ...this.t(), ...t }); this.reply = ''; this.attachments = []; this.pictures = [];
+                     this.box?.reset(); this.editor?.reset(); this.error.set(''); },
       error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
     });
   }

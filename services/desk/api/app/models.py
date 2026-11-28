@@ -250,6 +250,7 @@ class Message(Base):
     author_name: Mapped[str] = mapped_column(String(120))
     author_email: Mapped[str | None] = mapped_column(String(254))
     body: Mapped[str] = mapped_column(Text)
+    format: Mapped[str] = mapped_column(String(4), default="text", server_default="text")  # text, or html (cleaned)
     via: Mapped[str] = mapped_column(String(10), default="web")  # web or email
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 

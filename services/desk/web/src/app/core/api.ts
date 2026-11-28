@@ -41,7 +41,7 @@ export interface Desk {
 }
 export interface DeskInput { name: string; kind: 'staff' | 'customers'; description: string | null; is_active: boolean; targets?: Record<Priority, Target> }
 
-export interface Answer { key: string; label: string; kind: FieldKind; value: unknown; currency?: string }
+export interface Answer { key: string; label: string; kind: FieldKind; value: unknown; currency?: string; format?: 'text' | 'html' }
 export interface Clock {
   respond: { due: string; done: string | null; breached: boolean; minutes_left?: number };
   resolve: { due: string; done: string | null; breached: boolean; minutes_left?: number };
@@ -54,7 +54,7 @@ export interface TicketRow {
   clock: Clock; rating: number | null; answers?: Answer[];
 }
 export interface Approval { email: string; name: string; decision: 'approved' | 'declined' | null; at: string | null; note: string | null }
-export interface Message { id?: string; kind: 'reply' | 'note' | 'event'; author_kind: 'requester' | 'agent' | 'system'; author_name: string; body: string; via?: string; created_at: string; files?: FileMeta[] }
+export interface Message { id?: string; kind: 'reply' | 'note' | 'event'; author_kind: 'requester' | 'agent' | 'system'; author_name: string; body: string; format?: 'text' | 'html'; via?: string; created_at: string; files?: FileMeta[] }
 export interface Ticket extends TicketRow {
   answers: Answer[]; approvals: Approval[]; context: Record<string, string>; category_id: string | null; rating_comment: string | null;
   waiting_for: Approval | null; can_decide: boolean; is_agent: boolean; is_requester: boolean; messages: Message[];
@@ -64,7 +64,7 @@ export interface Queue { tickets: TicketRow[]; counts: Record<string, number> }
 export interface NewTicket {
   desk_id: string; type_id?: string | null; subject?: string | null; body?: string | null; answers?: Record<string, unknown>;
   priority?: Priority | null; category_id?: string | null; requester_email?: string | null; requester_name?: string | null;
-  context?: Record<string, string>; attachments?: FileRef[];
+  context?: Record<string, string>; attachments?: FileRef[]; format?: 'text' | 'html';
 }
 export interface Article {
   id: string; title: string; audience: 'staff' | 'customers' | 'all'; status: 'draft' | 'published'; desk_id: string | null;
@@ -157,8 +157,8 @@ export class Api {
   myTickets(): Observable<TicketRow[]> { return this.http.get<TicketRow[]>('/api/my/tickets'); }
   ticket(id: string): Observable<Ticket> { return this.http.get<Ticket>(`/api/tickets/${id}`); }
   raise(t: NewTicket): Observable<Ticket> { return this.http.post<Ticket>('/api/tickets', t); }
-  write(id: string, body: string, internal = false, attachments: FileRef[] = []): Observable<Ticket> {
-    return this.http.post<Ticket>(`/api/tickets/${id}/messages`, { body, internal, attachments });
+  write(id: string, body: string, internal = false, attachments: FileRef[] = [], format: 'text' | 'html' = 'html'): Observable<Ticket> {
+    return this.http.post<Ticket>(`/api/tickets/${id}/messages`, { body, internal, attachments, format });
   }
   /** The file as it is, its name in a header; public: from the help centre or a ticket link (no sign-in). */
   upload(file: File, isPublic = false): Observable<Upload> {
@@ -198,13 +198,13 @@ export class Api {
   }
   publicVote(id: string, helpful: boolean): Observable<unknown> { return this.http.post(`/api/public/articles/${id}/vote`, { helpful }); }
   contact(c: { desk_id: string; category_id: string | null; name: string; email: string; subject: string; body: string; website: string;
-             attachments: FileRef[] }):
+             attachments: FileRef[]; format?: 'text' | 'html' }):
     Observable<{ ok: boolean; number?: number }> {
     return this.http.post<{ ok: boolean; number?: number }>('/api/public/tickets', c);
   }
   byToken(token: string): Observable<TokenTicket> { return this.http.get<TokenTicket>(`/api/public/t/${token}`); }
   answerByToken(token: string, body: string, attachments: FileRef[] = []): Observable<TokenTicket> {
-    return this.http.post<TokenTicket>(`/api/public/t/${token}/messages`, { body, attachments });
+    return this.http.post<TokenTicket>(`/api/public/t/${token}/messages`, { body, attachments, format: 'html' });
   }
   rateByToken(token: string, rating: number, comment: string | null): Observable<TokenTicket> {
     return this.http.post<TokenTicket>(`/api/public/t/${token}/rate`, { rating, comment });
@@ -229,4 +229,10 @@ export function showSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** The files of a message, without the pictures already shown inside its formatted text. */
+export function looseFiles(m: Message): FileMeta[] {
+  const files = m.files ?? [];
+  return m.format === 'html' ? files.filter((f) => !m.body.includes(`/api/files/${f.id}"`)) : files;
 }
