@@ -194,7 +194,7 @@ def test_positions_pick_a_level_of_a_platform_scale(kasha, scales, monkeypatch):
     old = uuid.UUID(hire(c, "Yves", "Munyaneza")["id"])
     with tenant_session(kasha.id) as db:
         db.add(Contract(org_id=kasha.id, employee_id=old, kind="permanent", start_date=date(2023, 5, 1),
-                        position_id=uuid.UUID(pos["id"]), gross_salary=1_900_000, own_salary=False))
+                        position_id=uuid.UUID(pos["id"]), gross_salary=1_900_000, own_salary=False, user_name="Old system"))
         db.commit()
     found = c.get("/api/payroll/salary-check").json()
     assert [(x["name"], x["agreed"], x["paid"]) for x in found] == [("Yves Munyaneza", 1_900_000, 1_600_000)]
