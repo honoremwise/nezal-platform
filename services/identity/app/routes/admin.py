@@ -389,7 +389,7 @@ def company_page(request: Request, company_id: uuid.UUID, db: Session = Depends(
     return _page(
         request, db, "company.html", admin=session.user, org=org, members=members, invitations=invitations,
         plans=plans, history=history, notice=request.query_params.get("notice"), now=utcnow(),
-        invoices=invoices, charges=billing.charges_for(db, org), settings=get_settings(),
+        invoices=invoices, charges=billing.charges_for(db, org), settings=get_settings(), zones=_zones(),
         **_company_form_context(db),
     )
 
@@ -397,7 +397,7 @@ def company_page(request: Request, company_id: uuid.UUID, db: Session = Depends(
 @router.post("/companies/{company_id}/billing")
 def company_billing(
     request: Request, company_id: uuid.UUID, db: Session = Depends(get_db), due_on: str = Form(""),
-    tin: str = Form(""), billing_address: str = Form(""), csrf: str = Form(""),
+    tin: str = Form(""), billing_address: str = Form(""), timezone: str = Form(""), csrf: str = Form(""),
 ):
     check_csrf(request, csrf)
     session = _admin(request, db)
@@ -408,6 +408,12 @@ def company_billing(
         raise HTTPException(status_code=400)
     org.tin = "".join(ch for ch in tin if ch.isalnum())[:20] or None
     org.billing_address = billing_address.strip()[:300] or None
+    if timezone:
+        from .. import calendar as cal
+
+        if timezone not in cal.ZONES:
+            raise HTTPException(status_code=400)
+        org.timezone = timezone
     audit(db, session.user, "billing.due", org.slug, due_on=due_on or None)
     db.commit()
     return redirect(f"/admin/companies/{org.id}?notice=billing")
@@ -1209,3 +1215,9 @@ def remove_invoice_logo(request: Request, db: Session = Depends(get_db), csrf: s
     audit(db, session.user, "invoice_design.save", session.user.email, logo=False)
     db.commit()
     return redirect("/admin/invoice-design?notice=logo_removed")
+
+
+def _zones() -> list[str]:
+    from .. import calendar as cal
+
+    return cal.ZONES

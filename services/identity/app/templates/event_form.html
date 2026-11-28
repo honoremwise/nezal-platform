@@ -19,7 +19,7 @@
       <div class="field"><label for="end">{{ t("cal.f.end") }}</label><input id="end" name="end" type="time" value="{{ values.end }}" required></div>
       <div class="field"><label for="end_day">{{ t("cal.f.end_day") }}</label><input id="end_day" name="end_day" type="date" value="{{ values.end_day }}"></div>
     </div>
-    <p class="hint">{{ t("cal.f.timezone") }}</p>
+    <p class="hint">{{ t("cal.f.timezone", zone=zone) }}</p>
 
     <fieldset class="meeting-pick">
       <legend>{{ t("cal.f.meeting") }}</legend>

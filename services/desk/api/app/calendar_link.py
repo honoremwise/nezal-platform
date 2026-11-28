@@ -32,3 +32,31 @@ def seen(user_id: uuid.UUID, event_id: uuid.UUID) -> None:
                    headers={"X-Nezal-Key": s.internal_key}, timeout=4)
     except httpx.HTTPError:
         pass
+
+
+def put_item(org_id: uuid.UUID, email: str | None, source: str, key: str, title: str, **when) -> None:
+    """Put an event on a person's Nezal calendar (best effort: the application carries on if the account service is
+    down). `when`: first_day/last_day (dates, all day) or starts_at/ends_at (aware datetimes); link, remind_minutes."""
+    s = get_settings()
+    if not s.internal_key or not email:
+        return
+    body = {"org": str(org_id), "email": email, "source": source, "key": key, "title": title}
+    for name, value in when.items():
+        body[name] = value.isoformat() if hasattr(value, "isoformat") else value
+    try:
+        httpx.post(f"{s.identity_internal_url}/internal/calendar/items", json=body,
+                   headers={"X-Nezal-Key": s.internal_key}, timeout=4)
+    except httpx.HTTPError:
+        pass
+
+
+def drop_item(org_id: uuid.UUID, source: str, key: str) -> None:
+    s = get_settings()
+    if not s.internal_key:
+        return
+    try:
+        httpx.delete(f"{s.identity_internal_url}/internal/calendar/items",
+                     params={"org": str(org_id), "source": source, "key": key},
+                     headers={"X-Nezal-Key": s.internal_key}, timeout=4)
+    except httpx.HTTPError:
+        pass

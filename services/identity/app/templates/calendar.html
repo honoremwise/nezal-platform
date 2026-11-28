@@ -29,8 +29,8 @@
           <td class="{% if day.month != first.month %}out{% endif %}{% if day == today %} today{% endif %}">
             <a class="cal-date" href="/calendar/new?d={{ day.isoformat() }}" title="{{ t('cal.new_on', date=day.strftime('%d/%m/%Y')) }}">{{ day.day }}</a>
             {% for e, g in by_day.get(day, []) %}
-            <a class="cal-event resp-{{ g.response }}{% if e.meeting != 'none' %} online{% endif %}" href="/calendar/events/{{ e.id }}">
-              <span class="t">{{ local(e.starts_at).strftime("%H:%M") }}</span> {{ e.title }}
+            <a class="cal-event resp-{{ g.response }}{% if e.meeting != 'none' %} online{% endif %}{% if e.source %} from-{{ e.source }}{% endif %}" href="/calendar/events/{{ e.id }}">
+              {% if not e.all_day %}<span class="t">{{ local(e.starts_at).strftime("%H:%M") }}</span> {% endif %}{{ e.title }}
             </a>
             {% endfor %}
           </td>

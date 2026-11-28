@@ -491,3 +491,18 @@ def assign(db: Session, t: Ticket, agent: Agent | None, who: str) -> None:
                  f"{who} gave you {ref(t)} ({t.priority}).\nFirst answer due {t.respond_by:%d %b %H:%M} UTC, "
                  f"resolution by {t.resolve_by:%d %b %H:%M} UTC.\n{agent_link(t, business.slug)}",
                  "ticket_assigned", f"assigned:{t.id}:{agent.email}:{int(utcnow().timestamp())}")
+
+
+def to_calendar(db: Session, t: Ticket) -> None:
+    """An assigned request's deadline on the agent's Nezal calendar (half an hour before it, reminded an hour ahead);
+    taken off when the request is solved, paused or unassigned."""
+    from . import calendar_link
+
+    key = f"ticket:{t.id}"
+    if t.assignee_email and t.status in ("new", "open") and t.resolve_by and t.paused_at is None:
+        business = db.get(Business, t.org_id)
+        calendar_link.put_item(t.org_id, t.assignee_email, "desk", key, f"Due: {ref(t)} {t.subject}"[:160],
+                               starts_at=t.resolve_by - timedelta(minutes=30), ends_at=t.resolve_by,
+                               link=agent_link(t, business.slug) if business else None, remind_minutes=60)
+    else:
+        calendar_link.drop_item(t.org_id, "desk", key)

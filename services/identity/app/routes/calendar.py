@@ -8,13 +8,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import calendar as cal
-from ..billing import _tz
 from ..config import get_settings
 from ..db import get_db
-from ..models import CalendarEvent, Membership, User, utcnow
+from ..models import CalendarEvent, Membership, Organization, User, utcnow
 from ..web import check_csrf, current_session, redirect, render
 
 router = APIRouter()
@@ -57,20 +58,20 @@ def calendar_page(request: Request, m: str | None = None, db: Session = Depends(
     user, membership = _member(request, db)
     first = _month(m)
     weeks = monthly.Calendar(firstweekday=0).monthdatescalendar(first.year, first.month)
-    tz = _tz()
+    tz = cal.zone_of(membership.organization)
     start = datetime.combine(weeks[0][0], datetime.min.time(), tzinfo=tz)
     end = datetime.combine(weeks[-1][-1] + timedelta(days=1), datetime.min.time(), tzinfo=tz)
     by_day: dict[date, list] = {}
     for e, g in cal.mine(db, user.id, membership.organization_id, start, end):
-        day, last = cal.local(e.starts_at).date(), cal.local(e.ends_at - timedelta(seconds=1)).date()
+        day, last = cal.local(e.starts_at, tz).date(), cal.local(e.ends_at - timedelta(seconds=1), tz).date()
         while day <= last:
             by_day.setdefault(day, []).append((e, g))
             day += timedelta(days=1)
-    today = cal.local(utcnow()).date()
+    today = cal.local(utcnow(), tz).date()
     prev_m = (first - timedelta(days=1)).replace(day=1)
     next_m = (first + timedelta(days=32)).replace(day=1)
     return render(request, "calendar.html", user=user, org=membership.organization, weeks=weeks, first=first,
-                  by_day=by_day, today=today, prev_m=prev_m, next_m=next_m, local=cal.local,
+                  by_day=by_day, today=today, prev_m=prev_m, next_m=next_m, local=lambda m: cal.local(m, tz),
                   soon=cal.upcoming(db, user.id, membership.organization_id, limit=8),
                   show_when=cal.show_when, meeting_name=cal.meeting_name)
 
@@ -79,11 +80,13 @@ def _form_page(request: Request, db: Session, user: User, membership: Membership
                event: CalendarEvent | None = None, error: str | None = None, status_code: int = 200):
     people = [u for u in cal.colleagues(db, membership.organization_id) if u.id != user.id]
     return render(request, "event_form.html", status_code, user=user, org=membership.organization, people=people,
-                  values=values, event=event, error=error, reminders=cal.REMINDERS, meet_enabled=cal.meet_enabled())
+                  values=values, event=event, error=error, reminders=cal.REMINDERS, meet_enabled=cal.meet_enabled(),
+                  zone=membership.organization.timezone)
 
 
 def _values_of(e: CalendarEvent) -> dict:
-    start, end = cal.local(e.starts_at), cal.local(e.ends_at)
+    zone = cal.zone_of(e.organization)
+    start, end = cal.local(e.starts_at, zone), cal.local(e.ends_at, zone)
     return {"title": e.title, "day": start.date().isoformat(), "start": f"{start:%H:%M}",
             "end_day": end.date().isoformat() if end.date() != start.date() else "", "end": f"{end:%H:%M}",
             "location": e.location or "",
@@ -116,7 +119,7 @@ async def _read_form(request: Request) -> tuple[cal.EventIn, dict]:
 @router.get("/calendar/new")
 def new_event_page(request: Request, d: str | None = None, db: Session = Depends(get_db)):
     user, membership = _member(request, db)
-    now = cal.local(utcnow())
+    now = cal.local(utcnow(), cal.zone_of(membership.organization))
     try:
         day = date.fromisoformat(d) if d else now.date()
     except ValueError:
@@ -158,7 +161,7 @@ def event_page(request: Request, event_id: uuid.UUID, db: Session = Depends(get_
 def edit_event_page(request: Request, event_id: uuid.UUID, db: Session = Depends(get_db)):
     user, membership = _member(request, db)
     e = _event(db, event_id, user, membership)
-    if e.organizer_id != user.id or e.cancelled_at is not None:
+    if e.organizer_id != user.id or e.cancelled_at is not None or e.source:
         raise HTTPException(status_code=404)
     return _form_page(request, db, user, membership, _values_of(e), event=e)
 
@@ -167,7 +170,7 @@ def edit_event_page(request: Request, event_id: uuid.UUID, db: Session = Depends
 async def update_event(request: Request, event_id: uuid.UUID, db: Session = Depends(get_db)):
     user, membership = _member(request, db)
     e = _event(db, event_id, user, membership)
-    if e.organizer_id != user.id or e.cancelled_at is not None:
+    if e.organizer_id != user.id or e.cancelled_at is not None or e.source:
         raise HTTPException(status_code=404)
     data, values = await _read_form(request)
     try:
@@ -275,3 +278,57 @@ def seen_from_app(request: Request, user: uuid.UUID, event: uuid.UUID, db: Sessi
     _app(request)
     _mark_seen(db, user, event)
     return {"ok": True}
+
+
+class ItemIn(BaseModel):
+    org: uuid.UUID
+    user: uuid.UUID | None = None
+    email: str | None = Field(default=None, max_length=254)  # or the person's Nezal email
+    source: str = Field(max_length=12)
+    key: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=160)
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    first_day: date | None = None  # all-day items (leave): first and last day, in the company's time zone
+    last_day: date | None = None
+    link: str | None = Field(default=None, max_length=500)
+    remind_minutes: int = 0
+
+
+@router.post("/internal/calendar/items")
+def put_app_item(data: ItemIn, request: Request, db: Session = Depends(get_db)):
+    """An application's event for one person, added or updated (approved leave, a ticket's deadline)."""
+    _app(request)
+    org = db.get(Organization, data.org)
+    if org is None:
+        raise HTTPException(status_code=404)
+    all_day = data.first_day is not None
+    if all_day:
+        zone = cal.zone_of(org)
+        last = data.last_day or data.first_day
+        starts = datetime.combine(data.first_day, datetime.min.time(), tzinfo=zone)
+        ends = datetime.combine(last + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    else:
+        starts, ends = data.starts_at, data.ends_at
+        if starts is None or ends is None or starts.tzinfo is None:
+            raise HTTPException(status_code=422)
+    user_id = data.user
+    if user_id is None and data.email:
+        user_id = db.scalar(select(User.id).where(func.lower(User.email) == data.email.strip().lower()))
+    if user_id is None:
+        return {"ok": True, "id": None}  # no Nezal account for this person: nothing to show
+    try:
+        e = cal.put_item(db, org.id, user_id, data.source, data.key, data.title, starts, ends, all_day=all_day,
+                         link=data.link, remind_minutes=data.remind_minutes)
+    except cal.Invalid:
+        raise HTTPException(status_code=422)
+    db.commit()
+    return {"ok": True, "id": str(e.id) if e else None}
+
+
+@router.delete("/internal/calendar/items")
+def drop_app_item(request: Request, org: uuid.UUID, source: str, key: str, db: Session = Depends(get_db)):
+    _app(request)
+    gone = cal.drop_item(db, org, source, key)
+    db.commit()
+    return {"ok": True, "removed": gone}

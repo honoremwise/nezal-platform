@@ -206,6 +206,7 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
                            answers=answers, context=context, by_agent=who(person) if on_behalf else None,
                            files=uploads, body_format=data.format)
     db.commit()
+    service.to_calendar(db, t)
     return detail(t, agent, person)
 
 
@@ -251,6 +252,7 @@ def add_message(ticket_id: uuid.UUID, data: MessageIn, person: Person = Depends(
     service.reply(db, t, author_kind="agent" if as_agent else "requester", name=who(person), email=me, body=data.body,
                   internal=data.internal, files=uploads, fmt=data.format)
     db.commit()
+    service.to_calendar(db, t)
     return detail(t, agent, person)
 
 
@@ -291,6 +293,7 @@ def change_ticket(ticket_id: uuid.UUID, data: ChangeIn, person: Person = Depends
         service.set_status(db, t, data.status, name)
     t.updated_at = utcnow()
     db.commit()
+    service.to_calendar(db, t)
     db.refresh(t)
     return get_ticket(t.id, person, db)
 
@@ -304,6 +307,7 @@ def take(ticket_id: uuid.UUID, person: Person = Depends(current_person), db: Ses
         raise problem(422, "not_an_agent")
     service.assign(db, t, agent, who(person))
     db.commit()
+    service.to_calendar(db, t)
     return get_ticket(t.id, person, db)
 
 
@@ -334,6 +338,7 @@ def decide(ticket_id: uuid.UUID, data: DecisionIn, person: Person = Depends(curr
     service.decide(db, t, person.email, who(person), data.approve, data.note)
     t.updated_at = utcnow()
     db.commit()
+    service.to_calendar(db, t)
     return detail(t, agent, person)
 
 

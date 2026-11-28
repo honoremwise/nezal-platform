@@ -270,7 +270,7 @@
   "cal.f.start": "Itangira",
   "cal.f.end": "Irangira",
   "cal.f.end_day": "Irangira ku wa (niba ari undi munsi)",
-  "cal.f.timezone": "Amasaha ni ay'i Kigali.",
+  "cal.f.timezone": "Amasaha ni ay'isaha y'ikigo ({zone}).",
   "cal.f.meeting": "Inama",
   "cal.f.meeting_none": "Imbonankubone gusa",
   "cal.f.meeting_nezal": "Inama ya videwo ya Nezal (videwo, amajwi no gusangiza ecran; abatumiwe gusa ni bo binjira)",
@@ -321,5 +321,11 @@
   "cal.month.11": "Ugushyingo",
   "cal.month.12": "Ukuboza",
   "cal.starts_in": "Iratangira mu minota {n}",
-  "cal.started": "Yatangiye"
+  "cal.started": "Yatangiye",
+  "cal.from_app.hr": "Biva muri Nezal HR (ikiruhuko cyemejwe). Bihindurire ho.",
+  "cal.from_app.desk": "Biva muri Nezal Service Desk (igihe ntarengwa cy'ubusabe). Bihindurire ho.",
+  "cal.from_app.pos": "Biva muri Nezal POS.",
+  "cal.open_in.hr": "Fungura muri Nezal HR",
+  "cal.open_in.desk": "Fungura muri Service Desk",
+  "cal.open_in.pos": "Fungura muri Nezal POS"
 }

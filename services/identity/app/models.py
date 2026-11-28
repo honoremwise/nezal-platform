@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy import false
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -104,6 +105,8 @@ class Organization(Base):
     billing_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Set when an invoice stays unpaid past the grace period; cleared when payment is confirmed.
     locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # The company's time zone: calendar times are entered and shown in it.
+    timezone: Mapped[str] = mapped_column(String(40), default="Africa/Kigali", server_default="Africa/Kigali")
     # Printed on its invoices ("Bill to"); set by a super admin.
     tin: Mapped[str | None] = mapped_column(String(20))
     billing_address: Mapped[str | None] = mapped_column(String(300))
@@ -582,6 +585,7 @@ class CalendarEvent(Base):
         CheckConstraint("meeting IN ('none', 'nezal', 'link')", name="meeting_known"),
         CheckConstraint("ends_at > starts_at", name="ends_after_start"),
         CheckConstraint("remind_minutes >= 0 AND remind_minutes <= 10080", name="remind_range"),
+        UniqueConstraint("organization_id", "source", "source_key", name="uq_calendar_events_source"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -596,6 +600,12 @@ class CalendarEvent(Base):
     meeting: Mapped[str] = mapped_column(String(8), default="none")
     meeting_url: Mapped[str | None] = mapped_column(String(500))
     room: Mapped[str] = mapped_column(String(40), unique=True)
+    # Put here by a Nezal application (approved leave in HR, a ticket's deadline in Service Desk): shown, not edited
+    # here; `link` opens it in that application. Unique per company and source.
+    source: Mapped[str | None] = mapped_column(String(12))
+    source_key: Mapped[str | None] = mapped_column(String(120))
+    link: Mapped[str | None] = mapped_column(String(500))
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     remind_minutes: Mapped[int] = mapped_column(Integer, default=10)
     cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

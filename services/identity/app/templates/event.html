@@ -22,6 +22,10 @@
     </div>
     {% endif %}
     {% if e.description %}<p class="pre">{{ e.description }}</p>{% endif %}
+    {% if e.source %}
+    <p class="hint">{{ t("cal.from_app." ~ e.source) }}</p>
+    {% if e.link %}<div class="join-row"><a class="btn secondary small-btn" href="{{ e.link }}">{{ t("cal.open_in." ~ e.source) }}</a></div>{% endif %}
+    {% else %}
 
     {% if not e.cancelled_at and not organizer %}
     <form method="post" action="/calendar/events/{{ e.id }}/respond" class="respond">
@@ -40,7 +44,8 @@
         <span class="answer resp-{{ g.response }}">{{ t("cal.r." ~ g.response) }}</span></li>
       {% endfor %}
     </ul>
-    {% if organizer and not e.cancelled_at %}
+    {% endif %}
+    {% if organizer and not e.cancelled_at and not e.source %}
     <div class="row-actions">
       <a class="btn secondary small-btn" href="/calendar/events/{{ e.id }}/edit">{{ t("cal.edit") }}</a>
       <form method="post" action="/calendar/events/{{ e.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}">

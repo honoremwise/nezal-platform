@@ -19,6 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import i18n, mailer
+from zoneinfo import ZoneInfo, available_timezones
+
 from .billing import _tz
 from .config import get_settings
 from .models import CalendarEvent, EventGuest, Membership, Organization, User, utcnow
@@ -40,20 +42,35 @@ def meet_enabled() -> bool:
 
 # ---------- time ----------
 
-def local(moment: datetime) -> datetime:
-    return moment.astimezone(_tz())
+ZONES = sorted(z for z in available_timezones() if "/" in z and not z.startswith(("Etc/", "SystemV/", "posix/", "right/")))
 
 
-def from_local(day: str, at: str) -> datetime:
+def zone_of(org: Organization | None) -> ZoneInfo:
+    """The company's time zone (Kigali when not set or unknown)."""
     try:
-        return datetime.combine(date.fromisoformat(day), time.fromisoformat(at), tzinfo=_tz())
+        return ZoneInfo(org.timezone) if org is not None and org.timezone else _tz()
+    except (KeyError, ValueError):
+        return _tz()
+
+
+def local(moment: datetime, zone: ZoneInfo | None = None) -> datetime:
+    return moment.astimezone(zone or _tz())
+
+
+def from_local(day: str, at: str, zone: ZoneInfo | None = None) -> datetime:
+    try:
+        return datetime.combine(date.fromisoformat(day), time.fromisoformat(at), tzinfo=zone or _tz())
     except ValueError as exc:
         raise Invalid("when") from exc
 
 
 def show_when(e: CalendarEvent, lang: str = "en") -> str:
-    start, end = local(e.starts_at), local(e.ends_at)
+    zone = zone_of(e.organization)
+    start, end = local(e.starts_at, zone), local(e.ends_at, zone)
     day = start.strftime("%a %d/%m/%Y")
+    if e.all_day:
+        last = local(e.ends_at - timedelta(seconds=1), zone)
+        return day if last.date() == start.date() else f"{day} – {last.strftime('%a %d/%m/%Y')}"
     if start.date() == end.date():
         return f"{day}, {start:%H:%M}–{end:%H:%M}"
     return f"{day} {start:%H:%M} – {end.strftime('%a %d/%m/%Y %H:%M')}"
@@ -105,8 +122,9 @@ def _check(db: Session, org: Organization, data: EventIn) -> dict:
     title = data.title.strip()
     if not title or len(title) > 160:
         raise Invalid("title")
-    starts = from_local(data.day, data.start)
-    ends = from_local(data.end_day or data.day, data.end)
+    zone = zone_of(org)
+    starts = from_local(data.day, data.start, zone)
+    ends = from_local(data.end_day or data.day, data.end, zone)
     if ends <= starts or ends - starts > LONGEST:
         raise Invalid("when")
     if len(data.description) > 2000:
@@ -277,7 +295,8 @@ def as_json(e: CalendarEvent, g: EventGuest, now: datetime | None = None) -> dic
     now = now or utcnow()
     return {"id": str(e.id), "title": e.title, "starts_at": e.starts_at.isoformat(), "ends_at": e.ends_at.isoformat(),
             "when": show_when(e), "location": e.location, "meeting": meeting_name(e), "join_url": join_url(e),
-            "url": f"{get_settings().public_url}/calendar/events/{e.id}", "response": g.response,
+            "url": e.link or f"{get_settings().public_url}/calendar/events/{e.id}", "response": g.response,
+            "source": e.source, "all_day": e.all_day,
             "seen": g.seen_at is not None, "started": e.starts_at <= now,
             "minutes_to_start": max(0, int((e.starts_at - now).total_seconds() // 60))}
 
@@ -301,3 +320,42 @@ def _tell(user: User | None, key: str, e: CalendarEvent, by: User | None) -> Non
           details="\n".join(lines), minutes=e.remind_minutes,
           link=f"{get_settings().public_url}/calendar/events/{e.id}"),
     )
+
+
+# ---------- events put by the applications ----------
+
+SOURCES = ("hr", "desk", "pos")
+
+
+def put_item(db: Session, org_id: uuid.UUID, user_id: uuid.UUID, source: str, key: str, title: str,
+             starts_at: datetime, ends_at: datetime, all_day: bool = False, link: str | None = None,
+             remind_minutes: int = 0) -> CalendarEvent | None:
+    """Add or update an application's event for one person (approved leave, a ticket's deadline)."""
+    if source not in SOURCES or not key or ends_at <= starts_at:
+        raise Invalid("item")
+    member = db.scalar(select(Membership).where(Membership.organization_id == org_id, Membership.user_id == user_id))
+    if member is None:
+        return None  # not (or no longer) in this company: nothing to show
+    e = db.scalar(select(CalendarEvent).where(CalendarEvent.organization_id == org_id, CalendarEvent.source == source,
+                                              CalendarEvent.source_key == key))
+    if e is None:
+        e = CalendarEvent(organization_id=org_id, room=_room(), meeting="none", source=source, source_key=key[:120])
+        db.add(e)
+    moved = e.starts_at != starts_at
+    e.title, e.starts_at, e.ends_at, e.all_day = title.strip()[:160] or "—", starts_at, ends_at, all_day
+    e.link, e.remind_minutes, e.cancelled_at = (link or None) and link[:500], remind_minutes if remind_minutes in REMINDERS else 0, None
+    e.guests = [g for g in e.guests if g.user_id == user_id] or [EventGuest(user_id=user_id, response="yes")]
+    if moved:
+        for g in e.guests:
+            g.reminded_at = g.seen_at = None
+    db.flush()
+    return e
+
+
+def drop_item(db: Session, org_id: uuid.UUID, source: str, key: str) -> bool:
+    e = db.scalar(select(CalendarEvent).where(CalendarEvent.organization_id == org_id, CalendarEvent.source == source,
+                                              CalendarEvent.source_key == key))
+    if e is None:
+        return False
+    db.delete(e)
+    return True

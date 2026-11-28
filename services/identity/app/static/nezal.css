@@ -191,3 +191,5 @@ form.respond > span { font-weight: 600; margin-right: 8px; }
 .meet-frame { flex: 1; }
 .meet-frame iframe { width: 100%; height: 100%; border: 0; }
 .meet-noscript { color: #fff; padding: 24px; }
+.cal-event.from-hr { border-left-color: #7A5AF8; background: #F4F3FF; }
+.cal-event.from-desk { border-left-color: #B54708; background: #FFFAEB; }

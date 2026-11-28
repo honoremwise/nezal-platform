@@ -270,7 +270,7 @@
   "cal.f.start": "Inaanza",
   "cal.f.end": "Inaisha",
   "cal.f.end_day": "Inaisha tarehe (kama ni siku nyingine)",
-  "cal.f.timezone": "Muda ni wa Kigali.",
+  "cal.f.timezone": "Muda ni wa saa za kampuni ({zone}).",
   "cal.f.meeting": "Mkutano",
   "cal.f.meeting_none": "Ana kwa ana tu",
   "cal.f.meeting_nezal": "Mkutano wa video wa Nezal (video, sauti na kushiriki skrini; walioalikwa tu wanaingia)",
@@ -321,5 +321,11 @@
   "cal.month.11": "Novemba",
   "cal.month.12": "Desemba",
   "cal.starts_in": "Inaanza baada ya dakika {n}",
-  "cal.started": "Imeanza"
+  "cal.started": "Imeanza",
+  "cal.from_app.hr": "Kutoka Nezal HR (likizo iliyoidhinishwa). Ibadilishe huko.",
+  "cal.from_app.desk": "Kutoka Nezal Service Desk (tarehe ya mwisho ya ombi). Ibadilishe huko.",
+  "cal.from_app.pos": "Kutoka Nezal POS.",
+  "cal.open_in.hr": "Fungua katika Nezal HR",
+  "cal.open_in.desk": "Fungua katika Service Desk",
+  "cal.open_in.pos": "Fungua katika Nezal POS"
 }

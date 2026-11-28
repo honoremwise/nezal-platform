@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import notify
+from .. import calendar_link, notify
 from ..auth import Person, current_person, manager
 from ..models import Business, Employee, Holiday, LeaveRequest, LeaveType, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
@@ -390,6 +390,15 @@ def decide(request_id: uuid.UUID, decision: Literal["approve", "reject", "cancel
                      f"leave-{request.status}:{request.id}")
     db.commit()
     db.refresh(request)
+    # Approved leave goes on the person's Nezal calendar; cancelled leave comes off it.
+    key = f"leave:{request.id}"
+    if request.status == "approved":
+        calendar_link.put_item(person.org_id, request.employee.email, "hr", key,
+                               f"{request.leave_type.name}: {request.employee.full_name}",
+                               first_day=request.start_date, last_day=request.end_date,
+                               link=notify.link(db.get(Business, person.org_id).slug, "/leave"))
+    elif request.status == "cancelled":
+        calendar_link.drop_item(person.org_id, "hr", key)
     return request_out(request)
 
 

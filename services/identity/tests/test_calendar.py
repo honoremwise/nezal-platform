@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import jwt
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app import calendar as cal
 from app import mailer
@@ -145,3 +145,40 @@ def test_nezal_meeting_rooms(client, db, people, monkeypatch):
     eric_claims = jwt.decode(re.search(r'data-jwt="([^"]+)"', eric_room).group(1), "s" * 32, algorithms=["HS256"], audience="nezal")
     assert eric_claims["moderator"] is False
     assert browser(client, "x@other.rw").get(f"/meet/{event_id}").status_code == 404
+
+
+def test_events_from_the_applications_and_the_company_time_zone(client, db, people, monkeypatch):
+    aline, eric, org = people
+    monkeypatch.setattr(get_settings(), "internal_key", "k" * 32)
+    key = {"X-Nezal-Key": "k" * 32}
+    leave = {"org": str(org.id), "user": str(eric.id), "source": "hr", "key": "leave:123", "title": "Annual leave",
+             "first_day": "2030-03-02", "last_day": "2030-03-04", "link": "http://hr.umucyo.localhost/leave"}
+    assert client.post("/internal/calendar/items", json=leave).status_code == 404  # the platform's key only
+    assert client.post("/internal/calendar/items", json=leave, headers=key).status_code == 200
+    e = db.scalar(select(CalendarEvent).where(CalendarEvent.source == "hr"))
+    assert e.all_day and cal.show_when(e) == "Sat 02/03/2030 – Mon 04/03/2030"
+    assert cal.local(e.starts_at, cal.zone_of(org)).hour == 0  # midnight in Kigali
+    # Again with new days: the same event moves; nobody but Eric sees it, and it cannot be changed here.
+    client.post("/internal/calendar/items", json={**leave, "last_day": "2030-03-05"}, headers=key)
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(CalendarEvent).where(CalendarEvent.source == "hr")) == 1
+    sign_in(client)
+    enter_code(client)
+    assert client.get(f"/calendar/events/{e.id}").status_code == 404  # Aline is not a guest
+    eric_browser = browser(client, "eric@umucyo.rw")
+    page = eric_browser.get(f"/calendar/events/{e.id}").text
+    assert "From Nezal HR" in page and "Are you coming?" not in page and "/edit" not in page
+    assert eric_browser.get(f"/calendar/events/{e.id}/edit").status_code == 404
+    deadline = {"org": str(org.id), "user": str(eric.id), "source": "desk", "key": "ticket:9", "title": "Due: #000009",
+                "starts_at": "2030-03-06T07:00:00+00:00", "ends_at": "2030-03-06T07:30:00+00:00", "remind_minutes": 60}
+    assert client.post("/internal/calendar/items", json=deadline, headers=key).status_code == 200
+    assert client.delete("/internal/calendar/items", params={"org": str(org.id), "source": "hr", "key": "leave:123"},
+                         headers=key).json()["removed"] is True
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(CalendarEvent).where(CalendarEvent.source == "hr")) == 0
+
+    # Another time zone: times are entered and shown in it.
+    org.timezone = "Africa/Lagos"
+    db.commit()
+    d = db.scalar(select(CalendarEvent).where(CalendarEvent.source == "desk"))
+    assert cal.show_when(d).endswith("08:00–08:30")  # 07:00 UTC is 08:00 in Lagos

@@ -270,7 +270,7 @@
   "cal.f.start": "Début",
   "cal.f.end": "Fin",
   "cal.f.end_day": "Se termine le (si autre jour)",
-  "cal.f.timezone": "Les heures sont à l'heure de Kigali.",
+  "cal.f.timezone": "Les heures sont dans le fuseau de l'entreprise ({zone}).",
   "cal.f.meeting": "Réunion",
   "cal.f.meeting_none": "En personne seulement",
   "cal.f.meeting_nezal": "Visioconférence Nezal (vidéo, audio et partage d'écran ; seuls les invités entrent)",
@@ -321,5 +321,11 @@
   "cal.month.11": "Novembre",
   "cal.month.12": "Décembre",
   "cal.starts_in": "Commence dans {n} min",
-  "cal.started": "Commencé"
+  "cal.started": "Commencé",
+  "cal.from_app.hr": "Depuis Nezal HR (congé approuvé). Modifiez-le là-bas.",
+  "cal.from_app.desk": "Depuis Nezal Service Desk (échéance d'une demande). Modifiez-la là-bas.",
+  "cal.from_app.pos": "Depuis Nezal POS.",
+  "cal.open_in.hr": "Ouvrir dans Nezal HR",
+  "cal.open_in.desk": "Ouvrir dans Service Desk",
+  "cal.open_in.pos": "Ouvrir dans Nezal POS"
 }
