@@ -106,3 +106,36 @@
   fillFrom();
   showMode();
 })();
+
+// Invoice design: move sections with ↑/↓ and redraw the preview as the form changes. Without this script the
+// position numbers and the "Refresh preview" button do the same.
+(function () {
+  var form = document.getElementById("design-form");
+  var frame = document.getElementById("invoice-preview");
+  if (!form || !frame) return;
+  document.documentElement.classList.add("js");
+  var list = form.querySelector("[data-sections]");
+  function renumber() {
+    list.querySelectorAll("[data-section]").forEach(function (li, i) { li.querySelector(".pos").value = String(i + 1); });
+  }
+  var timer = null;
+  function redraw() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var data = new FormData(form);
+      data.delete("csrf");
+      frame.src = "/admin/invoice-design/preview?" + new URLSearchParams(data).toString();
+    }, 250);
+  }
+  list.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var li = b.closest("[data-section]");
+    if (b.hasAttribute("data-up") && li.previousElementSibling) list.insertBefore(li, li.previousElementSibling);
+    if (b.hasAttribute("data-down") && li.nextElementSibling) list.insertBefore(li.nextElementSibling, li);
+    renumber();
+    redraw();
+  });
+  form.addEventListener("input", redraw);
+  form.addEventListener("change", redraw);
+})();

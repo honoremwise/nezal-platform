@@ -12,10 +12,11 @@
     </div>
   </div>
   {% if suspended %}<div class="alert error" role="alert">{{ t("home.suspended") }}</div>{% endif %}
-  {% if locked %}<div class="alert error" role="alert">{{ t("home.locked") }}</div>{% endif %}
+  {% if locked %}<div class="alert error" role="alert">{{ t("home.locked") }}{% if bill %} <a href="{{ bill.url }}">{{ t("home.view_invoice") }}</a>{% endif %}</div>{% endif %}
   {% if bill and not locked %}
   <div class="alert {{ 'error' if bill.overdue else 'info' }}" role="status">
     {% if bill.overdue %}{{ t("home.invoice_overdue", number=bill.number, total=bill.total, due=bill.due, lock=bill.lock) }}{% else %}{{ t("home.invoice_due", number=bill.number, total=bill.total, due=bill.due) }}{% endif %}
+    <a href="{{ bill.url }}">{{ t("home.view_invoice") }}</a>
   </div>
   {% endif %}
   {% if user.is_platform_admin %}<a href="/admin" class="btn secondary">{{ t("home.admin") }}</a>{% endif %}

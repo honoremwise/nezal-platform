@@ -3,7 +3,7 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -412,7 +412,7 @@ def home(request: Request, db: Session = Depends(get_db)):
             bill = {"number": invoice.number, "total": billing.money(invoice.total, invoice.currency),
                     "due": billing.show_date(invoice.due_at),
                     "lock": billing.show_date(invoice.lock_at(get_settings().grace_days)),
-                    "overdue": invoice.due_at <= utcnow()}
+                    "overdue": invoice.due_at <= utcnow(), "url": f"/invoices/{invoice.id}"}
     # Everyone goes straight into an application (the applications switch between themselves):
     # the one used last, else one they were given rather than one everyone has. ?stay=1 shows this
     # page (the "My Nezal account" button); an open invoice for owners and administrators shows it too.
@@ -449,3 +449,34 @@ def logout(request: Request, db: Session = Depends(get_db), csrf: str = Form("")
     response = redirect("/login?notice=signed_out")
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response
+
+
+# ---------- a Nezal invoice, to view and print ----------
+
+@router.get("/invoices/{invoice_id}")
+def invoice_print(request: Request, invoice_id: uuid.UUID, db: Session = Depends(get_db)):
+    """For the company's owners and administrators (from their account or the invoice email) and super admins."""
+    from .. import invoice_design as design_rules
+
+    session = current_session(request, db)
+    if session is None:
+        return redirect(f"/login?next=/invoices/{invoice_id}")
+    invoice = db.get(Invoice, invoice_id)
+    if invoice is None or not design_rules.may_see(db, session.user, invoice):
+        return Response(status_code=404)
+    back = f"/admin/invoices/{invoice.id}" if session.user.is_platform_admin else "/home?stay=1"
+    return render(request, "invoice_print.html", design=design_rules.current(db), inv=design_rules.view(db, invoice),
+                  logo=design_rules.logo_url(db), preview=False, back=back)
+
+
+@router.get("/invoice-logo")
+def invoice_logo(db: Session = Depends(get_db)):
+    """Nezal's logo on its invoices (not secret: it is printed on every invoice)."""
+    from .. import invoice_design as design_rules
+
+    saved = design_rules.row(db)
+    if saved is None or not saved.logo_type or saved.logo is None:
+        return Response(status_code=404)
+    return Response(saved.logo, media_type=saved.logo_type, headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400",
+        "Content-Security-Policy": "default-src 'none'; sandbox"})

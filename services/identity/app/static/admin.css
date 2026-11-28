@@ -160,3 +160,25 @@ dialog.modal::backdrop { background: rgba(16, 24, 40, .45); }
 dialog.modal .form-panel { border: 0; box-shadow: none; padding: 0; margin: 0; max-width: none; }
 dialog.modal .modal-close { position: sticky; top: 0; float: right; font-size: 26px; line-height: 1; color: #667085; text-decoration: none; }
 dialog.modal .danger-zone { margin-top: 16px; }
+
+/* Invoice design: the form beside a live preview */
+.designer { display: grid; grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .designer { grid-template-columns: minmax(0, 1fr); } }
+.designer-controls { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.designer-controls h3 { margin: 8px 0 0; }
+.designer .two-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.designer .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+.designer input[type="color"] { height: 42px; padding: 2px; width: 100%; }
+.designer textarea { width: 100%; font: inherit; }
+.designer-preview { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.designer-preview iframe { width: 100%; height: calc(100vh - 140px); border: 1px solid #e4e7ec; border-radius: 16px; background: #eef1f6; }
+.section-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.section-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e4e7ec; border-radius: 10px; background: #fff; }
+.section-list .move { display: flex; gap: 4px; align-items: center; }
+.section-list .pos { width: 56px; }
+.js .section-list .pos { display: none; }
+.icon-button.small { width: 30px; height: 30px; }
+.logo-row { display: flex; flex-direction: column; gap: 10px; }
+.logo-thumb { height: 56px; max-width: 180px; object-fit: contain; border: 1px solid #e4e7ec; border-radius: 8px; padding: 4px; background: #fff; align-self: flex-start; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.row-actions { display: flex; gap: 10px; align-items: center; }

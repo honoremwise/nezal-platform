@@ -126,11 +126,12 @@ def _tell(db: Session, org: Organization, key: str, **values) -> None:
     settings = get_settings()
     for email, name, locale in recipients(db, org):
         t = i18n.translator(locale or "en")
+        extra = {"invoice_line": t("email.invoice_link", url=values["invoice_url"])} if "invoice_url" in values else {}
         mailer.send(
             email,
             t(f"email.{key}.subject", org=org.name, **values),
             t(f"email.{key}.body", name=name, org=org.name, pay=settings.payment_instructions,
-              link=f"{settings.public_url}/home", grace=settings.grace_days, **values),
+              link=f"{settings.public_url}/home", grace=settings.grace_days, **values, **extra),
         )
 
 
@@ -138,6 +139,7 @@ def _invoice_values(invoice: Invoice) -> dict:
     settings = get_settings()
     return {
         "number": invoice.number,
+        "invoice_url": f"{settings.public_url}/invoices/{invoice.id}",
         "total": money(invoice.total, invoice.currency),
         "due": show_date(invoice.due_at),
         "lock": show_date(invoice.lock_at(settings.grace_days)),

@@ -5,11 +5,12 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from email_validator import EmailNotValidError, validate_email
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import billing, catalog
+from .. import invoice_design as design_rules
 from ..config import get_settings
 from ..db import get_db
 from .oidc import app_url
@@ -22,6 +23,7 @@ from ..models import (
     AuditLog,
     Invitation,
     Invoice,
+    InvoiceDesign,
     Membership,
     Organization,
     PayrollRateSet,
@@ -85,6 +87,7 @@ ACTIVITY = {
     "payroll_rates.save": "Payroll rates from {target} were saved",
     "payroll_rates.delete": "Payroll rates from {target} were removed",
     "salary_scale.save": "Salary scale {target} was saved",
+    "invoice_design.save": "The invoice design was changed by {target}",
 }
 
 
@@ -394,7 +397,7 @@ def company_page(request: Request, company_id: uuid.UUID, db: Session = Depends(
 @router.post("/companies/{company_id}/billing")
 def company_billing(
     request: Request, company_id: uuid.UUID, db: Session = Depends(get_db), due_on: str = Form(""),
-    csrf: str = Form(""),
+    tin: str = Form(""), billing_address: str = Form(""), csrf: str = Form(""),
 ):
     check_csrf(request, csrf)
     session = _admin(request, db)
@@ -403,6 +406,8 @@ def company_billing(
         org.billing_due_at = _end_of_day(due_on)
     except ValueError:
         raise HTTPException(status_code=400)
+    org.tin = "".join(ch for ch in tin if ch.isalnum())[:20] or None
+    org.billing_address = billing_address.strip()[:300] or None
     audit(db, session.user, "billing.due", org.slug, due_on=due_on or None)
     db.commit()
     return redirect(f"/admin/companies/{org.id}?notice=billing")
@@ -1108,3 +1113,99 @@ async def save_salary_scale(request: Request, db: Session = Depends(get_db)):
     audit(db, session.user, "salary_scale.save", f"{form['country']} {form['name']}", levels=len(levels))
     db.commit()
     return redirect("/admin/salary-scales?notice=saved")
+
+
+# ---------- how Nezal's invoices look ----------
+
+def _design_page(request: Request, db: Session, session: UserSession, design: dict, error: str | None = None,
+                 status_code: int = 200):
+    latest = db.scalar(select(Invoice).order_by(Invoice.issued_at.desc()).limit(1))
+    return _page(request, db, "invoice_design.html", status_code, admin=session.user, design=design, error=error,
+                 logo=design_rules.logo_url(db), latest=latest, sections=design_rules.SECTION_NAMES,
+                 always=design_rules.ALWAYS, details=design_rules.DETAIL_NAMES, papers=design_rules.PAPERS,
+                 fonts=design_rules.FONTS, sizes=design_rules.SIZES, aligns=design_rules.ALIGNS,
+                 logo_places=design_rules.LOGO_PLACES, notice=request.query_params.get("notice"))
+
+
+@router.get("/invoice-design")
+def invoice_design_page(request: Request, db: Session = Depends(get_db)):
+    session = _admin(request, db)
+    return _design_page(request, db, session, design_rules.current(db))
+
+
+@router.get("/invoice-design/preview")
+def invoice_design_preview(request: Request, db: Session = Depends(get_db)):
+    """The invoice as the form stands now (not saved), on the latest invoice or a sample."""
+    _admin(request, db)
+    try:
+        design = design_rules.from_form(request.query_params).model_dump() if "paper" in request.query_params \
+            else design_rules.current(db)
+    except ValueError:
+        design = design_rules.current(db)
+    latest = db.scalar(select(Invoice).order_by(Invoice.issued_at.desc()).limit(1))
+    inv = design_rules.view(db, latest) if latest is not None else design_rules.sample()
+    return render(request, "invoice_print.html", design=design, inv=inv, logo=design_rules.logo_url(db), preview=True,
+                  back="/admin/invoice-design")
+
+
+@router.post("/invoice-design")
+async def save_invoice_design(request: Request, db: Session = Depends(get_db)):
+    form = await request.form()
+    check_csrf(request, str(form.get("csrf", "")))
+    session = _admin(request, db)
+    try:
+        design = design_rules.from_form(form)
+    except ValueError as exc:
+        fields = {"accent": "The colour", "title": "The title", "seller": "Nezal's details", "notes": "The notes",
+                  "bank": "How to pay", "footer_text": "The closing line"}
+        message = f"{fields.get(str(exc), 'A choice')} is not valid (check its length)."
+        return _design_page(request, db, session, design_rules.current(db), error=message, status_code=422)
+    design_rules.save(db, design, session.user)
+    audit(db, session.user, "invoice_design.save", session.user.email)
+    db.commit()
+    return redirect("/admin/invoice-design?notice=saved")
+
+
+@router.post("/invoice-design/reset")
+def reset_invoice_design(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    saved = design_rules.row(db)
+    if saved is not None:
+        saved.design, saved.updated_by_id = {}, session.user.id
+    audit(db, session.user, "invoice_design.save", session.user.email, reset=True)
+    db.commit()
+    return redirect("/admin/invoice-design?notice=reset")
+
+
+@router.post("/invoice-design/logo")
+async def upload_invoice_logo(request: Request, db: Session = Depends(get_db), logo: UploadFile = File(...),
+                              csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    data = await logo.read(design_rules.LOGO_MAX + 1)
+    kind = design_rules.logo_type(data) if data else None
+    if not data or len(data) > design_rules.LOGO_MAX or kind is None:
+        return _design_page(request, db, session, design_rules.current(db), status_code=422,
+                            error="Use a PNG, JPEG or WebP picture of 300 KB or less for the logo.")
+    saved = design_rules.row(db)
+    if saved is None:
+        saved = InvoiceDesign(id=1, design={}, logo_version=0)
+        db.add(saved)
+    saved.logo, saved.logo_type, saved.logo_version = data, kind, (saved.logo_version or 0) + 1
+    saved.updated_by_id = session.user.id
+    audit(db, session.user, "invoice_design.save", session.user.email, logo=True)
+    db.commit()
+    return redirect("/admin/invoice-design?notice=logo")
+
+
+@router.post("/invoice-design/logo/remove")
+def remove_invoice_logo(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
+    check_csrf(request, csrf)
+    session = _admin(request, db)
+    saved = design_rules.row(db)
+    if saved is not None:
+        saved.logo, saved.logo_type, saved.logo_version = None, None, (saved.logo_version or 0) + 1
+    audit(db, session.user, "invoice_design.save", session.user.email, logo=False)
+    db.commit()
+    return redirect("/admin/invoice-design?notice=logo_removed")

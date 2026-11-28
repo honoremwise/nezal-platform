@@ -1,0 +1,82 @@
+{% extends "admin/base.html" %}
+{% block title %}Invoice design{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div><h1>Invoice design</h1><p class="crumbs">How Nezal's invoices to companies look: on screen, printed, saved as PDF, and from the link in invoice emails.</p></div>
+</div>
+{% if notice %}<div class="alert ok" role="status">{{ {"saved": "Saved. Every invoice now shows this design, including ones already sent.", "reset": "Back to the default design.", "logo": "Logo saved.", "logo_removed": "Logo removed."}[notice] }}</div>{% endif %}
+{% if error %}<div class="alert error" role="alert">{{ error }}</div>{% endif %}
+<div class="designer">
+  <div class="designer-controls">
+    <section class="card-panel form-panel">
+      <h3>Logo</h3>
+      <div class="logo-row">
+        {% if logo %}<img class="logo-thumb" src="{{ logo }}" alt="Current logo">{% endif %}
+        <form method="post" action="/admin/invoice-design/logo" enctype="multipart/form-data" class="inline-grid">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div class="field grow"><label for="logo-file">PNG, JPEG or WebP, up to 300 KB</label><input id="logo-file" name="logo" type="file" accept="image/png,image/jpeg,image/webp" required></div>
+          <button type="submit" class="btn small">Upload</button>
+        </form>
+        {% if logo %}<form method="post" action="/admin/invoice-design/logo/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn small secondary">Remove logo</button></form>{% endif %}
+      </div>
+    </section>
+
+    <form method="post" action="/admin/invoice-design" id="design-form" class="card-panel form-panel">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3>Look</h3>
+      <div class="two-fields">
+        <div class="field"><label for="paper">Paper</label><select id="paper" name="paper">{% for k, label in papers.items() %}<option value="{{ k }}" {% if design.paper == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="title">Title <span class="hint">(empty for none)</span></label><input id="title" name="title" type="text" maxlength="40" value="{{ design.title }}"></div>
+        <div class="field"><label for="accent">Colour</label><input id="accent" name="accent" type="color" value="{{ design.accent }}"></div>
+        <div class="field"><label for="font">Font</label><select id="font" name="font">{% for k, label in fonts.items() %}<option value="{{ k }}" {% if design.font == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="size">Text size</label><select id="size" name="size">{% for k, label in sizes.items() %}<option value="{{ k }}" {% if design.size == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="align">Header</label><select id="align" name="align">{% for k, label in aligns.items() %}<option value="{{ k }}" {% if design.align == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="logo">Logo position</label><select id="logo" name="logo">{% for k, label in logo_places.items() %}<option value="{{ k }}" {% if design.logo == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      </div>
+
+      <h3>Sections and order</h3>
+      <p class="hint">Tick what to print and set the order. The applications charged and the total always print.</p>
+      <ol class="section-list" data-sections>
+        {% for sec in design.sections %}
+        <li data-section>
+          <label class="check"><input type="checkbox" name="show_{{ sec.key }}" {% if sec.show %}checked{% endif %} {% if sec.key in always %}checked disabled{% endif %}> {{ sections[sec.key] }}</label>
+          {% if sec.key in always %}<input type="hidden" name="show_{{ sec.key }}" value="on">{% endif %}
+          <span class="move">
+            <input class="pos" type="number" name="pos_{{ sec.key }}" value="{{ loop.index }}" min="1" max="10" aria-label="Position of {{ sections[sec.key] }}">
+            <button type="button" class="icon-button small" data-up aria-label="Move up" title="Move up">↑</button>
+            <button type="button" class="icon-button small" data-down aria-label="Move down" title="Move down">↓</button>
+          </span>
+        </li>
+        {% endfor %}
+      </ol>
+
+      <h3>Details to show</h3>
+      <div class="two-fields">
+        {% for k, label in details.items() %}
+        <label class="check"><input type="checkbox" name="detail_{{ k }}" {% if design.details[k] %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </div>
+
+      <h3>Nezal's texts</h3>
+      <div class="field"><label for="seller">Nezal's name and details <span class="hint">(first line in bold: name, then address, TIN, email, phone)</span></label><textarea id="seller" name="seller" rows="4" maxlength="400">{{ design.seller }}</textarea></div>
+      <div class="field"><label for="bank">How to pay</label><textarea id="bank" name="bank" rows="3" maxlength="400" placeholder="Bank account, MoMo Pay code…">{{ design.bank }}</textarea></div>
+      <div class="field"><label for="notes">Notes and terms</label><textarea id="notes" name="notes" rows="3" maxlength="600" placeholder="e.g. Prices include VAT. Access is paused if unpaid after the grace period.">{{ design.notes }}</textarea></div>
+      <div class="field"><label for="footer_text">Closing line</label><input id="footer_text" name="footer_text" type="text" maxlength="300" value="{{ design.footer_text }}"></div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn">Save design</button>
+        <button type="submit" class="btn secondary" formaction="/admin/invoice-design/preview" formmethod="get" formtarget="invoice-preview">Refresh preview</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/invoice-design/reset" class="danger-zone">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" class="btn small secondary">Back to the default design</button>
+    </form>
+  </div>
+
+  <section class="designer-preview">
+    <p class="hint">Preview · {% if latest %}invoice {{ latest.number }} ({{ latest.organization.name }}){% else %}a sample invoice (none sent yet){% endif %}. Changes show here before you save.</p>
+    <iframe name="invoice-preview" id="invoice-preview" title="Invoice preview" src="/admin/invoice-design/preview"></iframe>
+  </section>
+</div>
+{% endblock %}

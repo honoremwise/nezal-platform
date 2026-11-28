@@ -1,0 +1,51 @@
+/* A Nezal invoice to a company, in the super admins' design (templates/invoice_print.html). */
+* { box-sizing: border-box; }
+body.invoice-body { margin: 0; background: #eef1f6; color: #101828; font-family: Inter, "Segoe UI", Arial, sans-serif; }
+body.invoice-body.preview { background: transparent; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; max-width: 210mm; margin: 0 auto; padding: 16px 0; }
+.toolbar a { color: #075E46; font-weight: 600; text-decoration: none; }
+.print-btn { height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: #0B7A5C; color: #fff; font: 600 14px Inter, sans-serif; cursor: pointer; }
+.nz-invoice { --accent: #0B7A5C; background: #fff; margin: 0 auto 32px; box-shadow: 0 8px 30px rgba(16, 24, 40, .1);
+              display: flex; flex-direction: column; gap: 18px; font-size: 13px; line-height: 1.5; color: #000; }
+.preview .nz-invoice { margin: 12px auto; }
+.nz-invoice.paper-a4 { width: 210mm; min-height: 297mm; padding: 18mm; }
+.nz-invoice.paper-a5 { width: 148mm; min-height: 210mm; padding: 12mm; font-size: 11.5px; }
+.nz-invoice.font-serif { font-family: Georgia, "Times New Roman", serif; }
+.nz-invoice.font-mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.nz-invoice.size-small { font-size: 11.5px; }
+.nz-invoice.size-large { font-size: 15px; }
+.nz-invoice .pre { white-space: pre-line; }
+.nz-invoice .r { text-align: right; white-space: nowrap; }
+.nz-invoice .dim { color: #667085; }
+.i-seller { display: flex; gap: 16px; align-items: center; }
+.i-seller.logo-right { flex-direction: row-reverse; justify-content: space-between; }
+.i-seller.logo-center, .i-seller.logo-none { flex-direction: column; align-items: flex-start; }
+.align-center .i-seller.logo-center, .align-center .i-seller.logo-none { align-items: center; text-align: center; }
+.align-center .i-title { text-align: center; }
+.i-logo { max-height: 24mm; max-width: 60mm; object-fit: contain; }
+.i-seller-text::first-line { font-weight: 700; font-size: 1.25em; color: var(--accent); }
+.i-title { margin: 0; font-size: 2em; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.i-meta { display: flex; flex-wrap: wrap; gap: 6px 32px; margin: 0; }
+.i-meta div { display: flex; flex-direction: column; }
+.i-meta dt { font-size: .8em; text-transform: uppercase; letter-spacing: .04em; color: #667085; }
+.i-meta dd { margin: 0; font-weight: 600; }
+.i-box { display: flex; flex-direction: column; gap: 1px; border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+.i-label { font-size: .8em; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); font-weight: 600; }
+.nz-invoice table { width: 100%; border-collapse: collapse; }
+.i-lines th { background: var(--accent); color: #fff; text-align: left; padding: 7px 10px; font-weight: 600; }
+.i-lines th.r { text-align: right; }
+.i-lines td { padding: 8px 10px; border-bottom: 1px solid #e4e7ec; vertical-align: top; }
+.i-totals { width: 50% !important; margin-left: auto; border-top: 2px solid var(--accent); }
+.i-totals td { padding: 8px 10px; font-size: 1.25em; font-weight: 700; color: var(--accent); }
+.i-stamp { align-self: flex-start; display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border: 2px solid; border-radius: 8px; }
+.i-stamp strong { text-transform: uppercase; letter-spacing: .06em; }
+.i-stamp.paid { color: #067647; border-color: #067647; transform: rotate(-2deg); }
+.i-stamp.void { color: #b42318; border-color: #b42318; }
+.i-stamp.open { color: #344054; border-color: #d0d5dd; }
+.i-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid #e4e7ec; text-align: center; color: #667085; }
+@media print {
+  body.invoice-body { background: #fff; }
+  .no-print { display: none !important; }
+  .nz-invoice { box-shadow: none; margin: 0; padding: 0 !important; width: auto !important; min-height: 0 !important; }
+  .nz-invoice * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

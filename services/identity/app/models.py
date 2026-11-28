@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     TypeDecorator,
@@ -103,6 +104,9 @@ class Organization(Base):
     billing_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Set when an invoice stays unpaid past the grace period; cleared when payment is confirmed.
     locked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Printed on its invoices ("Bill to"); set by a super admin.
+    tin: Mapped[str | None] = mapped_column(String(20))
+    billing_address: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
@@ -549,3 +553,18 @@ class ScaleLevel(Base):
     level: Mapped[str] = mapped_column(String(20))
     index: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class InvoiceDesign(Base):
+    """How Nezal's invoices to companies look (one row, designed by super admins), and Nezal's logo on them."""
+
+    __tablename__ = "invoice_design"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    design: Mapped[dict] = mapped_column(JSONB, default=dict)
+    logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    logo_type: Mapped[str | None] = mapped_column(String(10))
+    logo_version: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -31,6 +31,7 @@
     {{ nav("/admin/companies", "Companies", "building", path.startswith("/admin/companies")) }}
     {{ nav("/admin/people", "People", "people", path.startswith("/admin/people")) }}
     {{ nav("/admin/invoices", "Invoices", "money", path.startswith("/admin/invoices"), overdue) }}
+    {{ nav("/admin/invoice-design", "Invoice design", "grid", path.startswith("/admin/invoice-design")) }}
     <p class="nav-group">Products</p>
     {{ nav("/admin/applications", "Applications & prices", "apps", path.startswith("/admin/applications") or path.startswith("/admin/plans")) }}
     {{ nav("/admin/payroll-rates", "Payroll rates", "money", path.startswith("/admin/payroll-rates")) }}

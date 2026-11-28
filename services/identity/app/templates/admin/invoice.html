@@ -4,7 +4,7 @@
 {% set i = invoice %}
 <div class="page-head">
   <div><h1>Invoice {{ i.number }}</h1><p class="crumbs"><a href="/admin/invoices">Invoices</a> <span>/</span> <a href="/admin/companies/{{ i.organization_id }}">{{ i.organization.name }}</a></p></div>
-  <div>{% include "admin/_invoice_state.html" %}</div>
+  <div class="row-actions">{% include "admin/_invoice_state.html" %} <a class="btn small secondary" href="/invoices/{{ i.id }}">View / print</a></div>
 </div>
 {% if notice %}<div class="alert ok" role="status">{{ {"paid": "Payment confirmed. The company is unlocked and its next payment is due " ~ show_date(i.organization.billing_due_at) ~ ". A receipt was emailed.", "void": "Invoice cancelled. If payment is still due, the next billing run sends a corrected one."}[notice] }}</div>{% endif %}
 <section class="card-panel">

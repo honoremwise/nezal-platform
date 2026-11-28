@@ -1,0 +1,74 @@
+{# One Nezal invoice in the super admins' design: for company owners, super admins, and the designer's preview. #}
+{% set d = design %}
+{% set wide = d.paper == "a4" %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ d.title or t("invoice.title") }} {{ inv.number }}</title>
+<link rel="stylesheet" href="/static/invoice.css?v={{ v }}">
+<style>@page { size: {{ "A4" if wide else "A5" }}; margin: {{ "14mm" if wide else "10mm" }}; }</style>
+</head>
+<body class="invoice-body{% if preview %} preview{% endif %}">
+{% if not preview %}
+<div class="toolbar no-print">
+  <a href="{{ back }}">← {{ t("invoice.back") }}</a>
+  <button type="button" class="print-btn" data-print>{{ t("invoice.print") }}</button>
+</div>
+{% endif %}
+<article class="nz-invoice paper-{{ d.paper }} font-{{ d.font }} size-{{ d.size }} align-{{ d.align }}" style="--accent: {{ d.accent }}">
+{% for sec in d.sections if sec.show %}
+  {% if sec.key == "seller" %}
+  <header class="i-seller logo-{{ d.logo if logo else 'none' }}">
+    {% if logo and d.logo != "none" %}<img class="i-logo" src="{{ logo }}" alt="">{% endif %}
+    <div class="i-seller-text pre">{{ d.seller }}</div>
+  </header>
+  {% elif sec.key == "title" and d.title %}
+  <h1 class="i-title">{{ d.title }}</h1>
+  {% elif sec.key == "meta" %}
+  <dl class="i-meta">
+    <div><dt>{{ t("invoice.number") }}</dt><dd>{{ inv.number }}</dd></div>
+    {% if d.details.issued %}<div><dt>{{ t("invoice.issued") }}</dt><dd>{{ inv.issued }}</dd></div>{% endif %}
+    {% if d.details.period %}<div><dt>{{ t("invoice.period") }}</dt><dd>{{ inv.period }}</dd></div>{% endif %}
+    {% if d.details.due %}<div><dt>{{ t("invoice.due") }}</dt><dd>{{ inv.due }}</dd></div>{% endif %}
+  </dl>
+  {% elif sec.key == "customer" %}
+  <div class="i-box">
+    <span class="i-label">{{ t("invoice.bill_to") }}</span>
+    <strong>{{ inv.customer_name }}</strong>
+    {% if d.details.customer_tin and inv.customer_tin %}<span>{{ t("invoice.tin") }}: {{ inv.customer_tin }}</span>{% endif %}
+    {% if d.details.customer_address and inv.customer_address %}<span class="pre">{{ inv.customer_address }}</span>{% endif %}
+    {% if d.details.customer_contact %}{% for c in inv.contact %}<span>{{ c }}</span>{% endfor %}{% endif %}
+  </div>
+  {% elif sec.key == "lines" %}
+  <table class="i-lines">
+    <thead><tr><th>#</th><th>{{ t("invoice.application") }}</th>{% if d.details.users %}<th class="r">{{ t("invoice.users") }}</th>{% endif %}<th class="r">{{ t("invoice.amount") }}</th></tr></thead>
+    <tbody>
+    {% for line in inv.lines %}
+    <tr><td class="dim">{{ loop.index }}</td><td>{{ line.description }}</td>{% if d.details.users %}<td class="r">{{ line.users }}</td>{% endif %}<td class="r">{{ line.amount }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif sec.key == "totals" %}
+  <table class="i-totals"><tr><td>{{ t("invoice.total") }}</td><td class="r">{{ inv.total }}</td></tr></table>
+  {% elif sec.key == "status" %}
+  {% if inv.status == "paid" %}
+  <div class="i-stamp paid"><strong>{{ t("invoice.paid") }}</strong><span>{{ t("invoice.paid_on", date=inv.paid) }}{% if inv.paid_reference %} · {{ t("invoice.reference") }} {{ inv.paid_reference }}{% endif %}</span></div>
+  {% elif inv.status == "void" %}
+  <div class="i-stamp void"><strong>{{ t("invoice.void") }}</strong></div>
+  {% else %}
+  <div class="i-stamp open"><strong>{{ t("invoice.open", date=inv.due) }}</strong></div>
+  {% endif %}
+  {% elif sec.key == "notes" and d.notes %}
+  <div class="i-box"><span class="i-label">{{ t("invoice.notes") }}</span><span class="pre">{{ d.notes }}</span></div>
+  {% elif sec.key == "bank" and d.bank %}
+  <div class="i-box"><span class="i-label">{{ t("invoice.how_to_pay") }}</span><span class="pre">{{ d.bank }}</span></div>
+  {% elif sec.key == "footer" and d.footer_text %}
+  <footer class="i-footer pre">{{ d.footer_text }}</footer>
+  {% endif %}
+{% endfor %}
+</article>
+{% if not preview %}<script src="/static/invoice.js?v={{ v }}" defer></script>{% endif %}
+</body>
+</html>

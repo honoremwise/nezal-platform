@@ -155,5 +155,7 @@ def test_billing_emails_exist_in_every_language():
         t = i18n.translator(lang)
         for key in ("invoice", "overdue", "locked", "paid"):
             body = t(f"email.{key}.body", name="A", org="B", pay="C", link="D", grace=5, number="NZ-1", total="1 RWF",
-                     due="1/1", lock="6/1", start="1/1", end="1/2", lines="- x", next="1/2")
+                     due="1/1", lock="6/1", start="1/1", end="1/2", lines="- x", next="1/2",
+                     invoice_line="E")
             assert "NZ-1" in body or key == "paid" and "1 RWF" in body
+            assert "\n\nE\n\n" in body  # the link to view or print the invoice
