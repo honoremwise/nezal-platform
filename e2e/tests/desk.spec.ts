@@ -1,0 +1,122 @@
+import { APIRequestContext, Page, expect, test } from '@playwright/test';
+import { DOMAIN, PASSWORD } from './helpers';
+
+// Demo company Sawa City (seeded by the account service's and the service desk's seed-demo): Gilbert asks for
+// mission money; Esperance (HR manager) then Celestin (owner) approve it; Esperance's Finance desk pays it.
+// A customer writes through the public help centre and follows the answer by the link in their email.
+test.describe.configure({ mode: 'serial' });
+
+const COMPANY = 'sawa-city';
+const desk = (path = '/') => `http://servicedesk.${COMPANY}.${DOMAIN}${path}`;
+const who = (role: string) => `${role}@${COMPANY}.demo.rw`;
+
+async function mail(request: APIRequestContext, to: string, after: number, pattern: RegExp): Promise<{ ID: string; Subject: string }> {
+  for (let i = 0; i < 30; i++) {
+    const res = await request.get(`http://mail.${DOMAIN}/api/v1/search`, { params: { query: `to:"${to}"`, limit: '10' } });
+    if (res.ok()) {
+      const body = await res.json() as { messages: { ID: string; Subject: string; Created: string }[] };
+      const found = body.messages.find((m) => Date.parse(m.Created) >= after - 2000 && pattern.test(m.Subject));
+      if (found) return found;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`no email "${pattern}" for ${to}`);
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  expect(PASSWORD, 'DEMO_PASSWORD must be set').not.toBe('');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(desk('/')).catch(() => undefined);
+      await page.waitForURL(/account\./, { timeout: 15_000 });
+      await page.locator('#email').waitFor({ timeout: 15_000 });
+      break;
+    } catch (err) {
+      if (attempt >= 1) throw err;
+    }
+  }
+  const started = Date.now();
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(PASSWORD);
+  await page.locator('form[action="/login"] button[type="submit"]').click();
+  await page.waitForURL(/\/verify/);
+  const code = (await mail(page.request, email, started, /\b\d{6}\b/)).Subject.match(/\b(\d{6})\b/)![1];
+  await page.locator('#code').fill(code);
+  await page.locator('form[action="/verify"] button[type="submit"]').click();
+  await page.waitForURL((url) => url.hostname.startsWith(`servicedesk.${COMPANY}.`), { timeout: 30_000 });
+  await expect(page.locator('h1').first()).toBeVisible();
+}
+
+async function api(page: Page, method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown) {
+  const csrf = (await page.context().cookies(desk('/'))).find((c) => c.name === 'desk_csrf')?.value ?? '';
+  const res = await page.request.fetch(desk(path), { method, data, headers: { 'X-CSRF-Token': csrf } });
+  let body: any = null;
+  try { body = await res.json(); } catch { /* not JSON */ }
+  return { status: res.status(), body };
+}
+
+let missionId = '';
+
+test('an employee asks for mission money with the company form', async ({ page }) => {
+  await signIn(page, who('employee'));
+  await page.goto(desk('/new'));
+  await page.getByRole('button', { name: /Finance and travel/ }).click();
+  await page.getByRole('button', { name: /Mission money/ }).click();
+  await expect(page.getByText('Destination')).toBeVisible();
+  await expect(page.getByText('Amount requested (RWF)')).toBeVisible();
+  // Sent through the API with the answers the form asks for.
+  const catalog = (await api(page, 'GET', '/api/catalog')).body as any[];
+  const finance = catalog.find((d) => d.name === 'Finance and travel');
+  const mission = finance.types.find((t: any) => t.name === 'Mission money');
+  const made = await api(page, 'POST', '/api/tickets', { desk_id: finance.id, type_id: mission.id, subject: 'Mission to Huye (test)',
+    answers: { destination: 'Huye', purpose_of_the_mission: 'Meet the produce suppliers', dates: { from: '2026-12-14', to: '2026-12-15' },
+               days_of_allowance: 2, amount_requested: 90000, transport: 'Bus', hotel_needed: true,
+               paid_to_momo_or_bank_account: 'MoMo 078 000 0000' } });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  expect(made.body.status).toBe('approval');
+  missionId = made.body.id;
+  await page.goto(desk(`/requests/${missionId}`));
+  await expect(page.getByText('Waiting for approval').first()).toBeVisible();
+  await expect(page.getByText('90,000 RWF')).toBeVisible();
+});
+
+test('the HR manager, then the owner approve it; Finance sees it in the queue', async ({ browser }) => {
+  const hrPage = await (await browser.newContext()).newPage();
+  await signIn(hrPage, who('hr-manager'));
+  await hrPage.goto(desk(`/approvals/${missionId}`));
+  await hrPage.getByRole('button', { name: 'Approve' }).click();
+  await expect(hrPage.getByText(/Approved/).first()).toBeVisible();
+
+  const owner = await (await browser.newContext()).newPage();
+  await signIn(owner, who('owner'));
+  const done = await api(owner, 'POST', `/api/tickets/${missionId}/decide`, { approve: true, note: 'Fine' });
+  expect(done.status, JSON.stringify(done.body)).toBe(200);
+  expect(done.body.status).toBe('new');
+
+  const queue = await api(hrPage, 'GET', '/api/tickets');  // the HR manager also leads Finance and travel
+  expect(queue.body.tickets.some((t: any) => t.id === missionId)).toBe(true);
+  await hrPage.goto(desk('/tickets'));
+  await expect(hrPage.getByText('Mission to Huye (test)')).toBeVisible();
+});
+
+test('a customer writes through the help centre and follows it by the emailed link', async ({ page }) => {
+  await page.goto(desk('/help'));
+  await expect(page.getByRole('heading', { name: /How can Sawa City help you/ })).toBeVisible();
+  const email = `customer-${Date.now()}@example.rw`;
+  const started = Date.now();
+  await page.getByLabel('Your name').fill('Test Customer');
+  await page.getByLabel('Your email').fill(email);
+  await page.getByLabel('Subject').fill('Charged twice (test)');
+  await page.getByLabel('Your message').fill('My MoMo was charged twice.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText(/Your request number is #\d+/)).toBeVisible();
+
+  const msg = await mail(page.request, email, started, /We received your request/);
+  const text = await (await page.request.get(`http://mail.${DOMAIN}/api/v1/message/${msg.ID}`)).json() as { Text: string };
+  const link = text.Text.match(/https?:\/\/\S+\/t\/[\w-]+/)![0];
+  await page.goto(link);
+  await expect(page.getByText('Charged twice (test)')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Your answer' }).fill('It was at the Kimironko branch.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('It was at the Kimironko branch.')).toBeVisible();
+});

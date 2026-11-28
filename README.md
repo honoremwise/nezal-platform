@@ -23,6 +23,9 @@ Then open:
 | http://account.localhost | Nezal sign-in: create a business account, sign in, forgot password |
 | http://mail.localhost | Mailpit: the sign-in codes and reset links land here |
 | http://mq.localhost | RabbitMQ management (user and password from `.env`) |
+| http://pos.&lt;business&gt;.localhost | Nezal POS |
+| http://hr.&lt;business&gt;.localhost | Nezal HR |
+| http://servicedesk.&lt;business&gt;.localhost | Nezal Service Desk; `/help` is the public help centre |
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
@@ -80,3 +83,28 @@ Product clients and their allowed return addresses are listed in `services/ident
 Rules: passwords at least 12 characters (Argon2); 5 wrong passwords lock the account for 15 minutes; codes expire after 10 minutes and allow 5 tries; reset links work once within 30 minutes and sign the person out everywhere; every form is protected against cross-site requests.
 
 Tests run on PostgreSQL, in a separate `identity_test` database (your real data is never touched): `docker compose run --rm identity-tests`. CI runs the same tests on PostgreSQL and checks that the database migration matches the models.
+
+## Service desk
+
+`services/desk`: requests from a company's staff (IT, finance and travel...) and customers.
+
+- **Desks** for staff or for customers, each with categories, agents (and leads), and response targets per priority.
+- **Request types** with the form the company designs: short or long text, number, money, date, date range, a choice
+  from a list, tick box, email, phone; each field required or not. New companies start with IT support, Finance and
+  travel (mission money, transport, hotel, refund of expenses) and Customer care.
+- **Approvals** per request type, in order (for example the HR manager, then the CEO); nobody approves their own request.
+- **Deadlines**: the clock stops while a ticket waits for approval or for the requester; the `desk-worker` warns at 75%
+  of the time and tells the desk's leads when a ticket is late, and closes resolved tickets after a few days.
+- **Customers** use the public help centre (`/help`: articles and a contact form) and the secret link in their emails
+  (`/t/<token>`); emails sent to a desk's address are posted to its inbound address by the mail provider.
+- **Reports** for leads and administrators; **Get help** in HR and POS opens a request from the page you are on.
+
+Set `DESK_SECRET_KEY` in `.env` (32 random characters or more, different from the other keys). Demo data, after the
+account service's `seed-demo`:
+
+```bash
+docker compose exec desk-api python -m app.cli seed-demo
+```
+
+Tests: `docker compose run --rm desk-tests`.
+
