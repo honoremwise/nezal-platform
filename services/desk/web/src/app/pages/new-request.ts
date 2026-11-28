@@ -70,38 +70,38 @@ type DeskWithTypes = Desk & { types: RequestType[] };
           @for (f of type()?.fields ?? []; track f.key) {
             @switch (f.kind) {
               @case ('textarea') {
-                <label class="wide" [class.bad]="bad === f.key">{{ f.label }}@if (f.required) { * }
-                  <textarea rows="3" [(ngModel)]="values[f.key]" maxlength="4000"></textarea>@if (f.help) { <small class="muted">{{ f.help }}</small> }</label>
+                <label class="wide" [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <textarea rows="3" [(ngModel)]="values[f.key]" maxlength="4000"></textarea></label>
               }
               @case ('select') {
-                <label [class.bad]="bad === f.key">{{ f.label }}@if (f.required) { * }
+                <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <select [(ngModel)]="values[f.key]"><option [ngValue]="null">–</option>
-                    @for (o of f.options ?? []; track o) { <option [value]="o">{{ o }}</option> }</select>
-                  @if (f.help) { <small class="muted">{{ f.help }}</small> }</label>
+                    @for (o of f.options ?? []; track o) { <option [value]="o">{{ o }}</option> }</select></label>
               }
               @case ('checkbox') {
-                <label class="check" [class.bad]="bad === f.key"><input type="checkbox" [(ngModel)]="values[f.key]">
-                  <span>{{ f.label }}@if (f.required) { * }@if (f.help) { <small class="muted">{{ f.help }}</small> }</span></label>
+                <label class="check boxed" [class.bad]="bad === f.key"><input type="checkbox" [(ngModel)]="values[f.key]">
+                  <span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span></label>
               }
               @case ('daterange') {
-                <fieldset class="range" [class.bad]="bad === f.key"><legend>{{ f.label }}@if (f.required) { * }</legend>
-                  <label>{{ i18n.t('new.from') }}<input type="date" [(ngModel)]="ranges[f.key].from"></label>
-                  <label>{{ i18n.t('new.to') }}<input type="date" [(ngModel)]="ranges[f.key].to" [min]="ranges[f.key].from"></label>
-                  @if (f.help) { <small class="muted">{{ f.help }}</small> }</fieldset>
+                <div class="range" [class.bad]="bad === f.key" role="group" [attr.aria-label]="f.label">
+                  <span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <div class="pair">
+                    <input type="date" [(ngModel)]="ranges[f.key].from" [attr.aria-label]="f.label + ' – ' + i18n.t('new.from')" [title]="i18n.t('new.from')">
+                    <span class="muted">→</span>
+                    <input type="date" [(ngModel)]="ranges[f.key].to" [min]="ranges[f.key].from" [attr.aria-label]="f.label + ' – ' + i18n.t('new.to')" [title]="i18n.t('new.to')">
+                  </div></div>
               }
               @case ('file') {
-                <div class="wide field-file" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * }</span>
-                  @if (f.help) { <small class="muted">{{ f.help }}</small> }
+                <div class="wide field-file" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <desk-files (changed)="fileAnswers[f.key] = $event" /></div>
               }
               @case ('money') {
-                <label [class.bad]="bad === f.key">{{ f.label }} ({{ f.currency || 'RWF' }})@if (f.required) { * }
-                  <input type="number" min="0" step="1" [(ngModel)]="values[f.key]">@if (f.help) { <small class="muted">{{ f.help }}</small> }</label>
+                <label [class.bad]="bad === f.key"><span>{{ f.label }} ({{ f.currency || 'RWF' }})@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <input type="number" min="0" step="1" [(ngModel)]="values[f.key]"></label>
               }
               @default {
-                <label [class.bad]="bad === f.key">{{ f.label }}@if (f.required) { * }
-                  <input [type]="inputType(f)" [(ngModel)]="values[f.key]" [attr.maxlength]="f.kind === 'text' ? 300 : null">
-                  @if (f.help) { <small class="muted">{{ f.help }}</small> }</label>
+                <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <input [type]="inputType(f)" [(ngModel)]="values[f.key]" [attr.maxlength]="f.kind === 'text' ? 300 : null"></label>
               }
             }
           }

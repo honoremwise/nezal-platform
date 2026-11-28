@@ -27,8 +27,9 @@ interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; des
       <section class="panel">
         <h2>{{ i18n.t('settings.company') }}</h2>
         <div class="grid">
-          <label>{{ i18n.t('settings.support_email') }}<input type="email" [(ngModel)]="o.support_email" maxlength="254" placeholder="support@company.rw">
-            <small class="muted">{{ i18n.t('settings.support_email_hint') }}</small></label>
+          <label><span>{{ i18n.t('settings.support_email') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('settings.support_email_hint')"
+            [attr.aria-label]="i18n.t('settings.support_email_hint')">i</span></span>
+            <input type="email" [(ngModel)]="o.support_email" maxlength="254" placeholder="support@company.rw"></label>
           <label>{{ i18n.t('settings.auto_close') }}<input type="number" min="1" max="60" [(ngModel)]="o.auto_close_days"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="o.emails_enabled"><span>{{ i18n.t('settings.emails') }}</span></label>
           <label class="check"><input type="checkbox" [(ngModel)]="o.portal_enabled"><span>{{ i18n.t('settings.portal') }}

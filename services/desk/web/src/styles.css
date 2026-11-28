@@ -354,3 +354,20 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .field-file { display: flex; flex-direction: column; gap: 6px; }
 .field-file .label { font-weight: 500; color: var(--text); }
 .field-file.bad desk-files { border-color: var(--danger); }
+
+/* Help text as a small "i" next to a label, shown on hover, keyboard focus or tap. */
+.tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px;
+  border-radius: 50%; background: #E4E7EC; color: #475467; font: italic 700 11px Georgia, serif; cursor: help; vertical-align: 1px; outline: none; }
+.tip:hover, .tip:focus { background: var(--navy); color: #fff; }
+.tip::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: 280px; white-space: normal; background: #13203B; color: #fff; font: 400 12px/1.45 Inter, sans-serif; padding: 7px 10px;
+  border-radius: 8px; box-shadow: 0 8px 24px -8px rgba(16,24,40,.35); pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 60; }
+.tip:hover::after, .tip:focus::after { opacity: 1; }
+.grid > label > span:first-child { display: inline-flex; align-items: center; flex-wrap: wrap; }
+/* Every field the same height, so a row of fields lines up. */
+.grid > label.check.boxed { height: 42px; align-self: end; align-items: center; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; }
+.grid > label.check.boxed input { margin: 0; }
+.range { display: flex; flex-direction: column; gap: 6px; font-weight: 500; color: var(--text); }
+.range .pair { display: flex; align-items: center; gap: 6px; }
+.range .pair input { flex: 1 1 0; min-width: 0; }
+.range.bad input { border-color: var(--danger); }
