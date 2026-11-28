@@ -22,7 +22,7 @@ import { I18n } from '../core/i18n';
         <label>{{ i18n.t('charges.component') }}<select [(ngModel)]="f.item_id" [disabled]="!f.employee_id">
           <option value="">–</option>@for (i of items(); track i.id) { <option [value]="i.id">{{ i.name }} · {{ i18n.t('payroll.kind.' + i.kind) }}</option> }</select></label>
         <label>{{ i18n.t('charges.from') }}<input type="month" [(ngModel)]="f.start_month"></label>
-        <label>{{ i18n.t('charges.to') }}<input type="month" [(ngModel)]="f.end_month" [min]="f.start_month"><small class="muted">{{ i18n.t('charges.to_hint') }}</small></label>
+        <label><span>{{ i18n.t('charges.to') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('charges.to_hint')" [attr.aria-label]="i18n.t('charges.to_hint')">i</span></span><input type="month" [(ngModel)]="f.end_month" [min]="f.start_month"></label>
         <label>{{ i18n.t('charges.amount') }} ({{ currency() }})<input type="number" min="0" [(ngModel)]="f.amount"></label>
         <label>{{ i18n.t('overtime.note') }}<input [(ngModel)]="f.note" maxlength="200" [placeholder]="i18n.t('charges.note_example')"></label>
         <div class="actions"><button type="button" class="btn" [disabled]="!f.employee_id || !f.item_id" (click)="add()">+ {{ i18n.t('charges.add') }}</button></div>

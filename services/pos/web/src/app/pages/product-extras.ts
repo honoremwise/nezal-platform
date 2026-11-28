@@ -128,8 +128,7 @@ function isoToday(): string {
                 @for (b of branches(); track b.id) { <option [ngValue]="b.id">{{ b.name }}</option> }
               </select>
             </label>
-            <label [class.bad]="badField() === 'price'">{{ i18n.t('products.price') }} ({{ session.currency() }})<input name="nprice" type="number" min="0" step="1" [(ngModel)]="newPrice" required>
-              <small class="muted">{{ i18n.t(p.price_includes_vat ? 'prices.like_product_incl' : 'prices.like_product_excl') }}</small></label>
+            <label [class.bad]="badField() === 'price'"><span>{{ i18n.t('products.price') }} ({{ session.currency() }}) <span class="tip" tabindex="0" [attr.data-tip]="i18n.t(p.price_includes_vat ? 'prices.like_product_incl' : 'prices.like_product_excl')" [attr.aria-label]="i18n.t(p.price_includes_vat ? 'prices.like_product_incl' : 'prices.like_product_excl')">i</span></span><input name="nprice" type="number" min="0" step="1" [(ngModel)]="newPrice" required></label>
             <label [class.bad]="badField() === 'starts_on'">{{ i18n.t('prices.from') }}<input name="from" type="date" [min]="today" [(ngModel)]="startsOn" required></label>
             <div class="actions"><button type="submit" class="btn">{{ i18n.t('prices.add') }}</button></div>
           </form>

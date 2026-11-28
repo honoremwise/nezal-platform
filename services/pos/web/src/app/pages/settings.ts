@@ -39,8 +39,7 @@ import { Session } from '../core/session';
         </div>
         @if (f.scale_enabled) {
           <div class="grid">
-            <label>{{ i18n.t('modules.scale_prefix') }}<input [(ngModel)]="f.scale_prefix" maxlength="2" pattern="[0-9]{1,2}">
-              <small class="muted">{{ i18n.t('modules.scale_prefix_hint') }}</small></label>
+            <label><span>{{ i18n.t('modules.scale_prefix') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('modules.scale_prefix_hint')" [attr.aria-label]="i18n.t('modules.scale_prefix_hint')">i</span></span><input [(ngModel)]="f.scale_prefix" maxlength="2" pattern="[0-9]{1,2}"></label>
             <label>{{ i18n.t('modules.scale_mode') }}
               <select [(ngModel)]="f.scale_mode"><option value="weight">{{ i18n.t('modules.scale_weight') }}</option>
                 <option value="price">{{ i18n.t('modules.scale_price') }}</option></select></label>

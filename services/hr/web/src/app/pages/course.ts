@@ -70,7 +70,7 @@ type Tab = 'details' | 'schedule' | 'materials' | 'quiz' | 'people';
         <h3>{{ i18n.t('course.tab.quiz') }}</h3>
         <div class="grid">
           <label>{{ i18n.t('training.pass_mark') }} (%)<input type="number" min="0" max="100" [(ngModel)]="f.pass_mark"></label>
-          <label>{{ i18n.t('training.max_attempts') }}<input type="number" min="0" max="50" [(ngModel)]="f.max_attempts"><small class="muted">{{ i18n.t('training.zero_unlimited') }}</small></label>
+          <label><span>{{ i18n.t('training.max_attempts') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('training.zero_unlimited')" [attr.aria-label]="i18n.t('training.zero_unlimited')">i</span></span><input type="number" min="0" max="50" [(ngModel)]="f.max_attempts"></label>
         </div>
         <div class="row"><button type="button" class="btn" (click)="save()">{{ i18n.t('common.save') }}</button>
           <a class="btn ghost" routerLink="/training">{{ i18n.t('common.cancel') }}</a></div>

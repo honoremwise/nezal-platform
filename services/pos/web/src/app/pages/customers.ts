@@ -45,8 +45,7 @@ function clean(form: CustomerInput): CustomerInput {
           <label [class.bad]="badField() === 'tin'">{{ i18n.t('suppliers.tin') }}<input name="tin" [(ngModel)]="form.tin" maxlength="20"></label>
           <label>{{ i18n.t('branches.address') }}<input name="address" [(ngModel)]="form.address" maxlength="200"></label>
           @if (session.canManage()) {
-            <label>{{ i18n.t('customers.credit_limit') }} ({{ session.currency() }})<input name="limit" type="number" min="0" step="1" [(ngModel)]="form.credit_limit">
-              <small class="muted">{{ i18n.t('customers.credit_limit_hint') }}</small></label>
+            <label><span>{{ i18n.t('customers.credit_limit') }} ({{ session.currency() }}) <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('customers.credit_limit_hint')" [attr.aria-label]="i18n.t('customers.credit_limit_hint')">i</span></span><input name="limit" type="number" min="0" step="1" [(ngModel)]="form.credit_limit"></label>
           }
           <label>{{ i18n.t('returns.note') }}<input name="note" [(ngModel)]="form.note" maxlength="300"></label>
           <label class="check"><input type="checkbox" name="active" [(ngModel)]="form.is_active">{{ i18n.t('common.active') }}</label>

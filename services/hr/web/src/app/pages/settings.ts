@@ -20,8 +20,7 @@ import { I18n } from '../core/i18n';
         }
       </div>
       <div class="grid">
-        <label>{{ i18n.t('settings.annual_days') }}<input type="number" min="0" max="60" step="1" [(ngModel)]="annualDays">
-          <small class="muted">{{ i18n.t('settings.annual_hint') }}</small></label>
+        <label><span>{{ i18n.t('settings.annual_days') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('settings.annual_hint')" [attr.aria-label]="i18n.t('settings.annual_hint')">i</span></span><input type="number" min="0" max="60" step="1" [(ngModel)]="annualDays"></label>
         <div class="actions"><button type="button" class="btn" (click)="saveWeek()">{{ i18n.t('common.save') }}</button></div>
       </div>
     </section>
@@ -31,8 +30,7 @@ import { I18n } from '../core/i18n';
       <p class="muted small">{{ i18n.t('email.lead') }}</p>
       <div class="grid">
         <label class="check"><input type="checkbox" [(ngModel)]="emailsOn"><span>{{ i18n.t('email.enabled') }}</span></label>
-        <label>{{ i18n.t('email.hr_address') }}<input type="email" [(ngModel)]="hrEmail" maxlength="254" placeholder="hr@company.rw">
-          <small class="muted">{{ i18n.t('email.hr_hint') }}</small></label>
+        <label><span>{{ i18n.t('email.hr_address') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('email.hr_hint')" [attr.aria-label]="i18n.t('email.hr_hint')">i</span></span><input type="email" [(ngModel)]="hrEmail" maxlength="254" placeholder="hr@company.rw"></label>
         <div class="actions"><button type="button" class="btn" (click)="saveEmail()">{{ i18n.t('common.save') }}</button></div>
       </div>
       <details (toggle)="loadEmails()"><summary>{{ i18n.t('email.log') }}</summary>

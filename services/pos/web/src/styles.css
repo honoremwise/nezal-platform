@@ -272,3 +272,14 @@ body.modal-open { overflow: hidden; }
   background: #13203B; color: #fff; font: 500 12px Inter, sans-serif; padding: 5px 9px; border-radius: 6px; pointer-events: none; opacity: 0;
   transition: opacity .12s; z-index: 50; }
 .help-btn:hover::after, .help-btn:focus-visible::after { opacity: 1; }
+
+/* Help text as a small "i" next to a label, shown on hover, keyboard focus or tap, so a row of fields lines up. */
+.tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px;
+  border-radius: 50%; background: #E4E7EC; color: #475467; font: italic 700 11px Georgia, serif; cursor: help; vertical-align: 1px; outline: none; flex: none; }
+.tip:hover, .tip:focus { background: #13203B; color: #fff; }
+.tip::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: 280px; white-space: normal; background: #13203B; color: #fff; font: 400 12px/1.45 Inter, sans-serif; text-transform: none;
+  letter-spacing: 0; padding: 7px 10px; border-radius: 8px; box-shadow: 0 8px 24px -8px rgba(16,24,40,.35); pointer-events: none; opacity: 0;
+  transition: opacity .12s; z-index: 60; }
+.tip:hover::after, .tip:focus::after { opacity: 1; }
+label > span:first-child:has(> .tip) { display: inline-flex; align-items: center; flex-wrap: wrap; }

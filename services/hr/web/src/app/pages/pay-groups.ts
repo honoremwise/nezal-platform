@@ -121,7 +121,7 @@ const FREQUENCIES: Record<Country, Frequency[]> = { RW: ['monthly'], US: ['weekl
         <label>{{ i18n.t('payroll.frequency') }}<select [(ngModel)]="f.frequency">
           @for (fr of frequencies(); track fr) { <option [value]="fr">{{ i18n.t('payroll.frequency.' + fr) }}</option> }</select></label>
         @if (f.frequency === 'weekly' || f.frequency === 'biweekly') {
-          <label>{{ i18n.t('payroll.anchor') }}<input type="date" [(ngModel)]="f.anchor"><small class="muted">{{ i18n.t('payroll.anchor_hint') }}</small></label>
+          <label><span>{{ i18n.t('payroll.anchor') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('payroll.anchor_hint')" [attr.aria-label]="i18n.t('payroll.anchor_hint')">i</span></span><input type="date" [(ngModel)]="f.anchor"></label>
         }
         <label>{{ i18n.t('payroll.weekly_hours') }}<input type="number" min="1" max="84" [(ngModel)]="f.weekly_hours"></label>
         <label>{{ i18n.t('payroll.overtime_multiplier') }}<input [(ngModel)]="f.overtime_multiplier" maxlength="6" inputmode="decimal"></label>

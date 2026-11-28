@@ -43,8 +43,7 @@ function blank(): EmployeeInput {
       <h3>{{ i18n.t('employee.contact') }}</h3>
       <div class="grid">
         <label>{{ i18n.t('employee.phone') }}<input name="phone" [(ngModel)]="f.phone" maxlength="32"></label>
-        <label [class.bad]="bad() === 'email'">{{ i18n.t('employee.email') }}<input name="email" type="email" [(ngModel)]="f.email">
-          <small class="muted">{{ i18n.t('employee.email_hint') }}</small></label>
+        <label [class.bad]="bad() === 'email'"><span>{{ i18n.t('employee.email') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('employee.email_hint')" [attr.aria-label]="i18n.t('employee.email_hint')">i</span></span><input name="email" type="email" [(ngModel)]="f.email"></label>
         <label>{{ i18n.t('employee.address') }}<input name="addr" [(ngModel)]="f.address" maxlength="200"></label>
         <label>{{ i18n.t('employee.emergency_name') }}<input name="en" [(ngModel)]="f.emergency_name" maxlength="120"></label>
         <label>{{ i18n.t('employee.emergency_phone') }}<input name="ep" [(ngModel)]="f.emergency_phone" maxlength="32"></label>

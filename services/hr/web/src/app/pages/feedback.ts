@@ -54,7 +54,7 @@ import { Session } from '../core/session';
           @for (p of subjects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select></label>
         <label>{{ i18n.t('training.due_date') }}<input type="date" [(ngModel)]="due"></label>
         <label class="wide">{{ i18n.t('fb.message') }}<textarea rows="2" [(ngModel)]="message" maxlength="1000"></textarea></label>
-        <label class="wide">{{ i18n.t('fb.questions') }}<textarea rows="4" [(ngModel)]="questions"></textarea><small class="muted">{{ i18n.t('fb.questions_hint') }}</small></label>
+        <label class="wide"><span>{{ i18n.t('fb.questions') }} <span class="tip" tabindex="0" [attr.data-tip]="i18n.t('fb.questions_hint')" [attr.aria-label]="i18n.t('fb.questions_hint')">i</span></span><textarea rows="4" [(ngModel)]="questions"></textarea></label>
         <label class="check"><input type="checkbox" [(ngModel)]="withRating"><span>{{ i18n.t('fb.with_rating') }}</span></label>
         <label class="check"><input type="checkbox" [(ngModel)]="anonymous"><span>{{ i18n.t('fb.anonymous_long') }}</span></label>
         <label class="check"><input type="checkbox" [(ngModel)]="share"><span>{{ i18n.t('fb.share') }}</span></label>
