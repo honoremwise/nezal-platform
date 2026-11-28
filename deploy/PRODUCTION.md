@@ -9,6 +9,7 @@ What must be true before real companies use it, in order. Each step says how to 
 
 | Name | Type | Value |
 |---|---|---|
+| `nezal.com` and `www.nezal.com` | A | the server's IP (the public page) |
 | `account.nezal.com` | A | the server's IP |
 | `*.nezal.com` | A | the server's IP (covers `hr.kasha.nezal.com`, `pos.kasha.nezal.com`...) |
 

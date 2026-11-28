@@ -260,3 +260,11 @@ def test_installable_on_phones(client):
     assert client.get("/static/icons/icon-512.png").status_code == 200
     page = client.get("/login").text
     assert 'rel="manifest"' in page and 'rel="apple-touch-icon"' in page
+
+
+def test_the_public_page(client):
+    page = client.get("/welcome")
+    assert page.status_code == 200
+    for text in ("Pay your people", "Nezal HR", "Nezal POS", "Nezal Service Desk", "/request-access", "Questions"):
+        assert text in page.text, text
+    assert client.get("/static/landing.css").status_code == 200

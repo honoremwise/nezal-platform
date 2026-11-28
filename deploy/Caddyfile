@@ -4,6 +4,18 @@
 	auto_https off
 }
 
+# Nezal's public page at the main domain (locally http://localhost); everything else is on account.<domain>.
+http://{$NEZAL_DOMAIN} {
+	rewrite / /welcome
+	@page path /welcome /static/*
+	handle @page {
+		reverse_proxy identity:8000
+	}
+	handle {
+		redir http://account.{$NEZAL_DOMAIN}{uri}
+	}
+}
+
 # Sign-in for every Nezal product.
 http://account.{$NEZAL_DOMAIN} {
 	# Only the Nezal applications ask for calendars, inside the platform: never from the internet.

@@ -32,6 +32,22 @@
 	}
 }
 
+{$NEZAL_DOMAIN} {
+	import secure
+	rewrite / /welcome
+	@page path /welcome /static/*
+	handle @page {
+		reverse_proxy identity:8000
+	}
+	handle {
+		redir https://account.{$NEZAL_DOMAIN}{uri}
+	}
+}
+
+www.{$NEZAL_DOMAIN} {
+	redir https://{$NEZAL_DOMAIN}{uri} permanent
+}
+
 account.{$NEZAL_DOMAIN} {
 	import secure
 	respond /internal/* 404

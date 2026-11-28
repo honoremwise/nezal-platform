@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nezal: HR, payroll, tills and service desk for businesses in Rwanda</title>
+<meta name="description" content="Payroll with Rwanda's deductions, leave and gate attendance, a till for shops, pharmacies and restaurants, and a service desk for requests. One sign-in, in Kinyarwanda, English, French and Swahili.">
+<meta name="theme-color" content="#13203B">
+<link rel="manifest" href="{{ account }}/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="/static/landing.css?v={{ v }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="nav">
+  <div class="wrap nav-row">
+    <a class="logo" href="/" aria-label="Nezal home">
+      <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Nezal</span>
+    </a>
+    <nav aria-label="Main">
+      <a href="#hr">HR and payroll</a>
+      <a href="#pos">Tills</a>
+      <a href="#desk">Service desk</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="link" href="{{ account }}/login">Sign in</a>
+      <a class="button" href="{{ account }}/request-access">Request access</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-text">
+        <h1>Pay your people, run your till and answer every request, in one place.</h1>
+        <p class="lead">Nezal is business software made for Rwanda: payroll with PAYE and RSSB worked out for you, leave and gate attendance, a till that takes Mobile Money, and a service desk for your staff and customers. One sign-in, on a computer or a phone.</p>
+        <div class="actions">
+          <a class="button big" href="{{ account }}/request-access">Request access</a>
+          <a class="button ghost big" href="{{ account }}/applications">See the applications and prices</a>
+        </div>
+        <p class="small">In Kinyarwanda, English, French and Swahili.</p>
+      </div>
+
+      <div class="hero-art" aria-label="Examples of what Nezal produces">
+        <figure class="slip">
+          <figcaption><strong>Payslip</strong><span>November 2026, an example</span></figcaption>
+          <p class="who">Aline Uwase <span>Accountant, Finance</span></p>
+          <table>
+            <tr><th scope="row">Basic salary</th><td>600,000</td></tr>
+            <tr><th scope="row">Transport</th><td>50,000</td></tr>
+            <tr class="sum"><th scope="row">Gross</th><td>650,000</td></tr>
+            <tr class="minus"><th scope="row">PAYE</th><td><span class="auto">worked out</span></td></tr>
+            <tr class="minus"><th scope="row">RSSB pension</th><td><span class="auto">worked out</span></td></tr>
+            <tr class="minus"><th scope="row">Maternity leave</th><td><span class="auto">worked out</span></td></tr>
+            <tr class="minus"><th scope="row">CBHI</th><td><span class="auto">worked out</span></td></tr>
+            <tr class="net"><th scope="row">Net to pay</th><td><span class="auto">worked out</span></td></tr>
+          </table>
+          <p class="note">Every deduction worked out with the current rates and shown line by line.</p>
+        </figure>
+        <figure class="receipt">
+          <figcaption><strong>Receipt 000123</strong><span>Kimironko branch</span></figcaption>
+          <table>
+            <tr><th scope="row">Rice 5 kg × 2</th><td>19,000</td></tr>
+            <tr><th scope="row">Cooking oil 1 L</th><td>3,200</td></tr>
+            <tr><th scope="row">Milk 500 ml × 4</th><td>2,400</td></tr>
+            <tr class="sum"><th scope="row">Total</th><td>24,600</td></tr>
+            <tr><th scope="row">Paid with MTN MoMo</th><td>24,600</td></tr>
+          </table>
+        </figure>
+      </div>
+    </div>
+    <div class="imigongo" role="presentation"></div>
+  </section>
+
+  <nav class="jump wrap" aria-label="What Nezal does">
+    <a href="#hr">Payroll</a>
+    <a href="#hr">Leave</a>
+    <a href="#hr">Gate attendance</a>
+    <a href="#pos">Till and receipts</a>
+    <a href="#pos">Stock</a>
+    <a href="#desk">Requests and approvals</a>
+    <a href="#together">Shared calendar</a>
+  </nav>
+
+  <section class="here wrap" aria-labelledby="here-title">
+    <h2 id="here-title">Made for how business works here</h2>
+    <ul class="here-list">
+      <li><strong>Rwanda's payroll, shown in full.</strong> PAYE, RSSB pension and maternity, occupational hazards and CBHI on every payslip and in one export for your declarations.</li>
+      <li><strong>Mobile Money at the till.</strong> Cash, MoMo, card or on account, split as the customer likes, with the reference kept on the receipt.</li>
+      <li><strong>Your language, your money.</strong> Every screen in Kinyarwanda, English, French and Swahili; amounts in francs.</li>
+      <li><strong>On any phone.</strong> Install Nezal on Android or iPhone from the browser; staff clock in by scanning the code at the gate.</li>
+    </ul>
+  </section>
+
+  <section class="product tint" id="hr" aria-labelledby="hr-title">
+    <div class="wrap product-grid">
+      <div class="product-text">
+        <h2 id="hr-title">Nezal HR</h2>
+        <p class="lead">Everything about your people, from the first day to the last payslip.</p>
+        <ul class="features">
+          <li>Payroll by month or by hour, approved by two people, with the bank or MoMo file ready</li>
+          <li>Salary levels and positions, so a raise for a level reaches everyone on it</li>
+          <li>Leave requests and balances, public holidays already in</li>
+          <li>Clock in at the gate with a QR code that changes every 30 seconds</li>
+          <li>Hiring, training, reviews, feedback and documents to sign</li>
+        </ul>
+        <a class="button" href="{{ account }}/request-access?app=hr">Request access to HR</a>
+      </div>
+      <div class="screen" aria-hidden="true">
+        <div class="screen-bar"><span></span><span></span><span></span></div>
+        <div class="kpis"><div><b>42</b><small>people</small></div><div><b>18</b><small>days of leave left</small></div><div><b>3</b><small>to approve</small></div></div>
+        <div class="rows">
+          <p><span class="dot ok"></span>November payroll <em>Approved by HR and CEO</em></p>
+          <p><span class="dot wait"></span>Annual leave, Eric M. <em>Waiting for you</em></p>
+          <p><span class="dot ok"></span>Gate: Kigali office <em>Arrived 07:52</em></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="product flip" id="pos" aria-labelledby="pos-title">
+    <div class="wrap product-grid">
+      <div class="product-text">
+        <h2 id="pos-title">Nezal POS</h2>
+        <p class="lead">A till for shops, pharmacies, supermarkets and restaurants, with the stock behind it.</p>
+        <ul class="features">
+          <li>Scan, sell and print, on a computer or a tablet; scale labels and packs understood</li>
+          <li>Batches and expiry dates, first to expire sold first, low stock flagged</li>
+          <li>Coupons, promotions, customers on account and deliveries</li>
+          <li>Refunds approved by a manager, cash counted at every shift</li>
+          <li>Receipts and A4 invoices in your own design</li>
+        </ul>
+        <a class="button" href="{{ account }}/request-access?app=pos">Request access to POS</a>
+      </div>
+      <div class="screen" aria-hidden="true">
+        <div class="screen-bar"><span></span><span></span><span></span></div>
+        <div class="till">
+          <p>Amoxicillin 500 mg <em>Batch L2611, expires 03/2027</em><b>3,000</b></p>
+          <p>Paracetamol × 2 <b>1,200</b></p>
+          <p>Coupon KARIBU10 <b>−420</b></p>
+          <p class="total">Total <b>3,780</b></p>
+          <div class="pay"><span>Cash</span><span class="on">MoMo</span><span>Card</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="product tint" id="desk" aria-labelledby="desk-title">
+    <div class="wrap product-grid">
+      <div class="product-text">
+        <h2 id="desk-title">Nezal Service Desk</h2>
+        <p class="lead">One place for every request: an employee's mission money, a laptop that will not start, a customer's question.</p>
+        <ul class="features">
+          <li>Request forms your company designs, with files and screenshots</li>
+          <li>Approvals in order, before anyone starts work</li>
+          <li>Deadlines by priority, warnings before they are missed</li>
+          <li>A help centre and email for your customers</li>
+        </ul>
+        <a class="button" href="{{ account }}/request-access?app=servicedesk">Request access to Service Desk</a>
+      </div>
+      <div class="screen" aria-hidden="true">
+        <div class="screen-bar"><span></span><span></span><span></span></div>
+        <div class="rows">
+          <p><span class="dot wait"></span>Mission money: Musanze, 3 days <em>Waiting for the manager</em></p>
+          <p><span class="dot ok"></span>Laptop will not start <em>Answered in 12 minutes</em></p>
+          <p><span class="dot late"></span>Price quotation, printers <em>Due in 2 hours</em></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="together wrap" id="together" aria-labelledby="together-title">
+    <h2 id="together-title">One account for everything</h2>
+    <div class="together-grid">
+      <p><strong>One sign-in.</strong> Move between HR, the till and the service desk without signing in again; give each person only the applications they need.</p>
+      <p><strong>A shared calendar.</strong> Meetings with a Google Meet or Zoom link, approved leave and deadlines in one place, with a reminder before each.</p>
+      <p><strong>Your data, kept apart.</strong> Each company's data is separated by the database itself, backed up every night, and only reachable over a secure connection.</p>
+    </div>
+  </section>
+
+  <section class="questions wrap" id="questions" aria-labelledby="q-title">
+    <h2 id="q-title">Questions</h2>
+    <details><summary>How much does it cost?</summary><p>Each application has its own plans, paid monthly by the number of people using it. <a href="{{ account }}/applications">See the applications and prices</a>.</p></details>
+    <details><summary>Can I use only one application?</summary><p>Yes. Start with HR, POS or the Service Desk and add the others when you need them; your people keep the same sign-in.</p></details>
+    <details><summary>Does Nezal file my taxes with RRA?</summary><p>Not yet. Payroll shows every tax and contribution per person and in one export, so your declarations take minutes. A connection to RRA for the till is planned.</p></details>
+    <details><summary>Does it work on phones?</summary><p>Yes, in any modern browser. On Android choose Install; on iPhone, in Safari, tap Share and then Add to Home Screen.</p></details>
+    <details><summary>How is our data protected?</summary><p>Every company's data is separated in the database, connections are encrypted, sign-in needs a password and an emailed code, and backups are made every night and tested.</p></details>
+    <details><summary>How do we start?</summary><p>Request access with your company's details. We set up your company, and you invite your team from your account.</p></details>
+  </section>
+
+  <section class="closing">
+    <div class="imigongo" role="presentation"></div>
+    <div class="wrap closing-inner">
+      <h2>Ready when your team is.</h2>
+      <p>Tell us about your company and which applications you need.</p>
+      <a class="button light big" href="{{ account }}/request-access">Request access</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <a class="logo" href="/"><svg width="28" height="28" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Nezal</span></a>
+      <p class="small">Business software made in Kigali.</p>
+    </div>
+    <div><h3>Applications</h3><a href="#hr">Nezal HR</a><a href="#pos">Nezal POS</a><a href="#desk">Nezal Service Desk</a></div>
+    <div><h3>Account</h3><a href="{{ account }}/login">Sign in</a><a href="{{ account }}/request-access">Request access</a><a href="{{ account }}/applications">Prices</a></div>
+  </div>
+  <p class="wrap small copy">© 2026 Nezal</p>
+</footer>
+</body>
+</html>

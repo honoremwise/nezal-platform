@@ -16,6 +16,12 @@ from ..web import check_csrf, current_session, redirect, render, start_session
 router = APIRouter()
 
 
+@router.get("/welcome")
+def landing_page(request: Request):
+    """Nezal's public page (served at the main domain, e.g. nezal.com)."""
+    return render(request, "landing.html", account=get_settings().public_url)
+
+
 @router.get("/applications")
 def applications_page(request: Request, db: Session = Depends(get_db)):
     apps = catalog.available_applications(db)
