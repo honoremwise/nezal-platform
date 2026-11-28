@@ -647,3 +647,20 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .cal-toast-actions .btn { text-decoration: none; display: inline-flex; align-items: center; }
 .nav > a.cal-nav .count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #0B7A5C; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .warn-panel { border-left: 4px solid #B54708; background: #FFFAEB; }
+
+/* Gate screen (a tablet or TV at the gate) and the clock page on the phone */
+.gate-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #fff; text-align: center; padding: 24px; }
+.gate-screen h1 { margin: 0; font-size: clamp(28px, 4vw, 48px); }
+.gate-company { margin: 0; color: #667085; font-size: 20px; }
+.gate-qr { width: min(70vh, 80vw); height: auto; image-rendering: pixelated; }
+.gate-time { margin: 0; font-size: clamp(32px, 5vw, 64px); font-weight: 700; font-variant-numeric: tabular-nums; color: #13203B; }
+.gate-help { margin: 0; color: #475467; font-size: 18px; max-width: 640px; }
+.gate-bar { width: min(70vh, 80vw); height: 6px; border-radius: 3px; background: #EAECF0; overflow: hidden; }
+.gate-bar span { display: block; height: 100%; background: #0B7A5C; transition: width 1s linear; }
+.clock-page { min-height: 70vh; display: grid; place-items: center; padding: 24px; text-align: center; }
+.clock-page h1 { font-size: 26px; margin: 8px 0; }
+.clock-big { display: inline-grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; font-size: 40px; font-weight: 700; }
+.clock-ok .clock-big { background: #ECFDF3; color: #067647; }
+.clock-bad .clock-big { background: #FEF3F2; color: #B42318; }
+.clock-wait .spinner { display: inline-block; width: 40px; height: 40px; border: 4px solid #EAECF0; border-top-color: #0B7A5C; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

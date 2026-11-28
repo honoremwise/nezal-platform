@@ -14,6 +14,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Float,
     Integer,
     MetaData,
     String,
@@ -334,6 +335,46 @@ class Attendance(Base):
     note: Mapped[str | None] = mapped_column(String(200))
     user_name: Mapped[str] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Site(Base):
+    """A place where people clock in at a gate: its location and radius, the secret its changing QR codes are signed
+    with, and the private link the gate screen opens."""
+
+    __tablename__ = "sites"
+    __table_args__ = (
+        CheckConstraint("radius_m BETWEEN 20 AND 2000", name="radius_range"),
+        CheckConstraint("latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180", name="position_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    radius_m: Mapped[int] = mapped_column(Integer, default=150)
+    secret: Mapped[str] = mapped_column(String(64))
+    gate_token: Mapped[str] = mapped_column(String(64), unique=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class GateScan(Base):
+    """Every scan at a gate, accepted or not, and why: the record behind clocked times."""
+
+    __tablename__ = "gate_scans"
+    __table_args__ = (CheckConstraint("direction IN ('in', 'out')", name="direction_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    site_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sites.id", ondelete="SET NULL"), index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    direction: Mapped[str] = mapped_column(String(3))
+    accepted: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str | None] = mapped_column(String(40))  # why it was refused
+    distance_m: Mapped[int | None] = mapped_column(Integer)
+    accuracy_m: Mapped[int | None] = mapped_column(Integer)
 
 
 class Document(Base):

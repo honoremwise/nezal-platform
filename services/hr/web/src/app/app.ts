@@ -170,7 +170,7 @@ export class App implements OnInit {
         { key: 'nav.my_team', path: '/my-team', leads: true }] },
       { key: 'time', items: [
         { key: 'nav.leave', path: '/leave' }, { key: 'nav.whos_out', path: '/whos-out' },
-        { key: 'nav.attendance', path: '/attendance', manager: true },
+        { key: 'nav.attendance', path: '/attendance', manager: true }, { key: 'nav.gates', path: '/sites', manager: true },
         { key: 'nav.my_timesheet', path: '/my-timesheet' }, { key: 'nav.timesheets', path: '/timesheets', either: true },
         { key: 'nav.overtime', path: '/overtime', manager: true, pay: true }] },
       { key: 'payroll', items: [
@@ -230,7 +230,8 @@ export class App implements OnInit {
   }
 
   /** The careers page and certificate checks are public: no sign-in, no menu. */
-  readonly isPublic = window.location.pathname.startsWith('/careers') || window.location.pathname.startsWith('/verify/');
+  readonly isPublic = window.location.pathname.startsWith('/careers') || window.location.pathname.startsWith('/verify/')
+    || window.location.pathname.startsWith('/gate/');
 
   ngOnInit(): void {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {

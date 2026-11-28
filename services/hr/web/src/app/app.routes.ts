@@ -1,3 +1,6 @@
+import { ClockPage } from './pages/clock';
+import { GateScreen } from './pages/gate-screen';
+import { GatesPage } from './pages/gates';
 import { Routes } from '@angular/router';
 import { managersOnly } from './core/guards';
 import { Home } from './pages/home';
@@ -60,6 +63,9 @@ export const routes: Routes = [
   { path: 'sign-ins', component: SessionsPage, canActivate: [managersOnly] },
   { path: 'leave', component: Leave },
   { path: 'attendance', component: AttendancePage, canActivate: [managersOnly] },
+  { path: 'sites', component: GatesPage, canActivate: [managersOnly] },
+  { path: 'gate/:token', component: GateScreen },
+  { path: 'clock', component: ClockPage },
   { path: 'settings', component: SettingsPage, canActivate: [managersOnly] },
   { path: 'people', component: People },
   { path: 'org-chart', component: OrgChartPage },

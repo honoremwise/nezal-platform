@@ -11,3 +11,4 @@ tzdata>=2024.1
 email-validator>=2.1
 sentry-sdk[fastapi]>=2.0,<3
 pillow>=10.4,<12
+segno>=1.6,<2
