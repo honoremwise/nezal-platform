@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, HelpCentre as Help, problemCode } from '../core/api';
+import { Api, HelpCentre as Help, Me, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** The public help centre: articles for customers, and a form to write to the company. No sign-in. */
@@ -38,6 +38,16 @@ import { I18n } from '../core/i18n';
         </section>
       }
 
+      @if (me(); as m) {
+        <section class="panel signed-in">
+          <p>{{ i18n.t('public.signed_in_as', { name: m.user.name || m.user.email }) }}</p>
+          <div class="row">
+            <a class="btn" routerLink="/new">{{ i18n.t('public.staff_request') }}</a>
+            <a class="btn ghost" routerLink="/requests">{{ i18n.t('nav.requests') }}</a>
+          </div>
+        </section>
+      }
+
       @if (h.desks.length) {
         <section class="panel">
           <h2>{{ i18n.t('public.write_to_us') }}</h2>
@@ -53,8 +63,12 @@ import { I18n } from '../core/i18n';
                 <label>{{ i18n.t('ticket.category') }}<select [(ngModel)]="categoryId"><option [ngValue]="null">–</option>
                   @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
               }
-              <label>{{ i18n.t('public.name') }}<input [(ngModel)]="name" maxlength="120" autocomplete="name"></label>
-              <label>{{ i18n.t('public.email') }}<input type="email" [(ngModel)]="email" maxlength="254" autocomplete="email"></label>
+              @if (me(); as m) {
+                <p class="wide muted small">{{ i18n.t('public.writing_as', { name: name, email: email }) }}</p>
+              } @else {
+                <label>{{ i18n.t('public.name') }}<input [(ngModel)]="name" maxlength="120" autocomplete="name"></label>
+                <label>{{ i18n.t('public.email') }}<input type="email" [(ngModel)]="email" maxlength="254" autocomplete="email"></label>
+              }
               <label class="wide">{{ i18n.t('new.subject') }}<input [(ngModel)]="subject" maxlength="200"></label>
               <label class="wide">{{ i18n.t('public.message') }}<textarea rows="5" [(ngModel)]="body" maxlength="10000"></textarea></label>
               <label class="trap" aria-hidden="true">Website<input tabindex="-1" autocomplete="off" [(ngModel)]="website"></label>
@@ -78,6 +92,8 @@ export class HelpCentre implements OnChanges {
   readonly voted = signal(false);
   readonly sent = signal<number | null>(null);
   readonly error = signal('');
+  /** Someone already signed in to Nezal here (staff): no need to type their name and email. */
+  readonly me = signal<Me | null>(null);
   q = '';
   deskId = '';
   categoryId: string | null = null;
@@ -88,7 +104,13 @@ export class HelpCentre implements OnChanges {
   website = '';
 
   ngOnChanges(): void {
-    if (!this.help()) this.load();
+    if (!this.help()) {
+      this.load();
+      this.api.me().subscribe({
+        next: (m) => { this.me.set(m); this.name = m.user.name || m.user.email; this.email = m.user.email; },
+        error: () => undefined,  // not signed in: a customer, who types their name and email
+      });
+    }
     this.voted.set(false);
     if (this.article) this.api.publicArticle(this.article).subscribe((a) => this.reading.set(a));
     else this.reading.set(null);

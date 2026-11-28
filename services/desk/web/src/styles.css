@@ -342,3 +342,5 @@ button.link.left { text-align: left; padding: 0; }
 .hero { background: var(--navy); color: #fff; border-radius: 20px; padding: 32px 28px; display: flex; flex-direction: column; gap: 16px; }
 .hero h1 { color: #fff; }
 .hero input { height: 50px; font-size: 16px; border: 0; }
+.panel.signed-in { background: #F5F8FF; border-color: #D1E0FF; }
+.panel.signed-in p { margin: 0; }
