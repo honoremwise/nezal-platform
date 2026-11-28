@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ t("cal.edit" if event else "cal.new") }}{% endblock %}
+{% block main %}
+<div class="wide-page cal-page">
+  <div class="head left">
+    {% with small=True %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("cal.edit" if event else "cal.new") }}</h1>
+      <p><a href="{{ '/calendar/events/' ~ event.id if event else '/calendar' }}">← {{ t("cal.back") }}</a></p>
+    </div>
+  </div>
+  {% if error %}<div class="alert error" role="alert">{{ t("cal.error." ~ error) }}</div>{% endif %}
+  <form method="post" action="{{ '/calendar/events/' ~ event.id if event else '/calendar/events' }}" class="card wide-card event-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="title">{{ t("cal.f.title") }}</label><input id="title" name="title" type="text" maxlength="160" value="{{ values.title }}" required autofocus></div>
+    <div class="when-row">
+      <div class="field"><label for="day">{{ t("cal.f.day") }}</label><input id="day" name="day" type="date" value="{{ values.day }}" required></div>
+      <div class="field"><label for="start">{{ t("cal.f.start") }}</label><input id="start" name="start" type="time" value="{{ values.start }}" required></div>
+      <div class="field"><label for="end">{{ t("cal.f.end") }}</label><input id="end" name="end" type="time" value="{{ values.end }}" required></div>
+      <div class="field"><label for="end_day">{{ t("cal.f.end_day") }}</label><input id="end_day" name="end_day" type="date" value="{{ values.end_day }}"></div>
+    </div>
+    <p class="hint">{{ t("cal.f.timezone") }}</p>
+
+    <fieldset class="meeting-pick">
+      <legend>{{ t("cal.f.meeting") }}</legend>
+      <label class="check"><input type="radio" name="meeting" value="none" {% if values.meeting == "none" %}checked{% endif %}> {{ t("cal.f.meeting_none") }}</label>
+      {% if meet_enabled %}<label class="check"><input type="radio" name="meeting" value="nezal" {% if values.meeting == "nezal" %}checked{% endif %}> {{ t("cal.f.meeting_nezal") }}</label>{% endif %}
+      <label class="check"><input type="radio" name="meeting" value="link" {% if values.meeting == "link" %}checked{% endif %}> {{ t("cal.f.meeting_link") }}</label>
+      <div class="field" data-when-meeting="link"><label for="meeting_url">{{ t("cal.f.meeting_url") }}</label>
+        <input id="meeting_url" name="meeting_url" type="url" maxlength="500" placeholder="https://meet.google.com/abc-defg-hij" value="{{ values.meeting_url }}"></div>
+    </fieldset>
+
+    <div class="field"><label for="location">{{ t("cal.f.location") }}</label><input id="location" name="location" type="text" maxlength="200" value="{{ values.location }}" placeholder="{{ t('cal.f.location_example') }}"></div>
+    <div class="field"><label for="description">{{ t("cal.f.description") }}</label><textarea id="description" name="description" rows="4" maxlength="2000">{{ values.description }}</textarea></div>
+
+    <div class="field"><label for="remind_minutes">{{ t("cal.f.remind") }}</label>
+      <select id="remind_minutes" name="remind_minutes">
+        {% for m in reminders %}<option value="{{ m }}" {% if values.remind_minutes == m %}selected{% endif %}>{{ t("cal.remind." ~ m) }}</option>{% endfor %}
+      </select></div>
+
+    <fieldset class="guest-pick">
+      <legend>{{ t("cal.f.guests") }}</legend>
+      {% if people|length > 6 %}<input type="search" class="guest-filter" placeholder="{{ t('cal.f.guests_search') }}" aria-label="{{ t('cal.f.guests_search') }}" data-guest-filter>{% endif %}
+      <div class="guest-list">
+        {% for p in people %}
+        <label class="check guest" data-name="{{ (p.full_name ~ ' ' ~ p.email)|lower }}"><input type="checkbox" name="guests" value="{{ p.id }}" {% if p.id|string in values.guests %}checked{% endif %}> <span>{{ p.full_name }} <small class="hint">{{ p.email }}</small></span></label>
+        {% else %}<p class="hint">{{ t("cal.f.no_colleagues") }}</p>{% endfor %}
+      </div>
+    </fieldset>
+    <button type="submit" class="btn">{{ t("cal.f.save") if event else t("cal.f.create") }}</button>
+  </form>
+</div>
+{% endblock %}

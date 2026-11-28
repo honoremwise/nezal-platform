@@ -6,6 +6,8 @@
 
 # Sign-in for every Nezal product.
 http://account.{$NEZAL_DOMAIN} {
+	# Only the Nezal applications ask for calendars, inside the platform: never from the internet.
+	respond /internal/* 404
 	reverse_proxy identity:8000
 }
 

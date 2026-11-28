@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     admin.add_argument("full_name")
     billing = commands.add_parser("run-billing", help="issue invoices, send reminders, lock unpaid companies")
     billing.add_argument("--today", type=date.fromisoformat, help="pretend it is this day (YYYY-MM-DD), at noon")
+    commands.add_parser("calendar-reminders", help="email calendar reminders that are due (run every minute)")
     demo = commands.add_parser("seed-demo", help="demo companies and people, for a local machine only")
     demo.add_argument("--password", help="password for every demo account (default: a new random one)")
     args = parser.parse_args(argv)
@@ -88,6 +89,14 @@ def main(argv: list[str] | None = None) -> int:
                 current = company
             print(f"  {address.ljust(width)}  {label}")
         print("\nThen add the HR demo staff:  docker compose exec hr-api python -m app.cli seed-demo")
+        return 0
+    if args.command == "calendar-reminders":
+        from . import calendar as calendar_rules
+
+        with SessionLocal() as db:
+            sent = calendar_rules.send_reminders(db)
+        if sent:
+            print(f"Calendar reminders sent: {sent}")
         return 0
     if args.command == "run-billing":
         from . import billing as billing_rules

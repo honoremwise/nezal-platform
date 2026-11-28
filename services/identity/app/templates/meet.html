@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ e.title }} · Nezal</title>
+<link rel="stylesheet" href="/static/nezal.css?v={{ v }}">
+</head>
+<body class="meet-body">
+<header class="meet-top">
+  <a href="/calendar/events/{{ e.id }}">← {{ t("cal.leave") }}</a>
+  <strong>{{ e.title }}</strong>
+</header>
+<div id="meeting" class="meet-frame" data-domain="{{ meet_host }}" data-room="{{ e.room }}" data-jwt="{{ token }}"
+     data-name="{{ user.full_name }}" data-email="{{ user.email }}" data-subject="{{ e.title }}" data-lang="{{ lang }}"
+     data-back="/calendar/events/{{ e.id }}"></div>
+<noscript><p class="meet-noscript">{{ t("cal.needs_js") }}</p></noscript>
+<script src="{{ meet_url }}/external_api.js"></script>
+<script src="/static/meet.js?v={{ v }}"></script>
+</body>
+</html>

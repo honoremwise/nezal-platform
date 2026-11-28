@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ t("cal.title") }}{% endblock %}
+{% block main %}
+<div class="wide-page cal-page" data-reminders data-join="{{ t('cal.join_short') }}" data-ok="{{ t('cal.ok') }}">
+  <div class="head left">
+    {% with small=True %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("cal.title") }} · {{ org.name }}</h1>
+      <p class="lead">{{ t("cal.lead") }}</p>
+      <p><a href="/home?stay=1">← {{ t("access.home") }}</a></p>
+    </div>
+  </div>
+  <div class="cal-layout">
+    <section class="card wide-card">
+      <div class="cal-bar">
+        <a class="btn secondary small-btn" href="/calendar?m={{ prev_m.isoformat()[:7] }}" aria-label="{{ t('cal.previous') }}">←</a>
+        <h2>{{ t("cal.month." ~ first.month) }} {{ first.year }}</h2>
+        <a class="btn secondary small-btn" href="/calendar?m={{ next_m.isoformat()[:7] }}" aria-label="{{ t('cal.next') }}">→</a>
+        <a class="btn secondary small-btn" href="/calendar">{{ t("cal.today") }}</a>
+        <a class="btn small-btn push" href="/calendar/new">+ {{ t("cal.new") }}</a>
+      </div>
+      <div class="cal-scroll">
+      <table class="cal-grid">
+        <thead><tr>{% for n in range(1, 8) %}<th scope="col">{{ t("cal.day." ~ n) }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for week in weeks %}
+        <tr>
+          {% for day in week %}
+          <td class="{% if day.month != first.month %}out{% endif %}{% if day == today %} today{% endif %}">
+            <a class="cal-date" href="/calendar/new?d={{ day.isoformat() }}" title="{{ t('cal.new_on', date=day.strftime('%d/%m/%Y')) }}">{{ day.day }}</a>
+            {% for e, g in by_day.get(day, []) %}
+            <a class="cal-event resp-{{ g.response }}{% if e.meeting != 'none' %} online{% endif %}" href="/calendar/events/{{ e.id }}">
+              <span class="t">{{ local(e.starts_at).strftime("%H:%M") }}</span> {{ e.title }}
+            </a>
+            {% endfor %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+    <aside class="card wide-card cal-soon">
+      <h2>{{ t("cal.coming") }}</h2>
+      {% for e, g in soon %}
+      <a class="soon-item" href="/calendar/events/{{ e.id }}">
+        <strong>{{ e.title }}</strong>
+        <span class="hint">{{ show_when(e) }}{% if meeting_name(e) %} · {{ meeting_name(e) }}{% endif %}</span>
+        {% if g.response == "pending" %}<span class="chip">{{ t("cal.answer_needed") }}</span>{% endif %}
+      </a>
+      {% else %}
+      <p class="hint">{{ t("cal.nothing") }}</p>
+      {% endfor %}
+      <button type="button" class="btn secondary" data-allow-popups hidden>{{ t("cal.allow_popups") }}</button>
+    </aside>
+  </div>
+</div>
+{% endblock %}

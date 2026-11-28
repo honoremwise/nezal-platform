@@ -568,3 +568,60 @@ class InvoiceDesign(Base):
     logo_version: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+MEETING_KINDS = ("none", "nezal", "link")
+RESPONSES = ("pending", "yes", "maybe", "no")
+
+
+class CalendarEvent(Base):
+    """A meeting or appointment in a company's shared calendar. Only its guests see it."""
+
+    __tablename__ = "calendar_events"
+    __table_args__ = (
+        CheckConstraint("meeting IN ('none', 'nezal', 'link')", name="meeting_known"),
+        CheckConstraint("ends_at > starts_at", name="ends_after_start"),
+        CheckConstraint("remind_minutes >= 0 AND remind_minutes <= 10080", name="remind_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    organizer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(String(2000))
+    location: Mapped[str | None] = mapped_column(String(200))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    ends_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    # none; nezal: a private room on Nezal's meeting server; link: a Google Meet, Zoom or Teams link
+    meeting: Mapped[str] = mapped_column(String(8), default="none")
+    meeting_url: Mapped[str | None] = mapped_column(String(500))
+    room: Mapped[str] = mapped_column(String(40), unique=True)
+    remind_minutes: Mapped[int] = mapped_column(Integer, default=10)
+    cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    organization: Mapped["Organization"] = relationship()
+    organizer: Mapped["User | None"] = relationship()
+    guests: Mapped[list["EventGuest"]] = relationship(back_populates="event", cascade="all, delete-orphan")
+
+
+class EventGuest(Base):
+    """Someone invited to an event (the organiser too), their answer, and which reminders they had."""
+
+    __tablename__ = "event_guests"
+    __table_args__ = (
+        UniqueConstraint("event_id", "user_id", name="uq_event_guests_event_user"),
+        CheckConstraint("response IN ('pending', 'yes', 'maybe', 'no')", name="response_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calendar_events.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    response: Mapped[str] = mapped_column(String(8), default="pending")
+    responded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reminded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # reminder email sent
+    seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # reminder closed in an app
+
+    event: Mapped[CalendarEvent] = relationship(back_populates="guests")
+    user: Mapped["User"] = relationship()

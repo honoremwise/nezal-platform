@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     base_domain: str = "localhost"
     public_scheme: str = "http"
 
+    # Calendar meetings on Nezal's own meeting server (Jitsi with JWT sign-in). Empty meet_url: only Google Meet,
+    # Zoom or Teams links are offered. The secret is shared with the meeting server (JWT_APP_SECRET there).
+    meet_url: str = ""
+    meet_app_id: str = "nezal"
+    meet_app_secret: str = ""
+    meet_xmpp_domain: str = "meet.jitsi"
+    # The Nezal applications (HR, POS, Service Desk) ask for a person's calendar with this key (server to server).
+    internal_key: str = ""
+
     # Product sign-in (OpenID Connect)
     signing_key_path: str = "/data/signing-key.pem"
     access_token_minutes: int = 15

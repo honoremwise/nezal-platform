@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ e.title }}{% endblock %}
+{% block main %}
+<div class="wide-page cal-page" data-reminders data-join="{{ t('cal.join_short') }}" data-ok="{{ t('cal.ok') }}">
+  <div class="head left">
+    {% with small=True %}{% include "_brand.html" %}{% endwith %}
+    <div><p><a href="/calendar">← {{ t("cal.title") }}</a></p></div>
+  </div>
+  {% if notice %}<div class="alert {{ 'error' if notice == 'closed' else 'ok' }}" role="status">{{ t("cal.notice." ~ notice) }}</div>{% endif %}
+  <section class="card wide-card event-card">
+    {% if e.cancelled_at %}<span class="chip danger-chip">{{ t("cal.cancelled") }}</span>{% endif %}
+    <h1 class="event-title">{{ e.title }}</h1>
+    <p class="event-when">{{ when }}</p>
+    {% if e.location %}<p>📍 {{ e.location }}</p>{% endif %}
+    {% if join and not e.cancelled_at and not ended %}
+    <div class="join-row">
+      {% if e.meeting == "link" or can_join %}
+      <a class="btn join-btn" href="{{ join }}" target="_blank" rel="noopener">🎥 {{ t("cal.join", name=meeting) }}</a>
+      {% else %}
+      <span class="hint">🎥 {{ t("cal.join_opens", name=meeting) }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if e.description %}<p class="pre">{{ e.description }}</p>{% endif %}
+
+    {% if not e.cancelled_at and not organizer %}
+    <form method="post" action="/calendar/events/{{ e.id }}/respond" class="respond">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <span>{{ t("cal.going") }}</span>
+      {% for r in ("yes", "maybe", "no") %}
+      <button type="submit" name="response" value="{{ r }}" class="btn secondary small-btn{% if me.response == r %} chosen{% endif %}" aria-pressed="{{ 'true' if me.response == r else 'false' }}">{{ t("cal.r." ~ r) }}</button>
+      {% endfor %}
+    </form>
+    {% endif %}
+
+    <h2>{{ t("cal.guests") }}</h2>
+    <ul class="guest-answers">
+      {% for g in guests %}
+      <li><span>{{ g.user.full_name }}{% if g.user_id == e.organizer_id %} <span class="chip">{{ t("cal.organizer") }}</span>{% endif %}</span>
+        <span class="answer resp-{{ g.response }}">{{ t("cal.r." ~ g.response) }}</span></li>
+      {% endfor %}
+    </ul>
+    {% if organizer and not e.cancelled_at %}
+    <div class="row-actions">
+      <a class="btn secondary small-btn" href="/calendar/events/{{ e.id }}/edit">{{ t("cal.edit") }}</a>
+      <form method="post" action="/calendar/events/{{ e.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="btn secondary small-btn danger-text">{{ t("cal.cancel") }}</button></form>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -29,6 +29,7 @@ jobs:
             echo "POS_SECRET_KEY=$(rnd)"; echo "POS_DB_PASSWORD=$(rnd)"
             echo "HR_SECRET_KEY=$(rnd)"; echo "HR_DB_PASSWORD=$(rnd)"
             echo "DESK_SECRET_KEY=$(rnd)"; echo "DESK_DB_PASSWORD=$(rnd)"
+            echo "NEZAL_INTERNAL_KEY=$(rnd)"
           } > .env
           echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
 

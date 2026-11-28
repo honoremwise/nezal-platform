@@ -40,12 +40,34 @@ services:
       IDENTITY_SMTP_PORT: "1025"
       IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
       IDENTITY_PAYMENT_INSTRUCTIONS: ${IDENTITY_PAYMENT_INSTRUCTIONS:-For payment details, reply to this email or write to sales@nezal.localhost.}
+      IDENTITY_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+      IDENTITY_MEET_URL: ${NEZAL_MEET_URL:-}
+      IDENTITY_MEET_APP_SECRET: ${NEZAL_MEET_SECRET:-}
     volumes:
       # The key that signs product tokens; kept across restarts.
       - identity-keys:/data
     depends_on:
       identity-db:
         condition: service_healthy
+
+  # Calendar reminder emails, every minute. Same image and settings as identity.
+  identity-calendar:
+    build: ./services/identity
+    environment:
+      IDENTITY_DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
+      IDENTITY_SECRET_KEY: ${IDENTITY_SECRET_KEY}
+      IDENTITY_SENTRY_DSN: ${IDENTITY_SENTRY_DSN:-}
+      IDENTITY_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      IDENTITY_SMTP_HOST: mailpit
+      IDENTITY_SMTP_PORT: "1025"
+      IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      IDENTITY_MEET_URL: ${NEZAL_MEET_URL:-}
+      IDENTITY_MEET_APP_SECRET: ${NEZAL_MEET_SECRET:-}
+    command: ["sh", "-c", "while true; do python -m app.cli calendar-reminders || true; sleep 60; done"]
+    depends_on:
+      identity:
+        condition: service_started
 
   # Billing for the identity service: issues invoices, sends reminders and locks unpaid
   # companies, once an hour. Same image and settings as identity.
@@ -114,6 +136,7 @@ services:
       POS_BASE_DOMAIN: ${NEZAL_DOMAIN}
       POS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
       POS_IDENTITY_INTERNAL_URL: http://identity:8000
+      POS_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
     depends_on:
       pos-db:
         condition: service_healthy
@@ -170,6 +193,7 @@ services:
       HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
       HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
       HR_IDENTITY_INTERNAL_URL: http://identity:8000
+      HR_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
       HR_SMTP_HOST: mailpit
       HR_SMTP_PORT: "1025"
     depends_on:
@@ -190,6 +214,7 @@ services:
       HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
       HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
       HR_IDENTITY_INTERNAL_URL: http://identity:8000
+      HR_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
       HR_SMTP_HOST: mailpit
       HR_SMTP_PORT: "1025"
     command: ["sh", "-c", "while true; do if python -m app.cli send-reminders && python -m app.cli retention; then sleep 10800; else sleep 300; fi; done"]
@@ -247,6 +272,7 @@ services:
       DESK_BASE_DOMAIN: ${NEZAL_DOMAIN}
       DESK_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
       DESK_IDENTITY_INTERNAL_URL: http://identity:8000
+      DESK_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
     depends_on:
       desk-db:
         condition: service_healthy
