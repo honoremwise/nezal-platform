@@ -11,6 +11,13 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "bell.title": "Notifications",
+    "bell.empty": "Nothing needs you right now.",
+    "attention.refund_waiting": "Refund {title} to approve",
+    "attention.stock_low": "{n} product(s) running low at {title}",
+    "attention.stock_expiring": "{n} batch(es) expire within 7 days at {title}",
+    "attention.refund_approved": "Refund {title} approved",
+    "attention.refund_rejected": "Refund {title} refused",
     "error.no_open_shift_here": "No till is open at this branch. The cashier (or you) must open one to pay the refund in cash.",
     "cal.title": "Calendar",
     "cal.open": "Open calendar",
@@ -802,6 +809,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "bell.title": "Amatangazo",
+    "bell.empty": "Nta kigukeneye ubu.",
+    "attention.refund_waiting": "Gusubiza amafaranga {title} bitegereje kwemezwa",
+    "attention.stock_low": "Ibicuruzwa {n} biri gushira kuri {title}",
+    "attention.stock_expiring": "Ibice {n} birarangira mu minsi 7 kuri {title}",
+    "attention.refund_approved": "Gusubiza {title} byemejwe",
+    "attention.refund_rejected": "Gusubiza {title} byanzwe",
     "error.no_open_shift_here": "Nta kesi ifunguye kuri iri shami. Umucuruzi (cyangwa wowe) agomba gufungura imwe kugira ngo yishyure amafaranga.",
     "cal.title": "Kalendari",
     "cal.open": "Fungura kalendari",
@@ -1593,6 +1607,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "bell.title": "Notifications",
+    "bell.empty": "Rien ne vous attend.",
+    "attention.refund_waiting": "Remboursement {title} à approuver",
+    "attention.stock_low": "{n} produit(s) bientôt épuisé(s) à {title}",
+    "attention.stock_expiring": "{n} lot(s) expirent sous 7 jours à {title}",
+    "attention.refund_approved": "Remboursement {title} approuvé",
+    "attention.refund_rejected": "Remboursement {title} refusé",
     "error.no_open_shift_here": "Aucune caisse n'est ouverte dans cette agence. Le caissier (ou vous) doit en ouvrir une pour rembourser en espèces.",
     "cal.title": "Calendrier",
     "cal.open": "Ouvrir le calendrier",
@@ -2384,6 +2405,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "bell.title": "Arifa",
+    "bell.empty": "Hakuna kinachokuhitaji sasa.",
+    "attention.refund_waiting": "Marejesho {title} yanasubiri idhini",
+    "attention.stock_low": "Bidhaa {n} zinakaribia kuisha {title}",
+    "attention.stock_expiring": "Bechi {n} zinaisha ndani ya siku 7 {title}",
+    "attention.refund_approved": "Marejesho {title} yameidhinishwa",
+    "attention.refund_rejected": "Marejesho {title} yamekataliwa",
     "error.no_open_shift_here": "Hakuna keshia iliyofunguliwa kwenye tawi hili. Keshia (au wewe) afungue moja ili kurudisha pesa taslimu.",
     "cal.title": "Kalenda",
     "cal.open": "Fungua kalenda",
