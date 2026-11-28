@@ -29,7 +29,7 @@ NAMING = {
     "pk": "pk_%(table_name)s",
 }
 
-BUSINESS_TYPES = ("pharmacy", "supermarket", "restaurant", "other")
+BUSINESS_TYPES = ("pharmacy", "supermarket", "restaurant", "university", "other")
 ROLES = ("owner", "admin", "member")
 
 
@@ -86,7 +86,7 @@ class Organization(Base):
     __tablename__ = "organizations"
     __table_args__ = (
         CheckConstraint(
-            "business_type IN ('pharmacy', 'supermarket', 'restaurant', 'other')",
+            "business_type IN ('pharmacy', 'supermarket', 'restaurant', 'university', 'other')",
             name="business_type_known",
         ),
         CheckConstraint("status IN ('active', 'suspended')", name="status_known"),

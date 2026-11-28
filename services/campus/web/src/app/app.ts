@@ -1,0 +1,162 @@
+import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { CalendarButton, CalendarService, Reminders } from './core/calendar';
+import { I18n } from './core/i18n';
+import { InstallTip } from './core/install';
+import { Session } from './core/session';
+
+@Component({
+  selector: 'campus-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders],
+  template: `
+    <div class="shell">
+      <aside class="nav" aria-label="Nezal Campus">
+        <div class="brand">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Nezal <em>Campus</em></span>
+        </div>
+        @if (session.me(); as me) {
+          <div class="workspace">
+            <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
+            <span class="who"><strong>{{ me.business.name }}</strong><small>campus.{{ me.business.slug }}</small></span>
+          </div>
+          @if (me.is_admin) {
+            <p class="group">{{ i18n.t('nav.group.students') }}</p>
+            <a routerLink="/students" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span>{{ i18n.t('nav.students') }}
+            </a>
+            <a routerLink="/students/import" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></span>{{ i18n.t('nav.import') }}
+            </a>
+          }
+          <p class="group">{{ i18n.t('nav.group.university') }}</p>
+          <a routerLink="/structure" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 10 12 4l9 6"/><path d="M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18"/></svg></span>{{ i18n.t('nav.structure') }}
+          </a>
+          <a routerLink="/modules" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4Z"/><path d="M20 4h-4a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h4Z"/></svg></span>{{ i18n.t('nav.modules') }}
+          </a>
+          <a routerLink="/years" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg></span>{{ i18n.t('nav.years') }}
+          </a>
+          <a routerLink="/grading" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20 9 4h1l5 16M6 14h7"/><path d="M17 9h5M19.5 6.5v5"/></svg></span>{{ i18n.t('nav.grading') }}
+          </a>
+          <a class="cal-nav" [href]="accountUrl('/calendar')">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
+            @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
+          </a>
+          <div class="me">
+            <span class="avatar">{{ initials(me.user.name) }}</span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.registrar' : 'role.staff') }}</small></span>
+            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+              <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
+            </a>
+          </div>
+        }
+      </aside>
+      <div class="content">
+        <header class="top">
+          @if (session.me(); as me) {
+            <nz-calendar /><nz-reminders /><nz-install />
+            <div class="profile">
+              <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
+                      [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
+                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ initials(me.user.name) }}</span> }
+              </button>
+              @if (profileOpen()) {
+                <div class="profile-panel" role="menu">
+                  <div class="profile-head">
+                    <span class="avatar big">@if (photo() && !photoFailed()) { <img [src]="photo()" alt=""> } @else { {{ initials(me.user.name) }} }</span>
+                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
+                      <small class="muted">{{ i18n.t(me.is_admin ? 'role.registrar' : 'role.staff') }} · {{ me.business.name }}</small></span>
+                  </div>
+                  <ul>
+                    <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                  </ul>
+                </div>
+              }
+            </div>
+          }
+          @if (session.me()?.applications; as apps) {
+            @if (apps.length > 1) {
+              <label class="switch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <select [attr.aria-label]="i18n.t('nav.switch_app')" (change)="openApp($event)">
+                  @for (a of apps; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+                </select>
+              </label>
+            }
+          }
+          <label class="switch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
+        </header>
+        <main>
+          @if (session.me()) { <router-outlet /> } @else { <p class="muted">{{ i18n.t('common.loading') }}</p> }
+        </main>
+      </div>
+    </div>
+  `,
+})
+export class App implements OnInit {
+  readonly i18n = inject(I18n);
+  readonly session = inject(Session);
+  readonly calendar = inject(CalendarService);
+  readonly profileOpen = signal(false);
+  readonly photoFailed = signal(false);
+  /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
+  readonly photo = computed(() => {
+    const hr = this.session.me()?.applications?.find((a) => a.code === 'hr');
+    return hr ? hr.url.replace(/\/+$/, '') + '/api/me/photo' : null;
+  });
+
+  constructor() {
+    effect(() => { if (this.session.me()) this.calendar.start(); });
+  }
+
+  ngOnInit(): void {
+    this.session.load();
+  }
+
+  @HostListener('document:click', ['$event'])
+  closeProfile(ev: MouseEvent): void {
+    if (this.profileOpen() && !(ev.target as HTMLElement).closest('.profile')) this.profileOpen.set(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  escape(): void {
+    this.profileOpen.set(false);
+  }
+
+  initials(name: string): string {
+    return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'N';
+  }
+
+  /** campus.kut.localhost -> http://account.localhost/home */
+  accountUrl(page = '/home?stay=1'): string {
+    const parts = window.location.hostname.split('.');
+    return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
+  }
+
+  languageName(code: string): string {
+    return ({ en: 'English', rw: 'Kinyarwanda', fr: 'Français', sw: 'Kiswahili' } as Record<string, string>)[code] ?? code;
+  }
+
+  useLanguage(event: Event): void {
+    this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
+  }
+
+  appName(code: string): string {
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus' } as Record<string, string>)[code] ?? code.toUpperCase();
+  }
+
+  openApp(event: Event): void {
+    const url = (event.target as HTMLSelectElement).value;
+    if (url && !url.startsWith(window.location.origin)) window.location.href = url;
+  }
+}

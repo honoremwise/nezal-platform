@@ -1,7 +1,7 @@
 #!/bin/sh
 # Back up every Nezal database: one compressed dump per database plus its roles, checked after writing.
 #
-#   DATABASES="identity pos hr desk"   which databases (default: all of them)
+#   DATABASES="identity pos hr desk campus"   which databases (default: all of them)
 #   <NAME>_DB_HOST                where each one runs (default: <name>-db, as in compose.yml)
 #   <NAME>_DB_PASSWORD            its password (the same values as in .env)
 #   BACKUP_DIR=/backups           where dumps go, one folder per database
@@ -12,7 +12,7 @@
 set -eu
 export PGOPTIONS='-c client_min_messages=warning'
 
-DATABASES="${DATABASES:-identity pos hr desk}"
+DATABASES="${DATABASES:-identity pos hr desk campus}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 KEEP="${BACKUP_KEEP_DAYS:-14}"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"

@@ -331,5 +331,6 @@
   "team.timezone": "Isaha y'aho muri",
   "team.timezone_hint": "Amasaha ya kalendari yandikwa kandi akagaragara muri iyi saha, ku bantu bose bo mu kigo.",
   "team.timezone_save": "Bika isaha",
-  "team.notice.timezone": "Isaha yabitswe."
+  "team.notice.timezone": "Isaha yabitswe.",
+  "business_type.university": "Kaminuza"
 }

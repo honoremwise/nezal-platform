@@ -331,5 +331,6 @@
   "team.timezone": "Time zone",
   "team.timezone_hint": "Calendar times are entered and shown in this time zone, for everyone in the company.",
   "team.timezone_save": "Save time zone",
-  "team.notice.timezone": "Time zone saved."
+  "team.notice.timezone": "Time zone saved.",
+  "business_type.university": "University"
 }

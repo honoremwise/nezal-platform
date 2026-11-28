@@ -60,6 +60,19 @@ http://servicedesk.*.{$NEZAL_DOMAIN} {
 	}
 }
 
+# Nezal Campus: campus.<university>.<domain>. Same layout as POS.
+http://campus.*.{$NEZAL_DOMAIN} {
+	handle /api/* {
+		reverse_proxy campus-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy campus-api:8000
+	}
+	handle {
+		reverse_proxy campus-web:80
+	}
+}
+
 # Nezal HR: hr.<business>.<domain>, e.g. hr.kasha.localhost. Same layout as POS.
 http://hr.*.{$NEZAL_DOMAIN} {
 	handle /api/* {

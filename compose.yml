@@ -20,6 +20,8 @@ services:
       - hr-web
       - desk-api
       - desk-web
+      - campus-api
+      - campus-web
 
   # Nezal's own sign-in service (FastAPI): account.<domain>
   identity:
@@ -326,6 +328,63 @@ services:
       desk-db:
         condition: service_healthy
 
+  # Nezal Campus: campus.<university>.<domain>. Same sign-in through identity as the other applications.
+  campus-api:
+    build: ./services/campus/api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    environment:
+      CAMPUS_DATABASE_URL: postgresql+psycopg://campus:${CAMPUS_DB_PASSWORD:-change-me}@campus-db:5432/campus
+      CAMPUS_SECRET_KEY: ${CAMPUS_SECRET_KEY}
+      CAMPUS_SENTRY_DSN: ${CAMPUS_SENTRY_DSN:-}
+      CAMPUS_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      CAMPUS_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      CAMPUS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      CAMPUS_IDENTITY_INTERNAL_URL: http://identity:8000
+      CAMPUS_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+    depends_on:
+      campus-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  campus-web:
+    build: ./services/campus/web
+
+  campus-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: campus
+      POSTGRES_USER: campus
+      POSTGRES_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
+    volumes:
+      - campus-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus"]
+      interval: 5s
+      retries: 10
+
+  # Runs the Campus API tests against PostgreSQL, in a separate campus_test database:
+  #   docker compose run --rm campus-tests
+  campus-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/campus/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      CAMPUS_TEST_DATABASE_URL: postgresql+psycopg://campus:${CAMPUS_DB_PASSWORD:-change-me}@campus-db:5432/campus_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      campus-db:
+        condition: service_healthy
+
   # Backups of the databases, once a day, each one test-restored right after (deploy/backup.sh and
   # deploy/restore-test.sh). Dumps go to ./backups (BACKUP_DIR); copy that folder to another machine too.
   backup:
@@ -335,6 +394,7 @@ services:
       POS_DB_PASSWORD: ${POS_DB_PASSWORD:-change-me}
       HR_DB_PASSWORD: ${HR_DB_PASSWORD:-change-me}
       DESK_DB_PASSWORD: ${DESK_DB_PASSWORD:-change-me}
+      CAMPUS_DB_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
@@ -349,6 +409,8 @@ services:
       hr-db:
         condition: service_healthy
       desk-db:
+        condition: service_healthy
+      campus-db:
         condition: service_healthy
 
   # Catches every email locally (codes, reset links): mail.<domain>
@@ -369,5 +431,6 @@ volumes:
   pos-db:
   hr-db:
   desk-db:
+  campus-db:
   broker:
   pip-cache:

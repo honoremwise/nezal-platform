@@ -29,6 +29,7 @@ jobs:
             echo "POS_SECRET_KEY=$(rnd)"; echo "POS_DB_PASSWORD=$(rnd)"
             echo "HR_SECRET_KEY=$(rnd)"; echo "HR_DB_PASSWORD=$(rnd)"
             echo "DESK_SECRET_KEY=$(rnd)"; echo "DESK_DB_PASSWORD=$(rnd)"
+            echo "CAMPUS_SECRET_KEY=$(rnd)"; echo "CAMPUS_DB_PASSWORD=$(rnd)"
             echo "NEZAL_INTERNAL_KEY=$(rnd)"
           } > .env
           echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
@@ -40,7 +41,7 @@ jobs:
           SMTP_HOST=smtp.example SMTP_USER=u SMTP_PASSWORD=p NEZAL_ACME_EMAIL=ops@nezal.example \
             docker compose -f compose.yml -f compose.production.yml config --quiet
       - name: Start the platform
-        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web mailpit
+        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web campus-api campus-web mailpit
 
       - name: Wait for the services through the gateway
         run: |
@@ -58,6 +59,7 @@ jobs:
           docker compose exec -T hr-api python -m app.cli seed-demo
           docker compose exec -T pos-api python -m app.cli seed-demo
           docker compose exec -T desk-api python -m app.cli seed-demo
+          docker compose exec -T campus-api python -m app.cli seed-demo
 
       - name: Back up every database and restore each one into a scratch database
         run: docker compose run --rm --no-deps --entrypoint sh backup -c "/deploy/backup.sh && /deploy/restore-test.sh"

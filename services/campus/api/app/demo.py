@@ -1,0 +1,133 @@
+"""A made-up private university for trying Nezal Campus on a local machine.
+
+Kigali University of Technology: two schools, four departments, four programmes with their curricula, the current
+academic year in two semesters, an example grading scale (made up: each university types in its own) and some
+students. Running it again leaves a university that already has students as it is.
+"""
+
+import random
+import uuid
+from datetime import date
+
+from sqlalchemy import select
+
+from .db import tenant_session
+from .models import AcademicYear, Business, CurriculumItem, Department, GradingScale, Module, Period, Programme, School, Student
+
+DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
+SLUG, NAME = "kigali-university", "Kigali University of Technology"
+EMAIL_DOMAIN = "demo.rw"
+
+SCHOOLS = [("SCI", "School of Computing and Engineering", [("CS", "Computer Science"), ("CE", "Civil Engineering")]),
+           ("SBE", "School of Business and Economics", [("ACC", "Accounting and Finance"), ("MGT", "Management")])]
+
+# code, name, department, level, years, credits; modules: (code, title, credits, year, semester, kind)
+PROGRAMMES = [
+    ("BIT", "Bachelor of Science in Information Technology", "CS", "bachelor", 4, 480, [
+        ("CS101", "Introduction to Programming", 15, 1, 1, "core"), ("CS102", "Computer Systems", 15, 1, 1, "core"),
+        ("MA101", "Discrete Mathematics", 10, 1, 1, "core"), ("CS111", "Object-Oriented Programming", 15, 1, 2, "core"),
+        ("CS112", "Databases", 15, 1, 2, "core"), ("CS113", "Web Design", 10, 1, 2, "elective"),
+        ("CS201", "Data Structures and Algorithms", 15, 2, 1, "core"), ("CS202", "Computer Networks", 15, 2, 1, "core"),
+        ("CS211", "Software Engineering", 15, 2, 2, "core"), ("CS212", "Mobile Applications", 10, 2, 2, "elective")]),
+    ("BCE", "Bachelor of Science in Civil Engineering", "CE", "bachelor", 4, 480, [
+        ("MA101", "Discrete Mathematics", 10, 1, 1, "core"), ("CE101", "Engineering Drawing", 15, 1, 1, "core"),
+        ("CE102", "Engineering Mechanics", 15, 1, 2, "core"), ("CE201", "Surveying", 15, 2, 1, "core")]),
+    ("BACC", "Bachelor of Accounting", "ACC", "bachelor", 3, 360, [
+        ("AC101", "Principles of Accounting", 15, 1, 1, "core"), ("EC101", "Microeconomics", 10, 1, 1, "core"),
+        ("AC102", "Business Law", 10, 1, 2, "core"), ("AC201", "Financial Reporting", 15, 2, 1, "core")]),
+    ("DBM", "Diploma in Business Management", "MGT", "diploma", 2, 240, [
+        ("MG101", "Introduction to Management", 15, 1, 1, "core"), ("EC101", "Microeconomics", 10, 1, 1, "core"),
+        ("MG102", "Marketing", 15, 1, 2, "core")]),
+]
+
+MODULE_DEPARTMENT = {"MA": "CS", "EC": "ACC"}  # shared modules taught by one department
+
+EXAMPLE_BANDS = [{"min": 80, "grade": "A", "points": 5}, {"min": 70, "grade": "B", "points": 4},
+                 {"min": 60, "grade": "C", "points": 3}, {"min": 50, "grade": "D", "points": 2},
+                 {"min": 0, "grade": "F", "points": 0, "pass": False}]
+EXAMPLE_CLASSES = [{"min": 4.5, "name": "First class"}, {"min": 3.5, "name": "Second class, upper"},
+                   {"min": 2.5, "name": "Second class, lower"}, {"min": 2.0, "name": "Pass"}]
+
+FIRST = [("Aline", "female"), ("Eric", "male"), ("Diane", "female"), ("Jean Paul", "male"), ("Claudine", "female"),
+         ("Patrick", "male"), ("Josiane", "female"), ("Olivier", "male"), ("Sandrine", "female"), ("Kevin", "male"),
+         ("Divine", "female"), ("Fabrice", "male"), ("Grace", "female"), ("Samuel", "male"), ("Ange", "female"),
+         ("Moise", "male"), ("Esther", "female"), ("Yves", "male"), ("Clarisse", "female"), ("Thierry", "male")]
+LAST = ["Uwase", "Mugisha", "Iradukunda", "Niyonsenga", "Mukamana", "Habimana", "Ishimwe", "Nshuti", "Umutoni", "Manzi",
+        "Ingabire", "Hakizimana", "Uwimana", "Ndayisaba", "Kayitesi", "Bizimana", "Mutesi", "Shema", "Ineza", "Gatete"]
+
+
+def org_id(slug: str = SLUG) -> uuid.UUID:
+    return uuid.uuid5(DEMO_NAMESPACE, slug)
+
+
+def current_year(today: date) -> tuple[str, date, date, list[tuple[str, date, date]]]:
+    start = today.year if today.month >= 9 else today.year - 1
+    return (f"{start}/{start + 1}", date(start, 9, 1), date(start + 1, 7, 31),
+            [("Semester 1", date(start, 9, 8), date(start + 1, 1, 23)), ("Semester 2", date(start + 1, 2, 2), date(start + 1, 6, 26))])
+
+
+def seed(today: date | None = None) -> list[tuple[str, int]]:
+    today = today or date.today()
+    oid = org_id()
+    rnd = random.Random(SLUG)
+    with tenant_session(oid) as db:
+        business = db.get(Business, oid)
+        if business is None:
+            business = Business(id=oid, slug=SLUG, name=NAME)
+            db.add(business)
+            db.flush()
+        if db.scalar(select(Student.id).limit(1)) is not None:
+            db.commit()
+            return [(NAME, 0)]
+        scale = GradingScale(org_id=oid, name="Example scale (made up: replace it with yours)", bands=EXAMPLE_BANDS,
+                             classify_by="gpa", classes=EXAMPLE_CLASSES, is_default=True)
+        db.add(scale)
+        departments = {}
+        for code, name, depts in SCHOOLS:
+            school = School(org_id=oid, code=code, name=name)
+            db.add(school)
+            for dcode, dname in depts:
+                departments[dcode] = Department(org_id=oid, school=school, code=dcode, name=dname)
+                db.add(departments[dcode])
+        db.flush()
+        modules: dict[str, Module] = {}
+        programmes = []
+        for code, name, dept, level, years, credits, lines in PROGRAMMES:
+            p = Programme(org_id=oid, code=code, name=name, department_id=departments[dept].id, level=level,
+                          duration_years=years, credits_required=credits, grading_scale_id=scale.id)
+            db.add(p)
+            db.flush()
+            for mcode, title, mcredits, year, semester, kind in lines:
+                if mcode not in modules:
+                    owner = MODULE_DEPARTMENT.get(mcode[:2], dept)
+                    modules[mcode] = Module(org_id=oid, code=mcode, title=title, credits=mcredits,
+                                            department_id=departments[owner].id,
+                                            assessment=[{"name": "Coursework", "weight": 40}, {"name": "Final exam", "weight": 60}])
+                    db.add(modules[mcode])
+                    db.flush()
+                db.add(CurriculumItem(org_id=oid, programme_id=p.id, module_id=modules[mcode].id, study_year=year,
+                                      period_position=semester, kind=kind))
+            programmes.append(p)
+        name, starts, ends, periods = current_year(today)
+        year = AcademicYear(org_id=oid, name=name, starts_on=starts, ends_on=ends, is_current=True)
+        year.periods = [Period(org_id=oid, position=i + 1, name=n, starts_on=s, ends_on=e) for i, (n, s, e) in enumerate(periods)]
+        db.add(year)
+        count = 0
+        for p, howmany in zip(programmes, (24, 10, 14, 8)):
+            for _ in range(howmany):
+                first, gender = rnd.choice(FIRST)
+                last = rnd.choice(LAST)
+                study_year = rnd.randint(1, min(2, p.duration_years))
+                intake_year = starts.year - study_year + 1
+                business.student_seq += 1
+                db.add(Student(
+                    org_id=oid, reg_number=f"{intake_year}/{business.student_seq:05d}", first_name=first, last_name=last,
+                    gender=gender, date_of_birth=date(intake_year - rnd.randint(18, 23), rnd.randint(1, 12), rnd.randint(1, 28)),
+                    nationality="Rwandan", email=f"{first.split()[0].lower()}.{last.lower()}{business.student_seq}@students.{EMAIL_DOMAIN}",
+                    phone=f"+250 78{rnd.randint(0, 9)} {rnd.randint(100, 999)} {rnd.randint(100, 999)}", programme_id=p.id,
+                    study_year=study_year, intake=f"September {intake_year}", admitted_on=date(intake_year, 9, 1),
+                    sponsor=rnd.choice(("self", "self", "self", "government", "scholarship")), status="active",
+                    user_name="Demo"))
+                count += 1
+        db.commit()
+    return [(NAME, count)]

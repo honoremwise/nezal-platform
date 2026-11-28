@@ -331,5 +331,6 @@
   "team.timezone": "Fuseau horaire",
   "team.timezone_hint": "Les heures du calendrier sont saisies et affichées dans ce fuseau, pour toute l'entreprise.",
   "team.timezone_save": "Enregistrer le fuseau",
-  "team.notice.timezone": "Fuseau horaire enregistré."
+  "team.notice.timezone": "Fuseau horaire enregistré.",
+  "business_type.university": "Université"
 }

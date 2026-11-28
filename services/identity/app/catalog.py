@@ -16,6 +16,7 @@ APPLICATIONS = [
     ("pos", "Nezal POS", True, "Sell at the counter, manage stock, lots and expiry, for pharmacies, supermarkets and restaurants."),
     ("hr", "Nezal HR", True, "Employees, attendance with fingerprint devices, leave and payroll."),
     ("servicedesk", "Nezal Service Desk", True, "Requests from staff and customers: forms per request type, approvals, deadlines and a help centre."),
+    ("campus", "Nezal Campus", True, "Universities: programmes and modules, admissions, students, registration, fees, marks and transcripts."),
     ("assets", "Nezal Assets", False, "Track equipment, who holds it, and its maintenance."),
     ("procurement", "Nezal Procurement", False, "Purchase requests, approvals, suppliers and orders."),
     ("banking", "Nezal Banking", False, "Core banking and microfinance."),
@@ -30,6 +31,7 @@ CLIENTS = [
     ("pos-web", "pos", "{scheme}://pos.{org}.{domain}/auth/callback"),
     ("hr-web", "hr", "{scheme}://hr.{org}.{domain}/auth/callback"),
     ("servicedesk-web", "servicedesk", "{scheme}://servicedesk.{org}.{domain}/auth/callback"),
+    ("campus-web", "campus", "{scheme}://campus.{org}.{domain}/auth/callback"),
 ]
 
 RESERVED_SLUGS = {

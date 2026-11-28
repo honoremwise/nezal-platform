@@ -54,7 +54,7 @@ account.{$NEZAL_DOMAIN} {
 	reverse_proxy identity:8000
 }
 
-# Every company's addresses (pos.<company>.<domain>, hr..., servicedesk...): one HTTPS site that gets each
+# Every company's addresses (pos.<company>.<domain>, hr..., servicedesk..., campus...): one HTTPS site that gets each
 # certificate on demand and sends each name to its application.
 https:// {
 	import secure
@@ -72,6 +72,10 @@ https:// {
 	@desk host servicedesk.*.{$NEZAL_DOMAIN}
 	handle @desk {
 		import routes desk
+	}
+	@campus host campus.*.{$NEZAL_DOMAIN}
+	handle @campus {
+		import routes campus
 	}
 	handle {
 		respond 404

@@ -57,7 +57,7 @@ def my_employee(db: Session, person: Person) -> Employee | None:
 
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr", "servicedesk")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus")
 
 
 def applications(person: Person) -> list[dict]:

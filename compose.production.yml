@@ -82,6 +82,19 @@ services:
   desk-worker:
     environment: *desk_prod
 
+  campus-api:
+    environment:
+      CAMPUS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      CAMPUS_PUBLIC_SCHEME: https
+      CAMPUS_COOKIE_SECURE: "true"
+      CAMPUS_ENVIRONMENT: production
+      CAMPUS_SMTP_HOST: ${SMTP_HOST}
+      CAMPUS_SMTP_PORT: ${SMTP_PORT:-587}
+      CAMPUS_SMTP_USER: ${SMTP_USER}
+      CAMPUS_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      CAMPUS_SMTP_STARTTLS: "true"
+      CAMPUS_MAIL_FROM: ${CAMPUS_MAIL_FROM:-Nezal Campus <no-reply@${NEZAL_DOMAIN}>}
+
 volumes:
   caddy-data:
   caddy-config:

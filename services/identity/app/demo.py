@@ -28,6 +28,8 @@ ROLES = {
     "cashier": ("member", "pos", "Cashier"),
     "hr-manager": ("member", "hr:manager", "HR manager"),
     "employee": ("member", "hr", "Employee"),
+    "registrar": ("member", "campus:manager", "Registrar"),
+    "lecturer": ("member", "campus", "Lecturer"),
 }
 
 # slug, name, business type, applications, people (role key, full name)
@@ -54,6 +56,10 @@ DEMO = [
     ("imena-telecom", "Imena Telecom", "other", ("hr", "servicedesk"),
      [("owner", "Alain Rwigema"), ("hr-manager", "Clementine Mukeshimana"), ("employee", "Aline Ingabire"),
       ("sysadmin", "Patrick Habimana")]),
+    # A made-up private university for Nezal Campus.
+    ("kigali-university", "Kigali University of Technology", "university", ("campus", "hr", "servicedesk"),
+     [("owner", "Vestine Uwimana"), ("registrar", "Olivier Habimana"), ("lecturer", "Didier Nshimiyimana"),
+      ("hr-manager", "Ange Mutoni"), ("sysadmin", "Grace Umutesi")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
      [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),
 ]
@@ -83,9 +89,10 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
     password = password or secrets.token_urlsafe(12)
     hashed = hash_password(password)
     catalog.ensure_catalog(db)
-    desk_app = db.get(Application, "servicedesk")
-    if desk_app is not None:
-        desk_app.available = True  # offered on the demo platform (super admins decide on a real one)
+    for code in ("servicedesk", "campus"):
+        offered = db.get(Application, code)
+        if offered is not None:
+            offered.available = True  # offered on the demo platform (super admins decide on a real one)
     rows = []
     admin = _user(db, SUPER_ADMIN[0], SUPER_ADMIN[1], hashed)
     admin.is_platform_admin = True

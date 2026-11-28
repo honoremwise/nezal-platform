@@ -60,7 +60,9 @@ def test_demo_seed_is_repeatable(db):
     assert again == "demo-password-456"
     assert db.scalar(select(User).where(User.email == demo.SUPER_ADMIN[0])).is_platform_admin
     orgs = {o.slug: o for o in db.scalars(select(Organization))}
-    assert len(orgs) == 8 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
+    assert len(orgs) == 9 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
+    assert orgs["kigali-university"].business_type == "university"
+    assert sorted(orgs["kigali-university"].current_applications()) == ["campus", "hr", "servicedesk"]
     assert sorted(orgs["simba-market"].current_applications()) == ["hr", "pos"]
     assert orgs["umuco-consulting"].current_applications() == ["hr"]
     assert [s.name for s in db.scalars(select(SalaryScale))] == [demo.DEMO_SCALE]  # once, however often it runs
@@ -71,6 +73,10 @@ def test_demo_seed_is_repeatable(db):
 
     shop = member("shop-manager", "kasha-pharmacy")
     assert shop.allows("pos") and shop.allows("hr") and shop.app_role("pos") == "manager" and shop.app_role("hr") == "staff"
+    registrar = member("registrar", "kigali-university")
+    assert registrar.allows("campus") and registrar.app_role("campus") == "manager"
+    lecturer = member("lecturer", "kigali-university")
+    assert lecturer.allows("campus") and lecturer.app_role("campus") == "staff"
     hr = member("hr-manager", "simba-market")
     assert hr.allows("hr") and not hr.allows("pos") and hr.app_role("hr") == "manager"
     worker = member("employee", "simba-market")
