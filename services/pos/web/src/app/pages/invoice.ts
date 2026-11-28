@@ -40,7 +40,7 @@ export class Invoice implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.page.ngOnDestroy();
+    this.page.remove();
   }
 
   print(): void {

@@ -103,7 +103,7 @@ export class Receipt implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.page.ngOnDestroy();
+    this.page.remove();
   }
 
   startReturn(): void {

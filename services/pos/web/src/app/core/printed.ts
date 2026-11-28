@@ -1,4 +1,4 @@
-import { Component, Input, OnDestroy, inject } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import { DocKind, PrintDesign, Sale } from './api';
 import { I18n } from './i18n';
 
@@ -150,7 +150,7 @@ export class Printed {
 }
 
 /** Sets the printer's page for the document on screen (A4, A5 or a paper roll); removed when the page closes. */
-export class PrintPage implements OnDestroy {
+export class PrintPage {
   private el: HTMLStyleElement | null = null;
 
   set(paper: PrintDesign['paper'] | undefined): void {
@@ -164,7 +164,7 @@ export class PrintPage implements OnDestroy {
     this.el.textContent = `@media print { @page { ${page} } }`;
   }
 
-  ngOnDestroy(): void {
+  remove(): void {
     this.el?.remove();
     this.el = null;
   }
