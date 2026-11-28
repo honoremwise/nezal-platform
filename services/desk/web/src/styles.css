@@ -188,7 +188,8 @@ tfoot td { border-top: 2px solid var(--line); }
 .btn.danger-solid { background: var(--danger); }
 ul.plain { margin: 0; padding-left: 18px; }
 .alerts { border-color: #F7D9A8; background: #FFFCF5; }
-.grid > label.wide { grid-column: 1 / -1; }
+.grid > .wide { grid-column: 1 / -1; }
+.grid > .field-rich { align-self: start; }
 .status[data-status="pending"] { background: #FEF6E7; color: #B54708; }
 .status[data-status="approved"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="rejected"] { background: var(--danger-soft); color: var(--danger); }
