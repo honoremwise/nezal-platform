@@ -4,7 +4,7 @@ from .conftest import client_for
 def setup_department(c):
     school = c.post("/api/schools", json={"code": "sci", "name": "School of Computing"})
     assert school.status_code == 201, school.text
-    assert school.json()["detail"]["code"] == "SCI"
+    assert school.json()["code"] == "SCI"
     dept = c.post("/api/departments", json={"code": "CS", "name": "Computer Science", "school_id": school.json()["id"]})
     assert dept.status_code == 201, dept.text
     return dept.json()
@@ -22,7 +22,7 @@ def test_schools_departments_programmes_modules(kut):
                                            "duration_years": 3}).status_code == 422
     m = c.post("/api/modules", json={"code": "cs101", "title": "Programming", "department_id": dept["id"], "credits": 15})
     assert m.status_code == 201, m.text
-    assert m.json()["detail"]["code"] == "CS101" and sum(x["weight"] for x in m.json()["assessment"]) == 100
+    assert m.json()["code"] == "CS101" and sum(x["weight"] for x in m.json()["assessment"]) == 100
     bad = c.post("/api/modules", json={"code": "CS102", "title": "Systems", "department_id": dept["id"], "credits": 15,
                                        "assessment": [{"name": "Exam", "weight": 70}]})
     assert bad.status_code == 422 and bad.json()["detail"]["code"] == "assessment_not_100"
