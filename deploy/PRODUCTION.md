@@ -72,8 +72,12 @@ same on every change. For a real restore, follow `deploy/restore.sh` (it says wh
 
 ## 7. Still to decide with professionals
 
-- **Tax:** whether POS receipts and Nezal's invoices must come from an RRA-certified EBM system for VAT-registered
-  businesses, and the payroll rates (PAYE, RSSB, maternity, CBHI) for the coming year. Ask RRA or an accountant.
+- **RRA (decided 29 Nov 2026):**
+  - **POS:** connect to RRA's EBM later; Nezal will request the integration from RRA. Until then POS receipts
+    are the shop's own records, not certified EBM receipts.
+  - **HR: no RRA connection (on hold).** Payroll only shows the tax amounts (PAYE, pension, maternity, occupational
+    hazards, CBHI) on each payroll, payslip and export file; companies declare and pay them themselves.
+  - Still to confirm with an accountant: the payroll rates for the coming year.
 - **Security review:** an outside penetration test before the first paying customers.
 
 ## Security notes (what is already in place)
