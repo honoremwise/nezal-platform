@@ -1,12 +1,14 @@
 """Stock rules: quantities on hand come from the movement history; nothing goes below zero.
 
 Quantities leaving a branch are taken from batches with the earliest expiry first (FEFO), unless
-a batch is named. Each (branch, product) is locked while it changes, so two cashiers or stock
+a batch is named. A sale never takes an expired batch (one past its expiry date); writing it off,
+moving it or returning it to the supplier still can. Each (branch, product) is locked while it changes, so two cashiers or stock
 keepers can never both take the last item.
 """
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select, text
@@ -50,8 +52,10 @@ def check_quantity(product: Product, quantity: Decimal, field: str = "quantity")
 
 
 def allocate(db: Session, product: Product, branch_id: uuid.UUID, quantity: Decimal,
-             lot_id: uuid.UUID | None = None) -> list[Take]:
-    """Which batches to take `quantity` from. Raises not_enough_stock. Call lock() first."""
+             lot_id: uuid.UUID | None = None, selling_on: date | None = None) -> list[Take]:
+    """Which batches to take `quantity` from. Raises not_enough_stock. Call lock() first.
+    selling_on: a sale on this day, so expired batches are left out (batch_expired when one is named,
+    only_expired_stock when the stock left has expired)."""
     stock = on_hand(db, branch_id, product.id)
     if not product.tracks_lots:
         if lot_id is not None:
@@ -60,14 +64,20 @@ def allocate(db: Session, product: Product, branch_id: uuid.UUID, quantity: Deci
             raise StockProblem("not_enough_stock", "quantity")
         return [Take(None, quantity)]
 
+    lots = {lot.id: lot for lot in db.scalars(select(Lot).where(Lot.id.in_([k for k in stock if k])))}
+
+    def expired(k: uuid.UUID) -> bool:
+        return selling_on is not None and lots[k].expires_on is not None and lots[k].expires_on < selling_on
+
     if lot_id is not None:
+        if lot_id in lots and expired(lot_id):
+            raise StockProblem("batch_expired", "lot_id")
         if stock.get(lot_id, Decimal(0)) < quantity:
             raise StockProblem("not_enough_stock", "quantity")
         return [Take(lot_id, quantity)]
 
-    lots = {lot.id: lot for lot in db.scalars(select(Lot).where(Lot.id.in_([k for k in stock if k])))}
     order = sorted(
-        (k for k, v in stock.items() if k is not None and v > 0),
+        (k for k, v in stock.items() if k is not None and v > 0 and not expired(k)),
         key=lambda k: (lots[k].expires_on is None, lots[k].expires_on or 0, lots[k].code),
     )
     takes, left = [], quantity
@@ -77,6 +87,8 @@ def allocate(db: Session, product: Product, branch_id: uuid.UUID, quantity: Deci
         left -= part
         if left == 0:
             return takes
+    if any(v > 0 and k is not None and expired(k) for k, v in stock.items()):
+        raise StockProblem("only_expired_stock", "quantity")  # enough on the shelf, but not enough in date
     raise StockProblem("not_enough_stock", "quantity")
 
 

@@ -415,7 +415,7 @@ test('3.19 close the shift 1,000 short', async ({ browser }) => {
 test('3.20 cashier cannot reach owner pages', async ({ browser }) => {
   await shopReady(browser);
   const c = await cashier(browser);
-  for (const path of ['/api/reports/daily', '/api/dashboard']) {
+  for (const path of ['/api/reports/daily', '/api/dashboard', '/api/purchases']) {
     expect((await call(c, 'GET', path)).status, path).toBe(403);
   }
   expect((await call(c, 'POST', '/api/coupons', { name: 'x', kind: 'percent', percent: 50 })).status).toBe(403);

@@ -288,7 +288,7 @@ def _shop(slug: str, shop: dict, owner: Till) -> int:
         for sku, p in products.items():
             qty = 150 if p["unit"] == "kg" else 300  # enough for three weeks, with the twice-weekly orders
             lines.append({"product_id": p["id"], "quantity": qty, "lot_code": f"OPEN-{sku}" if p["lots"] else None,
-                          "expires_on": str(first_day + timedelta(days=40)) if p["lots"] else None})
+                          "expires_on": str(max(first_day, today) + timedelta(days=40)) if p["lots"] else None})
         manager.call("POST", "/api/stock/receive", {"id": str(uuid.uuid4()), "branch_id": b, "lines": lines, "note": "Opening stock"})
     clock.move(started, first_day - timedelta(days=1), 8, 9)
 
@@ -348,7 +348,7 @@ def _shop(slug: str, shop: dict, owner: Till) -> int:
                         sku = next(s for s, p in products.items() if p["id"] == ln["product_id"])
                         qty = float(ln["quantity"]) if rnd.random() < 0.85 else float(ln["quantity"]) / 2
                         lines.append({"line_id": ln["id"], "quantity": qty, "lot_code": f"L{day:%y%m%d}-{sku}" if products[sku]["lots"] else None,
-                                      "expires_on": str(day + timedelta(days=rnd.choice([10, 20, 45]))) if products[sku]["lots"] else None})
+                                      "expires_on": str(max(day, today) + timedelta(days=rnd.choice([10, 20, 45]))) if products[sku]["lots"] else None})
                     manager.call("POST", f"/api/purchases/{order['id']}/receive", {"id": str(uuid.uuid4()), "lines": lines})
         if day.weekday() == 2 and len(branch_ids) > 1:
             sku = rnd.choice(["BV-001", "AL-001", "RG-007", "DA-001"])

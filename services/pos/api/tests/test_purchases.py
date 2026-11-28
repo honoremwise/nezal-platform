@@ -98,7 +98,7 @@ def test_receiving_needs_batches_and_counts_once(shop):
         {"line_id": amox_line, "quantity": 5}]})
     assert no_batch.json()["detail"] == {"code": "lot_required", "field": "lines.0.lot_code"}
 
-    body = {"id": new_id(), "lines": [{"line_id": amox_line, "quantity": 5, "lot_code": "B1"}]}
+    body = {"id": new_id(), "lines": [{"line_id": amox_line, "quantity": 5, "lot_code": "B1", "expires_on": "2028-01-31"}]}
     assert c.post(f"/api/purchases/{po['id']}/receive", json=body).status_code == 201
     assert c.post(f"/api/purchases/{po['id']}/receive", json=body).status_code == 200  # same delivery sent twice
     assert stock_of(c, shop["branch"], shop["amox"])["quantity"] == "5"
@@ -121,5 +121,7 @@ def test_other_businesses_and_staff(kasha, simba, shop):
     assert other.post("/api/purchases", json={**order_body(shop), "branch_id": other.get("/api/branches").json()[0]["id"]}
                       ).status_code == 404  # Kasha's supplier is unknown to Simba
     staff = client_for(kasha, role="member")
-    assert staff.get(f"/api/purchases/{po['id']}").status_code == 200
+    # Purchase orders carry what the shop pays suppliers: managers only.
+    assert staff.get(f"/api/purchases/{po['id']}").json()["detail"]["code"] == "managers_only"
+    assert staff.get("/api/purchases").json()["detail"]["code"] == "managers_only"
     assert staff.post(f"/api/purchases/{po['id']}/order").json()["detail"]["code"] == "managers_only"

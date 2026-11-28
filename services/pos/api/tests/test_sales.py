@@ -86,6 +86,39 @@ def test_prescriptions_and_earliest_expiry_first(till):
     assert batches == {"LATE": "4"}  # both SOON boxes went first
 
 
+def test_expired_batches_never_reach_the_till(kasha, till):
+    with tenant_session(kasha.id) as db:  # the SOON batch passes its expiry date
+        db.execute(text("UPDATE lots SET expires_on = CURRENT_DATE - 1 WHERE code = 'SOON'"))
+        db.commit()
+    rx = {"prescription_number": "RX-9", "prescriber": "Dr Uwase"}
+    ok = sell(till, (till["amox"], 1, rx))
+    assert ok.status_code == 201, ok.text
+    assert {b["code"]: b["quantity"] for b in on_hand(till, till["amox"])["batches"]} == {"SOON": "2", "LATE": "4"}
+    soon = next(b["id"] for b in on_hand(till, till["amox"])["batches"] if b["code"] == "SOON")
+    named = sell(till, (till["amox"], 1, {**rx, "lot_id": soon}))
+    assert named.json()["detail"] == {"code": "batch_expired", "field": "lines.0.lot_id"}
+    # 4 in date and 2 expired on the shelf: 5 cannot be sold, and the cashier is told why.
+    short = sell(till, (till["amox"], 5, rx))
+    assert short.json()["detail"]["code"] == "only_expired_stock"
+    # Writing the expired boxes off still works.
+    gone = till["c"].post("/api/stock/adjust", json={"id": new_id(), "branch_id": till["branch"], "product_id": till["amox"],
+                                                     "lot_id": soon, "quantity": -2, "reason": "expired"})
+    assert gone.status_code == 201, gone.text
+
+
+def test_batches_need_an_expiry_date_in_the_future(till):
+    c = till["c"]
+    missing = c.post("/api/stock/receive", json={"id": new_id(), "branch_id": till["branch"], "lines": [
+        {"product_id": till["amox"], "quantity": 1, "lot_code": "NODATE"}]})
+    assert missing.json()["detail"] == {"code": "expiry_required", "field": "lines.0.expires_on"}
+    old = c.post("/api/stock/receive", json={"id": new_id(), "branch_id": till["branch"], "lines": [
+        {"product_id": till["amox"], "quantity": 1, "lot_code": "OLD", "expires_on": "2020-01-31"}]})
+    assert old.json()["detail"] == {"code": "already_expired", "field": "lines.0.expires_on"}
+    more = c.post("/api/stock/receive", json={"id": new_id(), "branch_id": till["branch"], "lines": [
+        {"product_id": till["amox"], "quantity": 1, "lot_code": "LATE"}]})  # a batch already known keeps its date
+    assert more.status_code == 201, more.text
+
+
 def test_no_sale_without_stock_and_nothing_half_done(till):
     short = sell(till, (till["soda"], 2), (till["soda"], 30))
     assert short.status_code == 409 and short.json()["detail"]["code"] == "not_enough_stock"

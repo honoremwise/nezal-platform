@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from ..auth import Person, current_person, manager
 from ..models import ADJUST_REASONS, Branch, Lot, Product, ProductShelf, StockMovement, StockOperation
 from ..stock import StockProblem, Take, allocate, check_quantity, lock, on_hand, show
+from ..pricing import today
 from .api import problem, tenant_db
 
 router = APIRouter(prefix="/api/stock")
@@ -205,11 +206,15 @@ def receive_line(db: Session, person: Person, op: StockOperation, product: Produ
             raise problem(422, "lot_required", f"{field}lot_code")
         lot = db.scalar(select(Lot).where(Lot.org_id == person.org_id, Lot.product_id == product.id, Lot.code == code))
         if lot is None:
+            if expires_on is not None and expires_on < today():
+                raise problem(422, "already_expired", f"{field}expires_on")  # write it off instead of receiving it
             lot = Lot(org_id=person.org_id, product_id=product.id, code=code, expires_on=expires_on)
             db.add(lot)
             db.flush()
         elif lot.expires_on is None and expires_on is not None:
             lot.expires_on = expires_on
+        if lot.expires_on is None:  # without it, expired goods could not be kept off the till
+            raise problem(422, "expiry_required", f"{field}expires_on")
         lot_id = lot.id
     _add(op, person, op.branch_id, product.id, lot_id, quantity)
 

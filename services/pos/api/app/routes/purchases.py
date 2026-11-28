@@ -202,7 +202,7 @@ def _fill(db: Session, person: Person, order: PurchaseOrder, data: OrderIn) -> N
 
 
 @router.get("/purchases")
-def list_orders(status: str = "", person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+def list_orders(status: str = "", person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     query = select(PurchaseOrder).where(PurchaseOrder.org_id == person.org_id)
     if status == "open":
         query = query.where(PurchaseOrder.status.in_(("draft", "ordered", "partly_received")))
@@ -228,7 +228,7 @@ def create_order(data: OrderIn, person: Person = Depends(manager), db: Session =
 
 
 @router.get("/purchases/{order_id}")
-def get_order(order_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+def get_order(order_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     order = _get_order(db, person, order_id)
     receipts = db.scalars(select(StockOperation).where(StockOperation.purchase_order_id == order.id)
                           .order_by(StockOperation.created_at)).all()

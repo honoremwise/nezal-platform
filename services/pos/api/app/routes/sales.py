@@ -38,7 +38,7 @@ from ..models import (
     RecipeLine,
     utcnow,
 )
-from ..pricing import TIMEZONE, Basket, Line, PricingProblem, price_basket, price_in_force, whole
+from ..pricing import TIMEZONE, Basket, Line, PricingProblem, price_basket, price_in_force, today, whole
 from ..stock import StockProblem, Take, allocate, check_quantity, lock, on_hand
 from .api import _clean, problem, tenant_db
 from .stock import _branch, _product, _stock_problem
@@ -440,7 +440,7 @@ def record_sale(db: Session, person: Person, data: SaleIn, bill_id: uuid.UUID | 
             db.flush()
             continue
         try:
-            takes = allocate(db, line.product, data.branch_id, line.base_quantity, item.lot_id)
+            takes = allocate(db, line.product, data.branch_id, line.base_quantity, item.lot_id, selling_on=today())
         except StockProblem as err:
             raise _stock_problem(err, f"lines.{i}.")
         for take in takes:
