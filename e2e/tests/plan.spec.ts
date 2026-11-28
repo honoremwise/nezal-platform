@@ -37,8 +37,18 @@ async function as(browser: Browser, key: string, email: string, start: string, b
   if (people[key]) return people[key];
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(start);
-  await page.waitForURL(/account\./);
+  // The app sends the browser on to the sign-in page at once; that redirect sometimes aborts the first
+  // navigation (net::ERR_ABORTED), so wait for the sign-in page itself and try once more if needed.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(start).catch(() => undefined);
+      await page.waitForURL(/account\./, { timeout: 15_000 });
+      await page.locator('#email').waitFor({ timeout: 15_000 });
+      break;
+    } catch (err) {
+      if (attempt >= 1) throw err;
+    }
+  }
   const started = Date.now();
   await page.locator('#email').fill(email);
   await page.locator('#password').fill(PASSWORD);
