@@ -54,6 +54,10 @@ import { Session } from './core/session';
             <span class="ico"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg></span>{{ i18n.t('nav.approvals') }}
             @if (me.approvals_waiting) { <span class="count">{{ me.approvals_waiting }}</span> }
           </a>
+          <a class="cal-nav" [href]="accountUrl('/calendar')">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
+            @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
+          </a>
           <a routerLink="/kb" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4Z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/></svg></span>{{ i18n.t('nav.articles') }}
           </a>
@@ -142,7 +146,7 @@ export class App implements OnInit {
   readonly session = inject(Session);
   readonly publicPage = isPublicPath();
   private bell = inject(BellService);
-  private calendar = inject(CalendarService);
+  readonly calendar = inject(CalendarService);
   readonly profileOpen = signal(false);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */

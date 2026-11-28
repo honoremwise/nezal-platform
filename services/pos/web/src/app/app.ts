@@ -27,6 +27,10 @@ import { Session } from './core/session';
         <a routerLink="/sell" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 8h4"/></svg></span>{{ i18n.t('nav.sell') }}
         </a>
+        <a class="cal-nav" [href]="accountUrl('/calendar')">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
+          @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
+        </a>
         @if (session.modules().restaurant) {
         <a routerLink="/tables" routerLinkActive="on">
           <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 10h18M6 10v10M18 10v10M8 6h8"/></svg></span>{{ i18n.t('nav.tables') }}
@@ -146,7 +150,7 @@ import { Session } from './core/session';
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
-  private calendar = inject(CalendarService);
+  readonly calendar = inject(CalendarService);
 
   constructor() {
     effect(() => { if (this.session.me()) this.calendar.start(); });

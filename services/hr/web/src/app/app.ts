@@ -34,6 +34,10 @@ interface MenuSection { key: string; items: MenuItem[] }
         <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
           <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>{{ i18n.t('nav.home') }}
         </a>
+        <a class="cal-nav" [href]="accountUrl('/calendar')">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
+          @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
+        </a>
         @for (sec of menu(); track sec.key) {
           <button type="button" class="section" [class.has-on]="sectionActive(sec)" [attr.aria-expanded]="isOpen(sec.key)" (click)="toggle(sec.key)">
             <span class="ico">
@@ -150,7 +154,7 @@ export class App implements OnInit {
   private router = inject(Router);
   private presence = inject(Presence);
   private bell = inject(BellService);
-  private calendar = inject(CalendarService);
+  readonly calendar = inject(CalendarService);
   /** How many people report to the signed-in person: shows "My team". */
   readonly leads = signal(0);
   private readonly url = signal(window.location.pathname);
