@@ -64,7 +64,7 @@ import { I18n } from '../core/i18n';
               @for (s of students(); track s.id) {
                 <tr>
                   <td class="nowrap">{{ s.reg_number }}</td><td>{{ s.name }}</td>
-                  <td class="num">{{ i18n.money(s.balance) }}</td>
+                  <td class="num">{{ owed(s.balance) }}</td>
                   <td><span class="pill" [class.off]="!s.cleared">{{ i18n.t(s.cleared ? 'account.cleared' : 'account.not_cleared') }}</span></td>
                   <td>@if (s.registration?.status === 'registered') { <span class="pill">{{ i18n.t('registration.is_registered') }}</span>
                         @if (s.registration!.override_reason) { <small class="muted">{{ i18n.t('registration.override') }}</small> } }
@@ -117,6 +117,12 @@ export class RegistrationPage implements OnInit {
     this.api.registrationSummary(this.periodId()).subscribe((s) => this.classes.set(s.classes));
     const c = this.current();
     if (c) this.open(c);
+  }
+
+  /** What is owed; a credit (paid more) shows with a plus. */
+  owed(balance: string): string {
+    const n = Number(balance);
+    return n < 0 ? '+' + this.i18n.money(-n) : this.i18n.money(n);
   }
 
   isOpen(c: ClassRow): boolean {

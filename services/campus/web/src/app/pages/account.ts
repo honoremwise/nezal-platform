@@ -24,7 +24,7 @@ import { I18n } from '../core/i18n';
         <div class="kpi"><strong>{{ i18n.money(a.account.due) }}</strong><span>{{ i18n.t('fees.billed') }} ({{ a.account.currency }})</span></div>
         <div class="kpi"><strong>{{ i18n.money(a.account.paid) }}</strong><span>{{ i18n.t('fees.paid') }}</span></div>
         <div class="kpi"><strong>{{ i18n.money(a.account.credits) }}</strong><span>{{ i18n.t('fees.credits') }}</span></div>
-        <div class="kpi"><strong>{{ i18n.money(a.account.balance) }}</strong><span>{{ i18n.t('fees.owed') }}</span></div>
+        <div class="kpi"><strong>{{ i18n.money(abs(a.account.balance)) }}</strong><span>{{ i18n.t(credit(a.account.balance) ? 'fees.in_credit' : 'fees.owed') }}</span></div>
       </div>
       <p><span class="pill" [class.off]="!a.account.cleared">{{ i18n.t(a.account.cleared ? 'account.cleared' : 'account.not_cleared') }}</span>
         <small class="muted">{{ i18n.t('account.clearance_rule', { n: a.account.clearance_percent }) }}</small>
@@ -102,6 +102,14 @@ export class AccountPage implements OnInit {
   load(yearId?: string): void {
     this.error.set(null);
     this.api.account(this.id, yearId).subscribe({ next: (a) => this.acc.set(a), error: (e) => this.error.set(problemCode(e).code) });
+  }
+
+  credit(amount: string): boolean {
+    return Number(amount) < 0;
+  }
+
+  abs(amount: string): number {
+    return Math.abs(Number(amount));
   }
 
   add(): void {

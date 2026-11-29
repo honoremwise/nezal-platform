@@ -40,7 +40,7 @@ async function signIn(page: Page, email: string): Promise<void> {
 test('the registrar keeps student records', async ({ page }) => {
   await signIn(page, who('registrar'));
   await expect(page).toHaveURL(/\/students/);
-  await expect(page.getByText(/56 students/)).toBeVisible();
+  await expect(page.getByText(/^\d+ students$/)).toBeVisible();  // 56 in the demo, more once applicants are enrolled
 
   await page.goto(campus('/students/new'));
   await page.locator('input[name="first"]').fill('Test');
@@ -132,7 +132,7 @@ test('finance records a Mobile Money payment, confirms it and prints the receipt
   await page.getByRole('button', { name: 'Confirmed' }).click();
   await page.locator('tr', { hasText: reference }).getByRole('link', { name: /RCT-/ }).click();
   await expect(page.getByText(/Receipt RCT-/)).toBeVisible();
-  await expect(page.getByText('250,000 RWF')).toBeVisible();
+  await expect(page.getByText('250,000 RWF', { exact: true })).toBeVisible();
 
   await page.goto(campus('/registration'));
   await expect(page.getByRole('button', { name: 'Register the class' }).first()).toBeVisible();

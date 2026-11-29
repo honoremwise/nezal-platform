@@ -429,6 +429,7 @@ T = {
     "fees.billed": ["Billed", "Byishyuzwa", "Facturé", "Imetozwa"],
     "fees.paid": ["Paid", "Byishyuwe", "Payé", "Imelipwa"],
     "fees.credits": ["Scholarships and discounts", "Buruse n'igabanywa", "Bourses et remises", "Ufadhili na punguzo"],
+    "fees.in_credit": ["In credit (paid more than owed)", "Yarishyuye arenga", "Crédit (payé en trop)", "Salio la ziada (amelipa zaidi)"],
     "fees.owed": ["Still owed", "Bisigaye", "Reste dû", "Inayodaiwa"],
     "fees.structures": ["Fee structures", "Imiterere y'amafaranga", "Grilles de frais", "Mpangilio wa ada"],
     "fees.structure": ["Fee structure", "Imiterere y'amafaranga", "Grille de frais", "Mpangilio wa ada"],

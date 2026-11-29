@@ -23,7 +23,7 @@ import { I18n } from '../core/i18n';
             <tr><td class="muted">{{ i18n.t('payments.method') }}</td><td>{{ i18n.t('method.' + r.payment.method) }} @if (r.payment.reference) { · {{ r.payment.reference }} }</td></tr>
             <tr><td class="muted">{{ i18n.t('payments.paid_on') }}</td><td>{{ r.payment.paid_on }}</td></tr>
             <tr><td class="muted">{{ i18n.t('years.year') }}</td><td>{{ r.payment.year }}</td></tr>
-            <tr><td class="muted">{{ i18n.t('receipt.balance') }}</td><td>{{ i18n.money(r.balance, r.currency) }}</td></tr>
+            <tr><td class="muted">{{ i18n.t(credit(r.balance) ? 'fees.in_credit' : 'receipt.balance') }}</td><td>{{ i18n.money(abs(r.balance), r.currency) }}</td></tr>
             <tr><td class="muted">{{ i18n.t('receipt.confirmed_by') }}</td><td>{{ r.payment.confirmed_by }}</td></tr>
           </tbody>
         </table>
@@ -44,6 +44,14 @@ export class ReceiptPage implements OnInit {
 
   ngOnInit(): void {
     this.api.receipt(this.id).subscribe({ next: (r) => this.data.set(r), error: () => this.missing.set(true) });
+  }
+
+  credit(amount: string): boolean {
+    return Number(amount) < 0;
+  }
+
+  abs(amount: string): number {
+    return Math.abs(Number(amount));
   }
 
   print(): void {
