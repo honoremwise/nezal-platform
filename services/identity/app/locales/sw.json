@@ -101,7 +101,7 @@
   "access.not_member.title": "Si biashara yako",
   "access.not_member.text": "Wewe si mwanachama wa {org}. Muombe mmiliki wake akualike, au ingia kwa akaunti nyingine.",
   "access.not_subscribed.title": "Haimo kwenye mpango",
-  "access.not_subscribed.text": "{org} bado haitumii {app}. Mmiliki wake anaweza kuiongeza kutoka ukurasa wa akaunti.",
+  "access.not_subscribed.text": "{org} bado haitumii {app}. Mmiliki wake anaweza kuomba Nezal iiongeze kwenye mpango wa kampuni.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",

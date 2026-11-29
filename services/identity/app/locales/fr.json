@@ -101,7 +101,7 @@
   "access.not_member.title": "Ce n'est pas votre entreprise",
   "access.not_member.text": "Vous n'êtes pas membre de {org}. Demandez à son propriétaire de vous inviter, ou connectez-vous avec un autre compte.",
   "access.not_subscribed.title": "Pas inclus dans l'abonnement",
-  "access.not_subscribed.text": "{org} n'utilise pas encore {app}. Son propriétaire peut l'ajouter depuis la page du compte.",
+  "access.not_subscribed.text": "{org} n'utilise pas encore {app}. Son propriétaire peut demander à Nezal de l'ajouter à l'abonnement de l'entreprise.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal RH",
   "app.servicedesk": "Nezal Service Desk",

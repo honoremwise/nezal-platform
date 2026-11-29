@@ -101,7 +101,7 @@
   "access.not_member.title": "Not your business",
   "access.not_member.text": "You are not a member of {org}. Ask its owner to invite you, or sign in with another account.",
   "access.not_subscribed.title": "Not part of this plan",
-  "access.not_subscribed.text": "{org} does not use {app} yet. Its owner can add it from the account page.",
+  "access.not_subscribed.text": "{org} does not use {app} yet. Its owner can ask Nezal to add it to the company's plan.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",

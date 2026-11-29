@@ -101,7 +101,7 @@
   "access.not_member.title": "Si ubucuruzi bwawe",
   "access.not_member.text": "Ntabwo uri umunyamuryango wa {org}. Saba nyirabwo akwongeremo, cyangwa winjire ukoresheje indi konti.",
   "access.not_subscribed.title": "Ntibiri mu ifatabuguzi",
-  "access.not_subscribed.text": "{org} ntirakoresha {app}. Nyirabwo ashobora kuyongeramo ahereye kuri paji ya konti.",
+  "access.not_subscribed.text": "{org} ntirakoresha {app}. Nyirayo ashobora gusaba Nezal kuyongera muri gahunda y'ikigo.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",
