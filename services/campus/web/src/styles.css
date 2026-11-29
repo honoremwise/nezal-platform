@@ -506,3 +506,20 @@ ol.steps li.now { border-color: currentColor; color: inherit; font-weight: 600; 
 .marks-seg button[aria-pressed="true"].late { background: #FFF4DB; color: #8A5A00; }
 .marks-seg button[aria-pressed="true"].absent { background: #FDE8E8; color: #A61B1B; }
 .marks-seg button[aria-pressed="true"].excused { background: #EEF1F6; color: var(--text); }
+
+/* Weekly timetable: one column per day, classes stacked by time; the left edge says lecture, tutorial or lab. */
+.week { display: grid; grid-template-columns: repeat(var(--days, 5), minmax(170px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 4px; }
+.week .day { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.week .day h3 { margin: 0; font: 600 13px Inter, sans-serif; color: var(--muted); padding: 0 2px 6px; border-bottom: 1px solid var(--line); }
+.week .day.today h3 { color: var(--ink); border-bottom-color: var(--navy); }
+.week .cls { text-align: left; width: 100%; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--navy); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font: inherit; color: var(--text); }
+.week button.cls { cursor: pointer; }
+.week button.cls:hover { border-color: var(--field); border-left-color: inherit; }
+.week button.cls:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.week .cls.tutorial { border-left-color: var(--green); }
+.week .cls.lab { border-left-color: #B76E00; }
+.week .cls .when { font: 600 13px "Space Grotesk", Inter, sans-serif; color: var(--ink); }
+.week .cls .what { font-weight: 600; color: var(--ink); }
+.week .cls small { color: var(--muted); }
+.week .empty { color: var(--muted); font-size: 13px; padding: 4px 2px; }
+@media (max-width: 720px) { .week { grid-template-columns: 1fr; } }

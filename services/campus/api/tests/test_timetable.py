@@ -63,3 +63,21 @@ def test_rooms_classes_and_clashes(kut, inema):
 
     assert c.delete(f"/api/timetable/classes/{cls['id']}").status_code == 204
     assert len(c.get(f"/api/timetable/{period}").json()["classes"]) == 1
+
+
+def test_demo_timetable_and_offices():
+    from datetime import date
+
+    from sqlalchemy import func, select
+
+    from app import demo
+    from app.db import tenant_session
+    from app.models import ClassSlot, Room, StaffRole
+
+    demo.seed(date(2026, 11, 29))
+    demo.seed(date(2026, 11, 29))  # twice: nothing added the second time
+    with tenant_session(demo.org_id()) as db:
+        assert db.scalar(select(func.count()).select_from(Room)) == len(demo.ROOMS)
+        slots = db.scalars(select(ClassSlot)).all()
+        assert slots and len({s.module_id for s in slots}) == len(slots)  # each module placed once
+        assert {r.office for r in db.scalars(select(StaffRole))} == {"admissions", "finance"}

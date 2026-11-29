@@ -8,15 +8,15 @@ students. Running it again leaves a university that already has students as it i
 import random
 import secrets
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from .db import tenant_session
 from . import fees, results
 from .models import (AcademicYear, Adjustment, Application, Business, CurriculumItem, Department, FeeStructure, GradingScale,
                      Intake, IntakeProgramme, Mark, MarkSheet, Module, Payment, Period, Programme, Registration, School,
-                     StaffRole, Student, Teaching)
+                     Room, StaffRole, Student, Teaching, ClassSlot)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
@@ -87,6 +87,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
             seed_fees(db, business, today)
             db.flush()
             seed_marks(db, business)
+            seed_timetable(db, business)
             db.commit()
             return [(NAME, 0)]
         scale = GradingScale(org_id=oid, name="Example scale (made up: replace it with yours)", bands=EXAMPLE_BANDS,
@@ -152,6 +153,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
         seed_fees(db, business, today)
         db.flush()
         seed_marks(db, business)
+        seed_timetable(db, business)
         db.commit()
     return [(NAME, count)]
 
@@ -261,6 +263,59 @@ def seed_offices(db, business: Business) -> None:
         if db.scalar(select(StaffRole.id).where(StaffRole.email == email, StaffRole.office == office)) is None:
             db.add(StaffRole(org_id=business.id, email=email, name=name, office=office, user_name="Demo"))
     db.flush()
+
+
+ROOMS = [("A101", "Block A, room 101", 60), ("A102", "Block A, room 102", 60), ("B201", "Block B, room 201", 40),
+         ("LAB1", "Computer lab 1", 35), ("HALL", "Main hall", 250)]
+
+
+def seed_timetable(db, business: Business) -> None:
+    """Made-up rooms, and a clash-free week for semester 1: each module once, in the smallest room that seats its class."""
+    from fastapi import HTTPException
+
+    from .routes.timetable import _check
+
+    if db.scalar(select(Room.id).limit(1)) is not None:
+        return
+    rooms = [Room(org_id=business.id, code=c, name=n, capacity=cap) for c, n, cap in ROOMS]
+    db.add_all(rooms)
+    db.flush()
+    year = db.scalar(select(AcademicYear).where(AcademicYear.is_current.is_(True)))
+    period = db.scalar(select(Period).where(Period.year_id == year.id, Period.position == 1)) if year else None
+    if period is None:
+        return
+    ids = set(db.scalars(select(CurriculumItem.module_id).where(CurriculumItem.period_position == 1)))
+    modules = db.scalars(select(Module).where(Module.id.in_(ids)).order_by(Module.code)).all()
+    teaching = {t.module_id: t for t in db.scalars(select(Teaching).where(Teaching.period_id == period.id))}
+    times = [(time(h, 0), time(h + 2, 0)) for h in (8, 10, 13, 15)]
+    by_size = sorted(rooms, key=lambda r: r.capacity)
+    for module in modules:
+        size = db.scalar(select(func.count(Registration.id)).where(
+            Registration.period_id == period.id, Registration.status == "registered",
+            Registration.modules.contains([str(module.id)]))) or 0
+        fits = [r for r in by_size if r.capacity >= size] or by_size[-1:]
+        t = teaching.get(module.id)
+        placed = False
+        for day in range(1, 6):
+            for start, end in times:
+                for room in fits:
+                    slot = ClassSlot(org_id=business.id, period_id=period.id, module_id=module.id, module=module, weekday=day,
+                                     starts_at=start, ends_at=end, room_id=room.id, room=room, kind="lab" if room.code == "LAB1" else "lecture",
+                                     lecturer_email=t.lecturer_email if t else None, lecturer_name=t.lecturer_name if t else None,
+                                     user_name="Demo")
+                    try:
+                        with db.no_autoflush:
+                            _check(db, period, slot)
+                    except HTTPException:
+                        continue
+                    db.add(slot)
+                    db.flush()
+                    placed = True
+                    break
+                if placed:
+                    break
+            if placed:
+                break
 
 
 def seed_marks(db, business: Business) -> None:

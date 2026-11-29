@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { admissionsOnly, adminsOnly, anyOffice, financeOnly, staffOnly, startPage, studentsOnly } from './core/guards';
 import { OfficesPage } from './pages/offices';
 import { AttendancePage } from './pages/attendance';
+import { MyWeekPage, TimetablePage } from './pages/timetable';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalRegistrationPage, PortalResultsPage } from './pages/portal-study';
 import { ReportsPage } from './pages/reports';
@@ -45,6 +46,7 @@ export const routes: Routes = [
   // A student's own account: their portal
   { path: 'student', component: PortalHomePage, canActivate: [studentsOnly] },
   { path: 'student/registration', component: PortalRegistrationPage, canActivate: [studentsOnly] },
+  { path: 'student/timetable', component: MyWeekPage, canActivate: [studentsOnly], data: { mine: true } },
   { path: 'student/results', component: PortalResultsPage, canActivate: [studentsOnly] },
   { path: 'student/receipts/:id', component: ReceiptPage, canActivate: [studentsOnly], data: { mine: true } },
   { path: 'student/transcripts/:id', component: TranscriptPage, canActivate: [studentsOnly], data: { mine: true } },
@@ -55,6 +57,8 @@ export const routes: Routes = [
   { path: 'approvals', component: ApprovalsPage, canActivate: [staffOnly] },
   // Lecturers (and the registrar's office)
   { path: 'teaching', component: MyModulesPage, canActivate: [staffOnly] },
+  { path: 'teaching/week', component: MyWeekPage, canActivate: [staffOnly] },
+  { path: 'timetable', component: TimetablePage, canActivate: [staffOnly] },
   { path: 'teaching/:period/:module', component: MarkSheetPage, canActivate: [staffOnly] },
   { path: 'teaching/:period/:module/attendance', component: AttendancePage, canActivate: [staffOnly] },
   { path: 'marks', component: MarksPage, canActivate: [adminsOnly] },

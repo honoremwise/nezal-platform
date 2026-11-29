@@ -45,6 +45,9 @@ import { Session } from './core/session';
             <a routerLink="/student/registration" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="m9 14 2 2 4-4"/></svg></span>{{ i18n.t('nav.registration') }}
             </a>
+            <a routerLink="/student/timetable" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M9 9v12M15 9v12"/></svg></span>{{ i18n.t('timetable.my') }}
+            </a>
             <a routerLink="/student/results" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5M8 16h3"/></svg></span>{{ i18n.t('results.title') }}
             </a>
@@ -97,13 +100,19 @@ import { Session } from './core/session';
             </a>
           }
           <p class="group">{{ i18n.t('nav.group.teaching') }}</p>
-          <a routerLink="/teaching" routerLinkActive="on">
+          <a routerLink="/teaching" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 21h8M12 16v5"/></svg></span>{{ i18n.t('nav.my_modules') }}
+          </a>
+          <a routerLink="/teaching/week" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M9 9v12M15 9v12"/></svg></span>{{ i18n.t('timetable.my') }}
           </a>
           <a routerLink="/approvals" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>{{ i18n.t('approvals.title') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.university') }}</p>
+          <a routerLink="/timetable" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M9 9v12M15 9v12"/></svg></span>{{ i18n.t('timetable.title') }}
+          </a>
           @if (me.is_admin) {
             <a routerLink="/offices" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/></svg></span>{{ i18n.t('offices.title') }}

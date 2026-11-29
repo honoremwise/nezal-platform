@@ -181,6 +181,18 @@ export interface Register {
   students: ({ student_id: string; reg_number: string; name: string } & AttendanceFigure)[];
   sessions: AttendanceSession[];
 }
+export interface Room { id: string; code: string; name: string; capacity: number; is_active: boolean }
+export type ClassKind = 'lecture' | 'tutorial' | 'lab';
+export interface ClassSlot {
+  id: string; period_id: string; module: { id: string; code: string; title: string }; weekday: number; starts_at: string; ends_at: string;
+  room: Room | null; lecturer_email: string | null; lecturer_name: string | null; kind: ClassKind; students: number; room_small: boolean;
+}
+export interface ClassInput {
+  module_id: string; weekday: number; starts_at: string; ends_at: string; room_id: string | null;
+  lecturer_email: string | null; lecturer_name: string | null; kind: ClassKind;
+}
+export interface Timetable { period: { id: string; name: string; year: string }; can_edit: boolean; classes: ClassSlot[] }
+export interface MyWeek { period: { id: string; name: string; year: string; starts_on: string; ends_on: string }; classes: ClassSlot[] }
 export interface SessionInput { held_on: string; topic: string | null; marks: { student_id: string; status: AttendanceStatus }[] }
 export interface MyAttendance { min_attendance: number | null; modules: ({ period: string; year: string; code: string; title: string } & AttendanceFigure)[] }
 export interface MarkSheet {
@@ -430,6 +442,18 @@ export class Api {
 
   // ---------- marks and transcripts ----------
   myModules(): Observable<MyModule[]> { return this.http.get<MyModule[]>('/api/marks/mine'); }
+  rooms(): Observable<Room[]> { return this.http.get<Room[]>('/api/timetable/rooms'); }
+  saveRoom(r: Omit<Room, 'id'>, id?: string): Observable<Room> {
+    return id ? this.http.put<Room>(`/api/timetable/rooms/${id}`, r) : this.http.post<Room>('/api/timetable/rooms', r);
+  }
+  timetable(periodId: string, f: { programme_id?: string; study_year?: number | null; room_id?: string }): Observable<Timetable> {
+    return this.http.get<Timetable>(`/api/timetable/${periodId}`, { params: params(f) });
+  }
+  saveClass(periodId: string, c: ClassInput, id?: string): Observable<ClassSlot> {
+    return id ? this.http.put<ClassSlot>(`/api/timetable/classes/${id}`, c) : this.http.post<ClassSlot>(`/api/timetable/${periodId}/classes`, c);
+  }
+  removeClass(id: string): Observable<void> { return this.http.delete<void>(`/api/timetable/classes/${id}`); }
+  myTeachingWeek(): Observable<MyWeek[]> { return this.http.get<MyWeek[]>('/api/timetable/mine/week'); }
   attendanceRegister(periodId: string, moduleId: string): Observable<Register> { return this.http.get<Register>(`/api/attendance/${periodId}/modules/${moduleId}`); }
   saveSession(periodId: string, moduleId: string, s: SessionInput, id?: string): Observable<Register> {
     const base = `/api/attendance/${periodId}/modules/${moduleId}/sessions`;
@@ -519,6 +543,7 @@ export class Api {
     return this.http.put<MyRegistration>(`/api/student/registration/${periodId}`, { electives });
   }
   myResults(): Observable<Results> { return this.http.get<Results>('/api/student/results'); }
+  myStudentWeek(): Observable<MyWeek[]> { return this.http.get<MyWeek[]>('/api/student/timetable'); }
   myAttendance(): Observable<MyAttendance> { return this.http.get<MyAttendance>('/api/student/attendance'); }
 
   // ---------- reports ----------
