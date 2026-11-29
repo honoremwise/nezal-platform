@@ -70,6 +70,15 @@ import { Session } from './core/session';
             <a routerLink="/marks" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5M8 16h3"/><path d="m14 15 1.5 1.5L19 13"/></svg></span>{{ i18n.t('nav.marks') }}
             </a>
+            <a routerLink="/progression" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20h4v-5h4v-5h4V5h4"/></svg></span>{{ i18n.t('nav.progression') }}
+            </a>
+            <a routerLink="/graduation" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/></svg></span>{{ i18n.t('nav.graduation') }}
+            </a>
+            <a routerLink="/transcript-requests" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/></svg></span>{{ i18n.t('nav.transcript_requests') }}
+            </a>
             <a routerLink="/reports" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
             </a>
@@ -84,6 +93,9 @@ import { Session } from './core/session';
           <p class="group">{{ i18n.t('nav.group.teaching') }}</p>
           <a routerLink="/teaching" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 21h8M12 16v5"/></svg></span>{{ i18n.t('nav.my_modules') }}
+          </a>
+          <a routerLink="/approvals" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>{{ i18n.t('approvals.title') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.university') }}</p>
           <a routerLink="/structure" routerLinkActive="on">

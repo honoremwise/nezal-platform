@@ -16,13 +16,13 @@ import { I18n } from '../core/i18n';
           <table class="data">
             <thead><tr><th>{{ i18n.t('field.module') }}</th><th>{{ i18n.t('field.period') }}</th><th class="num">{{ i18n.t('registration.students') }}</th><th>{{ i18n.t('marks.sheet') }}</th><th></th></tr></thead>
             <tbody>
-              @for (m of list; track m.period_id + m.module_id) {
+              @for (m of list; track m.period_id + m.module_id + m.kind) {
                 <tr>
-                  <td><strong>{{ m.code }}</strong> {{ m.title }}</td>
+                  <td><strong>{{ m.code }}</strong> {{ m.title }} @if (m.kind === 'resit') { <span class="pill">{{ i18n.t('marks.resit') }}</span> }</td>
                   <td>{{ m.period }} · {{ m.year }}</td>
                   <td class="num">{{ m.students }}</td>
                   <td><span class="pill" [class.off]="m.status === 'draft'">{{ i18n.t('sheet.' + m.status) }}</span></td>
-                  <td class="end"><a class="btn small" [routerLink]="['/teaching', m.period_id, m.module_id]">{{ i18n.t('teaching.open') }}</a></td>
+                  <td class="end"><a class="btn small" [routerLink]="['/teaching', m.period_id, m.module_id]" [queryParams]="m.kind === 'resit' ? { kind: 'resit' } : {}">{{ i18n.t('teaching.open') }}</a></td>
                 </tr>
               }
             </tbody>

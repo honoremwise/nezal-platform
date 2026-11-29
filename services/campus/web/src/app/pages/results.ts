@@ -30,7 +30,7 @@ import { I18n } from '../core/i18n';
                 <th class="num">{{ i18n.t('marks.mark') }}</th><th>{{ i18n.t('grading.grade') }}</th><th class="num">{{ i18n.t('grading.points') }}</th></tr></thead>
               <tbody>
                 @for (m of p.modules; track m.code) {
-                  <tr><td>{{ m.code }}</td><td>{{ m.title }}</td><td class="num">{{ m.credits }}</td><td class="num">{{ m.mark ?? '—' }}</td>
+                  <tr><td>{{ m.code }}</td><td>{{ m.title }}@if (m.resit) { <small class="muted">({{ i18n.t('marks.resit') }})</small> }</td><td class="num">{{ m.credits }}</td><td class="num">{{ m.mark ?? '—' }}</td>
                     <td><span [class.bad-text]="m.passed === false">{{ m.grade ?? '—' }}</span></td><td class="num">{{ m.points ?? '—' }}</td></tr>
                 }
               </tbody>

@@ -1,7 +1,7 @@
 import { Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, MarkRow, MarkSheet, problemCode } from '../core/api';
+import { Api, MarkRow, MarkSheet, SheetKind, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 interface Row extends MarkRow { values: Record<string, string> }
@@ -12,11 +12,13 @@ interface Row extends MarkRow { values: Record<string, string> }
   imports: [FormsModule, RouterLink],
   template: `
     @if (sheet(); as s) {
-      <p class="small"><a [routerLink]="s.can_manage ? '/marks' : '/teaching'">← {{ i18n.t(s.can_manage ? 'marks.title' : 'teaching.title') }}</a></p>
+      <p class="small"><a [routerLink]="s.can_manage ? '/marks' : (s.editable || s.sheet.status === 'draft' ? '/teaching' : '/approvals')">← {{ i18n.t(s.can_manage ? 'marks.title' : 'teaching.title') }}</a></p>
       <div class="page-head">
         <div>
-          <h1>{{ s.module.code }} · {{ s.module.title }}</h1>
+          <h1>{{ s.module.code }} · {{ s.module.title }} @if (s.kind === 'resit') { <span class="pill">{{ i18n.t('marks.resit') }}</span> }</h1>
           <p class="muted">{{ s.period.name }} · {{ s.period.year }} · {{ i18n.t('curriculum.credits_n', { n: s.module.credits }) }}</p>
+          <p class="muted small">{{ i18n.t('marks.steps') }}
+            {{ s.approvers.head ? s.approvers.head.name : i18n.t('marks.no_head') }} → {{ s.approvers.dean ? s.approvers.dean.name : i18n.t('marks.no_dean') }} → {{ i18n.t('role.registrar') }}</p>
         </div>
         <span class="pill" [class.off]="s.sheet.status === 'draft'">{{ i18n.t('sheet.' + s.sheet.status) }}</span>
       </div>
@@ -54,16 +56,18 @@ interface Row extends MarkRow { values: Record<string, string> }
           <button class="btn ghost" type="button" (click)="save()" [disabled]="busy()">{{ i18n.t('marks.save') }}</button>
           @if (s.sheet.status === 'draft') { <button class="btn" type="button" (click)="act('submit')" [disabled]="busy() || !s.students.length">{{ i18n.t('marks.submit') }}</button> }
         }
-        @if (s.can_manage) {
-          @if (s.sheet.status === 'submitted') { <button class="btn" type="button" (click)="act('approve')" [disabled]="busy()">{{ i18n.t('marks.approve') }}</button> }
-          @if (s.sheet.status === 'approved') { <button class="btn" type="button" (click)="act('publish')" [disabled]="busy()">{{ i18n.t('marks.publish') }}</button> }
-          @if (s.sheet.status !== 'draft') {
-            <input [(ngModel)]="note" name="note" [placeholder]="i18n.t(s.sheet.status === 'published' ? 'marks.reopen_why' : 'marks.return_why')" [attr.aria-label]="i18n.t('marks.return_why')">
-            <button class="btn ghost" type="button" (click)="act('return')" [disabled]="busy() || !note.trim()">{{ i18n.t(s.sheet.status === 'published' ? 'marks.reopen' : 'marks.return') }}</button>
-          }
+        @if (s.next === 'approve') {
+          <button class="btn" type="button" (click)="act('approve')" [disabled]="busy()">{{ i18n.t(s.sheet.status === 'submitted' && s.approvers.head && s.approvers.dean ? 'marks.check' : 'marks.approve') }}</button>
+        }
+        @if (s.next === 'publish') { <button class="btn" type="button" (click)="act('publish')" [disabled]="busy()">{{ i18n.t('marks.publish') }}</button> }
+        @if (s.can_return && s.sheet.status !== 'draft') {
+          <input [(ngModel)]="note" name="note" [placeholder]="i18n.t(s.sheet.status === 'published' ? 'marks.reopen_why' : 'marks.return_why')" [attr.aria-label]="i18n.t('marks.return_why')">
+          <button class="btn ghost" type="button" (click)="act('return')" [disabled]="busy() || !note.trim()">{{ i18n.t(s.sheet.status === 'published' ? 'marks.reopen' : 'marks.return') }}</button>
         }
       </div>
       @if (s.sheet.submitted_by) { <p class="muted small">{{ i18n.t('marks.submitted_by', { name: s.sheet.submitted_by }) }}
+        @if (s.sheet.checked_by) { · {{ i18n.t('marks.checked_by', { name: s.sheet.checked_by }) }} }
+        @if (s.sheet.approved_by) { · {{ i18n.t('marks.approved_by', { name: s.sheet.approved_by }) }} }
         @if (s.sheet.published_by) { · {{ i18n.t('marks.published_by', { name: s.sheet.published_by }) }} }</p> }
     } @else if (error()) {
       <p class="alert error">{{ i18n.t('error.' + error()) }}</p>
@@ -73,6 +77,7 @@ interface Row extends MarkRow { values: Record<string, string> }
 export class MarkSheetPage implements OnInit {
   @Input() period = '';
   @Input() module = '';
+  @Input() kind: SheetKind = 'normal';
   readonly i18n = inject(I18n);
   private api = inject(Api);
 
@@ -84,7 +89,7 @@ export class MarkSheetPage implements OnInit {
   note = '';
 
   ngOnInit(): void {
-    this.api.markSheet(this.period, this.module).subscribe({ next: (s) => this.fill(s), error: (e) => this.error.set(problemCode(e).code) });
+    this.api.markSheet(this.period, this.module, this.kind || 'normal').subscribe({ next: (s) => this.fill(s), error: (e) => this.error.set(problemCode(e).code) });
   }
 
   fill(s: MarkSheet): void {
@@ -103,7 +108,7 @@ export class MarkSheetPage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     this.notice.set('');
-    this.api.saveMarks(this.period, this.module, this.payload()).subscribe({
+    this.api.saveMarks(this.period, this.module, this.payload(), this.kind || 'normal').subscribe({
       next: (s) => { this.busy.set(false); this.fill(s); if (then) then(); else this.notice.set(this.i18n.t('marks.saved')); },
       error: (e) => { this.busy.set(false); this.error.set(problemCode(e).code); },
     });
@@ -112,7 +117,7 @@ export class MarkSheetPage implements OnInit {
   act(action: 'submit' | 'approve' | 'publish' | 'return'): void {
     const run = () => {
       this.busy.set(true);
-      this.api.sheetAction(this.period, this.module, action, action === 'return' ? this.note.trim() : undefined).subscribe({
+      this.api.sheetAction(this.period, this.module, action, action === 'return' ? this.note.trim() : undefined, this.kind || 'normal').subscribe({
         next: (s) => { this.busy.set(false); this.fill(s); this.note = ''; this.notice.set(this.i18n.t('marks.done.' + action)); },
         error: (e) => { this.busy.set(false); this.error.set(problemCode(e).code); },
       });

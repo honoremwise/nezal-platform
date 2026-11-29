@@ -3,6 +3,8 @@ import { adminsOnly, staffOnly, startPage, studentsOnly } from './core/guards';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalRegistrationPage, PortalResultsPage } from './pages/portal-study';
 import { ReportsPage } from './pages/reports';
+import { ApprovalsPage } from './pages/approvals';
+import { GraduationPage, ProgressionPage, TranscriptRequestsPage } from './pages/year-end';
 import { AccountPage } from './pages/account';
 import { ApplicationPage } from './pages/application';
 import { ApplicationsPage } from './pages/applications';
@@ -43,7 +45,12 @@ export const routes: Routes = [
   { path: 'student/registration', component: PortalRegistrationPage, canActivate: [studentsOnly] },
   { path: 'student/results', component: PortalResultsPage, canActivate: [studentsOnly] },
   { path: 'student/receipts/:id', component: ReceiptPage, canActivate: [studentsOnly], data: { mine: true } },
+  { path: 'student/transcripts/:id', component: TranscriptPage, canActivate: [studentsOnly], data: { mine: true } },
   { path: 'reports', component: ReportsPage, canActivate: [adminsOnly] },
+  { path: 'progression', component: ProgressionPage, canActivate: [adminsOnly] },
+  { path: 'graduation', component: GraduationPage, canActivate: [adminsOnly] },
+  { path: 'transcript-requests', component: TranscriptRequestsPage, canActivate: [adminsOnly] },
+  { path: 'approvals', component: ApprovalsPage, canActivate: [staffOnly] },
   // Lecturers (and the registrar's office)
   { path: 'teaching', component: MyModulesPage, canActivate: [staffOnly] },
   { path: 'teaching/:period/:module', component: MarkSheetPage, canActivate: [staffOnly] },

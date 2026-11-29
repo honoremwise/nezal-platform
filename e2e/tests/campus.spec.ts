@@ -60,7 +60,7 @@ test('the registrar keeps student records', async ({ page }) => {
   await expect(page.getByText('Data Structures and Algorithms')).toBeVisible();
 });
 
-test('a lecturer enters marks and submits; the registrar approves and publishes', async ({ page, browser }) => {
+test('a lecturer submits marks; the head checks, the dean approves, the registrar publishes', async ({ page, browser }) => {
   await signIn(page, who('lecturer'));
   await expect(page).toHaveURL(/\/teaching/);
   expect((await page.request.get(campus('/api/students'))).status()).toBe(403);
@@ -73,14 +73,26 @@ test('a lecturer enters marks and submits; the registrar approves and publishes'
   await page.getByRole('button', { name: 'Submit for approval' }).click();
   await expect(page.getByText('Submitted for approval.')).toBeVisible();
 
+  // The head of department checks, the dean approves, the registrar's office publishes.
+  for (const [role, button, after] of [['head', 'Check (head of department)', 'Waiting for the dean'], ['dean', 'Approve', 'Approved']] as const) {
+    const approver = await browser.newPage();
+    await signIn(approver, who(role));
+    await approver.goto(campus('/approvals'));
+    await approver.locator('.row', { hasText: 'CS102' }).getByRole('link', { name: 'Review' }).click();
+    await approver.getByRole('button', { name: button, exact: true }).click();
+    await expect(approver.locator('.pill', { hasText: after }).first()).toBeVisible();
+    await approver.close();
+  }
   const registrar = await browser.newPage();
   await signIn(registrar, who('registrar'));
   await registrar.goto(campus('/marks'));
-  await registrar.locator('section.panel', { hasText: 'CS102' }).getByRole('link', { name: 'Open the sheet' }).click();
-  await registrar.getByRole('button', { name: 'Approve' }).click();
-  await expect(registrar.getByText('Approved.')).toBeVisible();
+  await registrar.locator('section.panel', { hasText: 'CS102' }).getByRole('link', { name: 'Open the sheet' }).first().click();
   await registrar.getByRole('button', { name: 'Publish' }).click();
   await expect(registrar.getByText(/Published: the marks count/)).toBeVisible();
+  await registrar.goto(campus('/graduation'));
+  await expect(registrar.getByRole('heading', { name: 'Final-year students' })).toBeVisible();
+  await registrar.goto(campus('/progression'));
+  await expect(registrar.getByRole('heading', { name: "The university's rules" })).toBeVisible();
   await registrar.close();
 
   const visitor = await browser.newPage();

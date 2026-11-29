@@ -29,6 +29,14 @@ import { I18n } from '../core/i18n';
             <span class="muted small">{{ i18n.t('marks.entered', { n: m.entered, total: m.students }) }}</span>
             <a class="btn small" [routerLink]="['/teaching', periodId(), m.module_id]">{{ i18n.t('marks.open_sheet') }}</a>
           </div>
+          <p class="muted small">{{ i18n.t('marks.steps') }} {{ m.approvers.head?.name || i18n.t('marks.no_head') }} → {{ m.approvers.dean?.name || i18n.t('marks.no_dean') }} → {{ i18n.t('role.registrar') }}</p>
+          @if (m.resit) {
+            <div class="row"><span class="grow">{{ i18n.t('marks.resit') }} <span class="pill" [class.off]="m.resit.status === 'draft'">{{ i18n.t('sheet.' + m.resit.status) }}</span></span>
+              <a class="btn small ghost" [routerLink]="['/teaching', periodId(), m.module_id]" [queryParams]="{ kind: 'resit' }">{{ i18n.t('marks.open_sheet') }}</a></div>
+          } @else if (m.failed) {
+            <div class="row"><span class="grow muted small">{{ i18n.t('marks.failed_n', { n: m.failed }) }}</span>
+              <button class="btn small ghost" type="button" (click)="resit(m)">{{ i18n.t('marks.open_resit') }}</button></div>
+          }
           <div class="row">
             <span class="muted small">{{ i18n.t('marks.lecturers') }}:</span>
             @for (l of m.lecturers; track l.id) {
@@ -87,6 +95,11 @@ export class MarksPage implements OnInit {
       next: () => { this.adding.set(null); this.load(); },
       error: (e) => this.error.set(problemCode(e).code),
     });
+  }
+
+  resit(m: PeriodSheet): void {
+    this.error.set(null);
+    this.api.openResit(this.periodId(), m.module_id).subscribe({ next: () => this.load(), error: (e) => this.error.set(problemCode(e).code) });
   }
 
   unassign(id: string): void {

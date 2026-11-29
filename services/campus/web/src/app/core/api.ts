@@ -18,10 +18,10 @@ export interface Me {
   applications?: { code: string; url: string; current: boolean }[];
 }
 
-export interface School { id: string; code: string; name: string; is_active: boolean }
+export interface School { id: string; code: string; name: string; is_active: boolean; dean_email?: string | null; dean_name?: string | null }
 export type SchoolInput = Omit<School, 'id'>;
-export interface Department extends School { school_id: string; school: string }
-export type DepartmentInput = SchoolInput & { school_id: string };
+export interface Department { id: string; code: string; name: string; is_active: boolean; school_id: string; school: string; head_email?: string | null; head_name?: string | null }
+export type DepartmentInput = Omit<Department, 'id' | 'school'>;
 export interface Programme {
   id: string; code: string; name: string; department_id: string; department: string; school: string; level: Level;
   duration_years: number; credits_required: number; grading_scale_id: string | null; is_active: boolean; students?: number;
@@ -159,19 +159,44 @@ export interface StudentRegistration {
   account: AccountSummary; registration: RegistrationInfo | null;
 }
 
-export type SheetStatus = 'draft' | 'submitted' | 'approved' | 'published';
-export interface MyModule { period_id: string; period: string; year: string; module_id: string; code: string; title: string; students: number; status: SheetStatus }
-export interface SheetMeta { id: string | null; status: SheetStatus; note: string | null; submitted_by?: string | null; submitted_at?: string | null; approved_by?: string | null; published_by?: string | null; published_at?: string | null }
+export type SheetStatus = 'draft' | 'submitted' | 'checked' | 'approved' | 'published';
+export type SheetKind = 'normal' | 'resit';
+export interface MyModule { period_id: string; period: string; year: string; module_id: string; code: string; title: string; kind: SheetKind; students: number; status: SheetStatus }
+export interface SheetMeta { id: string | null; status: SheetStatus; kind: SheetKind; note: string | null; submitted_by?: string | null; submitted_at?: string | null; checked_by?: string | null; approved_by?: string | null; published_by?: string | null; published_at?: string | null }
+export interface Approvers { head: { name: string; email: string } | null; dean: { name: string; email: string } | null }
 export interface PeriodSheet {
   module_id: string; code: string; title: string; credits: number; lecturers: { id: string; email: string; name: string }[];
-  students: number; entered: number; sheet: SheetMeta;
+  students: number; entered: number; sheet: SheetMeta; approvers: Approvers; failed: number; resit: SheetMeta | null;
 }
 export interface MarkRow { student_id: string; reg_number: string; name: string; parts: Record<string, number>; absent: boolean; mark: string | null; grade: string | null; passed: boolean | null }
 export interface MarkSheet {
   period: { id: string; name: string; year: string }; module: { id: string; code: string; title: string; credits: number };
-  parts: Part[]; sheet: SheetMeta; editable: boolean; can_manage: boolean; students: MarkRow[];
+  kind: SheetKind; parts: Part[]; sheet: SheetMeta; editable: boolean; can_manage: boolean; next: 'approve' | 'publish' | null;
+  can_return: boolean; approvers: Approvers; students: MarkRow[];
 }
-export interface ResultModule { code: string; title: string; credits: number; mark: string | null; grade: string | null; points: string | null; passed: boolean | null }
+export interface Approvals {
+  is_head: boolean; is_dean: boolean;
+  sheets: { period_id: string; period: string; module_id: string; code: string; title: string; kind: SheetKind; status: SheetStatus; submitted_by: string | null; students: number }[];
+  registrations: { period_id: string; period: string; student_id: string; student: string; reg_number: string; programme: string; modules: number }[];
+}
+export interface AcademicSettings { progression_percent: number; progression_min_gpa: string | null; resit_cap: boolean; registration_approval: boolean; transcript_fee: string | null; currency?: string }
+export type ProgressionDecision = 'progress' | 'repeat' | 'complete';
+export interface ProgressionRow {
+  student_id: string; reg_number: string; name: string; programme: string; study_year: number; duration: number;
+  credits_attempted: number; credits_earned: number; gpa: string | null; failed: string[]; proposed: ProgressionDecision | null;
+  decided: { decision: ProgressionDecision; from_year: number; to_year: number; by: string } | null;
+}
+export interface Candidate {
+  student_id: string; reg_number: string; name: string; programme: string; programme_name: string; credits_earned: number;
+  credits_required: number; gpa: string | null; class: string | null; outstanding: string[]; eligible: boolean; reasons: string[];
+}
+export interface Graduates { lists: { name: string; count: number; graduated_on: string }[]; list_name: string; graduates: Record<string, string | number>[] }
+export interface TranscriptRequestRow {
+  id: string; student_id: string; student: string; reg_number: string; programme: string; purpose: string; copies: number;
+  status: 'requested' | 'issued' | 'declined'; note: string | null; fee: string | null; transcript_id: string | null; handled_by: string | null; created_at: string;
+}
+export interface MyTranscriptRequest { id: string; purpose: string; copies: number; status: 'requested' | 'issued' | 'declined'; note: string | null; fee: string | null; created_at: string; transcript: { id: string; code: string; revoked: boolean } | null }
+export interface ResultModule { code: string; title: string; credits: number; mark: string | null; grade: string | null; points: string | null; passed: boolean | null; resit?: boolean }
 export interface ResultPeriod { id: string; name: string; year: string; modules: ResultModule[]; credits: number; earned: number; gpa: string | null; average: string | null }
 export interface Results {
   periods: ResultPeriod[]; gpa: string | null; average: string | null; credits_attempted: number; credits_earned: number;
@@ -202,7 +227,7 @@ export interface Portal {
 export interface MyRegistration {
   self_registration: boolean;
   periods: { period: { id: string; name: string; starts_on: string; ends_on: string }; modules: { id: string; code: string; title: string; credits: number; kind: 'core' | 'elective' }[];
-             cleared: boolean; clearance_percent: number; registration: { status: string; modules: string[] } | null }[];
+             cleared: boolean; clearance_percent: number; registration: { status: string; modules: string[]; note?: string | null } | null }[];
 }
 export interface Report { columns: string[]; rows: Record<string, string | number | null>[]; [extra: string]: unknown }
 
@@ -395,13 +420,51 @@ export class Api {
     return this.http.post(`/api/marks/${periodId}/teaching`, t);
   }
   unassignLecturer(id: string): Observable<unknown> { return this.http.delete(`/api/marks/teaching/${id}`); }
-  markSheet(periodId: string, moduleId: string): Observable<MarkSheet> { return this.http.get<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}`); }
-  saveMarks(periodId: string, moduleId: string, marks: { student_id: string; parts: Record<string, number | null>; absent: boolean }[]): Observable<MarkSheet> {
-    return this.http.put<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}`, { marks });
+  markSheet(periodId: string, moduleId: string, kind: SheetKind = 'normal'): Observable<MarkSheet> {
+    return this.http.get<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}`, { params: params({ kind }) });
   }
-  sheetAction(periodId: string, moduleId: string, action: 'submit' | 'approve' | 'publish' | 'return', note?: string): Observable<MarkSheet> {
-    return this.http.post<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}/${action}`, note ? { note } : {});
+  saveMarks(periodId: string, moduleId: string, marks: { student_id: string; parts: Record<string, number | null>; absent: boolean }[], kind: SheetKind = 'normal'): Observable<MarkSheet> {
+    return this.http.put<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}`, { marks }, { params: params({ kind }) });
   }
+  sheetAction(periodId: string, moduleId: string, action: 'submit' | 'approve' | 'publish' | 'return', note?: string, kind: SheetKind = 'normal'): Observable<MarkSheet> {
+    return this.http.post<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}/${action}`, note ? { note } : {}, { params: params({ kind }) });
+  }
+  openResit(periodId: string, moduleId: string): Observable<MarkSheet> { return this.http.post<MarkSheet>(`/api/marks/${periodId}/modules/${moduleId}/resit`, {}); }
+  approvals(): Observable<Approvals> { return this.http.get<Approvals>('/api/marks/approvals'); }
+  approveRegistration(periodId: string, studentId: string): Observable<unknown> { return this.http.post(`/api/registration/${periodId}/students/${studentId}/approve`, {}); }
+  declineRegistration(periodId: string, studentId: string, note: string): Observable<unknown> {
+    return this.http.post(`/api/registration/${periodId}/students/${studentId}/decline`, { note });
+  }
+  academicSettings(): Observable<AcademicSettings> { return this.http.get<AcademicSettings>('/api/academic/settings'); }
+  saveAcademicSettings(a: AcademicSettings): Observable<AcademicSettings> { return this.http.put<AcademicSettings>('/api/academic/settings', a); }
+  progression(yearId: string, programmeId?: string): Observable<{ year: { id: string; name: string }; rule: AcademicSettings; students: ProgressionRow[] }> {
+    return this.http.get<{ year: { id: string; name: string }; rule: AcademicSettings; students: ProgressionRow[] }>(`/api/academic/progression/${yearId}`, { params: params({ programme_id: programmeId }) });
+  }
+  decideProgression(yearId: string, decisions: { student_id: string; decision: ProgressionDecision }[]): Observable<{ applied: Record<ProgressionDecision, number> }> {
+    return this.http.post<{ applied: Record<ProgressionDecision, number> }>(`/api/academic/progression/${yearId}`, { decisions });
+  }
+  candidates(programmeId?: string): Observable<{ students: Candidate[] }> {
+    return this.http.get<{ students: Candidate[] }>('/api/academic/graduation/candidates', { params: params({ programme_id: programmeId }) });
+  }
+  graduate(listName: string, graduatedOn: string, studentIds: string[]): Observable<{ graduated: number; refused: { reg_number: string; reasons: string[] }[] }> {
+    return this.http.post<{ graduated: number; refused: { reg_number: string; reasons: string[] }[] }>('/api/academic/graduation',
+      { list_name: listName, graduated_on: graduatedOn, student_ids: studentIds });
+  }
+  graduates(listName = ''): Observable<Graduates> { return this.http.get<Graduates>('/api/academic/graduation', { params: params({ list_name: listName }) }); }
+  transcriptRequests(status: string): Observable<TranscriptRequestRow[]> {
+    return this.http.get<TranscriptRequestRow[]>('/api/academic/transcript-requests', { params: params({ status }) });
+  }
+  issueRequest(id: string): Observable<TranscriptRequestRow> { return this.http.post<TranscriptRequestRow>(`/api/academic/transcript-requests/${id}/issue`, {}); }
+  declineRequest(id: string, note: string): Observable<TranscriptRequestRow> {
+    return this.http.post<TranscriptRequestRow>(`/api/academic/transcript-requests/${id}/decline`, { note });
+  }
+  myTranscriptRequests(): Observable<{ fee: string | null; currency: string; requests: MyTranscriptRequest[] }> {
+    return this.http.get<{ fee: string | null; currency: string; requests: MyTranscriptRequest[] }>('/api/student/transcript-requests');
+  }
+  askTranscript(purpose: string, copies: number): Observable<MyTranscriptRequest> {
+    return this.http.post<MyTranscriptRequest>('/api/student/transcript-requests', { purpose, copies });
+  }
+  myTranscript(id: string): Observable<Transcript> { return this.http.get<Transcript>(`/api/student/transcripts/${id}`); }
   studentResults(id: string): Observable<StudentResults> { return this.http.get<StudentResults>(`/api/marks/students/${id}/results`); }
   issueTranscript(studentId: string): Observable<Transcript> { return this.http.post<Transcript>(`/api/marks/students/${studentId}/transcripts`, {}); }
   transcript(id: string): Observable<Transcript> { return this.http.get<Transcript>(`/api/marks/transcripts/${id}`); }

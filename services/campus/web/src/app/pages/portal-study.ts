@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, MyRegistration, Results, problemCode } from '../core/api';
+import { FormsModule } from '@angular/forms';
+import { Api, MyRegistration, MyTranscriptRequest, Results, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** A student registers for the coming teaching periods (when the university allows it). */
@@ -18,7 +19,10 @@ import { I18n } from '../core/i18n';
           <div class="row">
             <h2 class="grow">{{ p.period.name }} <small class="muted">{{ p.period.starts_on }} – {{ p.period.ends_on }}</small></h2>
             @if (p.registration?.status === 'registered') { <span class="pill">{{ i18n.t('registration.is_registered') }}</span> }
+            @if (p.registration?.status === 'requested') { <span class="pill off">{{ i18n.t('portal.waiting_head') }}</span> }
+            @if (p.registration?.status === 'cancelled' && p.registration?.note) { <span class="pill off">{{ i18n.t('portal.declined') }}</span> }
           </div>
+          @if (p.registration?.status === 'cancelled' && p.registration?.note) { <p class="muted small">{{ p.registration!.note }}</p> }
           @if (!p.cleared) { <p class="alert error">{{ i18n.t('portal.not_cleared', { n: p.clearance_percent }) }} <a routerLink="/student">{{ i18n.t('portal.fees') }}</a></p> }
           <ul class="list">
             @for (m of p.modules; track m.id) {
@@ -31,7 +35,7 @@ import { I18n } from '../core/i18n';
           </ul>
           @if (d.self_registration && p.modules.length) {
             <div class="actions"><button class="btn" type="button" (click)="register(p.period.id, p.registration?.modules)" [disabled]="busy() || !p.cleared">
-              {{ i18n.t(p.registration?.status === 'registered' ? 'registration.update' : 'registration.register') }}</button></div>
+              {{ i18n.t(p.registration?.status === 'registered' || p.registration?.status === 'requested' ? 'registration.update' : 'registration.register') }}</button></div>
           }
         </section>
       } @empty { <section class="panel"><p class="muted">{{ i18n.t('portal.no_periods') }}</p></section> }
@@ -80,6 +84,7 @@ export class PortalRegistrationPage implements OnInit {
 /** A student's published results. */
 @Component({
   selector: 'campus-portal-results',
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="page-head"><h1>{{ i18n.t('results.title') }}</h1></div>
     @if (data(); as r) {
@@ -93,10 +98,25 @@ export class PortalRegistrationPage implements OnInit {
           <h2>{{ p.name }} · {{ p.year }} <small class="muted">· GPA {{ p.gpa ?? '—' }}</small></h2>
           <ul class="list">@for (m of p.modules; track m.code) {
             <li class="row"><span class="grow"><strong>{{ m.code }}</strong> {{ m.title }} <small class="muted">{{ m.credits }}</small></span>
-              <span>{{ m.mark ?? '—' }}</span><strong [class.bad-text]="m.passed === false">{{ m.grade ?? '—' }}</strong></li> }</ul>
+              <span>{{ m.mark ?? '—' }}@if (m.resit) { <small class="muted">({{ i18n.t('marks.resit') }})</small> }</span><strong [class.bad-text]="m.passed === false">{{ m.grade ?? '—' }}</strong></li> }</ul>
         </section>
       } @empty { <section class="panel"><p class="muted">{{ i18n.t('results.none') }}</p></section> }
-      <p class="muted small">{{ i18n.t('portal.transcript_help') }}</p>
+      <section class="panel">
+        <h2>{{ i18n.t('portal.transcripts') }}</h2>
+        <p class="muted small">{{ i18n.t('portal.transcript_help') }}@if (requests()?.fee) { {{ i18n.t('portal.transcript_fee', { fee: i18n.money(requests()!.fee!, requests()!.currency) }) }} }</p>
+        @for (t of requests()?.requests ?? []; track t.id) {
+          <div class="row line"><span class="grow">{{ t.purpose }} <small class="muted">{{ t.created_at.slice(0, 10) }} · {{ i18n.t('requests.copies', { n: t.copies }) }}</small>
+            @if (t.note) { <br><small class="muted">{{ t.note }}</small> }</span>
+            <span class="pill" [class.off]="t.status !== 'issued'">{{ i18n.t('requests.' + t.status) }}</span>
+            @if (t.transcript) { <a class="btn small ghost" [routerLink]="['/student/transcripts', t.transcript.id]">{{ t.transcript.code }}</a> }</div>
+        }
+        @if (askError()) { <p class="alert error">{{ i18n.t('error.' + askError()) }}</p> }
+        <form class="row" (ngSubmit)="ask()">
+          <input class="grow" name="purpose" [(ngModel)]="purpose" required minlength="3" maxlength="300" [placeholder]="i18n.t('portal.purpose')" [attr.aria-label]="i18n.t('portal.purpose')">
+          <input name="copies" type="number" min="1" max="5" [(ngModel)]="copies" [attr.aria-label]="i18n.t('requests.copies', { n: '' })">
+          <button class="btn" type="submit" [disabled]="purpose.trim().length < 3">{{ i18n.t('portal.ask_transcript') }}</button>
+        </form>
+      </section>
     } @else if (error()) { <p class="alert error">{{ i18n.t('error.' + error()) }}</p> }
     @else { <p class="muted">{{ i18n.t('common.loading') }}</p> }
   `,
@@ -106,8 +126,25 @@ export class PortalResultsPage implements OnInit {
   private api = inject(Api);
   readonly data = signal<Results | null>(null);
   readonly error = signal<string | null>(null);
+  readonly askError = signal<string | null>(null);
+  readonly requests = signal<{ fee: string | null; currency: string; requests: MyTranscriptRequest[] } | null>(null);
+  purpose = '';
+  copies = 1;
 
   ngOnInit(): void {
     this.api.myResults().subscribe({ next: (r) => this.data.set(r), error: (e) => this.error.set(problemCode(e).code) });
+    this.loadRequests();
+  }
+
+  loadRequests(): void {
+    this.api.myTranscriptRequests().subscribe((r) => this.requests.set(r));
+  }
+
+  ask(): void {
+    this.askError.set(null);
+    this.api.askTranscript(this.purpose.trim(), Number(this.copies) || 1).subscribe({
+      next: () => { this.purpose = ''; this.copies = 1; this.loadRequests(); },
+      error: (e) => this.askError.set(problemCode(e).code),
+    });
   }
 }

@@ -10,8 +10,8 @@ import { I18n } from '../core/i18n';
   template: `
     @if (data(); as t) {
       <div class="row no-print">
-        <a class="grow small" [routerLink]="['/students', t.student_id, 'results']">← {{ i18n.t('results.title') }}</a>
-        @if (!t.revoked) { <button class="btn ghost" type="button" (click)="revoke()">{{ i18n.t('results.revoke') }}</button> }
+        <a class="grow small" [routerLink]="mine ? ['/student/results'] : ['/students', t.student_id, 'results']">← {{ i18n.t('results.title') }}</a>
+        @if (!t.revoked && !mine) { <button class="btn ghost" type="button" (click)="revoke()">{{ i18n.t('results.revoke') }}</button> }
         <button class="btn" type="button" (click)="print()">{{ i18n.t('letter.print') }}</button>
       </div>
       @if (t.revoked) { <p class="alert error">{{ i18n.t('results.revoked_note') }}</p> }
@@ -34,7 +34,7 @@ import { I18n } from '../core/i18n';
               <th class="num">{{ i18n.t('marks.mark') }}</th><th>{{ i18n.t('grading.grade') }}</th><th class="num">{{ i18n.t('grading.points') }}</th></tr></thead>
             <tbody>
               @for (m of p.modules; track m.code) {
-                <tr><td>{{ m.code }}</td><td>{{ m.title }}</td><td class="num">{{ m.credits }}</td><td class="num">{{ m.mark ?? '—' }}</td><td>{{ m.grade ?? '—' }}</td><td class="num">{{ m.points ?? '—' }}</td></tr>
+                <tr><td>{{ m.code }}</td><td>{{ m.title }}@if (m.resit) { <small class="muted">({{ i18n.t('marks.resit') }})</small> }</td><td class="num">{{ m.credits }}</td><td class="num">{{ m.mark ?? '—' }}</td><td>{{ m.grade ?? '—' }}</td><td class="num">{{ m.points ?? '—' }}</td></tr>
               }
               <tr><td></td><td class="muted">{{ i18n.t('transcript.period_gpa') }}</td><td class="num">{{ p.earned }}/{{ p.credits }}</td><td></td><td></td><td class="num"><strong>{{ p.gpa ?? '—' }}</strong></td></tr>
             </tbody>
@@ -56,13 +56,15 @@ import { I18n } from '../core/i18n';
 })
 export class TranscriptPage implements OnInit {
   @Input() id = '';
+  /** Set by the route: the signed-in student's own transcript. */
+  @Input() mine = false;
   readonly i18n = inject(I18n);
   private api = inject(Api);
   readonly data = signal<Transcript | null>(null);
   readonly error = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.api.transcript(this.id).subscribe({ next: (t) => this.data.set(t), error: (e) => this.error.set(problemCode(e).code) });
+    (this.mine ? this.api.myTranscript(this.id) : this.api.transcript(this.id)).subscribe({ next: (t) => this.data.set(t), error: (e) => this.error.set(problemCode(e).code) });
   }
 
   verifyUrl(code: string): string {

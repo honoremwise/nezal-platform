@@ -7,7 +7,7 @@ import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 type Tab = 'programmes' | 'schools';
-interface UnitForm { id?: string; code: string; name: string; is_active: boolean; school_id: string }
+interface UnitForm { id?: string; code: string; name: string; is_active: boolean; school_id: string; who_email: string; who_name: string }
 interface ProgrammeForm {
   id?: string; code: string; name: string; department_id: string; level: Level; duration_years: number;
   credits_required: number; grading_scale_id: string; is_active: boolean;
@@ -77,7 +77,7 @@ interface ProgrammeForm {
       @for (s of data()!.schools; track s.id) {
         <section class="panel">
           <div class="row">
-            <h2 class="grow">{{ s.name }} <small class="muted">{{ s.code }}</small>
+            <h2 class="grow">{{ s.name }} <small class="muted">{{ s.code }}@if (s.dean_name) { · {{ i18n.t('structure.dean') }}: {{ s.dean_name }} }</small>
               @if (!s.is_active) { <span class="pill off">{{ i18n.t('common.inactive') }}</span> }</h2>
             @if (session.isAdmin()) { <button class="btn small ghost" type="button" (click)="editUnit('school', s)">{{ i18n.t('common.edit') }}</button> }
           </div>
@@ -85,7 +85,7 @@ interface ProgrammeForm {
             <ul class="list">
               @for (d of departmentsOf(s.id); track d.id) {
                 <li class="row">
-                  <span class="grow"><strong>{{ d.name }}</strong> <small class="muted">{{ d.code }} · {{ i18n.t('structure.n_programmes', { n: programmesOf(d.id) }) }}</small>
+                  <span class="grow"><strong>{{ d.name }}</strong> <small class="muted">{{ d.code }} · {{ i18n.t('structure.n_programmes', { n: programmesOf(d.id) }) }}@if (d.head_name) { · {{ i18n.t('structure.head') }}: {{ d.head_name }} }</small>
                     @if (!d.is_active) { <span class="pill off">{{ i18n.t('common.inactive') }}</span> }</span>
                   @if (session.isAdmin()) { <button class="btn small ghost" type="button" (click)="editUnit('department', d)">{{ i18n.t('common.edit') }}</button> }
                 </li>
@@ -113,6 +113,10 @@ interface ProgrammeForm {
                 </select></label>
             }
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="u.is_active"> {{ i18n.t('field.in_use') }}</label>
+            <p class="wide muted small">{{ i18n.t(unitKind() === 'school' ? 'structure.dean_help' : 'structure.head_help') }}</p>
+            <label><span>{{ i18n.t(unitKind() === 'school' ? 'structure.dean' : 'structure.head') }}</span>
+              <input name="who_name" [(ngModel)]="u.who_name" maxlength="120" [placeholder]="i18n.t('field.name')"></label>
+            <label><span>{{ i18n.t('marks.lecturer_email') }}</span><input name="who_email" type="email" [(ngModel)]="u.who_email" maxlength="254"></label>
           </div>
           @if (error()) { <p class="alert error">{{ i18n.t('error.' + error()!.code) }}</p> }
           <div class="actions">
@@ -201,13 +205,16 @@ export class StructurePage implements OnInit {
   newUnit(kind: 'school' | 'department'): void {
     this.unitKind.set(kind);
     this.error.set(null);
-    this.unit.set({ code: '', name: '', is_active: true, school_id: this.data()?.schools[0]?.id ?? '' });
+    this.unit.set({ code: '', name: '', is_active: true, school_id: this.data()?.schools[0]?.id ?? '', who_email: '', who_name: '' });
   }
 
   editUnit(kind: 'school' | 'department', u: School | Department): void {
     this.unitKind.set(kind);
     this.error.set(null);
-    this.unit.set({ id: u.id, code: u.code, name: u.name, is_active: u.is_active, school_id: 'school_id' in u ? u.school_id : '' });
+    const d = 'school_id' in u ? u : null;
+    const sc = d ? null : (u as School);
+    this.unit.set({ id: u.id, code: u.code, name: u.name, is_active: u.is_active, school_id: d ? d.school_id : '',
+      who_email: (d ? d.head_email : sc?.dean_email) ?? '', who_name: (d ? d.head_name : sc?.dean_name) ?? '' });
   }
 
   saveUnit(): void {
@@ -215,8 +222,13 @@ export class StructurePage implements OnInit {
     if (!u) return;
     this.busy.set(true);
     const done = { next: () => { this.busy.set(false); this.unit.set(null); this.load(); }, error: (e: unknown) => this.fail(e) };
-    if (this.unitKind() === 'school') this.api.saveSchool({ code: u.code, name: u.name, is_active: u.is_active }, u.id).subscribe(done);
-    else this.api.saveDepartment({ code: u.code, name: u.name, is_active: u.is_active, school_id: u.school_id }, u.id).subscribe(done);
+    const email = u.who_email.trim() || null;
+    const name = u.who_name.trim() || null;
+    if (this.unitKind() === 'school') {
+      this.api.saveSchool({ code: u.code, name: u.name, is_active: u.is_active, dean_email: email, dean_name: name }, u.id).subscribe(done);
+    } else {
+      this.api.saveDepartment({ code: u.code, name: u.name, is_active: u.is_active, school_id: u.school_id, head_email: email, head_name: name }, u.id).subscribe(done);
+    }
   }
 
   newProgramme(): void {
