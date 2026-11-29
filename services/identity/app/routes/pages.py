@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Form, Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .. import billing, i18n, mailer
+from .. import billing, i18n, mailer, totp
 from ..config import get_settings
 from ..db import get_db
 from .. import catalog
@@ -69,6 +69,31 @@ def _issue_code(db: Session, user: User, remember: bool) -> LoginChallenge:
         t("email.code.body", name=user.full_name, code=code, minutes=settings.code_minutes),
     )
     return challenge
+
+
+def _issue_app_challenge(db: Session, user: User, remember: bool) -> LoginChallenge:
+    """The second step for someone with an authenticator app: nothing is sent; they type the app's code."""
+    challenge = LoginChallenge(
+        user_id=user.id,
+        code_hash=hash_secret(new_token()),  # no emailed code can match
+        method="app",
+        remember=remember,
+        expires_at=utcnow() + timedelta(minutes=get_settings().code_minutes),
+    )
+    db.add(challenge)
+    db.commit()
+    return challenge
+
+
+def _second_step(db: Session, user: User, remember: bool) -> LoginChallenge:
+    if user.totp_added_at and user.totp_secret and user.email_verified_at:
+        return _issue_app_challenge(db, user, remember)
+    return _issue_code(db, user, remember=remember)
+
+
+def _verify_page(request: Request, user: User, challenge: LoginChallenge, status_code: int = 200, **context):
+    return render(request, "verify.html", status_code, masked=mask_email(user.email), method=challenge.method,
+                  has_app=bool(user.totp_added_at), **context)
 
 
 def _to_verify(challenge: LoginChallenge, notice: str | None = None, next_url: str | None = None):
@@ -187,7 +212,7 @@ def login(
     if trusted and trusted.get("uid") == str(user.id) and user.email_verified_at:
         return _finish_sign_in(db, request, user, remember=bool(remember), next_url=next_url)
 
-    return _to_verify(_issue_code(db, user, remember=bool(remember)), next_url=next_url)
+    return _to_verify(_second_step(db, user, remember=bool(remember)), next_url=next_url)
 
 
 @router.get("/signup")
@@ -202,7 +227,7 @@ def verify_page(request: Request, db: Session = Depends(get_db)):
     if challenge is None:
         return redirect("/login?notice=expired")
     user = db.get(User, challenge.user_id)
-    return render(request, "verify.html", masked=mask_email(user.email), notice=_notice(request))
+    return _verify_page(request, user, challenge, notice=_notice(request))
 
 
 @router.post("/verify")
@@ -226,10 +251,22 @@ def verify(
         return redirect("/login?notice=too_many")
 
     digits = "".join(ch for ch in code if ch.isdigit())
-    if not same(hash_secret(digits), challenge.code_hash):
+    if challenge.method == "app":
+        step = None
+        if user.totp_secret and user.totp_added_at:
+            step = totp.verify(totp.open_sealed(user.totp_secret), digits, utcnow(), user.totp_last_step)
+        # Kept only if no other sign-in used this code first: a code works once.
+        used = step is not None and db.execute(
+            update(User).where(User.id == user.id, User.totp_last_step < step).values(totp_last_step=step)
+        ).rowcount == 1
+        if not used:
+            challenge.attempts += 1
+            db.commit()
+            return _verify_page(request, user, challenge, 400, error="verify.app_wrong")
+    elif not same(hash_secret(digits), challenge.code_hash):
         challenge.attempts += 1
         db.commit()
-        return render(request, "verify.html", 400, masked=mask_email(user.email), error="verify.wrong")
+        return _verify_page(request, user, challenge, 400, error="verify.wrong")
 
     now = utcnow()
     challenge.used_at = now
@@ -255,12 +292,13 @@ def resend_code(request: Request, db: Session = Depends(get_db), csrf: str = For
         return redirect("/login?notice=expired")
     user = db.get(User, challenge.user_id)
     wait = get_settings().resend_after_seconds
-    if utcnow() - challenge.created_at < timedelta(seconds=wait):
-        return render(request, "verify.html", 429, masked=mask_email(user.email), error="verify.wait",
-                      error_args={"seconds": wait})
+    if challenge.method == "email" and utcnow() - challenge.created_at < timedelta(seconds=wait):
+        return _verify_page(request, user, challenge, 429, error="verify.wait", error_args={"seconds": wait})
+    switching = challenge.method == "app"  # "Email me a code instead"
     challenge.used_at = utcnow()
     db.commit()
-    return _to_verify(_issue_code(db, user, remember=challenge.remember), notice="resent", next_url=next_url)
+    return _to_verify(_issue_code(db, user, remember=challenge.remember), notice="sent_email" if switching else "resent",
+                      next_url=next_url)
 
 
 @router.get("/forgot-password")
@@ -480,3 +518,18 @@ def invoice_logo(db: Session = Depends(get_db)):
     return Response(saved.logo, media_type=saved.logo_type, headers={
         "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400",
         "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
+@router.post("/verify/app")
+def use_app_instead(request: Request, db: Session = Depends(get_db), csrf: str = Form("")):
+    """From an emailed code back to the authenticator app (for someone who has one)."""
+    check_csrf(request, csrf)
+    challenge, next_url = _pending(request, db)
+    if challenge is None:
+        return redirect("/login?notice=expired")
+    user = db.get(User, challenge.user_id)
+    if not user.totp_added_at:
+        return redirect("/verify")
+    challenge.used_at = utcnow()
+    db.commit()
+    return _to_verify(_issue_app_challenge(db, user, remember=challenge.remember), next_url=next_url)

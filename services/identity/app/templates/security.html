@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ t("security.title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    <div class="badge"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B7A5C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <div>
+      <h1>{{ t("security.setup_title") if setup else t("security.title") }}</h1>
+      <p class="lead">{{ t("security.setup_lead") if setup else t("security.lead") }}</p>
+    </div>
+  </div>
+  {% if notice %}<div class="alert ok" role="status">{{ t("security.notice." + notice) }}</div>{% endif %}
+  {% if error %}<div class="alert error" role="alert">{{ t(error) }}</div>{% endif %}
+
+  {% if setup %}
+    <ol class="steps">
+      <li>{{ t("security.step_scan") }}</li>
+    </ol>
+    <div class="qr" role="img" aria-label="{{ t('security.qr_label') }}">{{ qr | safe }}</div>
+    <p class="hint">{{ t("security.key_instead") }}</p>
+    <p class="secret-key">{{ secret }}</p>
+    <ol class="steps" start="2">
+      <li>{{ t("security.step_code") }}</li>
+    </ol>
+    <form method="post" action="/security/authenticator">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field">
+        <label for="code">{{ t("verify.app_code") }}</label>
+        <input id="code" name="code" type="text" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus>
+      </div>
+      <button type="submit" class="btn">{{ t("security.confirm") }}</button>
+    </form>
+    <a href="/security" class="back">{{ t("security.cancel") }}</a>
+  {% else %}
+    <ul class="methods">
+      <li><strong>{{ t("security.email") }}</strong><span>{{ t("security.email_on") }}</span></li>
+      <li><strong>{{ t("security.app") }}</strong>
+        <span>{% if user.totp_added_at %}{{ t("security.app_on", date=user.totp_added_at.strftime("%d %b %Y")) }}{% else %}{{ t("security.app_off") }}{% endif %}</span></li>
+    </ul>
+    {% if user.totp_added_at %}
+      <form method="post" action="/security/authenticator/remove">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <p class="hint">{{ t("security.remove_lead") }}</p>
+        <div class="field">
+          <label for="password">{{ t("security.password") }}</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn secondary">{{ t("security.remove") }}</button>
+      </form>
+    {% else %}
+      <a class="btn" href="/security/authenticator">{{ t("security.add") }}</a>
+    {% endif %}
+    <a href="/home?stay=1" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>{{ t("access.home") }}</a>
+  {% endif %}
+</div>
+{% endblock %}

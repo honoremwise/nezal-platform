@@ -13,3 +13,4 @@ pyjwt[crypto]>=2.8
 tzdata>=2024.1
 sentry-sdk[fastapi]>=2.0,<3
 pywebpush>=2.0,<3
+segno>=1.6

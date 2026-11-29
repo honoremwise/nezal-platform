@@ -1,12 +1,19 @@
 {% extends "base.html" %}
-{% block title %}{{ t("verify.title") }}{% endblock %}
+{% set app = method == "app" %}
+{% block title %}{{ t("verify.app_title") if app else t("verify.title") }}{% endblock %}
 {% block main %}
 <div class="card">
   <div class="head">
-    <div class="badge"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B7A5C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+    <div class="badge">
+      {% if app %}
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B7A5C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
+      {% else %}
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0B7A5C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+      {% endif %}
+    </div>
     <div>
-      <h1>{{ t("verify.title") }}</h1>
-      <p class="lead">{{ t("verify.lead", email=masked, minutes=10) }}</p>
+      <h1>{{ t("verify.app_title") if app else t("verify.title") }}</h1>
+      <p class="lead">{{ t("verify.app_lead") if app else t("verify.lead", email=masked, minutes=10) }}</p>
     </div>
   </div>
   {% if notice %}<div class="alert ok" role="status">{{ t("notice." + notice) }}</div>{% endif %}
@@ -14,16 +21,29 @@
   <form method="post" action="/verify">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="field">
-      <label for="code">{{ t("verify.code") }}</label>
+      <label for="code">{{ t("verify.app_code") if app else t("verify.code") }}</label>
       <input id="code" name="code" type="text" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus>
     </div>
     <label class="check"><input type="checkbox" name="trust">{{ t("verify.trust") }}</label>
     <button type="submit" class="btn">{{ t("verify.submit") }}</button>
   </form>
+  {% if app %}
+  <form method="post" action="/verify/resend" class="foot-text">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {{ t("verify.no_phone") }} <button type="submit" class="btn link-btn">{{ t("verify.use_email") }}</button>
+  </form>
+  {% else %}
   <form method="post" action="/verify/resend" class="foot-text">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {{ t("verify.didnt_get") }} <button type="submit" class="btn link-btn">{{ t("verify.resend") }}</button>
   </form>
+  {% if has_app %}
+  <form method="post" action="/verify/app" class="foot-text">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="btn link-btn">{{ t("verify.use_app") }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
   <a href="/login" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>{{ t("common.back_to_sign_in") }}</a>
 </div>
 {% endblock %}

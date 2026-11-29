@@ -193,3 +193,12 @@ form.respond > span { font-weight: 600; margin-right: 8px; }
 .meet-noscript { color: #fff; padding: 24px; }
 .cal-event.from-hr { border-left-color: #7A5AF8; background: #F4F3FF; }
 .cal-event.from-desk { border-left-color: #B54708; background: #FFFAEB; }
+
+/* Sign-in security */
+.methods { list-style: none; margin: 0 0 18px; padding: 0; border-top: 1px solid #E3E8EE; }
+.methods li { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; border-bottom: 1px solid #E3E8EE; }
+.methods li span { color: #5B6676; font-size: 14px; }
+.steps { margin: 0 0 8px; padding-left: 20px; }
+.qr { display: flex; justify-content: center; margin: 8px 0 12px; }
+.qr svg { width: 220px; height: 220px; }
+.secret-key { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-align: center; background: #F3F6F5; border-radius: 8px; padding: 10px; word-break: break-all; }

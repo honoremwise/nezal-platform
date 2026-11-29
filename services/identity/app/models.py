@@ -4,6 +4,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -75,6 +76,10 @@ class User(Base):
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # An authenticator app (optional): its secret, encrypted; when it was added; the last code's time step used.
+    totp_secret: Mapped[str | None] = mapped_column(String(200))
+    totp_added_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    totp_last_step: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
@@ -237,13 +242,15 @@ class Membership(Base):
 
 
 class LoginChallenge(Base):
-    """A 6-digit code emailed at sign-in or sign-up. Only its keyed hash is stored."""
+    """The second step of signing in: a 6-digit code emailed (only its keyed hash is stored), or a code from the
+    person's authenticator app (method "app": nothing is sent)."""
 
     __tablename__ = "login_challenges"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     code_hash: Mapped[str] = mapped_column(String(64))
+    method: Mapped[str] = mapped_column(String(8), default="email", server_default="email")
     remember: Mapped[bool] = mapped_column(Boolean, default=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
