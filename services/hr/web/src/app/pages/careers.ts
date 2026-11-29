@@ -23,7 +23,7 @@ import { I18n } from '../core/i18n';
           <h2>{{ j.title }}</h2>
           <p class="muted">{{ j.department || '' }}@if (j.location) { · {{ j.location }} } · {{ i18n.t('contract.kind.' + j.kind) }}
             @if (j.closes_on) { · {{ i18n.t('careers.until', { date: j.closes_on }) }} }</p>
-          <p class="pre">{{ j.description }}</p>
+          <div class="rich" [innerHTML]="j.description"></div>
           @if (sent() === j.id) {
             <div class="alert ok" role="status">{{ i18n.t('careers.thanks') }}</div>
           } @else if (applying === j.id) {

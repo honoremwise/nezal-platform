@@ -2,12 +2,13 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Question, QuestionType, Survey, problemCode } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 
 /** Build a questionnaire: any number of questions of six kinds, in any order. */
 @Component({
   selector: 'hr-survey-edit',
-  imports: [FormsModule, RouterLink],
+  imports: [RichEditor, FormsModule, RouterLink],
   template: `
     @if (survey(); as s) {
       <div class="page-head">
@@ -30,7 +31,7 @@ import { I18n } from '../core/i18n';
           <label>{{ i18n.t('surveys.name') }}<input [(ngModel)]="title" maxlength="160" [disabled]="locked()"></label>
           <label>{{ i18n.t('surveys.closes_on') }}<input type="date" [(ngModel)]="closesOn"></label>
         </div>
-        <label class="field">{{ i18n.t('surveys.intro') }}<textarea rows="2" maxlength="1000" [(ngModel)]="description" [disabled]="locked()"></textarea></label>
+        <div class="field field-rich"><span>{{ i18n.t('surveys.intro') }}</span>@if (locked()) { <div class="rich" [innerHTML]="description"></div> } @else { <rich-editor [label]="i18n.t('surveys.intro')" [rows]="2" [value]="description" (valueChange)="description = $event" /> }</div>
         <label class="check"><input type="checkbox" [(ngModel)]="byDepartment" [disabled]="locked()"><span>{{ i18n.t('surveys.by_department') }}</span></label>
         <p class="muted small">{{ i18n.t('surveys.anonymity_note') }}</p>
       </section>

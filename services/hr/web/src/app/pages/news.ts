@@ -2,13 +2,14 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Announcement, Survey, problemCode, showDate } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
 /** Company news for everyone, and the surveys waiting for an answer. */
 @Component({
   selector: 'hr-news',
-  imports: [FormsModule, RouterLink],
+  imports: [RichEditor, FormsModule, RouterLink],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('news.title') }}</h1><p class="muted">{{ i18n.t('news.lead') }}</p></div>
       @if (session.canManage()) { <a class="btn ghost" routerLink="/surveys">{{ i18n.t('nav.surveys') }}</a> }</div>
@@ -27,7 +28,7 @@ import { Session } from '../core/session';
       <section class="panel">
         <h2>{{ i18n.t('news.post') }}</h2>
         <label class="field">{{ i18n.t('news.headline') }}<input [(ngModel)]="title" maxlength="160"></label>
-        <label class="field">{{ i18n.t('news.body') }}<textarea rows="4" maxlength="5000" [(ngModel)]="body"></textarea></label>
+        <div class="field field-rich"><span>{{ i18n.t('news.body') }}</span><rich-editor [label]="i18n.t('news.body')" [rows]="4" [value]="body" (valueChange)="body = $event" /></div>
         <div class="row"><label class="check"><input type="checkbox" [(ngModel)]="pinned"><span>{{ i18n.t('news.pin') }}</span></label>
           <label class="check grow"><input type="checkbox" [(ngModel)]="emailAll"><span>{{ i18n.t('news.email_everyone') }}</span></label>
           <button type="button" class="btn" (click)="post()">{{ i18n.t('news.publish') }}</button></div>
@@ -37,7 +38,7 @@ import { Session } from '../core/session';
     @for (a of news(); track a.id) {
       <article class="panel news">
         <h2>@if (a.pinned) { <span class="status" data-status="pending">{{ i18n.t('news.pinned') }}</span> } {{ a.title }}</h2>
-        <p class="body">{{ a.body }}</p>
+        <div class="body rich" [innerHTML]="a.body"></div>
         <div class="row"><small class="muted grow">{{ a.user_name }} · {{ show(a.created_at) }}</small>
           @if (session.canManage()) { <button type="button" class="btn ghost small danger" (click)="remove(a)">{{ i18n.t('common.delete') }}</button> }</div>
       </article>

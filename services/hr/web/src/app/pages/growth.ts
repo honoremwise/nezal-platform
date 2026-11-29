@@ -21,7 +21,7 @@ import { Session } from '../core/session';
               @if (g.milestones_total) { <small class="muted">{{ i18n.t('goals.steps_done', { done: g.milestones_done, total: g.milestones_total }) }}</small> }
               @if (g.rating) { <small>★ {{ g.rating }}/5</small> }
               <small class="muted">@if (g.due_date) { <span [class.minus]="g.overdue">{{ show(g.due_date) }}</span> · } {{ i18n.t('goals.status.' + g.status) }}</small>
-              @if (g.description) { <small class="muted">{{ g.description }}</small> }</span>
+              @if (g.description) { <div class="rich muted small" [innerHTML]="g.description"></div> }</span>
             <input type="range" min="0" max="100" step="10" [value]="g.progress" (change)="progress(g, $event)" [disabled]="g.milestones_total > 0" [attr.aria-label]="i18n.t('goals.progress')">
             <strong class="num">{{ g.progress }}%</strong>
             @if (g.status === 'open') { <button type="button" class="btn ghost small" (click)="setStatus(g, 'done')">{{ i18n.t('goals.mark_done') }}</button> }

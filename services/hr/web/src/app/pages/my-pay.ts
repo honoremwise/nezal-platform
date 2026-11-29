@@ -57,7 +57,7 @@ const HIDE = 'nezal_hr_hide_pay';
           @for (p of benefits().available; track p.id) {
             <p><strong>{{ p.name }}</strong> <small class="muted">· {{ i18n.t('ben.kind.' + p.kind) }}@if (p.provider) { · {{ p.provider }} }</small><br>
               <small>{{ i18n.t('ben.employee_pays', { amount: money(p.employee_cost, p) }) }}@if (p.dependant_cost) { + {{ money(p.dependant_cost, p) }} {{ i18n.t('ben.per_dependant') }} }</small>
-              @if (p.description) { <br><small class="muted">{{ p.description }}</small> }</p>
+              @if (p.description) { <span class="rich muted small" [innerHTML]="p.description"></span> }</p>
           }
           <div class="row"><select [(ngModel)]="ask.plan_id" [attr.aria-label]="i18n.t('ben.plan')"><option value="">{{ i18n.t('ben.plan') }}</option>
               @for (p of benefits().available; track p.id) { <option [value]="p.id">{{ p.name }}</option> }</select>

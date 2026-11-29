@@ -19,10 +19,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from .. import notify
 from ..auth import Person, current_person, manager
 from ..models import BenefitEnrollment, BenefitPlan, Contract, CustomField, Employee, PayGroup, Position
-from .api import clean, my_employee, problem, tenant_db, today, who
+from .api import clean, my_employee, problem, rich, tenant_db, today, who
 from .employees import current_contract, get_employee
 from .payroll import decimals, get_group
 
@@ -36,7 +37,7 @@ class PlanIn(BaseModel):
     pay_group_id: uuid.UUID
     kind: Literal["health", "life", "pension", "transport", "meal", "education", "other"] = "health"
     provider: str | None = Field(default=None, max_length=120)
-    description: str | None = Field(default=None, max_length=2000)
+    description: str | None = Field(default=None, max_length=20000)  # formatted text
     employee_cost: int = Field(default=0, ge=0, le=2_000_000_000)
     employer_cost: int = Field(default=0, ge=0, le=2_000_000_000)
     dependant_cost: int = Field(default=0, ge=0, le=2_000_000_000)
@@ -59,7 +60,7 @@ class PlanIn(BaseModel):
 def plan_out(p: BenefitPlan, members: int | None = None) -> dict:
     g = p.pay_group
     data = {"id": str(p.id), "name": p.name, "pay_group_id": str(p.pay_group_id), "pay_group": g.name, "currency": g.currency,
-            "decimals": decimals(g), "kind": p.kind, "provider": p.provider, "description": p.description,
+            "decimals": decimals(g), "kind": p.kind, "provider": p.provider, "description": richtext.show(p.description),
             "employee_cost": p.employee_cost, "employer_cost": p.employer_cost, "dependant_cost": p.dependant_cost,
             "deduct_in_payroll": p.deduct_in_payroll, "pre_tax": p.pre_tax, "deduction_type": p.deduction_type,
             "open_to_requests": p.open_to_requests, "is_active": p.is_active, "position_ids": p.position_ids or []}
@@ -81,7 +82,7 @@ def _apply(db: Session, person: Person, p: BenefitPlan, data: PlanIn) -> None:
     if clash and clash != p.id:
         raise problem(409, "name_taken", "name")
     p.name, p.pay_group_id, p.pay_group, p.kind = data.name, g.id, g, data.kind
-    p.provider, p.description = clean(data.provider), clean(data.description)
+    p.provider, p.description = clean(data.provider), rich(data.description, 2000, "description")
     p.employee_cost, p.employer_cost, p.dependant_cost = data.employee_cost, data.employer_cost, data.dependant_cost
     p.deduct_in_payroll, p.pre_tax, p.deduction_type = data.deduct_in_payroll, data.pre_tax, data.deduction_type
     p.open_to_requests, p.is_active = data.open_to_requests, data.is_active

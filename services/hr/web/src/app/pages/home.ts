@@ -28,7 +28,7 @@ import { CustomFieldsPanel } from './custom-fields-panel';
         <section class="panel">
           <div class="row"><h2 class="grow">{{ i18n.t('home.news') }}</h2><a routerLink="/news" class="small">{{ i18n.t('home.all_news') }}</a></div>
           @for (a of news(); track a.id) {
-            <article class="news"><h3>{{ a.title }}</h3><p class="body">{{ a.body }}</p><small class="muted">{{ a.user_name }} · {{ show(a.created_at) }}</small></article>
+            <article class="news"><h3>{{ a.title }}</h3><div class="body rich" [innerHTML]="a.body"></div><small class="muted">{{ a.user_name }} · {{ show(a.created_at) }}</small></article>
           }
         </section>
       }

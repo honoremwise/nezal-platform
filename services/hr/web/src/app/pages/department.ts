@@ -29,7 +29,7 @@ import { Session } from '../core/session';
               @for (c of d.monthly_cost; track c.currency) { {{ money(c.amount, c.currency, c.decimals) }}@if (!$last) { · } } @empty { – }</div>
           }
         </div>
-        @if (d.description) { <p>{{ d.description }}</p> }
+        @if (d.description) { <div class="rich" [innerHTML]="d.description"></div> }
         @if (d.monthly_cost) { <p class="muted small">{{ i18n.t('departments.cost_hint2') }}</p> }
       </section>
 

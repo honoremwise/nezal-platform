@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, DepartmentInput, EmployeeRow, problemCode } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
@@ -10,7 +11,7 @@ interface Row { d: Department; depth: number }
 /** Departments as a tree: code, head, location, people; add or change one in the form below the list. */
 @Component({
   selector: 'hr-departments',
-  imports: [FormsModule, RouterLink, Modal],
+  imports: [RichEditor, FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('departments.title') }}</h1><p class="muted">{{ i18n.t('departments.lead2') }}</p></div>
       <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('departments.add') }}</button></div>
@@ -32,7 +33,7 @@ interface Row { d: Department; depth: number }
             @for (p of people(); track p.id) { <option [ngValue]="p.id">{{ p.full_name }}@if (p.job_title) { · {{ p.job_title }} }</option> }</select></label>
           <label>{{ i18n.t('departments.cost_centre') }}<input [(ngModel)]="f.cost_centre" maxlength="40" [placeholder]="i18n.t('departments.cost_centre_example')"></label>
           <label>{{ i18n.t('departments.location') }}<input [(ngModel)]="f.location" maxlength="120" [placeholder]="i18n.t('departments.location_example')"></label>
-          <label class="wide">{{ i18n.t('departments.description') }}<textarea rows="2" [(ngModel)]="f.description" maxlength="500"></textarea></label>
+          <div class="wide field-rich"><span>{{ i18n.t('departments.description') }}</span><rich-editor [label]="i18n.t('departments.description')" [rows]="2" [value]="f.description" (valueChange)="f.description = $event" /></div>
         </div>
         <p class="muted small">{{ i18n.t('departments.head_hint') }} {{ i18n.t('departments.cost_hint') }}</p>
         <div class="actions">

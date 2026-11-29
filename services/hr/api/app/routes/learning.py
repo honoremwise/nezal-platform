@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import notify
+from .. import richtext
 from ..auth import Person, current_person, manager
 from ..models import (
     Business,
@@ -47,7 +48,7 @@ LETTERS = "ABCDEFGHIJ"
 
 class CourseIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=20000)  # formatted text, cleaned
     category: str | None = Field(default=None, max_length=60)
     valid_months: int | None = Field(default=None, ge=1, le=240)
     is_active: bool = True
@@ -78,7 +79,7 @@ def status_of(e: Enrollment, course: Course, now: date) -> str:
 
 
 def course_out(c: Course, enrollments: list[Enrollment] | None = None) -> dict:
-    data = {"id": str(c.id), "name": c.name, "description": c.description, "category": c.category,
+    data = {"id": str(c.id), "name": c.name, "description": richtext.show(c.description), "category": c.category,
             "valid_months": c.valid_months, "is_active": c.is_active, "mandatory": c.mandatory, "audience": c.audience,
             "department_ids": c.department_ids or [], "employee_ids": c.employee_ids or [],
             "due_date": c.due_date.isoformat() if c.due_date else None, "due_days": c.due_days,
@@ -144,7 +145,7 @@ def tell_assigned(db: Session, e: Enrollment, c: Course) -> None:
     kind = "a mandatory training" if c.mandatory else "a training"
     notify.queue(db, c.org_id, emp.email, f"New training: {c.name}",
                  f"Hello {emp.first_name},\n\nYou have {kind}: \"{c.name}\".{due}\n"
-                 + (f"\n{c.description}\n" if c.description else "")
+                 + (f"\n{richtext.plain(c.description)}\n" if c.description else "")
                  + f"\nOpen it here: {notify.link(business.slug, '/my-training')}", "training_assigned", f"train-new:{e.id}")
 
 
@@ -203,7 +204,10 @@ def _apply(db: Session, person: Person, c: Course, data: CourseIn) -> None:
     staff = set(db.scalars(select(Employee.id).where(Employee.org_id == person.org_id)))
     if any(i not in staff for i in data.employee_ids):
         raise problem(404, "not_found", "employee_ids")
-    c.name, c.description, c.category = data.name, clean(data.description), clean(data.category)
+    description = richtext.clean(data.description)
+    if len(richtext.plain(description)) > 2000:
+        raise problem(422, "too_long", "description")
+    c.name, c.description, c.category = data.name, (None if richtext.is_empty(description) else description), clean(data.category)
     c.valid_months, c.is_active, c.mandatory, c.audience = data.valid_months, data.is_active, data.mandatory, data.audience
     c.department_ids = [str(d) for d in data.department_ids] if data.audience == "selected" else []
     c.employee_ids = [str(i) for i in data.employee_ids] if data.audience == "selected" else []

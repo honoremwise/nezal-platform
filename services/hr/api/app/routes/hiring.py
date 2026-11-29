@@ -19,6 +19,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from ..auth import Person, business_slug, manager
 from ..db import tenant_session
 from ..models import Applicant, ApplicantNote, Business, Employee, Job
@@ -36,12 +37,12 @@ class JobIn(BaseModel):
     department_id: uuid.UUID | None = None
     location: str | None = Field(default=None, max_length=120)
     kind: Literal["permanent", "fixed_term", "casual", "internship"] = "permanent"
-    description: str = Field(min_length=1, max_length=8000)
+    description: str = Field(min_length=1, max_length=50000)  # formatted text, cleaned
     openings: int = Field(default=1, ge=1, le=500)
     closes_on: date | None = None
     status: Literal["draft", "open", "closed"] = "draft"
 
-    @field_validator("title", "description")
+    @field_validator("title")
     @classmethod
     def _strip(cls, v: str) -> str:
         v = v.strip()
@@ -49,11 +50,19 @@ class JobIn(BaseModel):
             raise ValueError("required")
         return v
 
+    @field_validator("description")
+    @classmethod
+    def _formatted(cls, v: str) -> str:
+        v = richtext.clean(v)
+        if richtext.is_empty(v) or len(richtext.plain(v)) > 8000:
+            raise ValueError("required" if richtext.is_empty(v) else "too long")
+        return v
+
 
 def job_out(j: Job, counts: dict | None = None) -> dict:
     return {"id": str(j.id), "title": j.title, "department_id": str(j.department_id) if j.department_id else None,
             "department": j.department.name if j.department else None, "location": j.location, "kind": j.kind,
-            "description": j.description, "openings": j.openings,
+            "description": richtext.show(j.description), "openings": j.openings,
             "closes_on": j.closes_on.isoformat() if j.closes_on else None, "status": j.status,
             "created_at": j.created_at.isoformat(), "applicants": counts or {}}
 
@@ -262,7 +271,7 @@ def _public_business(request: Request) -> uuid.UUID:
 
 def _public_job(j: Job) -> dict:
     return {"id": str(j.id), "title": j.title, "department": j.department.name if j.department else None,
-            "location": j.location, "kind": j.kind, "description": j.description,
+            "location": j.location, "kind": j.kind, "description": richtext.show(j.description),
             "closes_on": j.closes_on.isoformat() if j.closes_on else None}
 
 

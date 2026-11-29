@@ -2,12 +2,13 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Goal, GoalDetail, problemCode, showDate } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 
 /** One goal: details, the team goal it helps reach, steps, comments, and the manager's evaluation. */
 @Component({
   selector: 'hr-goal',
-  imports: [FormsModule, RouterLink],
+  imports: [RichEditor, FormsModule, RouterLink],
   template: `
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
@@ -24,7 +25,7 @@ import { I18n } from '../core/i18n';
             <h2>{{ i18n.t('goals.details') }}</h2>
             <div class="grid">
               <label class="wide">{{ i18n.t('goals.goal') }}<input [(ngModel)]="f.title" maxlength="160"></label>
-              <label class="wide">{{ i18n.t('training.description') }}<textarea rows="3" [(ngModel)]="f.description" maxlength="2000"></textarea></label>
+              <div class="wide field-rich"><span>{{ i18n.t('training.description') }}</span><rich-editor [label]="i18n.t('training.description')" [rows]="3" [value]="f.description" (valueChange)="f.description = $event" /></div>
               <label>{{ i18n.t('tasks.due') }}<input type="date" [(ngModel)]="f.due_date"></label>
               <label>{{ i18n.t('goals.state') }}<select [(ngModel)]="f.status">
                 @for (s of ['open', 'done', 'dropped']; track s) { <option [value]="s">{{ i18n.t('goals.status.' + s) }}</option> }</select></label>

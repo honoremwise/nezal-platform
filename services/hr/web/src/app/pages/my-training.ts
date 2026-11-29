@@ -53,7 +53,7 @@ import { I18n } from '../core/i18n';
                 @if (t.completed_on) { {{ i18n.t('my_training.done_on', { date: show(t.completed_on) }) }} }</p></div>
             <span class="pill" [class.off]="t.status === 'overdue'" [class.neutral]="t.status === 'assigned' || t.status === 'in_progress'">{{ i18n.t('training.status.' + t.status) }}</span>
           </div>
-          @if (t.course.description) { <p>{{ t.course.description }}</p> }
+          @if (t.course.description) { <div class="rich" [innerHTML]="t.course.description"></div> }
           @if (t.sessions.length) {
             <h3>{{ i18n.t('course.tab.schedule') }}</h3>
             <ul class="list">@for (s of t.sessions; track s.id) {

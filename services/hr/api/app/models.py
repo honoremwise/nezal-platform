@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
     Boolean,
+    Text,
     LargeBinary,
     CheckConstraint,
     Date,
@@ -139,7 +140,7 @@ class Department(Base):
     code: Mapped[str | None] = mapped_column(String(20))
     cost_centre: Mapped[str | None] = mapped_column(String(40))
     location: Mapped[str | None] = mapped_column(String(120))
-    description: Mapped[str | None] = mapped_column(String(500))
+    description: Mapped[str | None] = mapped_column(Text)  # formatted text
     # The department above this one (Operations above Kitchen), and who leads it: the head decides for
     # everyone in it and in the departments below it, like a line manager.
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"), index=True)
@@ -474,7 +475,7 @@ class Job(Base):
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="SET NULL"))
     location: Mapped[str | None] = mapped_column(String(120))
     kind: Mapped[str] = mapped_column(String(12))
-    description: Mapped[str] = mapped_column(String(8000))
+    description: Mapped[str] = mapped_column(Text)  # formatted text (see richtext.py)
     openings: Mapped[int] = mapped_column(Integer, default=1)
     closes_on: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(6), default="draft", index=True)
@@ -542,7 +543,7 @@ class Goal(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
-    description: Mapped[str | None] = mapped_column(String(2000))
+    description: Mapped[str | None] = mapped_column(Text)  # formatted text
     due_date: Mapped[date | None] = mapped_column(Date)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(8), default="open")
@@ -645,7 +646,7 @@ class Course(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
-    description: Mapped[str | None] = mapped_column(String(1000))
+    description: Mapped[str | None] = mapped_column(Text)  # formatted text
     category: Mapped[str | None] = mapped_column(String(60))
     valid_months: Mapped[int | None] = mapped_column(Integer)  # e.g. first aid: 24; empty: never expires
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -832,7 +833,7 @@ class Announcement(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
-    body: Mapped[str] = mapped_column(String(5000))
+    body: Mapped[str] = mapped_column(Text)  # formatted text
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
@@ -851,7 +852,7 @@ class Survey(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
-    description: Mapped[str | None] = mapped_column(String(1000))
+    description: Mapped[str | None] = mapped_column(Text)  # formatted text
     questions: Mapped[list] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(String(6), default="draft")
     # Results by department (shown only for departments with enough answers to stay anonymous).
@@ -1398,7 +1399,7 @@ class BenefitPlan(Base):
     name: Mapped[str] = mapped_column(String(120))
     kind: Mapped[str] = mapped_column(String(9), default="health")
     provider: Mapped[str | None] = mapped_column(String(120))
-    description: Mapped[str | None] = mapped_column(String(2000))
+    description: Mapped[str | None] = mapped_column(Text)  # formatted text
     # Monthly, in the pay group's smallest currency unit.
     employee_cost: Mapped[int] = mapped_column(Integer, default=0)
     employer_cost: Mapped[int] = mapped_column(Integer, default=0)

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Api, CourseDetail, CourseInput, Department, EmployeeRow, Enrollment, QuizQuestion, problemCode, showDate,
 } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 
 type Tab = 'details' | 'schedule' | 'materials' | 'quiz' | 'people';
@@ -11,7 +12,7 @@ type Tab = 'details' | 'schedule' | 'materials' | 'quiz' | 'people';
 /** One course for HR: details and who must take it, sessions, files and links, the quiz, and results. */
 @Component({
   selector: 'hr-course',
-  imports: [FormsModule, RouterLink],
+  imports: [RichEditor, FormsModule, RouterLink],
   template: `
     <div class="page-head"><div><p class="muted small"><a routerLink="/training">{{ i18n.t('training.title') }}</a> /</p>
       <h1>{{ course()?.name || i18n.t('training.new_course') }}</h1>
@@ -33,7 +34,7 @@ type Tab = 'details' | 'schedule' | 'materials' | 'quiz' | 'people';
         <div class="grid">
           <label>{{ i18n.t('training.course') }}<input [(ngModel)]="f.name" maxlength="120" [placeholder]="i18n.t('training.course_example')"></label>
           <label>{{ i18n.t('training.category') }}<input [(ngModel)]="f.category" maxlength="60" [placeholder]="i18n.t('training.category_example')"></label>
-          <label class="wide">{{ i18n.t('training.description') }}<textarea rows="4" [(ngModel)]="f.description" maxlength="1000"></textarea></label>
+          <div class="wide field-rich"><span>{{ i18n.t('training.description') }}</span><rich-editor [label]="i18n.t('training.description')" [rows]="4" [value]="f.description" (valueChange)="f.description = $event" /></div>
           <label>{{ i18n.t('training.valid_months') }}<input type="number" min="1" max="240" [(ngModel)]="f.valid_months" [placeholder]="i18n.t('training.no_expiry')"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="f.mandatory"><span>{{ i18n.t('training.mandatory_long') }}</span></label>
           <label class="check"><input type="checkbox" [(ngModel)]="f.is_active"><span>{{ i18n.t('common.active') }}</span></label>

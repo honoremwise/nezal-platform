@@ -1,13 +1,14 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, BenefitEnrollment, BenefitKind, BenefitPlan, BenefitPlanInput, EmployeeRow, PayGroup, Position, problemCode, showDate, showMoney } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
 /** HR: benefit plans, who is in them, and requests to join. */
 @Component({
   selector: 'hr-benefits',
-  imports: [FormsModule, Modal],
+  imports: [RichEditor, FormsModule, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('ben.title') }}</h1><p class="muted">{{ i18n.t('ben.lead') }}</p></div>
       <button type="button" class="btn" (click)="newPlan()">+ {{ i18n.t('ben.new_plan') }}</button></div>
@@ -39,7 +40,7 @@ import { Modal } from '../core/modal';
           <label>{{ i18n.t('ben.employee_cost') }} ({{ currency() }})<input type="number" min="0" [(ngModel)]="cost.employee"></label>
           <label>{{ i18n.t('ben.dependant_cost') }} ({{ currency() }})<input type="number" min="0" [(ngModel)]="cost.dependant"></label>
           <label>{{ i18n.t('ben.employer_cost') }} ({{ currency() }})<input type="number" min="0" [(ngModel)]="cost.employer"></label>
-          <label class="wide">{{ i18n.t('training.description') }}<textarea rows="3" [(ngModel)]="f.description" maxlength="2000"></textarea></label>
+          <div class="wide field-rich"><span>{{ i18n.t('training.description') }}</span><rich-editor [label]="i18n.t('training.description')" [rows]="3" [value]="f.description" (valueChange)="f.description = $event" /></div>
           <fieldset class="picker wide"><legend>{{ i18n.t('ben.for_positions') }}</legend>
             <small class="muted">{{ i18n.t('ben.for_positions_hint') }}</small>
             <div class="scroll">@for (pos of groupPositions(); track pos.id) {

@@ -18,10 +18,11 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from ..auth import Person, current_person, manager
 from ..config import get_settings
 from ..models import Employee, Survey, SurveyResponse, utcnow
-from .api import clean, my_employee, problem, tenant_db, today, who
+from .api import clean, my_employee, problem, rich, tenant_db, today, who
 
 router = APIRouter(prefix="/api")
 
@@ -108,7 +109,7 @@ class QuestionIn(BaseModel):
 
 class SurveyIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=20000)  # formatted text
     questions: list[QuestionIn] = Field(min_length=1, max_length=40)
     by_department: bool = False
     closes_on: date | None = None
@@ -164,7 +165,7 @@ def _count(db: Session, s: Survey) -> int:
 
 
 def survey_out(db: Session, s: Survey, person: Person, full: bool = True) -> dict:
-    data = {"id": str(s.id), "title": s.title, "description": s.description, "status": s.status,
+    data = {"id": str(s.id), "title": s.title, "description": richtext.show(s.description), "status": s.status,
             "by_department": s.by_department, "closes_on": s.closes_on.isoformat() if s.closes_on else None,
             "opened_at": s.opened_at.isoformat() if s.opened_at else None,
             "closed_at": s.closed_at.isoformat() if s.closed_at else None, "created_at": s.created_at.isoformat(),
@@ -200,7 +201,7 @@ def list_surveys(person: Person = Depends(current_person), db: Session = Depends
 
 @router.post("/surveys", status_code=201)
 def create_survey(data: SurveyIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    s = Survey(org_id=person.org_id, title=data.title, description=clean(data.description),
+    s = Survey(org_id=person.org_id, title=data.title, description=rich(data.description, 1000, "description"),
                questions=_questions(data.questions), status="draft", by_department=data.by_department,
                closes_on=data.closes_on, user_name=who(person))
     db.add(s)
@@ -217,7 +218,7 @@ def get_survey(survey_id: uuid.UUID, person: Person = Depends(current_person), d
 def update_survey(survey_id: uuid.UUID, data: SurveyIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     s = _get(db, person, survey_id, lock=True)
     if s.status == "draft":
-        s.title, s.description, s.questions = data.title, clean(data.description), _questions(data.questions)
+        s.title, s.description, s.questions = data.title, rich(data.description, 1000, "description"), _questions(data.questions)
         s.by_department = data.by_department
     elif s.status == "open":
         # Once people answer, the questions stay as they were; only the closing day can move.

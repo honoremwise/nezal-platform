@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, Job, JobInput, problemCode, showDate } from '../core/api';
+import { RichEditor } from '../core/editor';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
@@ -12,7 +13,7 @@ function blank(): JobInput {
 /** Job openings; open ones are on the public careers page. */
 @Component({
   selector: 'hr-jobs',
-  imports: [FormsModule, RouterLink, Modal],
+  imports: [RichEditor, FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('jobs.title') }}</h1>
@@ -34,8 +35,7 @@ function blank(): JobInput {
           <label>{{ i18n.t('jobs.closes_on') }}<input name="c" type="date" [(ngModel)]="f.closes_on"></label>
           <label>{{ i18n.t('jobs.status') }}<select name="s" [(ngModel)]="f.status">
             @for (s of statuses; track s) { <option [value]="s">{{ i18n.t('jobs.status.' + s) }}</option> }</select></label>
-          <label class="span-all">{{ i18n.t('jobs.description') }}<textarea name="desc" rows="8" [(ngModel)]="f.description" maxlength="8000" required
-            [placeholder]="i18n.t('jobs.description_hint')"></textarea></label>
+          <div class="span-all field-rich"><span>{{ i18n.t('jobs.description') }}</span><rich-editor [label]="i18n.t('jobs.description')" [rows]="8" [placeholder]="i18n.t('jobs.description_hint')" [value]="f.description" (valueChange)="f.description = $event" /></div>
           <div class="actions"><button type="submit" class="btn">{{ i18n.t('common.save') }}</button>
             <button type="button" class="btn ghost" (click)="editing.set(null)">{{ i18n.t('common.cancel') }}</button></div>
         </form>

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from ..auth import Person, current_person, manager
 from ..models import (
     Announcement,
@@ -150,13 +151,13 @@ def move_asset(asset_id: uuid.UUID, data: AssetMoveIn, person: Person = Depends(
 
 class AnnouncementIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    body: str = Field(min_length=1, max_length=5000)
+    body: str = Field(min_length=1, max_length=50000)  # formatted text, cleaned
     pinned: bool = False
     email: bool = True  # also email everyone (it is always under everyone's bell)
 
 
 def announcement_out(a: Announcement) -> dict:
-    return {"id": str(a.id), "title": a.title, "body": a.body, "pinned": a.pinned, "user_name": a.user_name,
+    return {"id": str(a.id), "title": a.title, "body": richtext.show(a.body), "pinned": a.pinned, "user_name": a.user_name,
             "created_at": a.created_at.isoformat()}
 
 
@@ -169,7 +170,10 @@ def list_announcements(person: Person = Depends(current_person), db: Session = D
 
 @router.post("/announcements", status_code=201)
 def post_announcement(data: AnnouncementIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    a = Announcement(org_id=person.org_id, title=data.title.strip(), body=data.body.strip(), pinned=data.pinned,
+    body = richtext.clean(data.body)
+    if richtext.is_empty(body) or len(richtext.plain(body)) > 5000:
+        raise problem(422, "required" if richtext.is_empty(body) else "too_long", "body")
+    a = Announcement(org_id=person.org_id, title=data.title.strip(), body=body, pinned=data.pinned,
                      user_name=who(person))
     db.add(a)
     db.flush()
@@ -177,7 +181,7 @@ def post_announcement(data: AnnouncementIn, person: Person = Depends(manager), d
     from ..models import Business
 
     slug = db.get(Business, person.org_id).slug
-    text = f"{a.body}\n\n{notify.link(slug, '/news')}"
+    text = f"{richtext.plain(a.body)}\n\n{notify.link(slug, '/news')}"
     for e in db.scalars(select(Employee).where(Employee.org_id == person.org_id, Employee.status == "active", Employee.email.is_not(None))):
         key = f"announce:{a.id}:{e.id}"
         if data.email:

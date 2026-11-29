@@ -17,10 +17,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from .. import notify
 from ..auth import Person, current_person, manager
 from ..models import Business, Course, Employee, Goal, GoalComment, GoalMilestone, Review, ReviewCycle, Training, utcnow
-from .api import clean, my_employee, problem, tenant_db, today, who
+from .api import clean, my_employee, problem, rich, tenant_db, today, who
 from .employees import get_employee
 
 router = APIRouter(prefix="/api")
@@ -75,7 +76,7 @@ def my_team(person: Person = Depends(current_person), db: Session = Depends(tena
 
 class GoalIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    description: str | None = Field(default=None, max_length=2000)
+    description: str | None = Field(default=None, max_length=20000)  # formatted text
     due_date: date | None = None
     progress: int = Field(default=0, ge=0, le=100)
     status: str = Field(default="open", pattern="^(open|done|dropped)$")
@@ -93,7 +94,7 @@ class GoalIn(BaseModel):
 
 def goal_out(g: Goal, relation: str | None = None, full: bool = False) -> dict:
     data = {"id": str(g.id), "employee_id": str(g.employee_id), "employee": g.employee.full_name, "title": g.title,
-            "description": g.description, "due_date": g.due_date.isoformat() if g.due_date else None,
+            "description": richtext.show(g.description), "due_date": g.due_date.isoformat() if g.due_date else None,
             "progress": g.progress, "status": g.status, "user_name": g.user_name,
             "overdue": g.status == "open" and g.due_date is not None and g.due_date < today(),
             "parent_id": str(g.parent_id) if g.parent_id else None,
@@ -176,7 +177,7 @@ def list_goals(employee_id: uuid.UUID, person: Person = Depends(current_person),
 def add_goal(employee_id: uuid.UUID, data: GoalIn, person: Person = Depends(current_person),
              db: Session = Depends(tenant_db)):
     employee, relation = access(db, person, employee_id)  # people may set their own goals too
-    g = Goal(org_id=person.org_id, employee_id=employee.id, title=data.title, description=clean(data.description),
+    g = Goal(org_id=person.org_id, employee_id=employee.id, title=data.title, description=rich(data.description, 2000, "description"),
              due_date=data.due_date, progress=data.progress, status=data.status, user_name=who(person),
              parent_id=_parent(db, person, None, data.parent_id))
     for i, title in enumerate(t.strip()[:160] for t in data.milestones or [] if t.strip()):
@@ -200,7 +201,7 @@ def update_goal(goal_id: uuid.UUID, data: GoalIn, person: Person = Depends(curre
                 db: Session = Depends(tenant_db)):
     g = _goal(db, person, goal_id)
     _, relation = access(db, person, g.employee_id)
-    g.title, g.description, g.due_date = data.title, clean(data.description), data.due_date
+    g.title, g.description, g.due_date = data.title, rich(data.description, 2000, "description"), data.due_date
     g.progress, g.status = data.progress, data.status
     g.parent_id = _parent(db, person, g, data.parent_id)
     _progress_from_steps(g)

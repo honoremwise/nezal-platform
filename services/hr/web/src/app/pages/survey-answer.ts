@@ -12,7 +12,7 @@ import { I18n } from '../core/i18n';
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (survey(); as s) {
       <div class="page-head"><div><h1>{{ s.title }}</h1>
-        @if (s.description) { <p class="muted">{{ s.description }}</p> }</div></div>
+        @if (s.description) { <div class="rich muted" [innerHTML]="s.description"></div> }</div></div>
       @if (done() || s.answered) {
         <section class="panel"><p>{{ i18n.t('surveys.thanks') }}</p><a class="btn ghost" routerLink="/">{{ i18n.t('nav.home') }}</a></section>
       } @else if (s.status !== 'open') {

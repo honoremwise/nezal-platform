@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from ..config import get_settings
 from ..auth import Person, current_person, manager
 from ..db import session_for
@@ -36,6 +37,16 @@ def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:
 
 def problem(status: int, code: str, field: str | None = None) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, **({"field": field} if field else {})})
+
+
+def rich(value: str | None, limit: int, field: str) -> str | None:
+    """Formatted text from the editor, cleaned; None when empty; refused when its words are longer than limit."""
+    text = richtext.clean(value)
+    if richtext.is_empty(text):
+        return None
+    if len(richtext.plain(text)) > limit:
+        raise problem(422, "too_long", field)
+    return text
 
 
 def clean(value: str | None) -> str | None:
@@ -170,7 +181,7 @@ class DepartmentIn(BaseModel):
     code: str | None = Field(default=None, max_length=20)
     cost_centre: str | None = Field(default=None, max_length=40)
     location: str | None = Field(default=None, max_length=120)
-    description: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=20000)  # formatted text
     parent_id: uuid.UUID | None = None
     head_id: uuid.UUID | None = None
 
@@ -187,7 +198,7 @@ def _department(d: Department, count: int = 0, names: dict | None = None, heads:
     names = names or {}
     heads = heads or {}
     return {"id": str(d.id), "name": d.name, "is_active": d.is_active, "employees": count, "code": d.code,
-            "cost_centre": d.cost_centre, "location": d.location, "description": d.description,
+            "cost_centre": d.cost_centre, "location": d.location, "description": richtext.show(d.description),
             "parent_id": str(d.parent_id) if d.parent_id else None, "parent": names.get(d.parent_id),
             "head_id": str(d.head_id) if d.head_id else None, "head": heads.get(d.head_id)}
 
@@ -238,9 +249,11 @@ def _apply_department(db: Session, person: Person, d: Department, data: Departme
         raise problem(409, "name_taken", "name")
     d.name, d.is_active = data.name, data.is_active
     given = data.model_fields_set
-    for field in ("code", "cost_centre", "location", "description"):
+    for field in ("code", "cost_centre", "location"):
         if field in given:
             setattr(d, field, clean(getattr(data, field)))
+    if "description" in given:
+        d.description = rich(data.description, 500, "description")
     if "code" in given and d.code:
         d.code = d.code.upper()
         clash = db.scalar(select(Department.id).where(Department.org_id == person.org_id, func.upper(Department.code) == d.code,
