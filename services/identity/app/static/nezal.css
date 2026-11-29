@@ -214,3 +214,5 @@ form.respond > span { font-weight: 600; margin-right: 8px; }
 .add-apps form { margin: 0; }
 .add-apps .muted { color: var(--muted); font-size: 14px; }
 .add-apps .small { font-size: 13px; }
+.get-apps { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.get-apps a { font-weight: 600; }

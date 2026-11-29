@@ -6,7 +6,7 @@ import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
-import { InstallTip } from './core/install';
+import { GetApp, InstallTip, GetApp, Installer } from './core/install';
 import { Session } from './core/session';
 
 interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean;
@@ -83,7 +83,7 @@ interface MenuSection { key: string; items: MenuItem[] }
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><nz-reminders /><nz-install />
+            <nz-calendar /><nz-reminders /><nz-install /><nz-get-app />
             <hr-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -107,6 +107,7 @@ interface MenuSection { key: string; items: MenuItem[] }
                       <li><a class="profile-item" routerLink="/my-documents" (click)="profileOpen.set(false)">{{ i18n.t('nav.my_documents') }}</a></li>
                       <li><a class="profile-item" href="/api/me/personal-data.json">{{ i18n.t('privacy.export_mine') }}</a></li>
                     }
+                    @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
                     <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
@@ -250,6 +251,7 @@ export class App implements OnInit {
 
   readonly photoError = signal(false);
   readonly profileOpen = signal(false);
+  readonly installer = inject(Installer);
 
   @HostListener('document:click', ['$event'])
   closeProfile(ev: MouseEvent): void {

@@ -35,6 +35,9 @@
     </a>
     {% endfor %}
   </div>
+  <p class="get-apps">{{ t("home.get_apps") }}
+    {% for tile in tiles %}<a href="{{ tile.url.rstrip('/') }}/?install=1">{{ tile.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+  </p>
   {% elif not suspended and not locked and not user.is_platform_admin %}
   <div class="alert info">{{ t("home.no_apps") }}</div>
   {% endif %}

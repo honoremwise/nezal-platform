@@ -386,5 +386,6 @@
   "home.added": "{app} est prête pour votre entreprise.",
   "home.open_app": "Ouvrir {app}",
   "access.owner_only.title": "Seul un propriétaire peut le faire",
-  "access.owner_only.text": "Seul un propriétaire de {org} peut ajouter des applications."
+  "access.owner_only.text": "Seul un propriétaire de {org} peut ajouter des applications.",
+  "home.get_apps": "Installez l'application sur votre téléphone ou ordinateur :"
 }

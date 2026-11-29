@@ -4,7 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Bell } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
-import { InstallTip } from './core/install';
+import { GetApp, InstallTip, GetApp, Installer } from './core/install';
 import { Offline } from './core/offline';
 import { Session } from './core/session';
 
@@ -117,7 +117,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><pos-bell /><nz-reminders /><nz-install />
+            <nz-calendar /><pos-bell /><nz-reminders /><nz-install /><nz-get-app />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
                       [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
@@ -132,6 +132,7 @@ import { Session } from './core/session';
                   </div>
                   <ul>
                     <li><a class="profile-item" routerLink="/sales" (click)="profileOpen.set(false)">{{ i18n.t('nav.sales') }}</a></li>
+                    @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
                     <li><a class="profile-item danger" href="/auth/logout" (click)="session.forget()">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
@@ -217,6 +218,7 @@ export class App implements OnInit {
   }
 
   readonly profileOpen = signal(false);
+  readonly installer = inject(Installer);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {
