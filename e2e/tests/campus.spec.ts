@@ -195,3 +195,21 @@ test('the registrar reads the reports', async ({ page }) => {
   await page.getByRole('button', { name: 'Payments by month' }).click();
   await expect(page.getByRole('link', { name: 'Download (CSV)' })).toBeVisible();
 });
+
+test('a lecturer takes the register and sees their week', async ({ page }) => {
+  await signIn(page, who('lecturer'));
+  await page.locator('tr', { hasText: 'CS101' }).first().getByRole('link', { name: 'Attendance' }).click();
+  await expect(page.getByRole('heading', { name: /CS101/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Take the register' }).click();
+  await page.locator('input[name="topic"]').fill('Variables and loops');
+  const absent = page.getByRole('group').first().getByRole('button', { name: 'Absent' });
+  await absent.click();
+  await expect(absent).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Save the register' }).click();
+  await expect(page.getByText('Variables and loops')).toBeVisible();
+  await expect(page.locator('td.num', { hasText: '0.0%' }).first()).toBeVisible();  // the student marked absent
+
+  await page.goto(campus('/teaching/week'));
+  await expect(page.getByRole('heading', { name: 'My timetable' })).toBeVisible();
+  await expect(page.locator('.week .cls', { hasText: 'CS101' }).first()).toBeVisible();  // the demo timetable
+});
