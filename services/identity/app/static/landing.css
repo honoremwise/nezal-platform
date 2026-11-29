@@ -1,5 +1,4 @@
-/* Nezal's public page. Brand navy and green; one bold element: the imigongo band (geometric zigzags after
-   Rwanda's traditional relief art) under the hero and above the closing call. Everything else stays quiet. */
+/* Nezal's public page. Brand navy and green; everything stays quiet. */
 :root {
   --ink: #13203B;
   --green: #1F9D6B;
@@ -80,8 +79,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
   .receipt { position: static; transform: none; width: min(280px, 100%); align-self: flex-end; }
 }
 
-/* the imigongo band: zigzags and diamonds in brand navy, mint and the flag's yellow */
-.imigongo { height: 48px; background: var(--ink) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='48' viewBox='0 0 32 48'><rect width='32' height='48' fill='%2313203B'/><polyline points='0,6 16,18 32,6' fill='none' stroke='%2334D399' stroke-width='5'/><polyline points='0,18 16,30 32,18' fill='none' stroke='%23F3F6F5' stroke-width='2'/><polyline points='0,30 16,42 32,30' fill='none' stroke='%23F2C14E' stroke-width='5'/></svg>") repeat-x 0 0 / 32px 48px; }
 
 /* jump links */
 .jump { display: flex; flex-wrap: wrap; gap: 10px; padding: 28px 0 8px; }
