@@ -14,7 +14,7 @@ import { Session } from './core/session';
       <div class="public">
         <header class="public-top no-print">
           <div class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>{{ i18n.t('public.admissions') }}</span></div>
+            <span>{{ i18n.t(verifyPage ? 'verify.title' : 'public.admissions') }}</span></div>
           <label class="switch">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
             <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
@@ -52,6 +52,9 @@ import { Session } from './core/session';
             <a routerLink="/students/import" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></span>{{ i18n.t('nav.import') }}
             </a>
+            <a routerLink="/marks" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5M8 16h3"/><path d="m14 15 1.5 1.5L19 13"/></svg></span>{{ i18n.t('nav.marks') }}
+            </a>
             <p class="group">{{ i18n.t('nav.group.finance') }}</p>
             <a routerLink="/fees" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
               <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg></span>{{ i18n.t('nav.fees') }}
@@ -60,6 +63,10 @@ import { Session } from './core/session';
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16v10H4z"/><path d="M4 10h16M8 14h3"/></svg></span>{{ i18n.t('nav.payments') }}
             </a>
           }
+          <p class="group">{{ i18n.t('nav.group.teaching') }}</p>
+          <a routerLink="/teaching" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 5h18v11H3z"/><path d="M8 21h8M12 16v5"/></svg></span>{{ i18n.t('nav.my_modules') }}
+          </a>
           <p class="group">{{ i18n.t('nav.group.university') }}</p>
           <a routerLink="/structure" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 10 12 4l9 6"/><path d="M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18"/></svg></span>{{ i18n.t('nav.structure') }}
@@ -140,6 +147,7 @@ export class App implements OnInit {
   readonly session = inject(Session);
   /** The application form and an applicant's private link: no sign-in, no menu. */
   readonly publicPage = isPublicPath();
+  readonly verifyPage = window.location.pathname.startsWith('/verify');
   readonly calendar = inject(CalendarService);
   readonly profileOpen = signal(false);
   readonly photoFailed = signal(false);

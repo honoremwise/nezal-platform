@@ -8,6 +8,9 @@ import { FeesPage } from './pages/fees';
 import { GradingPage } from './pages/grading';
 import { IntakesPage } from './pages/intakes';
 import { LetterPage } from './pages/letter';
+import { MarkSheetPage } from './pages/mark-sheet';
+import { MarksPage } from './pages/marks';
+import { MyModulesPage } from './pages/my-modules';
 import { MyApplicationPage } from './pages/my-application';
 import { ImportPage } from './pages/import';
 import { ModulesPage } from './pages/modules';
@@ -15,10 +18,13 @@ import { PaymentsPage } from './pages/payments';
 import { ProgrammePage } from './pages/programme';
 import { ReceiptPage } from './pages/receipt';
 import { RegistrationPage } from './pages/registration';
+import { ResultsPage } from './pages/results';
 import { StructurePage } from './pages/structure';
 import { StudentPageComponent } from './pages/student';
 import { StudentRegistrationPage } from './pages/student-registration';
 import { StudentsPage } from './pages/students';
+import { TranscriptPage } from './pages/transcript';
+import { VerifyPage } from './pages/verify';
 import { YearsPage } from './pages/years';
 
 export const routes: Routes = [
@@ -27,6 +33,14 @@ export const routes: Routes = [
   { path: 'apply', component: ApplyPage },
   { path: 'my-application/:token', component: MyApplicationPage },
   { path: 'my-application/:token/letter', component: LetterPage },
+  { path: 'verify', component: VerifyPage },
+  { path: 'verify/:code', component: VerifyPage },
+  // Lecturers (and the registrar's office)
+  { path: 'teaching', component: MyModulesPage },
+  { path: 'teaching/:period/:module', component: MarkSheetPage },
+  { path: 'marks', component: MarksPage, canActivate: [adminsOnly] },
+  { path: 'students/:id/results', component: ResultsPage, canActivate: [adminsOnly] },
+  { path: 'transcripts/:id', component: TranscriptPage, canActivate: [adminsOnly] },
   // The admissions office
   { path: 'admissions', component: ApplicationsPage, canActivate: [adminsOnly] },
   { path: 'admissions/intakes', component: IntakesPage, canActivate: [adminsOnly] },

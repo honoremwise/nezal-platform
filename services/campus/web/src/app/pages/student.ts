@@ -25,6 +25,7 @@ const EMPTY: StudentInput = {
         <div class="actions">
           <a class="btn ghost" [routerLink]="['/students', s.id, 'account']">{{ i18n.t('account.title') }}</a>
           <a class="btn ghost" routerLink="/registration">{{ i18n.t('nav.registration') }}</a>
+          <a class="btn ghost" [routerLink]="['/students', s.id, 'results']">{{ i18n.t('results.title') }}</a>
         </div>
       }
     </div>

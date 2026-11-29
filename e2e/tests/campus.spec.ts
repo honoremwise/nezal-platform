@@ -60,11 +60,33 @@ test('the registrar keeps student records', async ({ page }) => {
   await expect(page.getByText('Data Structures and Algorithms')).toBeVisible();
 });
 
-test('staff see the structure but not student records', async ({ page }) => {
+test('a lecturer enters marks and submits; the registrar approves and publishes', async ({ page, browser }) => {
   await signIn(page, who('lecturer'));
-  await expect(page).toHaveURL(/\/structure/);
-  const res = await page.request.get(campus('/api/students'));
-  expect(res.status()).toBe(403);
+  await expect(page).toHaveURL(/\/teaching/);
+  expect((await page.request.get(campus('/api/students'))).status()).toBe(403);
+  await page.locator('tr', { hasText: 'CS102' }).getByRole('link', { name: 'Enter marks' }).click();
+  await expect(page.getByRole('heading', { name: /CS102/ })).toBeVisible();
+  const inputs = page.locator('input.mark-input');
+  const count = await inputs.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) await inputs.nth(i).fill(String(55 + (i % 40)));
+  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await expect(page.getByText('Submitted for approval.')).toBeVisible();
+
+  const registrar = await browser.newPage();
+  await signIn(registrar, who('registrar'));
+  await registrar.goto(campus('/marks'));
+  await registrar.locator('section.panel', { hasText: 'CS102' }).getByRole('link', { name: 'Open the sheet' }).click();
+  await registrar.getByRole('button', { name: 'Approve' }).click();
+  await expect(registrar.getByText('Approved.')).toBeVisible();
+  await registrar.getByRole('button', { name: 'Publish' }).click();
+  await expect(registrar.getByText(/Published: the marks count/)).toBeVisible();
+  await registrar.close();
+
+  const visitor = await browser.newPage();
+  await visitor.goto(campus('/verify/AAAA-BBBB-CCCC'));
+  await expect(visitor.getByText('No transcript has this code at this university.')).toBeVisible();
+  await visitor.close();
 });
 
 test('an applicant applies, is offered a place, accepts it and is enrolled', async ({ page, browser }) => {

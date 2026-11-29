@@ -316,8 +316,8 @@ def issue_transcript(student_id: uuid.UUID, person: Person = Depends(manager), d
 
 
 def transcript_out(t: Transcript) -> dict:
-    return {"id": str(t.id), "code": t.code, "issued_at": t.issued_at.isoformat(), "issued_by": t.issued_by,
-            "revoked": t.revoked, **t.data}
+    return {"id": str(t.id), "student_id": str(t.student_id), "code": t.code, "issued_at": t.issued_at.isoformat(),
+            "issued_by": t.issued_by, "revoked": t.revoked, **t.data}
 
 
 @router.get("/transcripts/{transcript_id}")

@@ -12,5 +12,5 @@ export const adminsOnly: CanActivateFn = () => {
 /** The first page: students for the registrar's office, the structure for everyone else. */
 export const startPage: CanActivateFn = () => {
   const router = inject(Router);
-  return inject(Api).me().pipe(map((me) => router.createUrlTree([me.is_admin ? '/students' : '/structure'])));
+  return inject(Api).me().pipe(map((me) => router.createUrlTree([me.is_admin ? '/students' : '/teaching'])));
 };

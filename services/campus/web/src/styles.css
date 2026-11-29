@@ -494,3 +494,5 @@ ol.steps li.now { border-color: currentColor; color: inherit; font-weight: 600; 
   body { background: #fff; }
   .letter { border: 0; padding: 0; max-width: none; }
 }
+.mark-input { width: 5.5em; text-align: right; }
+.transcript table.data { margin-bottom: 12px; font-size: .92rem; }
