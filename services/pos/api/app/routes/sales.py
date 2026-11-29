@@ -354,11 +354,22 @@ def _take_ingredient(db: Session, product: Product, branch_id: uuid.UUID, quanti
     return takes
 
 
+def _made_at(made: datetime | None, shift: Shift) -> datetime | None:
+    """A sale kept by the till while the internet was down: the time it happened, if it is believable (during this
+    shift and the last 3 days, not in the future); otherwise the time it reached the server."""
+    if made is None:
+        return None
+    made = made if made.tzinfo else made.replace(tzinfo=timezone.utc)
+    now = utcnow()
+    return made if max(now - timedelta(days=3), shift.opened_at) <= made <= now else None
+
+
 def record_sale(db: Session, person: Person, data: SaleIn, bill_id: uuid.UUID | None = None) -> Sale:
     """Checks, prices and records a sale and takes its goods out of stock (not committed)."""
     shift = _open_shift(db, person, data.branch_id)
     if shift is None:
         raise problem(409, "no_open_shift")
+    made_at = _made_at(getattr(data, "made_at", None), shift)
 
     # Hold the stock of every product (or a dish's ingredients) in the basket, in a fixed order:
     # no two tills wait on each other.
@@ -392,7 +403,7 @@ def record_sale(db: Session, person: Person, data: SaleIn, bill_id: uuid.UUID | 
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"sale-number:{person.org_id}"})
     seq = (db.scalar(select(func.max(Sale.seq)).where(Sale.org_id == person.org_id)) or 0) + 1
     sale = Sale(
-        id=data.id, org_id=person.org_id, seq=seq, branch_id=data.branch_id, shift_id=shift.id,
+        id=data.id, org_id=person.org_id, seq=seq, branch_id=data.branch_id, shift_id=shift.id, created_at=made_at or utcnow(),
         user_id=person.user_id, user_name=person.name[:120] or person.email[:120],
         customer_id=customer.id if customer else None,
         customer_name=_clean(data.customer_name) or (customer.name if customer else None),
@@ -479,12 +490,6 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
         response.status_code = 200
         return _sale(existing, db)
     sale = record_sale(db, person, data)
-    if data.made_at is not None:
-        # Kept by the till while the internet was down: the time it happened, within the last 3 days.
-        made = data.made_at if data.made_at.tzinfo else data.made_at.replace(tzinfo=timezone.utc)
-        now, opened = utcnow(), db.get(Shift, sale.shift_id).opened_at
-        if max(now - timedelta(days=3), opened) <= made <= now:
-            sale.created_at = made
     db.commit()
     db.refresh(sale)
     return _sale(sale, db)
