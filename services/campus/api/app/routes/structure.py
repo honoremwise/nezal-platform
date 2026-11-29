@@ -10,7 +10,7 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -48,10 +48,20 @@ class SchoolIn(BaseModel):
     code: str = Code
     name: str = Name
     is_active: bool = True
+    dean_email: EmailStr | None = None
+    dean_name: str | None = Field(default=None, max_length=120)
 
 
 def school_out(s: School) -> dict:
-    return {"id": str(s.id), "code": s.code, "name": s.name, "is_active": s.is_active}
+    return {"id": str(s.id), "code": s.code, "name": s.name, "is_active": s.is_active, "dean_email": s.dean_email,
+            "dean_name": s.dean_name}
+
+
+def _approver(email, name) -> tuple[str | None, str | None]:
+    """An approver is a Nezal email (and a name to show); none when the email is left empty."""
+    if not email:
+        return None, None
+    return str(email).lower(), clean(name) or str(email).split("@")[0]
 
 
 @router.get("/schools")
@@ -62,6 +72,7 @@ def list_schools(person: Person = Depends(current_person), db: Session = Depends
 @router.post("/schools", status_code=201)
 def create_school(data: SchoolIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     s = School(org_id=person.org_id, code=data.code.strip().upper(), name=clean(data.name), is_active=data.is_active)
+    s.dean_email, s.dean_name = _approver(data.dean_email, data.dean_name)
     db.add(s)
     _save(db)
     return school_out(s)
@@ -71,17 +82,23 @@ def create_school(data: SchoolIn, person: Person = Depends(manager), db: Session
 def update_school(school_id: uuid.UUID, data: SchoolIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     s = _get(db, person, School, school_id)
     s.code, s.name, s.is_active = data.code.strip().upper(), clean(data.name), data.is_active
+    s.dean_email, s.dean_name = _approver(data.dean_email, data.dean_name)
     _save(db)
     return school_out(s)
 
 
-class DepartmentIn(SchoolIn):
+class DepartmentIn(BaseModel):
+    code: str = Code
+    name: str = Name
+    is_active: bool = True
     school_id: uuid.UUID
+    head_email: EmailStr | None = None
+    head_name: str | None = Field(default=None, max_length=120)
 
 
 def department_out(d: Department) -> dict:
     return {"id": str(d.id), "code": d.code, "name": d.name, "is_active": d.is_active, "school_id": str(d.school_id),
-            "school": d.school.name}
+            "school": d.school.name, "head_email": d.head_email, "head_name": d.head_name}
 
 
 @router.get("/departments")
@@ -95,6 +112,7 @@ def create_department(data: DepartmentIn, person: Person = Depends(manager), db:
     _get(db, person, School, data.school_id)
     d = Department(org_id=person.org_id, school_id=data.school_id, code=data.code.strip().upper(), name=clean(data.name),
                    is_active=data.is_active)
+    d.head_email, d.head_name = _approver(data.head_email, data.head_name)
     db.add(d)
     _save(db)
     db.refresh(d)
@@ -107,6 +125,7 @@ def update_department(department_id: uuid.UUID, data: DepartmentIn, person: Pers
     d = _get(db, person, Department, department_id)
     _get(db, person, School, data.school_id)
     d.school_id, d.code, d.name, d.is_active = data.school_id, data.code.strip().upper(), clean(data.name), data.is_active
+    d.head_email, d.head_name = _approver(data.head_email, data.head_name)
     _save(db)
     db.refresh(d)
     return department_out(d)

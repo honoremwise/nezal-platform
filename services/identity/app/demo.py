@@ -30,7 +30,9 @@ ROLES = {
     "employee": ("member", "hr", "Employee"),
     "registrar": ("member", "campus:manager", "Registrar"),
     "lecturer": ("member", "campus", "Lecturer"),
-    "student": ("student", "campus", "Student"),  # a student's own account: Campus portal only, not billed
+    "student": ("student", "campus", "Student"),
+    "head": ("member", "campus", "Head of department"),
+    "dean": ("member", "campus", "Dean"),  # a student's own account: Campus portal only, not billed
 }
 
 # slug, name, business type, applications, people (role key, full name)
@@ -60,7 +62,7 @@ DEMO = [
     # A made-up private university for Nezal Campus.
     ("kigali-university", "Kigali University of Technology", "university", ("campus", "hr", "servicedesk"),
      [("owner", "Vestine Uwimana"), ("registrar", "Olivier Habimana"), ("lecturer", "Didier Nshimiyimana"),
-      ("student", "Belyse Ingabire"),
+      ("student", "Belyse Ingabire"), ("head", "Jeanne Mukamana"), ("dean", "Emmanuel Gasana"),
       ("hr-manager", "Ange Mutoni"), ("sysadmin", "Grace Umutesi")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
      [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),

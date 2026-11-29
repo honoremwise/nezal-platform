@@ -42,7 +42,8 @@ NAMING = {
 TENANT_TABLES = ("schools", "departments", "grading_scales", "programmes", "modules", "curriculum", "academic_years",
                  "periods", "students", "intakes", "intake_programmes", "applications", "application_files", "email_log",
                  "fee_structures", "invoices", "payments", "adjustments", "registrations", "teaching", "mark_sheets",
-                 "marks", "transcripts")
+                 "marks", "transcripts",
+                 "progressions", "graduations", "transcript_requests")
 
 LEVELS = ("certificate", "diploma", "advanced_diploma", "bachelor", "honours", "postgraduate_diploma", "master",
           "doctorate")
@@ -60,7 +61,9 @@ CREDITS = ("scholarship", "discount", "waiver")
 Money = Numeric(14, 2)
 # A mark sheet: the lecturer fills it in (draft) and submits it; the registrar's office approves it (or returns it
 # to draft with a note) and publishes it; only published marks count in results and transcripts.
-SHEET_STATUSES = ("draft", "submitted", "approved", "published")
+SHEET_STATUSES = ("draft", "submitted", "checked", "approved", "published")
+# submitted: waits for the head of department; checked: waits for the dean; approved: waits to be published.
+SHEET_KINDS = ("normal", "resit")
 
 
 def utcnow() -> datetime:
@@ -114,6 +117,13 @@ class Business(Base):
     # Student portal: students sign in with their own Nezal account; they may register themselves if allowed.
     portal_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     self_registration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    registration_approval: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # by the head
+    # Resits: a passed resit counts as the lowest passing grade (when true), or as marked.
+    resit_cap: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Moving up a year: the share of the year's credits to pass, and a lowest year GPA (none: no GPA rule).
+    progression_percent: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    progression_min_gpa: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    transcript_fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # charged when a student asks for one
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -129,6 +139,9 @@ class School(Base):
     code: Mapped[str] = mapped_column(String(20))
     name: Mapped[str] = mapped_column(String(160))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # The dean (by their Nezal email): approves the school's mark sheets after the head of department.
+    dean_email: Mapped[str | None] = mapped_column(String(254))
+    dean_name: Mapped[str | None] = mapped_column(String(120))
 
 
 class Department(Base):
@@ -141,6 +154,9 @@ class Department(Base):
     code: Mapped[str] = mapped_column(String(20))
     name: Mapped[str] = mapped_column(String(160))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # The head of department: checks the department's mark sheets, approves students' own registrations.
+    head_email: Mapped[str | None] = mapped_column(String(254))
+    head_name: Mapped[str | None] = mapped_column(String(120))
 
     school: Mapped[School] = relationship()
 
@@ -564,7 +580,7 @@ class Registration(Base):
     __tablename__ = "registrations"
     __table_args__ = (
         UniqueConstraint("student_id", "period_id", name="uq_registrations_student_period"),
-        CheckConstraint("status IN ('registered', 'cancelled')", name="status_known"),
+        CheckConstraint("status IN ('requested', 'registered', 'cancelled')", name="status_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -608,8 +624,9 @@ class MarkSheet(Base):
 
     __tablename__ = "mark_sheets"
     __table_args__ = (
-        UniqueConstraint("period_id", "module_id", name="uq_mark_sheets_period_module"),
-        CheckConstraint("status IN ('draft', 'submitted', 'approved', 'published')", name="status_known"),
+        UniqueConstraint("period_id", "module_id", "kind", name="uq_mark_sheets_period_module_kind"),
+        CheckConstraint("status IN ('draft', 'submitted', 'checked', 'approved', 'published')", name="status_known"),
+        CheckConstraint("kind IN ('normal', 'resit')", name="kind_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -617,8 +634,11 @@ class MarkSheet(Base):
     period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="RESTRICT"), index=True)
     module_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("modules.id", ondelete="RESTRICT"), index=True)
     parts: Mapped[list] = mapped_column(JSONB, default=list)
+    kind: Mapped[str] = mapped_column(String(8), default="normal", server_default="normal")  # resit: failed students again
     status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
     note: Mapped[str | None] = mapped_column(String(500))  # why it was returned
+    checked_by: Mapped[str | None] = mapped_column(String(120))  # the head of department
+    checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     submitted_by: Mapped[str | None] = mapped_column(String(120))
     submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     approved_by: Mapped[str | None] = mapped_column(String(120))
@@ -669,3 +689,68 @@ class Transcript(Base):
     issued_by: Mapped[str] = mapped_column(String(120))
     issued_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
+
+class Progression(Base):
+    """What the registrar's office decided for a student at the end of an academic year."""
+
+    __tablename__ = "progressions"
+    __table_args__ = (
+        UniqueConstraint("student_id", "year_id", name="uq_progressions_student_year"),
+        CheckConstraint("decision IN ('progress', 'repeat', 'complete')", name="decision_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    year_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True)
+    decision: Mapped[str] = mapped_column(String(10))
+    from_year: Mapped[int] = mapped_column(Integer)
+    to_year: Mapped[int] = mapped_column(Integer)
+    credits_attempted: Mapped[int] = mapped_column(Integer)
+    credits_earned: Mapped[int] = mapped_column(Integer)
+    gpa: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Graduation(Base):
+    """A student who graduated: on which list, when, with which result."""
+
+    __tablename__ = "graduations"
+    __table_args__ = (UniqueConstraint("student_id", name="uq_graduations_student"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"))
+    list_name: Mapped[str] = mapped_column(String(80), index=True)
+    graduated_on: Mapped[date] = mapped_column(Date)
+    programme_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("programmes.id", ondelete="RESTRICT"))
+    gpa: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    award_class: Mapped[str | None] = mapped_column(String(60))
+    credits_earned: Mapped[int] = mapped_column(Integer)
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    student: Mapped[Student] = relationship()
+
+
+class TranscriptRequest(Base):
+    """A student asking for an official transcript from the portal."""
+
+    __tablename__ = "transcript_requests"
+    __table_args__ = (CheckConstraint("status IN ('requested', 'issued', 'declined')", name="status_known"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(300))
+    copies: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(10), default="requested", index=True)
+    note: Mapped[str | None] = mapped_column(String(500))  # why it was declined
+    fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    transcript_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transcripts.id", ondelete="SET NULL"))
+    handled_by: Mapped[str | None] = mapped_column(String(120))
+    handled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    student: Mapped[Student] = relationship()

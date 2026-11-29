@@ -94,9 +94,13 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
         departments = {}
         for code, name, depts in SCHOOLS:
             school = School(org_id=oid, code=code, name=name)
+            if code == "SCI":  # the account site's demo dean and head of department
+                school.dean_email, school.dean_name = f"dean@{SLUG}.{EMAIL_DOMAIN}", "Emmanuel Gasana"
             db.add(school)
             for dcode, dname in depts:
                 departments[dcode] = Department(org_id=oid, school=school, code=dcode, name=dname)
+                if dcode == "CS":
+                    departments[dcode].head_email, departments[dcode].head_name = f"head@{SLUG}.{EMAIL_DOMAIN}", "Jeanne Mukamana"
                 db.add(departments[dcode])
         db.flush()
         modules: dict[str, Module] = {}

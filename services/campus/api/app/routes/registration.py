@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import fees
-from ..auth import Person, manager
+from ..auth import Person, current_person, manager
 from ..models import Business, CurriculumItem, Period, Programme, Registration, Student
 from .api import clean, problem, tenant_db, who
 
@@ -178,3 +178,40 @@ def register_class(period_id: uuid.UUID, data: BulkIn, person: Person = Depends(
         registered += 1
     db.commit()
     return {"registered": registered, "already": already, "not_cleared": not_cleared}
+
+
+@router.post("/{period_id}/students/{student_id}/approve")
+def approve_request(period_id: uuid.UUID, student_id: uuid.UUID, person: Person = Depends(current_person),
+                    db: Session = Depends(tenant_db)):
+    """A student's own registration, approved by the head of their programme's department (or the registrar's office)."""
+    period = _period(db, person, period_id)
+    s = _student(db, person, student_id)
+    head = s.programme.department.head_email
+    if not (person.can_manage or (head and head == person.email.lower())):
+        raise problem(404, "not_found")
+    r = db.scalar(select(Registration).where(Registration.period_id == period.id, Registration.student_id == s.id))
+    if r is None or r.status != "requested":
+        raise problem(409, "not_requested")
+    r.status, r.user_name = "registered", who(person)
+    db.commit()
+    return {"status": r.status}
+
+
+class DeclineIn(BaseModel):
+    note: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/{period_id}/students/{student_id}/decline")
+def decline_request(period_id: uuid.UUID, student_id: uuid.UUID, data: DeclineIn, person: Person = Depends(current_person),
+                    db: Session = Depends(tenant_db)):
+    period = _period(db, person, period_id)
+    s = _student(db, person, student_id)
+    head = s.programme.department.head_email
+    if not (person.can_manage or (head and head == person.email.lower())):
+        raise problem(404, "not_found")
+    r = db.scalar(select(Registration).where(Registration.period_id == period.id, Registration.student_id == s.id))
+    if r is None or r.status != "requested":
+        raise problem(409, "not_requested")
+    r.status, r.override_reason, r.user_name = "cancelled", clean(data.note), who(person)
+    db.commit()
+    return {"status": r.status}

@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 
 from .. import admissions, fees, files, results
 from ..auth import Person, current_person
-from ..models import AcademicYear, Business, Invoice, Payment, Period, Registration, Student
+from ..models import (AcademicYear, Adjustment, Business, Invoice, Payment, Period, Registration, Student, Transcript,
+                      TranscriptRequest)
 from .api import clean, problem, tenant_db
 from .registration import offered
 
@@ -163,7 +164,8 @@ def my_registration(who=Depends(current_student)):
                                 for i in sorted(offered(db, period, s.programme_id, s.study_year),
                                                 key=lambda i: (i.kind != "core", i.module.code))],
                     "cleared": fees.is_cleared(acc, b.clearance_percent), "clearance_percent": b.clearance_percent,
-                    "registration": {"status": r.status, "modules": r.modules} if r else None})
+                    "registration": {"status": r.status, "modules": r.modules,
+                                     "note": r.override_reason if r.status == "cancelled" else None} if r else None})
     return {"self_registration": b.self_registration and s.status == "active", "periods": out}
 
 
@@ -192,7 +194,9 @@ def register_myself(period_id: uuid.UUID, data: RegisterIn, who=Depends(current_
     if r is None:
         r = Registration(org_id=s.org_id, student_id=s.id, period_id=period.id)
         db.add(r)
-    r.programme_id, r.study_year, r.status, r.cleared, r.override_reason = s.programme_id, s.study_year, "registered", True, None
+    # Waits for the head of department when the university asks for that (an approved one stays approved).
+    status = "registered" if not b.registration_approval or r.status == "registered" else "requested"
+    r.programme_id, r.study_year, r.status, r.cleared, r.override_reason = s.programme_id, s.study_year, status, True, None
     r.modules = [str(i.module_id) for i in items if i.kind == "core"] + [str(e) for e in dict.fromkeys(data.electives)]
     r.user_name = f"{s.full_name} (student)"[:120]
     db.commit()
@@ -203,3 +207,61 @@ def register_myself(period_id: uuid.UUID, data: RegisterIn, who=Depends(current_
 def my_results(who=Depends(current_student)):
     db, s = who
     return results.student_results(db, s)
+
+
+
+# ---------- official transcripts ----------
+
+class TranscriptAsk(BaseModel):
+    purpose: str = Field(min_length=3, max_length=300)
+    copies: int = Field(default=1, ge=1, le=5)
+
+
+def _request_out(db: Session, r: TranscriptRequest) -> dict:
+    t = db.get(Transcript, r.transcript_id) if r.transcript_id else None
+    return {"id": str(r.id), "purpose": r.purpose, "copies": r.copies, "status": r.status, "note": r.note,
+            "fee": fees.text(r.fee) if r.fee else None, "created_at": r.created_at.isoformat(),
+            "transcript": {"id": str(t.id), "code": t.code, "revoked": t.revoked} if t else None}
+
+
+@router.get("/transcript-requests")
+def my_transcript_requests(who=Depends(current_student)):
+    db, s = who
+    b = db.get(Business, s.org_id)
+    rows = db.scalars(select(TranscriptRequest).where(TranscriptRequest.student_id == s.id)
+                      .order_by(TranscriptRequest.created_at.desc()))
+    return {"fee": fees.text(b.transcript_fee) if b.transcript_fee else None, "currency": b.currency,
+            "requests": [_request_out(db, r) for r in rows]}
+
+
+@router.post("/transcript-requests", status_code=201)
+def ask_transcript(data: TranscriptAsk, who=Depends(current_student)):
+    """An official transcript: the registrar's office issues it; the university's fee (if any) is charged now."""
+    db, s = who
+    b = db.get(Business, s.org_id)
+    if db.scalar(select(TranscriptRequest.id).where(TranscriptRequest.student_id == s.id,
+                                                    TranscriptRequest.status == "requested").limit(1)):
+        raise problem(409, "request_open")
+    if not results.student_results(db, s)["periods"]:
+        raise problem(409, "no_results")
+    r = TranscriptRequest(org_id=s.org_id, student_id=s.id, purpose=clean(data.purpose), copies=data.copies,
+                          status="requested", fee=b.transcript_fee)
+    db.add(r)
+    db.flush()
+    y = _year(db)
+    if b.transcript_fee and y is not None:
+        db.add(Adjustment(org_id=s.org_id, student_id=s.id, year_id=y.id, kind="charge", amount=b.transcript_fee * data.copies,
+                          reason=f"Official transcript ({str(r.id)[:8]})", user_name=f"{s.full_name} (student)"[:120]))
+        r.fee = b.transcript_fee * data.copies
+    db.commit()
+    return _request_out(db, r)
+
+
+@router.get("/transcripts/{transcript_id}")
+def my_transcript(transcript_id: uuid.UUID, who=Depends(current_student)):
+    db, s = who
+    t = db.get(Transcript, transcript_id)
+    if t is None or t.student_id != s.id:
+        raise problem(404, "not_found")
+    from .marks import transcript_out
+    return transcript_out(t)
