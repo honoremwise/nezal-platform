@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     billing.add_argument("--today", type=date.fromisoformat, help="pretend it is this day (YYYY-MM-DD), at noon")
     commands.add_parser("push-keys", help="a new key pair for reminders on devices (Web Push)")
     commands.add_parser("calendar-reminders", help="email calendar reminders that are due (run every minute)")
+    commands.add_parser("events", help="send this application's events and handle the ones it listens to (runs until stopped)")
     demo = commands.add_parser("seed-demo", help="demo companies and people, for a local machine only")
     demo.add_argument("--password", help="password for every demo account (default: a new random one)")
     args = parser.parse_args(argv)
@@ -90,6 +91,14 @@ def main(argv: list[str] | None = None) -> int:
                 current = company
             print(f"  {address.ljust(width)}  {label}")
         print("\nThen add the HR demo staff:  docker compose exec hr-api python -m app.cli seed-demo")
+        return 0
+    if args.command == "events":
+        import logging
+
+        from . import events
+
+        logging.basicConfig(level=logging.INFO)
+        events.run("identity.events")
         return 0
     if args.command == "push-keys":
         from . import push

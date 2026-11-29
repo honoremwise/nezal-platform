@@ -156,11 +156,40 @@ def unpack_session(value: str | None) -> Person | None:
     return person if person.expires > time.time() else None
 
 
+# Whether someone's POS access was taken away, kept a few seconds per server (the events worker clears it at once
+# on this server's own changes; other servers notice within REVOKED_SECONDS).
+REVOKED_SECONDS = 15
+_revoked_cache: dict[tuple, tuple[bool, float]] = {}
+
+
+def forget_revoked(org_id, user_id) -> None:
+    _revoked_cache.pop((str(org_id), str(user_id)), None)
+
+
+def is_revoked(org_id, user_id) -> bool:
+    key = (str(org_id), str(user_id))
+    hit = _revoked_cache.get(key)
+    if hit and hit[1] > time.monotonic():
+        return hit[0]
+    from .db import tenant_session
+    from .models import RevokedAccess
+
+    with tenant_session(org_id) as db:
+        revoked = db.get(RevokedAccess, (org_id, user_id)) is not None
+    if len(_revoked_cache) > 10_000:
+        _revoked_cache.clear()
+    _revoked_cache[key] = (revoked, time.monotonic() + REVOKED_SECONDS)
+    return revoked
+
+
 def current_person(request: Request) -> Person:
-    """The signed-in person, for this business's address. 401 sends the screens to sign in again."""
+    """The signed-in person, for this business's address. 401 sends the screens to sign in again; someone whose
+    access was taken away (they left the business) is refused at once."""
     person = unpack_session(request.cookies.get(SESSION_COOKIE))
     if person is None or person.org_slug != business_slug(request):
         raise HTTPException(status_code=401, detail={"code": "signed_out"})
+    if is_revoked(person.org_id, person.user_id):
+        raise HTTPException(status_code=401, detail={"code": "access_removed"})
     return person
 
 

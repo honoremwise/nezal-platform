@@ -35,6 +35,10 @@ services:
       IDENTITY_SMTP_PASSWORD: ${SMTP_PASSWORD}
       IDENTITY_SMTP_STARTTLS: "true"
       IDENTITY_MAIL_FROM: ${MAIL_FROM:-Nezal <no-reply@${NEZAL_DOMAIN}>}
+  identity-events:
+    environment:
+      IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      IDENTITY_ENVIRONMENT: production
   identity-calendar:
     environment:
       IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
@@ -46,11 +50,13 @@ services:
       IDENTITY_MAIL_FROM: ${MAIL_FROM:-Nezal <no-reply@${NEZAL_DOMAIN}>}
 
   pos-api:
-    environment:
+    environment: &pos_prod
       POS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
       POS_PUBLIC_SCHEME: https
       POS_COOKIE_SECURE: "true"
       POS_ENVIRONMENT: production
+  pos-events:
+    environment: *pos_prod
 
   hr-api:
     environment: &hr_prod
@@ -65,6 +71,8 @@ services:
       HR_SMTP_STARTTLS: "true"
       HR_MAIL_FROM: ${HR_MAIL_FROM:-Nezal HR <no-reply@${NEZAL_DOMAIN}>}
   hr-reminders:
+    environment: *hr_prod
+  hr-events:
     environment: *hr_prod
 
   desk-api:

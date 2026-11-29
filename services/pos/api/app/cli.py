@@ -15,7 +15,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="catalogue, stock, customers and three weeks of sales for the demo supermarkets")
+    commands.add_parser("events", help="send this application's events and handle the ones it listens to (runs until stopped)")
     args = parser.parse_args(argv)
+    if args.command == "events":
+        import logging
+
+        from . import events
+
+        logging.basicConfig(level=logging.INFO)
+        events.run("pos.events")
+        return 0
     if args.command == "seed-demo":
         domain = get_settings().base_domain
         if domain != "localhost" and not domain.endswith(".localhost"):

@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     push_contact: str = "mailto:ops@nezal.localhost"
     # The Nezal applications (HR, POS, Service Desk) ask for a person's calendar with this key (server to server).
     internal_key: str = ""
+    rabbitmq_url: str = ""  # amqp://user:password@broker:5672/ ; empty = events wait in the outbox
 
     # Product sign-in (OpenID Connect)
     signing_key_path: str = "/data/signing-key.pem"

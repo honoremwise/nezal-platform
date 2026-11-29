@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
 from ..auth import Person, current_person, manager
+from ..events import tell_left
 from ..models import Contract, Employee, PayGroup, Position, monthly_salary, utcnow
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
@@ -340,6 +341,7 @@ def employee_left(employee_id: uuid.UUID, data: LeftIn, person: Person = Depends
         if c.end_date is None or c.end_date > data.left_on:
             c.end_date = data.left_on
     employee.status, employee.left_on, employee.left_reason = "left", data.left_on, clean(data.reason)
+    tell_left(db, employee)
     db.commit()
     db.refresh(employee)
     return employee_out(db, employee)

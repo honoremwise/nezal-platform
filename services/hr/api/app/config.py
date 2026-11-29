@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     identity_internal_url: str = "http://identity:8000"
     # Reads the person's Nezal calendar from the account service (server to server). Empty: no calendar shown.
     internal_key: str = ""
+    rabbitmq_url: str = ""  # amqp://user:password@broker:5672/ ; empty = events wait in the outbox
     client_id: str = "hr-web"
     application_code: str = "hr"
 

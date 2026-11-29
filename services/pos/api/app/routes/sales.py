@@ -15,6 +15,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import events
 from ..auth import Person, current_person
 from ..models import (
     Branch,
@@ -111,7 +112,8 @@ def open_shift(data: OpenShiftIn, response: Response, person: Person = Depends(c
         response.status_code = 200
         return _shift_summary(db, shift)
     shift = Shift(org_id=person.org_id, branch_id=data.branch_id, user_id=person.user_id,
-                  user_name=person.name[:120] or person.email[:120], opening_float=data.opening_float)
+                  user_name=person.name[:120] or person.email[:120], user_email=person.email[:254] or None,
+                  opening_float=data.opening_float)
     db.add(shift)
     db.commit()
     db.refresh(shift)
@@ -134,6 +136,7 @@ def close_shift(shift_id: uuid.UUID, data: CloseShiftIn, person: Person = Depend
     summary = _shift_summary(db, shift)
     shift.expected_cash, shift.counted_cash = summary["expected_cash"], data.counted_cash
     shift.closed_at, shift.note = utcnow(), _clean(data.note)
+    events.tell_shift_closed(db, shift)
     db.commit()
     return _shift_summary(db, shift)
 

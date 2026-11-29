@@ -365,6 +365,7 @@ class Shift(Base):
     branch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("branches.id"))
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid)
     user_name: Mapped[str] = mapped_column(String(120))
+    user_email: Mapped[str | None] = mapped_column(String(254))  # tells Nezal HR whose day it was
     opening_float: Mapped[int] = mapped_column(Integer, default=0)
     opened_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
@@ -949,3 +950,39 @@ class RecipeLine(Base):
     quantity: Mapped[Decimal] = mapped_column(QUANTITY)  # of the ingredient's unit, per one dish
 
     ingredient: Mapped[Product] = relationship(foreign_keys=[ingredient_id])
+
+
+class OutboxEvent(Base):
+    """An event for the other Nezal applications, saved with the change it tells about; the events worker sends it.
+    Not limited to one business (the worker sends every business's events), and never shown in the app."""
+
+    __tablename__ = "outbox_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(60))
+    org_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class ProcessedEvent(Base):
+    """An event from another application that was handled: one that arrives again is ignored."""
+
+    __tablename__ = "processed_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(60))
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class RevokedAccess(Base):
+    """Someone whose access to this POS was taken away in their Nezal account (they left, or the owner removed
+    it): refused at once, even with a session still open."""
+
+    __tablename__ = "revoked_access"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    revoked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+

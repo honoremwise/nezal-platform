@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import i18n
+from .. import events, i18n
 from ..db import get_db
 from .. import catalog
 from ..models import ROLES, Invitation, Membership, User, UserSession, utcnow
@@ -175,6 +175,7 @@ def team_applications(request: Request, membership_id: uuid.UUID, db: Session = 
         target.applications = chosen
         audit(db, session.user, "team.applications", me.organization.slug, email=target.user.email,
               applications=chosen)
+        events.tell_access(db, target)
         db.commit()
     return redirect("/team?notice=applications")
 
@@ -195,6 +196,7 @@ def team_remove(request: Request, membership_id: uuid.UUID, db: Session = Depend
                                                       UserSession.revoked_at.is_(None))):
         other.revoked_at = utcnow()
     audit(db, session.user, "team.remove", me.organization.slug, email=target.user.email, role=target.role)
+    events.tell_access(db, target, removed=True)
     db.delete(target)
     db.commit()
     return redirect("/team?notice=removed")

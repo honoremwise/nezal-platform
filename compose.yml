@@ -95,6 +95,27 @@ services:
       identity:
         condition: service_started
 
+  # Events with the other applications (RabbitMQ): sends identity's events (someone's applications changed)
+  # and handles HR's (an employee left: their POS access is taken away). Same image as identity.
+  identity-events:
+    build: ./services/identity
+    environment:
+      IDENTITY_DATABASE_URL: postgresql+psycopg://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
+      IDENTITY_SECRET_KEY: ${IDENTITY_SECRET_KEY}
+      IDENTITY_SENTRY_DSN: ${IDENTITY_SENTRY_DSN:-}
+      IDENTITY_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      IDENTITY_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      IDENTITY_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      identity:
+        condition: service_started
+      broker:
+        condition: service_started
+
+
   identity-db:
     image: postgres:17
     environment:
@@ -147,6 +168,26 @@ services:
       pos-db:
         condition: service_healthy
       identity:
+        condition: service_started
+
+  # Events with the other applications: sends POS's (a till shift closed) and handles identity's (someone lost
+  # access to POS: refused at once). Same image as pos-api.
+  pos-events:
+    build: ./services/pos/api
+    environment:
+      POS_DATABASE_URL: postgresql+psycopg://pos:${POS_DB_PASSWORD:-change-me}@pos-db:5432/pos
+      POS_SECRET_KEY: ${POS_SECRET_KEY}
+      POS_SENTRY_DSN: ${POS_SENTRY_DSN:-}
+      POS_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      POS_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      POS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      POS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      pos-api:
+        condition: service_started
+      broker:
         condition: service_started
 
   pos-web:
@@ -226,6 +267,26 @@ services:
     command: ["sh", "-c", "while true; do if python -m app.cli send-reminders && python -m app.cli retention; then sleep 10800; else sleep 300; fi; done"]
     depends_on:
       hr-api:
+        condition: service_started
+
+  # Events with the other applications: sends HR's (an employee left) and handles POS's (a closed till shift
+  # counts as a day worked). Same image as hr-api.
+  hr-events:
+    build: ./services/hr/api
+    environment:
+      HR_DATABASE_URL: postgresql+psycopg://hr:${HR_DB_PASSWORD:-change-me}@hr-db:5432/hr
+      HR_SECRET_KEY: ${HR_SECRET_KEY}
+      HR_SENTRY_DSN: ${HR_SENTRY_DSN:-}
+      HR_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      HR_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      HR_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      HR_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      hr-api:
+        condition: service_started
+      broker:
         condition: service_started
 
   hr-web:
@@ -419,6 +480,13 @@ services:
 
   broker:
     image: rabbitmq:4.1-management
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
