@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import grading
 from ..auth import Person, current_person, manager
-from ..models import (LEVELS, AcademicYear, CurriculumItem, Department, GradingScale, Module, Period, Programme,
+from ..models import (LEVELS, AcademicYear, CurriculumItem, Department, GradingScale, Mark, MarkSheet, Module, Period, Programme,
                       Registration, School, Student)
 from .api import clean, problem, tenant_db
 
@@ -311,9 +311,30 @@ def update_module(module_id: uuid.UUID, data: ModuleIn, person: Person = Depends
     m = _get(db, person, Module, module_id)
     for key, value in _module_values(db, person, data).items():
         setattr(m, key, value)
+    _refresh_sheets(db, m)
     _save(db)
     db.refresh(m)
     return module_out(m)
+
+
+def _refresh_sheets(db: Session, module: Module) -> None:
+    """Mark sheets still being filled in take the module's new assessment; marks for parts that no longer exist are
+    dropped and every module mark is worked out again. Sheets already submitted keep the weights they were sent with."""
+    from .. import results
+    sheets = db.scalars(select(MarkSheet).where(MarkSheet.module_id == module.id, MarkSheet.kind == "normal",
+                                                MarkSheet.status == "draft")).all()
+    names = {p["name"] for p in module.assessment}
+    for sheet in sheets:
+        if sheet.parts == module.assessment:
+            continue
+        sheet.parts = module.assessment
+        scales: dict = {}
+        for mark in db.scalars(select(Mark).where(Mark.sheet_id == sheet.id)):
+            mark.parts = {k: v for k, v in (mark.parts or {}).items() if k in names}
+            student = mark.student
+            if student.programme_id not in scales:
+                scales[student.programme_id] = results.scale_for(db, student.programme)
+            results.work_out(mark, sheet.parts, scales[student.programme_id])
 
 
 # ---------- curriculum ----------

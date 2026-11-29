@@ -135,3 +135,21 @@ def test_demo_marks():
     with tenant_session(demo.org_id()) as db:
         assert db.scalar(select(func.count()).select_from(Teaching)) == 3
         assert {s.status for s in db.scalars(select(MarkSheet))} <= {"published", "submitted", "draft"}
+
+
+def test_changing_weights_updates_sheets_still_being_filled_in(kut):
+    c = client_for(kut)
+    w = setup(c)
+    lecturer = client_for(kut, role="member", email=LECTURER[0], name=LECTURER[1])
+    url = f"/api/marks/{w['period']}/modules/{w['m1']['id']}"
+    aline, _ = w["students"]
+    lecturer.put(url, json={"marks": [{"student_id": aline["id"], "parts": {"Coursework": 80, "Final exam": 60}}]})
+    m = w["m1"]
+    half = [{"name": "Coursework", "weight": 50}, {"name": "Final exam", "weight": 50}]
+    saved = c.put(f"/api/modules/{m['id']}", json={"code": m["code"], "title": m["title"], "department_id": m["department_id"],
+                                                     "credits": m["credits"], "assessment": half})
+    assert saved.status_code == 200, saved.text
+    sheet = lecturer.get(url).json()
+    assert [p["weight"] for p in sheet["parts"]] == [50, 50]
+    row = next(r for r in sheet["students"] if r["name"] == "Aline Test")
+    assert row["mark"] == "70.0" and row["grade"] == "A"  # was 68.0 (B) at 40/60
