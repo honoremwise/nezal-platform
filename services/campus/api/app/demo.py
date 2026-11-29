@@ -13,9 +13,10 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 
 from .db import tenant_session
-from . import fees
+from . import fees, results
 from .models import (AcademicYear, Adjustment, Application, Business, CurriculumItem, Department, FeeStructure, GradingScale,
-                     Intake, IntakeProgramme, Module, Payment, Period, Programme, Registration, School, Student)
+                     Intake, IntakeProgramme, Mark, MarkSheet, Module, Payment, Period, Programme, Registration, School,
+                     Student, Teaching)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
@@ -82,6 +83,8 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
         if db.scalar(select(Student.id).limit(1)) is not None:
             seed_admissions(db, business, today)
             seed_fees(db, business, today)
+            db.flush()
+            seed_marks(db, business)
             db.commit()
             return [(NAME, 0)]
         scale = GradingScale(org_id=oid, name="Example scale (made up: replace it with yours)", bands=EXAMPLE_BANDS,
@@ -137,6 +140,8 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
         db.flush()
         seed_admissions(db, business, today)
         seed_fees(db, business, today)
+        db.flush()
+        seed_marks(db, business)
         db.commit()
     return [(NAME, count)]
 
@@ -234,3 +239,42 @@ def seed_fees(db, business: Business, today: date) -> None:
         if core:
             db.add(Registration(org_id=business.id, student_id=student.id, period_id=first.id, programme_id=student.programme_id,
                                 study_year=student.study_year, modules=core, status="registered", cleared=True, user_name="Demo"))
+
+
+LECTURER = ("lecturer@kigali-university.demo.rw", "Didier Nshimiyimana")  # the account site's demo lecturer
+
+
+def seed_marks(db, business: Business) -> None:
+    """The lecturer teaches three first-year BIT modules in semester 1: one sheet published, one waiting for
+    approval, one being filled in."""
+    if db.scalar(select(Teaching.id).limit(1)) is not None:
+        return
+    year = db.scalar(select(AcademicYear).where(AcademicYear.is_current.is_(True)))
+    period = db.scalar(select(Period).where(Period.year_id == year.id, Period.position == 1)) if year else None
+    if period is None:
+        return
+    rnd = random.Random(f"{SLUG}-marks")
+    modules = {m.code: m for m in db.scalars(select(Module).where(Module.code.in_(("CS101", "CS102", "MA101"))))}
+    for code, status, filled in (("CS101", "published", 1.0), ("MA101", "submitted", 1.0), ("CS102", "draft", 0.5)):
+        module = modules.get(code)
+        if module is None:
+            continue
+        db.add(Teaching(org_id=business.id, period_id=period.id, module_id=module.id, lecturer_email=LECTURER[0],
+                        lecturer_name=LECTURER[1]))
+        students = list(db.scalars(select(Student).join(Registration, Registration.student_id == Student.id).where(
+            Registration.period_id == period.id, Registration.status == "registered",
+            Registration.modules.contains([str(module.id)])).order_by(Student.reg_number)))
+        if not students:
+            continue
+        sheet = MarkSheet(org_id=business.id, period_id=period.id, module_id=module.id, parts=module.assessment, status=status,
+                          submitted_by=LECTURER[1] if status != "draft" else None, approved_by="Demo" if status == "published" else None,
+                          published_by="Demo" if status == "published" else None)
+        db.add(sheet)
+        db.flush()
+        for i, st in enumerate(students):
+            if i >= len(students) * filled:
+                break
+            m = Mark(org_id=business.id, sheet_id=sheet.id, student_id=st.id, updated_by=LECTURER[1],
+                     parts={p["name"]: float(rnd.randint(35, 95)) for p in module.assessment})
+            results.work_out(m, sheet.parts, results.scale_for(db, st.programme))
+            db.add(m)

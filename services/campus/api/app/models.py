@@ -41,7 +41,8 @@ NAMING = {
 
 TENANT_TABLES = ("schools", "departments", "grading_scales", "programmes", "modules", "curriculum", "academic_years",
                  "periods", "students", "intakes", "intake_programmes", "applications", "application_files", "email_log",
-                 "fee_structures", "invoices", "payments", "adjustments", "registrations")
+                 "fee_structures", "invoices", "payments", "adjustments", "registrations", "teaching", "mark_sheets",
+                 "marks", "transcripts")
 
 LEVELS = ("certificate", "diploma", "advanced_diploma", "bachelor", "honours", "postgraduate_diploma", "master",
           "doctorate")
@@ -57,6 +58,9 @@ PAYMENT_STATUSES = ("pending", "confirmed", "rejected")
 ADJUSTMENT_KINDS = ("scholarship", "discount", "waiver", "charge")  # charge adds to what is owed; the others reduce it
 CREDITS = ("scholarship", "discount", "waiver")
 Money = Numeric(14, 2)
+# A mark sheet: the lecturer fills it in (draft) and submits it; the registrar's office approves it (or returns it
+# to draft with a note) and publishes it; only published marks count in results and transcripts.
+SHEET_STATUSES = ("draft", "submitted", "approved", "published")
 
 
 def utcnow() -> datetime:
@@ -572,3 +576,88 @@ class Registration(Base):
 
     student: Mapped[Student] = relationship()
     period: Mapped[Period] = relationship()
+
+
+class Teaching(Base):
+    """Who teaches a module in a teaching period (a lecturer, by their Nezal email)."""
+
+    __tablename__ = "teaching"
+    __table_args__ = (UniqueConstraint("period_id", "module_id", "lecturer_email", name="uq_teaching_period_module_lecturer"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="RESTRICT"), index=True)
+    module_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("modules.id", ondelete="RESTRICT"), index=True)
+    lecturer_email: Mapped[str] = mapped_column(String(254), index=True)
+    lecturer_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    module: Mapped[Module] = relationship()
+    period: Mapped[Period] = relationship()
+
+
+class MarkSheet(Base):
+    """The marks of a module in a teaching period. parts: the module's assessment when the sheet was started."""
+
+    __tablename__ = "mark_sheets"
+    __table_args__ = (
+        UniqueConstraint("period_id", "module_id", name="uq_mark_sheets_period_module"),
+        CheckConstraint("status IN ('draft', 'submitted', 'approved', 'published')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="RESTRICT"), index=True)
+    module_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("modules.id", ondelete="RESTRICT"), index=True)
+    parts: Mapped[list] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
+    note: Mapped[str | None] = mapped_column(String(500))  # why it was returned
+    submitted_by: Mapped[str | None] = mapped_column(String(120))
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    approved_by: Mapped[str | None] = mapped_column(String(120))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    published_by: Mapped[str | None] = mapped_column(String(120))
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    module: Mapped[Module] = relationship()
+    period: Mapped[Period] = relationship()
+
+
+class Mark(Base):
+    """A student's marks in a mark sheet: each part out of 100, the module mark, its grade and points."""
+
+    __tablename__ = "marks"
+    __table_args__ = (UniqueConstraint("sheet_id", "student_id", name="uq_marks_sheet_student"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("mark_sheets.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    parts: Mapped[dict] = mapped_column(JSONB, default=dict)  # {"Coursework": 72, "Final exam": 64.5}
+    absent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # missed the exam
+    total: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    grade: Mapped[str | None] = mapped_column(String(8))
+    points: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    updated_by: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    student: Mapped[Student] = relationship()
+
+
+class Transcript(Base):
+    """A transcript as issued: what it said is kept, so anyone given its code can check it online."""
+
+    __tablename__ = "transcripts"
+    __table_args__ = (UniqueConstraint("code", name="uq_transcripts_code"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(16))
+    data: Mapped[dict] = mapped_column(JSONB, default=dict)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    issued_by: Mapped[str] = mapped_column(String(120))
+    issued_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
