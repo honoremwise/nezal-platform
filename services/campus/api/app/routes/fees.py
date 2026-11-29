@@ -54,22 +54,83 @@ def _money(value, field: str = "amount"):
 # ---------- settings ----------
 
 class SettingsIn(BaseModel):
+    """Fields left out keep their value."""
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     clearance_percent: int = Field(ge=0, le=100)
+    payment_instructions: str | None = Field(default=None, max_length=2000)
+    late_penalty_kind: Literal["fixed", "percent"] | None = None
+    late_penalty_value: str | None = Field(default=None, max_length=20)
+    late_grace_days: int = Field(default=0, ge=0, le=365)
+    resit_fee: str | None = Field(default=None, max_length=20)
+
+
+def _optional_money(value: str | None, field: str):
+    return _money(value, field) if value and value.strip() not in ("", "0") else None
 
 
 @router.get("/settings")
 def get_fee_settings(person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
-    return {"currency": b.currency, "clearance_percent": b.clearance_percent}
+    return {"currency": b.currency, "clearance_percent": b.clearance_percent, "payment_instructions": b.payment_instructions,
+            "late_penalty_kind": b.late_penalty_kind,
+            "late_penalty_value": fees.text(b.late_penalty_value) if b.late_penalty_value else None,
+            "late_grace_days": b.late_grace_days, "resit_fee": fees.text(b.resit_fee) if b.resit_fee else None}
 
 
 @router.put("/settings")
 def save_fee_settings(data: SettingsIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
+    given = data.model_fields_set
     b.currency, b.clearance_percent = data.currency, data.clearance_percent
+    if "payment_instructions" in given:
+        b.payment_instructions = (data.payment_instructions or "").strip() or None
+    if given & {"late_penalty_kind", "late_penalty_value"}:
+        value = _optional_money(data.late_penalty_value, "late_penalty_value")
+        if data.late_penalty_kind == "percent" and value is not None and value > 100:
+            raise problem(422, "percent_too_high", "late_penalty_value")
+        if data.late_penalty_kind and value is None:
+            raise problem(422, "amount_required", "late_penalty_value")
+        b.late_penalty_kind, b.late_penalty_value = data.late_penalty_kind, value if data.late_penalty_kind else None
+    if "late_grace_days" in given:
+        b.late_grace_days = data.late_grace_days
+    if "resit_fee" in given:
+        b.resit_fee = _optional_money(data.resit_fee, "resit_fee")
     db.commit()
     return get_fee_settings(person, db)
+
+
+# ---------- late payment charges ----------
+
+def _late_out(c: dict, currency: str) -> dict:
+    st = c["student"]
+    return {"student_id": str(st.id), "reg_number": st.reg_number, "name": st.full_name, "due_on": c["due_on"].isoformat(),
+            "overdue": fees.text(c["overdue"]), "amount": fees.text(c["amount"]), "currency": currency}
+
+
+@router.get("/late-charges")
+def preview_late_charges(year_id: uuid.UUID | None = None, person: Person = Depends(finance_office),
+                         db: Session = Depends(tenant_db)):
+    """The late payment charges the university's rule makes today, not made yet: for finance to look at first."""
+    b, y = db.get(Business, person.org_id), current_year(db, person, year_id)
+    found = fees.late_charges(db, b, y.id, admissions.today_of(b))
+    return {"year": {"id": str(y.id), "name": y.name}, "rule": b.late_penalty_kind is not None,
+            "charges": [_late_out(c, b.currency) for c in found]}
+
+
+class LateIn(BaseModel):
+    year_id: uuid.UUID | None = None
+
+
+@router.post("/late-charges")
+def make_late_charges(data: LateIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
+    b, y = db.get(Business, person.org_id), current_year(db, person, data.year_id)
+    found = fees.late_charges(db, b, y.id, admissions.today_of(b))
+    for c in found:
+        db.add(Adjustment(org_id=person.org_id, student_id=c["student"].id, year_id=y.id, kind="charge", amount=c["amount"],
+                          reason=f"Late payment: instalment due {c['due_on'].isoformat()}", penalty_for=c["due_on"],
+                          user_name=who(person)))
+    db.commit()
+    return {"charged": len(found)}
 
 
 # ---------- fee structures and billing ----------

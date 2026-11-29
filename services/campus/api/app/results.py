@@ -56,11 +56,11 @@ def student_results(db: Session, student: Student) -> dict:
         select(Mark, MarkSheet, Module, Period).join(MarkSheet, MarkSheet.id == Mark.sheet_id)
         .join(Module, Module.id == MarkSheet.module_id).join(Period, Period.id == MarkSheet.period_id)
         .where(Mark.student_id == student.id, MarkSheet.status == "published")
-        .order_by(Period.starts_on, Module.code, MarkSheet.kind)).all()
-    latest: dict = {}  # (period, module) -> the row that counts: the resit when there is one
+        .order_by(Period.starts_on, Module.code, MarkSheet.attempt)).all()
+    latest: dict = {}  # (period, module) -> the row that counts: the latest published sitting (resit) when there is one
     for row in found:
         key = (row[3].id, row[2].id)
-        if key not in latest or row[1].kind == "resit":
+        if key not in latest or row[1].attempt > latest[key][1].attempt:
             latest[key] = row
     rows = list(latest.values())
     scale = scale_for(db, student.programme)
@@ -73,7 +73,7 @@ def student_results(db: Session, student: Student) -> dict:
         p["modules"].append({"code": module.code, "title": module.title, "credits": module.credits,
                              "mark": f"{mark.total}" if mark.total is not None else None, "grade": mark.grade,
                              "points": f"{mark.points}" if mark.points is not None else None, "passed": mark.passed,
-                             "resit": sheet.kind == "resit"})
+                             "resit": sheet.kind == "resit", "attempt": sheet.attempt})
         if mark.points is not None:
             p["_points"].append((mark.points, module.credits))
             all_points.append((mark.points, module.credits))

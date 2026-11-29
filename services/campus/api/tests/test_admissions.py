@@ -202,3 +202,37 @@ def test_demo_admissions():
     demo.seed(date(2026, 11, 29))
     with tenant_session(demo.org_id()) as db:
         assert db.scalar(select(func.count()).select_from(Intake)) == 1
+
+
+def test_application_fee_must_be_paid_or_waived_before_an_offer(kut):
+    c = client_for(kut)
+    progs, _ = setup(c)
+    c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "payment_instructions": "MTN MoMo code 12345"})
+    today = date.today()
+    paid_intake = c.post("/api/admissions/intakes", json={
+        "name": "January 2028", "opens_on": (today - timedelta(days=1)).isoformat(), "closes_on": (today + timedelta(days=20)).isoformat(),
+        "is_published": True, "application_fee": "10,000", "programmes": [{"programme_id": progs[0]["id"]}]})
+    assert paid_intake.status_code == 201, paid_intake.text
+    assert paid_intake.json()["application_fee"] == "10000.00"
+    v = public_client(kut)
+    sent = v.post("/api/public/applications", json={**form(paid_intake.json(), progs[0], upload(v)), "documents": []}).json()
+    token = sent["token"]
+    mine = v.get(f"/api/public/applications/{token}").json()
+    assert mine["fee"] == {"amount": "10000.00", "currency": "RWF", "status": "unpaid", "reference": None, "paid_on": None,
+                           "how_to_pay": "MTN MoMo code 12345"}
+    app_id = c.get("/api/admissions/applications", params={"intake_id": paid_intake.json()["id"]}).json()["items"][0]["id"]
+    admit = {"decision": "admit"}
+    assert c.post(f"/api/admissions/applications/{app_id}/decision", json=admit).json()["detail"]["code"] == "application_fee_unpaid"
+    future = v.post(f"/api/public/applications/{token}/fee", json={"reference": "MP998877", "paid_on": (today + timedelta(days=1)).isoformat()})
+    assert future.json()["detail"]["code"] == "in_future"
+    reported = v.post(f"/api/public/applications/{token}/fee", json={"reference": "MP998877", "paid_on": today.isoformat()}).json()
+    assert reported["fee"]["status"] == "reported" and reported["fee"]["reference"] == "MP998877"
+    assert c.post(f"/api/admissions/applications/{app_id}/decision", json=admit).json()["detail"]["code"] == "application_fee_unpaid"
+    # The office checks the reference: wrong, back to unpaid; then right.
+    back = c.post(f"/api/admissions/applications/{app_id}/fee", json={"status": "unpaid"}).json()
+    assert back["fee_status"] == "unpaid" and back["fee_reference"] is None
+    v.post(f"/api/public/applications/{token}/fee", json={"reference": "MP998878", "paid_on": today.isoformat()})
+    confirmed = c.post(f"/api/admissions/applications/{app_id}/fee", json={"status": "paid"}).json()
+    assert confirmed["fee_status"] == "paid" and confirmed["fee_handled_by"] == "Aline Uwase"
+    assert v.post(f"/api/public/applications/{token}/fee", json={"reference": "X123", "paid_on": today.isoformat()}).json()["detail"]["code"] == "fee_settled"
+    assert c.post(f"/api/admissions/applications/{app_id}/decision", json=admit).status_code == 200

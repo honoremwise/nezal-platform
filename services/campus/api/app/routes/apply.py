@@ -19,7 +19,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from .. import admissions, files
+from .. import admissions, fees, files
 from ..auth import business_slug
 from ..db import owner_engine, session_for
 from ..models import SPONSORS, Application, ApplicationFile, Business, Intake, utcnow
@@ -172,7 +172,8 @@ def apply(data: ApplyIn, db: Session = Depends(public_db)):
         guardian_name=clean(data.guardian_name), guardian_phone=clean(data.guardian_phone),
         previous_school=clean(data.previous_school), qualification=clean(data.qualification),
         results=(data.results or "").strip() or None, sponsor=data.sponsor, locale=data.locale,
-        first_choice_id=data.first_choice_id, second_choice_id=data.second_choice_id, status="submitted")
+        first_choice_id=data.first_choice_id, second_choice_id=data.second_choice_id, status="submitted",
+        fee=intake.application_fee, fee_status="unpaid" if intake.application_fee else None)
     db.add(a)
     db.flush()
     for f, requirement in docs:
@@ -202,12 +203,35 @@ def mine_out(db: Session, a: Application) -> dict:
             "admitted_programme": admissions.programme_brief(a.admitted_programme) if decided else None,
             "decision_note": a.decision_note if decided else None,
             "documents": [{"name": f["name"], "requirement": f["requirement"]} for f in admissions.files_of(db, a.id)],
-            "requirements": a.intake.requirements, "letter": admissions.letter(db, a), "locale": a.locale}
+            "requirements": a.intake.requirements, "letter": admissions.letter(db, a), "locale": a.locale,
+            "fee": {"amount": fees.text(a.fee), "currency": b.currency, "status": a.fee_status, "reference": a.fee_reference,
+                    "paid_on": a.fee_paid_on.isoformat() if a.fee_paid_on else None,
+                    "how_to_pay": b.payment_instructions} if a.fee else None}
 
 
 @router.get("/applications/{token}")
 def my_application(token: str, db: Session = Depends(public_db)):
     return mine_out(db, _by_token(db, token))
+
+
+class FeePaidIn(BaseModel):
+    reference: str = Field(min_length=3, max_length=80)
+    paid_on: date
+
+
+@router.post("/applications/{token}/fee")
+def report_fee(token: str, data: FeePaidIn, db: Session = Depends(public_db)):
+    """The applicant gives the bank or Mobile Money reference of their application fee; the office checks it."""
+    a = _by_token(db, token)
+    if a.fee is None:
+        raise problem(409, "no_application_fee")
+    if a.fee_status in ("paid", "waived"):
+        raise problem(409, "fee_settled")
+    if data.paid_on > admissions.today_of(db.get(Business, a.org_id)):
+        raise problem(422, "in_future", "paid_on")
+    a.fee_status, a.fee_reference, a.fee_paid_on = "reported", data.reference.strip(), data.paid_on
+    db.commit()
+    return mine_out(db, a)
 
 
 class RespondIn(BaseModel):

@@ -121,12 +121,20 @@ class Business(Base):
     registration_approval: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # by the head
     # Resits: a passed resit counts as the lowest passing grade (when true), or as marked.
     resit_cap: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    max_resits: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # resits allowed per module and period
     # Moving up a year: the share of the year's credits to pass, and a lowest year GPA (none: no GPA rule).
     progression_percent: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
     progression_min_gpa: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
     # Share of a module's classes (in %) a student must attend to sit its exam; None: no rule.
     min_attendance: Mapped[int | None] = mapped_column(Integer)
     transcript_fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # charged when a student asks for one
+    # How to pay (bank accounts, Mobile Money code): shown to students and to applicants paying an application fee.
+    payment_instructions: Mapped[str | None] = mapped_column(Text)
+    # Late payment: "fixed" (an amount) or "percent" (of what is overdue) per missed instalment, after the grace days.
+    late_penalty_kind: Mapped[str | None] = mapped_column(String(8))
+    late_penalty_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    late_grace_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    resit_fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # charged per resit, per module
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -352,6 +360,7 @@ class Intake(Base):
     letter_note: Mapped[str | None] = mapped_column(Text)  # added to admission letters (reporting, what to bring)
     # The documents asked for: [{"key", "name", "required"}]
     requirements: Mapped[list] = mapped_column(JSONB, default=list)
+    application_fee: Mapped[Decimal | None] = mapped_column(Money)  # paid before a decision; None: free
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -418,6 +427,12 @@ class Application(Base):
     status: Mapped[str] = mapped_column(String(12), default="submitted", index=True)
     admitted_programme_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("programmes.id", ondelete="RESTRICT"))
     decision_note: Mapped[str | None] = mapped_column(Text)  # shown to the applicant
+    # Application fee: unpaid -> reported (the applicant gave a payment reference) -> paid, or waived by the office.
+    fee: Mapped[Decimal | None] = mapped_column(Money)
+    fee_status: Mapped[str | None] = mapped_column(String(8))
+    fee_reference: Mapped[str | None] = mapped_column(String(80))
+    fee_paid_on: Mapped[date | None] = mapped_column(Date)
+    fee_handled_by: Mapped[str | None] = mapped_column(String(120))
     staff_note: Mapped[str | None] = mapped_column(Text)  # for the admissions office only
     decided_by: Mapped[str | None] = mapped_column(String(120))
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
@@ -572,6 +587,8 @@ class Adjustment(Base):
     kind: Mapped[str] = mapped_column(String(12))
     amount: Mapped[Decimal] = mapped_column(Money)
     reason: Mapped[str] = mapped_column(String(300))
+    penalty_for: Mapped[date | None] = mapped_column(Date)  # a late payment charge: the instalment's due date
+    resit_sheet_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("mark_sheets.id", ondelete="SET NULL"))  # a resit fee
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
@@ -627,7 +644,7 @@ class MarkSheet(Base):
 
     __tablename__ = "mark_sheets"
     __table_args__ = (
-        UniqueConstraint("period_id", "module_id", "kind", name="uq_mark_sheets_period_module_kind"),
+        UniqueConstraint("period_id", "module_id", "kind", "attempt", name="uq_mark_sheets_period_module_kind_attempt"),
         CheckConstraint("status IN ('draft', 'submitted', 'checked', 'approved', 'published')", name="status_known"),
         CheckConstraint("kind IN ('normal', 'resit')", name="kind_known"),
     )
@@ -638,6 +655,7 @@ class MarkSheet(Base):
     module_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("modules.id", ondelete="RESTRICT"), index=True)
     parts: Mapped[list] = mapped_column(JSONB, default=list)
     kind: Mapped[str] = mapped_column(String(8), default="normal", server_default="normal")  # resit: failed students again
+    attempt: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 0: the first sitting; 1, 2...: resits
     status: Mapped[str] = mapped_column(String(10), default="draft", index=True)
     note: Mapped[str | None] = mapped_column(String(500))  # why it was returned
     checked_by: Mapped[str | None] = mapped_column(String(120))  # the head of department

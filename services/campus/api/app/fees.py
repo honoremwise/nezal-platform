@@ -106,6 +106,54 @@ def account(db: Session, student_id: uuid.UUID, year_id: uuid.UUID) -> dict:
             "pending": Decimal(pending), "balance": due - covered, "due": due, "covered": covered}
 
 
+def instalments(db: Session, student_id: uuid.UUID, year_id: uuid.UUID) -> list[tuple[date, Decimal]]:
+    """What the student should have paid by each due date of their invoices (a running total). Lines without
+    their own date are due on the invoice's date; with neither, they have no deadline."""
+    per_day: dict[date, Decimal] = {}
+    for inv in db.scalars(select(Invoice).where(Invoice.student_id == student_id, Invoice.year_id == year_id,
+                                                Invoice.status == "issued")):
+        for line in inv.lines:
+            day = date.fromisoformat(line["due_on"]) if line.get("due_on") else inv.due_on
+            if day is not None:
+                per_day[day] = per_day.get(day, Decimal(0)) + money(line["amount"])
+    out, running = [], Decimal(0)
+    for day in sorted(per_day):
+        running += per_day[day]
+        out.append((day, running))
+    return out
+
+
+def late_charge(business: Business, overdue: Decimal) -> Decimal | None:
+    """The university's charge for one missed instalment: a fixed amount, or a share of what is overdue."""
+    if not business.late_penalty_kind or not business.late_penalty_value or overdue <= 0:
+        return None
+    if business.late_penalty_kind == "fixed":
+        return business.late_penalty_value
+    return (overdue * business.late_penalty_value / 100).quantize(CENT, ROUND_HALF_UP)
+
+
+def late_charges(db: Session, business: Business, year_id: uuid.UUID, today: date) -> list[dict]:
+    """Late payment charges not made yet: one per student and missed instalment (its due date plus the grace days
+    has passed and what was due by then is not covered by confirmed payments and credits)."""
+    if not business.late_penalty_kind:
+        return []
+    charged = {(a.student_id, a.penalty_for) for a in db.scalars(select(Adjustment).where(
+        Adjustment.year_id == year_id, Adjustment.penalty_for.is_not(None)))}
+    students = db.scalars(select(Student).join(Invoice, Invoice.student_id == Student.id).where(
+        Invoice.year_id == year_id, Invoice.status == "issued").distinct().order_by(Student.reg_number)).all()
+    out = []
+    for st in students:
+        acc = account(db, st.id, year_id)
+        for day, should in instalments(db, st.id, year_id):
+            if (day - today).days + business.late_grace_days >= 0 or (st.id, day) in charged:
+                continue
+            overdue = should - acc["covered"]
+            amount = late_charge(business, overdue)
+            if amount:
+                out.append({"student": st, "due_on": day, "overdue": overdue, "amount": amount})
+    return out
+
+
 def is_cleared(acc: dict, percent: int) -> bool:
     if acc["due"] <= 0:
         return True

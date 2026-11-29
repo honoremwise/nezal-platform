@@ -227,3 +227,45 @@ def test_demo_fees():
         assert db.scalar(select(func.count()).select_from(Invoice)) == 56
         assert db.scalar(select(func.count()).select_from(Payment)) > 10
         assert db.scalar(select(func.count()).select_from(Registration)) > 0
+
+
+def test_late_payment_charges_per_missed_instalment(kut):
+    c = client_for(kut)
+    w = setup(c)
+    c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0})
+    long_ago, recently, later = (TODAY - timedelta(days=40)), (TODAY - timedelta(days=3)), (TODAY + timedelta(days=30))
+    s = c.post("/api/fees/structures", json={"year_id": w["year"]["id"], "name": "Instalments", "programme_id": w["bit"]["id"], "lines": [
+        {"name": "Instalment 1", "amount": "400000", "due_on": long_ago.isoformat()},
+        {"name": "Instalment 2", "amount": "300000", "due_on": recently.isoformat()},
+        {"name": "Instalment 3", "amount": "300000", "due_on": later.isoformat()}]}).json()
+    assert c.post(f"/api/fees/structures/{s['id']}/bill").json()["billed"] == 2
+    aline, eric, _ = w["students"]
+    paid = c.post("/api/fees/payments", json={"student_id": aline["id"], "amount": "400000", "method": "bank_slip",
+                                               "reference": "SLIP-1", "paid_on": long_ago.isoformat()}).json()
+    c.post(f"/api/fees/payments/{paid['id']}/confirm")
+
+    assert c.get("/api/fees/late-charges").json() == {"year": {"id": w["year"]["id"], "name": "2026/2027"}, "rule": False, "charges": []}
+    bad = c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "late_penalty_kind": "percent", "late_penalty_value": "150"})
+    assert bad.json()["detail"]["code"] == "percent_too_high"
+    saved = c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "late_penalty_kind": "percent",
+                                              "late_penalty_value": "5", "late_grace_days": 7, "payment_instructions": "Bank of Kigali 000-111"})
+    assert saved.json()["late_grace_days"] == 7 and saved.json()["payment_instructions"] == "Bank of Kigali 000-111"
+    # A save without these fields keeps them.
+    assert c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 10}).json()["late_penalty_kind"] == "percent"
+
+    # Instalment 1 is 40 days late: Eric paid nothing (5% of 400,000); Aline paid it. Instalment 2 is within the 7 days' grace.
+    preview = c.get("/api/fees/late-charges").json()["charges"]
+    assert [(x["name"], x["due_on"], x["overdue"], x["amount"]) for x in preview] == [
+        ("Eric Test", long_ago.isoformat(), "400000.00", "20000.00")]
+    assert c.post("/api/fees/late-charges", json={}).json() == {"charged": 1}
+    assert c.get("/api/fees/late-charges").json()["charges"] == []  # never charged twice
+    acc = c.get(f"/api/fees/students/{eric['id']}").json()
+    assert acc["account"]["charges"] == "20000.00"
+    assert "Late payment" in acc["adjustments"][0]["reason"]
+
+    # With no grace, instalment 2 is late for both (a fixed charge this time).
+    c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "late_penalty_kind": "fixed", "late_penalty_value": "10000",
+                                      "late_grace_days": 0})
+    preview = c.get("/api/fees/late-charges").json()["charges"]
+    assert sorted((x["name"], x["overdue"], x["amount"]) for x in preview) == [
+        ("Aline Test", "300000.00", "10000.00"), ("Eric Test", "700000.00", "10000.00")]

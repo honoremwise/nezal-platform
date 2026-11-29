@@ -16,7 +16,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import accounts, admissions, files
+from .. import accounts, admissions, fees, files
 from ..auth import Person
 from ..models import (APPLICATION_STATUSES, Application, ApplicationFile, Business, Intake, IntakeProgramme, Programme,
                       Student, utcnow)
@@ -65,6 +65,7 @@ class IntakeIn(BaseModel):
     letter_note: str | None = Field(default=None, max_length=4000)
     requirements: list[Requirement] = Field(default_factory=list, max_length=12)
     programmes: list[OfferIn] = Field(default_factory=list, max_length=200)
+    application_fee: str | None = Field(default=None, max_length=20)  # None or "0": free
 
 
 def intake_out(db: Session, i: Intake, today: date) -> dict:
@@ -74,6 +75,7 @@ def intake_out(db: Session, i: Intake, today: date) -> dict:
             "classes_start_on": i.classes_start_on.isoformat() if i.classes_start_on else None,
             "is_published": i.is_published, "is_open": admissions.is_open(i, today), "instructions": i.instructions,
             "letter_note": i.letter_note, "requirements": i.requirements,
+            "application_fee": fees.text(i.application_fee) if i.application_fee else None,
             "programmes": [{"programme_id": str(o.programme_id), "code": o.programme.code, "name": o.programme.name,
                             "places": o.places, "taken": admissions.taken(db, i.id, o.programme_id)} for o in i.programmes],
             "applications": sum(counts.values()), "by_status": counts}
@@ -101,6 +103,13 @@ def _apply_intake(db: Session, person: Person, i: Intake, data: IntakeIn) -> Non
     i.is_published, i.requirements = data.is_published, requirements
     i.instructions = (data.instructions or "").strip() or None
     i.letter_note = (data.letter_note or "").strip() or None
+    fee = None
+    if data.application_fee and data.application_fee.strip() not in ("", "0"):
+        try:
+            fee = fees.money(data.application_fee)
+        except fees.Invalid as exc:
+            raise problem(422, str(exc), "application_fee") from None
+    i.application_fee = fee
     wanted = {o.programme_id: o.places for o in data.programmes}
     for old in list(i.programmes):
         if old.programme_id not in wanted:
@@ -158,8 +167,11 @@ def application_out(db: Session, a: Application, full: bool = False) -> dict:
            "first_choice": admissions.programme_brief(a.first_choice),
            "second_choice": admissions.programme_brief(a.second_choice),
            "admitted_programme": admissions.programme_brief(a.admitted_programme),
-           "submitted_at": a.created_at.isoformat(), "student_id": str(a.student_id) if a.student_id else None}
+           "submitted_at": a.created_at.isoformat(), "student_id": str(a.student_id) if a.student_id else None,
+           "fee": fees.text(a.fee) if a.fee else None, "fee_status": a.fee_status}
     if full:
+        out.update({"fee_reference": a.fee_reference, "fee_paid_on": a.fee_paid_on.isoformat() if a.fee_paid_on else None,
+                    "fee_handled_by": a.fee_handled_by})
         out.update({
             "first_name": a.first_name, "last_name": a.last_name, "other_names": a.other_names, "gender": a.gender,
             "date_of_birth": a.date_of_birth.isoformat() if a.date_of_birth else None, "national_id": a.national_id,
@@ -239,6 +251,8 @@ def decide(application_id: uuid.UUID, data: DecisionIn, person: Person = Depends
         db.commit()
         return application_out(db, a, full=True)
     previous = a.status
+    if data.decision == "admit" and a.fee_status in ("unpaid", "reported"):
+        raise problem(409, "application_fee_unpaid")
     if data.decision == "admit":
         pid = data.programme_id or a.first_choice_id
         o = admissions.offer(a.intake, pid)
@@ -255,6 +269,25 @@ def decide(application_id: uuid.UUID, data: DecisionIn, person: Person = Depends
     db.refresh(a)
     if a.status != previous:
         admissions.tell(db, a, a.status)
+    db.commit()
+    return application_out(db, a, full=True)
+
+
+class FeeIn(BaseModel):
+    status: Literal["paid", "waived", "unpaid"]
+
+
+@router.post("/applications/{application_id}/fee")
+def application_fee(application_id: uuid.UUID, data: FeeIn, person: Person = Depends(admissions_office),
+                    db: Session = Depends(tenant_db)):
+    """The admissions office confirms the application fee was received (after checking the bank or Mobile Money
+    reference the applicant gave), waives it, or sets it back to unpaid (the reference was wrong)."""
+    a = _application(db, person, application_id)
+    if a.fee is None:
+        raise problem(409, "no_application_fee")
+    a.fee_status, a.fee_handled_by = data.status, who(person)
+    if data.status == "unpaid":
+        a.fee_reference, a.fee_paid_on = None, None
     db.commit()
     return application_out(db, a, full=True)
 

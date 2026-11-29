@@ -203,3 +203,38 @@ def test_demo_heads_and_deans():
     with tenant_session(demo.org_id()) as db:
         assert db.scalar(select(Department).where(Department.code == "CS")).head_email == "head@kigali-university.demo.rw"
         assert db.scalar(select(School).where(School.code == "SCI")).dean_email == "dean@kigali-university.demo.rw"
+
+
+def test_second_resit_and_resit_fees(kut):
+    c = client_for(kut)
+    w = setup(c, dean=False, head=False)
+    aline, eric = w["students"]
+    c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "resit_fee": "15000"})
+    st = c.get("/api/academic/settings").json()
+    assert st["max_resits"] == 1
+    c.put("/api/academic/settings", json={**st, "max_resits": 2})
+    publish(c, w["period"], w["m1"]["id"], {aline["id"]: 30, eric["id"]: 20})
+    resit_url = f"/api/marks/{w['period']}/modules/{w['m1']['id']}/resit"
+    first = c.post(resit_url).json()
+    assert first["sheet"]["attempt"] == 1 and len(first["students"]) == 2
+    # Each student of the resit is charged the resit fee once.
+    acc = c.get(f"/api/fees/students/{eric['id']}").json()
+    assert acc["account"]["charges"] == "15000.00"
+    publish(c, w["period"], w["m1"]["id"], {aline["id"]: 60, eric["id"]: 40}, kind="resit")
+    overview = {m["code"]: m for m in c.get(f"/api/marks/{w['period']}/sheets").json()["modules"]}
+    assert overview["CS101"]["next_resit"] == 2 and overview["CS101"]["failed"] == 1
+    second = c.post(resit_url).json()
+    assert second["sheet"]["attempt"] == 2 and [s["name"] for s in second["students"]] == ["Eric Test"]
+    assert c.get(f"/api/fees/students/{eric['id']}").json()["account"]["charges"] == "30000.00"
+    assert c.get(f"/api/fees/students/{aline['id']}").json()["account"]["charges"] == "15000.00"
+    # The first resit cannot be reopened while the second exists; the second, once published, counts.
+    url = f"/api/marks/{w['period']}/modules/{w['m1']['id']}"
+    publish(c, w["period"], w["m1"]["id"], {eric["id"]: 70}, kind="resit")
+    res = c.get(f"/api/marks/students/{eric['id']}/results").json()["results"]
+    cs101 = res["periods"][0]["modules"][0]
+    assert cs101["attempt"] == 2 and cs101["passed"] is True and cs101["mark"] == "50.0"  # capped
+    res = c.get(f"/api/marks/students/{aline['id']}/results").json()["results"]
+    assert res["periods"][0]["modules"][0]["attempt"] == 1
+    # No third resit: the university allows two.
+    assert c.post(resit_url).json()["detail"]["code"] in ("no_more_resits", "nobody_failed")
+    assert c.post(f"{url}/return", json={"note": "x"}, params={"kind": "resit"}).status_code == 200  # the latest can be reopened
