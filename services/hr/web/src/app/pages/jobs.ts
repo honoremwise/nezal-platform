@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, Department, Job, JobInput, problemCode, showDate } from '../core/api';
 import { RichEditor } from '../core/editor';
+import { Session } from '../core/session';
+import { ShareMenu } from '../core/share';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
@@ -13,7 +15,7 @@ function blank(): JobInput {
 /** Job openings; open ones are on the public careers page. */
 @Component({
   selector: 'hr-jobs',
-  imports: [RichEditor, FormsModule, RouterLink, Modal],
+  imports: [RichEditor, FormsModule, RouterLink, Modal, ShareMenu],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('jobs.title') }}</h1>
@@ -50,6 +52,9 @@ function blank(): JobInput {
               <small class="muted"> · {{ j.department || '–' }} · {{ j.location || '–' }}@if (j.closes_on) { · {{ i18n.t('jobs.until', { date: show(j.closes_on) }) }} }</small></span>
             <span class="status" [attr.data-status]="j.status === 'open' ? 'approved' : j.status === 'closed' ? 'cancelled' : 'pending'">{{ i18n.t('jobs.status.' + j.status) }}</span>
             <span class="muted">{{ i18n.t('jobs.applicants_n', { n: total(j) }) }}</span>
+            @if (j.status === 'open') {
+              <share-menu [url]="careersUrl + '#job-' + j.id" [text]="i18n.t('share.job', { title: j.title, business: session.me()?.business.name || '' })" />
+            }
             <button type="button" class="btn ghost small" (click)="start(j)">{{ i18n.t('common.edit') }}</button>
           </li>
         } @empty { <li class="muted">{{ i18n.t('jobs.none') }}</li> }
@@ -60,6 +65,7 @@ function blank(): JobInput {
 export class Jobs implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
+  readonly session = inject(Session);
   readonly kinds = ['permanent', 'fixed_term', 'casual', 'internship'];
   readonly statuses = ['draft', 'open', 'closed'];
   readonly rows = signal<Job[]>([]);

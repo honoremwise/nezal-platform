@@ -11,6 +11,13 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "share.button": "Share",
+    "share.device": "Share from this device…",
+    "share.email": "Email",
+    "share.copy": "Copy link",
+    "share.copied": "Link copied",
+    "share.instagram": "For Instagram, copy the link or share from your phone.",
+    "share.job": "{title} at {business}: apply here",
     "editor.toolbar": "Formatting",
     "editor.bold": "Bold",
     "editor.italic": "Italic",
@@ -1820,6 +1827,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "share.button": "Sangiza",
+    "share.device": "Sangiza ukoresheje iki gikoresho…",
+    "share.email": "Imeyili",
+    "share.copy": "Koporora umurongo",
+    "share.copied": "Umurongo wakoporowe",
+    "share.instagram": "Kuri Instagram, koporora umurongo cyangwa usangize uri kuri telefoni.",
+    "share.job": "{title} muri {business}: saba hano",
     "editor.toolbar": "Imiterere y'inyandiko",
     "editor.bold": "Inyuguti zibyibushye",
     "editor.italic": "Inyuguti zihengamye",
@@ -3629,6 +3643,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "share.button": "Partager",
+    "share.device": "Partager depuis cet appareil…",
+    "share.email": "E-mail",
+    "share.copy": "Copier le lien",
+    "share.copied": "Lien copié",
+    "share.instagram": "Pour Instagram, copiez le lien ou partagez depuis votre téléphone.",
+    "share.job": "{title} chez {business} : postulez ici",
     "editor.toolbar": "Mise en forme",
     "editor.bold": "Gras",
     "editor.italic": "Italique",
@@ -5438,6 +5459,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "share.button": "Shiriki",
+    "share.device": "Shiriki kutoka kifaa hiki…",
+    "share.email": "Barua pepe",
+    "share.copy": "Nakili kiungo",
+    "share.copied": "Kiungo kimenakiliwa",
+    "share.instagram": "Kwa Instagram, nakili kiungo au shiriki kutoka simu yako.",
+    "share.job": "{title} katika {business}: omba hapa",
     "editor.toolbar": "Mpangilio wa maandishi",
     "editor.bold": "Herufi nzito",
     "editor.italic": "Herufi za mlalo",

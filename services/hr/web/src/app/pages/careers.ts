@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { Api, ApplicationInput, PublicJob, problemCode } from '../core/api';
 import { readBase64 } from '../core/files';
 import { I18n } from '../core/i18n';
+import { ShareMenu } from '../core/share';
 
 /** The public careers page: open jobs, and applying with a CV. No sign-in. */
 @Component({
   selector: 'hr-careers',
-  imports: [FormsModule],
+  imports: [FormsModule, ShareMenu],
   template: `
     <div class="careers">
       <header class="row">
@@ -19,8 +20,9 @@ import { I18n } from '../core/i18n';
         </nav>
       </header>
       @for (j of jobs(); track j.id) {
-        <section class="panel">
-          <h2>{{ j.title }}</h2>
+        <section class="panel job" [id]="'job-' + j.id" [class.picked]="picked() === j.id">
+          <div class="row"><h2 class="grow">{{ j.title }}</h2>
+            <share-menu [url]="link(j)" [text]="i18n.t('share.job', { title: j.title, business: business() })" /></div>
           <p class="muted">{{ j.department || '' }}@if (j.location) { · {{ j.location }} } · {{ i18n.t('contract.kind.' + j.kind) }}
             @if (j.closes_on) { · {{ i18n.t('careers.until', { date: j.closes_on }) }} }</p>
           <div class="rich" [innerHTML]="j.description"></div>
@@ -57,11 +59,25 @@ export class Careers implements OnInit {
   readonly sent = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly picked = signal('');
   applying = '';
   f: ApplicationInput = { first_name: '', last_name: '', email: '', phone: null, message: null, cv_filename: null, cv_base64: null, website: null };
 
   ngOnInit(): void {
-    this.api.publicJobs().subscribe((r) => { this.jobs.set(r.jobs); this.business.set(r.business); });
+    this.api.publicJobs().subscribe((r) => {
+      this.jobs.set(r.jobs);
+      this.business.set(r.business);
+      // A shared link (…/careers#job-<id>) opens on that job.
+      const id = window.location.hash.replace(/^#job-/, '');
+      if (id && r.jobs.some((j) => j.id === id)) {
+        this.picked.set(id);
+        setTimeout(() => document.getElementById('job-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      }
+    });
+  }
+
+  link(j: PublicJob): string {
+    return `${window.location.origin}/careers#job-${j.id}`;
   }
 
   async pick(event: Event): Promise<void> {
