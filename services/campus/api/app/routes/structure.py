@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 
 from .. import grading
 from ..auth import Person, current_person, manager
-from ..models import (LEVELS, AcademicYear, CurriculumItem, Department, GradingScale, Module, Period, Programme, School,
-                      Student)
+from ..models import (LEVELS, AcademicYear, CurriculumItem, Department, GradingScale, Module, Period, Programme,
+                      Registration, School, Student)
 from .api import clean, problem, tenant_db
 
 router = APIRouter(prefix="/api")
@@ -380,10 +380,21 @@ def _check_year(data: YearIn) -> None:
 def _apply_year(db: Session, person: Person, y: AcademicYear, data: YearIn) -> None:
     _check_year(data)
     y.name, y.starts_on, y.ends_on, y.is_current = clean(data.name), data.starts_on, data.ends_on, data.is_current
-    y.periods.clear()
-    db.flush()  # the old periods go before the new ones take their places
-    y.periods = [Period(org_id=person.org_id, position=i + 1, name=clean(p.name), starts_on=p.starts_on, ends_on=p.ends_on)
-                 for i, p in enumerate(data.periods)]
+    # Periods are kept by position (registrations point at them); extra ones go, unless students registered there.
+    have = {p.position: p for p in y.periods}
+    for position, old in have.items():
+        if position > len(data.periods):
+            if db.scalar(select(Registration.id).where(Registration.period_id == old.id).limit(1)):
+                raise problem(409, "period_in_use", f"periods.{position - 1}")
+            y.periods.remove(old)
+    db.flush()
+    for i, p in enumerate(data.periods):
+        period = have.get(i + 1)
+        if period is None:
+            y.periods.append(Period(org_id=person.org_id, position=i + 1, name=clean(p.name), starts_on=p.starts_on,
+                                    ends_on=p.ends_on))
+        else:
+            period.name, period.starts_on, period.ends_on = clean(p.name), p.starts_on, p.ends_on
     if data.is_current:
         db.flush()
         db.execute(update(AcademicYear).where(AcademicYear.org_id == person.org_id, AcademicYear.id != y.id)

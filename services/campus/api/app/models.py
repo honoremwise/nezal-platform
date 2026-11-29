@@ -9,6 +9,7 @@ scales turn marks into grades and points, and a programme's award into a class.
 
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     MetaData,
+    Numeric,
     String,
     Text,
     TypeDecorator,
@@ -38,7 +40,8 @@ NAMING = {
 }
 
 TENANT_TABLES = ("schools", "departments", "grading_scales", "programmes", "modules", "curriculum", "academic_years",
-                 "periods", "students", "intakes", "intake_programmes", "applications", "application_files", "email_log")
+                 "periods", "students", "intakes", "intake_programmes", "applications", "application_files", "email_log",
+                 "fee_structures", "invoices", "payments", "adjustments", "registrations")
 
 LEVELS = ("certificate", "diploma", "advanced_diploma", "bachelor", "honours", "postgraduate_diploma", "master",
           "doctorate")
@@ -49,6 +52,11 @@ SPONSORS = ("self", "government", "scholarship", "employer", "other")
 APPLICATION_STATUSES = ("submitted", "review", "admitted", "waitlisted", "rejected", "accepted", "declined", "enrolled",
                         "withdrawn")
 DECIDED = ("admitted", "accepted", "enrolled")  # these take up a place
+PAYMENT_METHODS = ("bank_slip", "mobile_money", "bank_transfer", "cash", "other")
+PAYMENT_STATUSES = ("pending", "confirmed", "rejected")
+ADJUSTMENT_KINDS = ("scholarship", "discount", "waiver", "charge")  # charge adds to what is owed; the others reduce it
+CREDITS = ("scholarship", "discount", "waiver")
+Money = Numeric(14, 2)
 
 
 def utcnow() -> datetime:
@@ -94,6 +102,11 @@ class Business(Base):
     admissions_email: Mapped[str | None] = mapped_column(String(254))  # where applicants' replies go
     signatory_name: Mapped[str | None] = mapped_column(String(120))
     signatory_title: Mapped[str | None] = mapped_column(String(120))
+    # Fees: the currency fees are charged in, and the share of a year's fees to be paid before registering.
+    currency: Mapped[str] = mapped_column(String(3), default="RWF", server_default="RWF")
+    clearance_percent: Mapped[int] = mapped_column(Integer, default=50, server_default="50")
+    invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    receipt_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -423,3 +436,139 @@ class EmailLog(Base):
     to: Mapped[str] = mapped_column(String(254))
     subject: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class FeeStructure(Base):
+    """What students pay in an academic year: for every programme, or one programme, or one year of study.
+    lines: [{"name", "amount", "due_on"}] (amounts as text, due_on an ISO date or null)."""
+
+    __tablename__ = "fee_structures"
+    __table_args__ = (
+        UniqueConstraint("org_id", "year_id", "name", name="uq_fee_structures_org_year_name"),
+        CheckConstraint("study_year IS NULL OR study_year BETWEEN 1 AND 10", name="study_year_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    year_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    programme_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("programmes.id", ondelete="RESTRICT"))
+    study_year: Mapped[int | None] = mapped_column(Integer)
+    lines: Mapped[list] = mapped_column(JSONB, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    year: Mapped[AcademicYear] = relationship()
+    programme: Mapped[Programme | None] = relationship()
+
+
+class Invoice(Base):
+    """A student's bill for an academic year, made from a fee structure (its lines are kept as they were)."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        UniqueConstraint("org_id", "number", name="uq_invoices_org_number"),
+        UniqueConstraint("student_id", "structure_id", name="uq_invoices_student_structure"),
+        CheckConstraint("status IN ('issued', 'cancelled')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[str] = mapped_column(String(20))
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), index=True)
+    year_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True)
+    structure_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("fee_structures.id", ondelete="SET NULL"))
+    lines: Mapped[list] = mapped_column(JSONB, default=list)
+    total: Mapped[Decimal] = mapped_column(Money)
+    due_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="issued")
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    student: Mapped[Student] = relationship()
+    year: Mapped[AcademicYear] = relationship()
+
+
+class Payment(Base):
+    """Money a student paid: recorded (pending) from a bank slip, a Mobile Money reference or a bank statement, then
+    confirmed by finance (confirmed payments get a receipt number) or rejected."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("status IN ('pending', 'confirmed', 'rejected')", name="status_known"),
+        CheckConstraint("method IN ('bank_slip', 'mobile_money', 'bank_transfer', 'cash', 'other')", name="method_known"),
+        UniqueConstraint("org_id", "receipt_number", name="uq_payments_org_receipt_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), index=True)
+    year_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Money)
+    method: Mapped[str] = mapped_column(String(14))
+    reference: Mapped[str | None] = mapped_column(String(80), index=True)  # slip number, Mobile Money or bank reference
+    paid_on: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)
+    note: Mapped[str | None] = mapped_column(String(500))
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual or statement
+    slip_name: Mapped[str | None] = mapped_column(String(200))
+    slip_type: Mapped[str | None] = mapped_column(String(100))
+    slip_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    receipt_number: Mapped[str | None] = mapped_column(String(20))
+    recorded_by: Mapped[str] = mapped_column(String(120))
+    confirmed_by: Mapped[str | None] = mapped_column(String(120))
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    student: Mapped[Student] = relationship()
+    year: Mapped[AcademicYear] = relationship()
+
+
+class Adjustment(Base):
+    """A scholarship, discount or waiver (less to pay), or an extra charge (more to pay), for a student's year."""
+
+    __tablename__ = "adjustments"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("kind IN ('scholarship', 'discount', 'waiver', 'charge')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="RESTRICT"), index=True)
+    year_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("academic_years.id", ondelete="RESTRICT"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    reason: Mapped[str] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Registration(Base):
+    """A student registered for a teaching period, with the modules they take. Fees decide whether they may
+    (the university's clearance share); the registrar may register them anyway, with a reason."""
+
+    __tablename__ = "registrations"
+    __table_args__ = (
+        UniqueConstraint("student_id", "period_id", name="uq_registrations_student_period"),
+        CheckConstraint("status IN ('registered', 'cancelled')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="RESTRICT"), index=True)
+    programme_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("programmes.id", ondelete="RESTRICT"))
+    study_year: Mapped[int] = mapped_column(Integer)
+    modules: Mapped[list] = mapped_column(JSONB, default=list)  # module ids (text)
+    status: Mapped[str] = mapped_column(String(10), default="registered")
+    cleared: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # fees cleared when registered
+    override_reason: Mapped[str | None] = mapped_column(String(300))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    student: Mapped[Student] = relationship()
+    period: Mapped[Period] = relationship()

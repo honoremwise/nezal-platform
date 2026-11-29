@@ -13,8 +13,9 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 
 from .db import tenant_session
-from .models import (AcademicYear, Application, Business, CurriculumItem, Department, GradingScale, Intake, IntakeProgramme,
-                     Module, Period, Programme, School, Student)
+from . import fees
+from .models import (AcademicYear, Adjustment, Application, Business, CurriculumItem, Department, FeeStructure, GradingScale,
+                     Intake, IntakeProgramme, Module, Payment, Period, Programme, Registration, School, Student)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
@@ -80,6 +81,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
             db.flush()
         if db.scalar(select(Student.id).limit(1)) is not None:
             seed_admissions(db, business, today)
+            seed_fees(db, business, today)
             db.commit()
             return [(NAME, 0)]
         scale = GradingScale(org_id=oid, name="Example scale (made up: replace it with yours)", bands=EXAMPLE_BANDS,
@@ -134,6 +136,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
                 count += 1
         db.flush()
         seed_admissions(db, business, today)
+        seed_fees(db, business, today)
         db.commit()
     return [(NAME, count)]
 
@@ -178,3 +181,56 @@ def seed_admissions(db, business: Business, today: date) -> None:
             decided_by="Olivier Habimana" if status in ("admitted", "accepted", "waitlisted", "rejected") else None,
             decided_at=decided if status in ("admitted", "accepted", "waitlisted", "rejected") else None,
             responded_at=decided + timedelta(days=1) if status == "accepted" else None))
+
+
+# Made-up fees (each university enters its own): billed to every student, paid in part, some payments waiting.
+FEE_LINES = [("Tuition, semester 1", "600000", 0), ("Tuition, semester 2", "600000", 5), ("Registration fee", "50000", 0),
+             ("Student services", "30000", 0)]
+
+
+def seed_fees(db, business: Business, today: date) -> None:
+    if db.scalar(select(FeeStructure.id).limit(1)) is not None:
+        return
+    year = db.scalar(select(AcademicYear).where(AcademicYear.is_current.is_(True)))
+    if year is None:
+        return
+    rnd = random.Random(f"{SLUG}-fees")
+    structure = FeeStructure(org_id=business.id, year_id=year.id, name=f"Fees {year.name} (example, made up)",
+                             lines=[{"name": n, "amount": a, "due_on": (year.starts_on + timedelta(days=14 + 30 * m)).isoformat()}
+                                    for n, a, m in FEE_LINES])
+    structure.year = year
+    db.add(structure)
+    db.flush()
+    fees.bill(db, structure, business, "Demo")
+    db.flush()
+    total = sum(fees.money(a) for _, a, _ in FEE_LINES)
+    first = db.scalar(select(Period).where(Period.year_id == year.id, Period.position == 1))
+    paid_on = min(today, year.starts_on + timedelta(days=20))
+    for student in db.scalars(select(Student).where(Student.status == "active").order_by(Student.reg_number)):
+        if student.sponsor == "scholarship":
+            db.add(Adjustment(org_id=business.id, student_id=student.id, year_id=year.id, kind="scholarship",
+                              amount=total / 2, reason="Merit scholarship (example)", user_name="Demo"))
+        share = rnd.choice((0, 0.25, 0.5, 0.5, 1, 1, 1))
+        if share:
+            p = Payment(org_id=business.id, student_id=student.id, year_id=year.id,
+                        amount=(total * fees.Decimal(str(share))).quantize(fees.CENT), method=rnd.choice(("bank_slip", "mobile_money")),
+                        reference=f"DEMO{rnd.randint(10**7, 10**8 - 1)}", paid_on=paid_on, status="confirmed", source="manual",
+                        recorded_by="Demo", confirmed_by="Demo")
+            p.receipt_number = fees.next_receipt(business, paid_on.year)
+            db.add(p)
+        elif rnd.random() < 0.4:
+            db.add(Payment(org_id=business.id, student_id=student.id, year_id=year.id, amount=fees.Decimal("300000.00"),
+                           method="mobile_money", reference=f"MP{rnd.randint(10**9, 10**10 - 1)}", paid_on=paid_on,
+                           status="pending", source="manual", recorded_by="Demo"))
+    db.flush()
+    if first is None:
+        return
+    for student in db.scalars(select(Student).where(Student.status == "active")):
+        if not fees.is_cleared(fees.account(db, student.id, year.id), business.clearance_percent):
+            continue
+        core = [str(c.module_id) for c in db.scalars(select(CurriculumItem).where(
+            CurriculumItem.programme_id == student.programme_id, CurriculumItem.study_year == student.study_year,
+            CurriculumItem.period_position == 1, CurriculumItem.kind == "core"))]
+        if core:
+            db.add(Registration(org_id=business.id, student_id=student.id, period_id=first.id, programme_id=student.programme_id,
+                                study_year=student.study_year, modules=core, status="registered", cleared=True, user_name="Demo"))
