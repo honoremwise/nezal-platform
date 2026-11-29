@@ -59,8 +59,10 @@ def health():
 
 
 @router.get("/me")
-def me(person: Person = Depends(current_person)):
+def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    from .offices import offices_of
     return {
+        "offices": offices_of(db, person),
         "applications": applications(person),
         "user": {"id": str(person.user_id), "name": person.name, "email": person.email, "locale": person.locale},
         "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug},

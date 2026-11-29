@@ -30,9 +30,11 @@ ROLES = {
     "employee": ("member", "hr", "Employee"),
     "registrar": ("member", "campus:manager", "Registrar"),
     "lecturer": ("member", "campus", "Lecturer"),
-    "student": ("student", "campus", "Student"),
+    "student": ("student", "campus", "Student"),  # a student's own account: Campus portal only, not billed
     "head": ("member", "campus", "Head of department"),
-    "dean": ("member", "campus", "Dean"),  # a student's own account: Campus portal only, not billed
+    "dean": ("member", "campus", "Dean"),
+    "admissions": ("member", "campus", "Admissions officer"),  # named to the office in Campus itself
+    "finance": ("member", "campus", "Finance officer"),
 }
 
 # slug, name, business type, applications, people (role key, full name)
@@ -63,7 +65,7 @@ DEMO = [
     ("kigali-university", "Kigali University of Technology", "university", ("campus", "hr", "servicedesk"),
      [("owner", "Vestine Uwimana"), ("registrar", "Olivier Habimana"), ("lecturer", "Didier Nshimiyimana"),
       ("student", "Belyse Ingabire"), ("head", "Jeanne Mukamana"), ("dean", "Emmanuel Gasana"),
-      ("hr-manager", "Ange Mutoni"), ("sysadmin", "Grace Umutesi")]),
+      ("admissions", "Chantal Uwamariya"), ("finance", "Jean de Dieu Nkusi"), ("hr-manager", "Ange Mutoni"), ("sysadmin", "Grace Umutesi")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
      [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),
 ]

@@ -17,9 +17,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import accounts, admissions, files
-from ..auth import Person, manager
+from ..auth import Person
 from ..models import (APPLICATION_STATUSES, Application, ApplicationFile, Business, Intake, IntakeProgramme, Programme,
                       Student, utcnow)
+from .offices import admissions_office
 from .api import clean, problem, tenant_db, who
 from .students import next_reg_number, student_out
 
@@ -116,7 +117,7 @@ def _apply_intake(db: Session, person: Person, i: Intake, data: IntakeIn) -> Non
 
 
 @router.get("/intakes")
-def list_intakes(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def list_intakes(person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     today = admissions.today_of(db.get(Business, person.org_id))
     return [intake_out(db, i, today) for i in db.scalars(select(Intake).where(Intake.org_id == person.org_id)
                                                          .order_by(Intake.opens_on.desc()))]
@@ -132,7 +133,7 @@ def _save(db: Session) -> None:
 
 
 @router.post("/intakes", status_code=201)
-def create_intake(data: IntakeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def create_intake(data: IntakeIn, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     i = Intake(org_id=person.org_id, requirements=[])
     i.programmes = []
     _apply_intake(db, person, i, data)
@@ -142,7 +143,7 @@ def create_intake(data: IntakeIn, person: Person = Depends(manager), db: Session
 
 
 @router.put("/intakes/{intake_id}")
-def update_intake(intake_id: uuid.UUID, data: IntakeIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def update_intake(intake_id: uuid.UUID, data: IntakeIn, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     i = _intake(db, person, intake_id)
     _apply_intake(db, person, i, data)
     _save(db)
@@ -178,7 +179,7 @@ def application_out(db: Session, a: Application, full: bool = False) -> dict:
 
 @router.get("/applications")
 def list_applications(intake_id: uuid.UUID | None = None, status: str = "", programme_id: uuid.UUID | None = None,
-                      q: str = "", page: int = 1, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+                      q: str = "", page: int = 1, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     query = select(Application).where(Application.org_id == person.org_id)
     if intake_id:
         query = query.where(Application.intake_id == intake_id)
@@ -204,12 +205,12 @@ def list_applications(intake_id: uuid.UUID | None = None, status: str = "", prog
 
 
 @router.get("/applications/{application_id}")
-def get_application(application_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def get_application(application_id: uuid.UUID, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     return application_out(db, _application(db, person, application_id), full=True)
 
 
 @router.get("/applications/{application_id}/files/{file_id}")
-def open_file(application_id: uuid.UUID, file_id: uuid.UUID, person: Person = Depends(manager),
+def open_file(application_id: uuid.UUID, file_id: uuid.UUID, person: Person = Depends(admissions_office),
               db: Session = Depends(tenant_db)):
     a = _application(db, person, application_id)
     f = db.get(ApplicationFile, file_id)
@@ -226,7 +227,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/applications/{application_id}/decision")
-def decide(application_id: uuid.UUID, data: DecisionIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def decide(application_id: uuid.UUID, data: DecisionIn, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     a = _application(db, person, application_id)
     if a.status in ("accepted", "enrolled", "withdrawn", "declined"):
         raise problem(409, "decision_closed")
@@ -259,7 +260,7 @@ def decide(application_id: uuid.UUID, data: DecisionIn, person: Person = Depends
 
 
 @router.post("/applications/{application_id}/enrol")
-def enrol(application_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def enrol(application_id: uuid.UUID, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     """The student record for an applicant who accepted their place: year 1 of the admitted programme."""
     a = _application(db, person, application_id)
     if a.status != "accepted" or a.admitted_programme is None:
@@ -298,12 +299,12 @@ def settings_out(b: Business) -> dict:
 
 
 @router.get("/settings")
-def get_settings_(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def get_settings_(person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     return settings_out(db.get(Business, person.org_id))
 
 
 @router.put("/settings")
-def save_settings(data: SettingsIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def save_settings(data: SettingsIn, person: Person = Depends(admissions_office), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
     b.emails_enabled = data.emails_enabled
     b.admissions_email = str(data.admissions_email).lower() if data.admissions_email else None

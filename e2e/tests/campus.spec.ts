@@ -145,11 +145,12 @@ test('an applicant applies, is offered a place, accepts it and is enrolled', asy
   await visitor.close();
 });
 
-test('finance records a Mobile Money payment, confirms it and prints the receipt', async ({ page }) => {
-  await signIn(page, who('registrar'));
-  await page.goto(campus('/students'));
-  const reg = (await page.locator('table.data tbody tr td a').first().innerText()).trim();
-  await page.goto(campus('/fees/payments'));
+test('the finance office records a Mobile Money payment, confirms it and prints the receipt', async ({ page }) => {
+  await signIn(page, who('finance'));  // named to the finance office by the registrar: starts on payments
+  await expect(page).toHaveURL(/\/fees\/payments/);
+  await expect(page.getByRole('link', { name: 'Student records' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Applications' })).toHaveCount(0);
+  const reg = 'Habimana';
   await page.getByRole('button', { name: 'Record a payment' }).first().click();
   const modal = page.locator('campus-modal');
   await modal.locator('input[name="find"]').fill(reg);
@@ -168,8 +169,8 @@ test('finance records a Mobile Money payment, confirms it and prints the receipt
   await expect(page.getByText(/Receipt RCT-/)).toBeVisible();
   await expect(page.locator('strong', { hasText: '250,000 RWF' })).toBeVisible();  // the amount paid
 
-  await page.goto(campus('/registration'));
-  await expect(page.getByRole('button', { name: 'Register the class' }).first()).toBeVisible();
+  await page.goto(campus('/marks'));  // not the finance office's: back to its own start page
+  await expect(page).toHaveURL(/\/fees\/payments/);
 });
 
 test('a student signs in with their own account and tells finance about a payment', async ({ page }) => {

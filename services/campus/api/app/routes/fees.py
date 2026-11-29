@@ -18,9 +18,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
 from .. import admissions, fees, files, notify
-from ..auth import Person, manager
+from ..auth import Person
 from ..models import (CREDITS, AcademicYear, Adjustment, Business, FeeStructure, Invoice, Payment, Programme, Student,
                       utcnow)
+from .offices import finance_office
 from .api import clean, problem, tenant_db, who
 
 router = APIRouter(prefix="/api/fees")
@@ -58,13 +59,13 @@ class SettingsIn(BaseModel):
 
 
 @router.get("/settings")
-def get_fee_settings(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def get_fee_settings(person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
     return {"currency": b.currency, "clearance_percent": b.clearance_percent}
 
 
 @router.put("/settings")
-def save_fee_settings(data: SettingsIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def save_fee_settings(data: SettingsIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
     b.currency, b.clearance_percent = data.currency, data.clearance_percent
     db.commit()
@@ -112,7 +113,7 @@ def _commit(db: Session, field: str = "name") -> None:
 
 
 @router.get("/structures")
-def list_structures(year_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def list_structures(year_id: uuid.UUID | None = None, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     query = select(FeeStructure).where(FeeStructure.org_id == person.org_id)
     if year_id:
         query = query.where(FeeStructure.year_id == year_id)
@@ -120,7 +121,7 @@ def list_structures(year_id: uuid.UUID | None = None, person: Person = Depends(m
 
 
 @router.post("/structures", status_code=201)
-def create_structure(data: StructureIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def create_structure(data: StructureIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     s = FeeStructure(org_id=person.org_id, **_structure_values(db, person, data))
     db.add(s)
     _commit(db)
@@ -129,7 +130,7 @@ def create_structure(data: StructureIn, person: Person = Depends(manager), db: S
 
 
 @router.put("/structures/{structure_id}")
-def update_structure(structure_id: uuid.UUID, data: StructureIn, person: Person = Depends(manager),
+def update_structure(structure_id: uuid.UUID, data: StructureIn, person: Person = Depends(finance_office),
                      db: Session = Depends(tenant_db)):
     s = _get(db, person, FeeStructure, structure_id)
     values = _structure_values(db, person, data)
@@ -144,7 +145,7 @@ def update_structure(structure_id: uuid.UUID, data: StructureIn, person: Person 
 
 
 @router.post("/structures/{structure_id}/bill")
-def bill_structure(structure_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def bill_structure(structure_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     """Invoices for the active students this structure is for (students billed from it before are left alone;
     the lines of invoices already made do not change)."""
     s = _get(db, person, FeeStructure, structure_id)
@@ -156,7 +157,7 @@ def bill_structure(structure_id: uuid.UUID, person: Person = Depends(manager), d
 
 
 @router.post("/invoices/{invoice_id}/cancel")
-def cancel_invoice(invoice_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def cancel_invoice(invoice_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     i = _get(db, person, Invoice, invoice_id)
     i.status = "cancelled"
     db.commit()
@@ -166,7 +167,7 @@ def cancel_invoice(invoice_id: uuid.UUID, person: Person = Depends(manager), db:
 # ---------- overview ----------
 
 @router.get("/overview")
-def overview(year_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def overview(year_id: uuid.UUID | None = None, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     """Billed, paid and owed for the year, per programme."""
     y = current_year(db, person, year_id)
     b = db.get(Business, person.org_id)
@@ -214,7 +215,7 @@ def invoice_out(i: Invoice) -> dict:
 
 
 @router.get("/students/{student_id}")
-def student_account(student_id: uuid.UUID, year_id: uuid.UUID | None = None, person: Person = Depends(manager),
+def student_account(student_id: uuid.UUID, year_id: uuid.UUID | None = None, person: Person = Depends(finance_office),
                     db: Session = Depends(tenant_db)):
     s = _get(db, person, Student, student_id)
     y = current_year(db, person, year_id)
@@ -241,7 +242,7 @@ class AdjustmentIn(BaseModel):
 
 
 @router.post("/adjustments", status_code=201)
-def add_adjustment(data: AdjustmentIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def add_adjustment(data: AdjustmentIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     s = _get(db, person, Student, data.student_id)
     y = current_year(db, person, data.year_id)
     db.add(Adjustment(org_id=person.org_id, student_id=s.id, year_id=y.id, kind=data.kind, amount=_money(data.amount),
@@ -251,7 +252,7 @@ def add_adjustment(data: AdjustmentIn, person: Person = Depends(manager), db: Se
 
 
 @router.delete("/adjustments/{adjustment_id}")
-def remove_adjustment(adjustment_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def remove_adjustment(adjustment_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     a = _get(db, person, Adjustment, adjustment_id)
     student_id, year_id = a.student_id, a.year_id
     db.delete(a)
@@ -282,7 +283,7 @@ def _duplicate(db: Session, method: str, reference: str | None, leave_out: uuid.
 
 
 @router.post("/payments", status_code=201)
-def record_payment(data: PaymentIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def record_payment(data: PaymentIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     """A payment from a slip or a Mobile Money message: pending until finance confirms it (against the bank or
     Mobile Money account)."""
     s = _get(db, person, Student, data.student_id)
@@ -305,7 +306,7 @@ def record_payment(data: PaymentIn, person: Person = Depends(manager), db: Sessi
 
 @router.get("/payments")
 def list_payments(status: str = "pending", year_id: uuid.UUID | None = None, q: str = "", page: int = 1,
-                  person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+                  person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     query = select(Payment).join(Student, Student.id == Payment.student_id).where(Payment.org_id == person.org_id)
     if status in ("pending", "confirmed", "rejected"):
         query = query.where(Payment.status == status)
@@ -322,7 +323,7 @@ def list_payments(status: str = "pending", year_id: uuid.UUID | None = None, q: 
 
 
 @router.put("/payments/{payment_id}/slip")
-async def attach_slip(payment_id: uuid.UUID, request: Request, person: Person = Depends(manager),
+async def attach_slip(payment_id: uuid.UUID, request: Request, person: Person = Depends(finance_office),
                       db: Session = Depends(tenant_db)):
     """The bank slip or a screenshot of the Mobile Money message: the request body, its name in X-File-Name."""
     p = _get(db, person, Payment, payment_id)
@@ -336,7 +337,7 @@ async def attach_slip(payment_id: uuid.UUID, request: Request, person: Person = 
 
 
 @router.get("/payments/{payment_id}/slip")
-def open_slip(payment_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def open_slip(payment_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     p = db.scalar(select(Payment).options(undefer(Payment.slip_data)).where(Payment.id == payment_id))
     if p is None or p.org_id != person.org_id or p.slip_data is None:
         raise problem(404, "not_found")
@@ -365,7 +366,7 @@ def tell_student(db: Session, business: Business, s: Student, p: Payment) -> Non
 
 
 @router.post("/payments/{payment_id}/confirm")
-def confirm_payment(payment_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def confirm_payment(payment_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     p = _get(db, person, Payment, payment_id)
     if p.status != "pending":
         raise problem(409, "payment_not_pending")
@@ -379,7 +380,7 @@ class RejectIn(BaseModel):
 
 
 @router.post("/payments/{payment_id}/reject")
-def reject_payment(payment_id: uuid.UUID, data: RejectIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def reject_payment(payment_id: uuid.UUID, data: RejectIn, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     p = _get(db, person, Payment, payment_id)
     if p.status != "pending":
         raise problem(409, "payment_not_pending")
@@ -391,7 +392,7 @@ def reject_payment(payment_id: uuid.UUID, data: RejectIn, person: Person = Depen
 
 
 @router.get("/payments/{payment_id}/receipt")
-def receipt(payment_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def receipt(payment_id: uuid.UUID, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     p = _get(db, person, Payment, payment_id)
     if p.status != "confirmed":
         raise problem(409, "payment_not_confirmed")
@@ -405,7 +406,7 @@ def receipt(payment_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
 
 @router.post("/statement")
 def import_statement(body: bytes = Body(..., media_type="text/plain", max_length=5_000_000), check_only: bool = True,
-                     year_id: uuid.UUID | None = None, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+                     year_id: uuid.UUID | None = None, person: Person = Depends(finance_office), db: Session = Depends(tenant_db)):
     """A bank statement saved as CSV (columns named date, amount, and reference or description). Each credit whose
     text holds one student's registration number becomes a confirmed payment (bank transfer) with a receipt;
     the bank's reference keeps the same line from coming in twice. check_only shows what would happen."""

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
-import { adminsOnly, staffOnly, startPage, studentsOnly } from './core/guards';
+import { admissionsOnly, adminsOnly, anyOffice, financeOnly, staffOnly, startPage, studentsOnly } from './core/guards';
+import { OfficesPage } from './pages/offices';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalRegistrationPage, PortalResultsPage } from './pages/portal-study';
 import { ReportsPage } from './pages/reports';
@@ -46,7 +47,7 @@ export const routes: Routes = [
   { path: 'student/results', component: PortalResultsPage, canActivate: [studentsOnly] },
   { path: 'student/receipts/:id', component: ReceiptPage, canActivate: [studentsOnly], data: { mine: true } },
   { path: 'student/transcripts/:id', component: TranscriptPage, canActivate: [studentsOnly], data: { mine: true } },
-  { path: 'reports', component: ReportsPage, canActivate: [adminsOnly] },
+  { path: 'reports', component: ReportsPage, canActivate: [anyOffice] },
   { path: 'progression', component: ProgressionPage, canActivate: [adminsOnly] },
   { path: 'graduation', component: GraduationPage, canActivate: [adminsOnly] },
   { path: 'transcript-requests', component: TranscriptRequestsPage, canActivate: [adminsOnly] },
@@ -58,20 +59,21 @@ export const routes: Routes = [
   { path: 'students/:id/results', component: ResultsPage, canActivate: [adminsOnly] },
   { path: 'transcripts/:id', component: TranscriptPage, canActivate: [adminsOnly] },
   // The admissions office
-  { path: 'admissions', component: ApplicationsPage, canActivate: [adminsOnly] },
-  { path: 'admissions/intakes', component: IntakesPage, canActivate: [adminsOnly] },
-  { path: 'admissions/applications/:id', component: ApplicationPage, canActivate: [adminsOnly] },
-  { path: 'admissions/applications/:id/letter', component: LetterPage, canActivate: [adminsOnly] },
+  { path: 'admissions', component: ApplicationsPage, canActivate: [admissionsOnly] },
+  { path: 'admissions/intakes', component: IntakesPage, canActivate: [admissionsOnly] },
+  { path: 'admissions/applications/:id', component: ApplicationPage, canActivate: [admissionsOnly] },
+  { path: 'admissions/applications/:id/letter', component: LetterPage, canActivate: [admissionsOnly] },
   { path: 'students', component: StudentsPage, canActivate: [adminsOnly] },
   { path: 'students/import', component: ImportPage, canActivate: [adminsOnly] },
   { path: 'students/:id', component: StudentPageComponent, canActivate: [adminsOnly] },
-  { path: 'students/:id/account', component: AccountPage, canActivate: [adminsOnly] },
+  { path: 'students/:id/account', component: AccountPage, canActivate: [financeOnly] },
   // Finance and registration
-  { path: 'fees', component: FeesPage, canActivate: [adminsOnly] },
-  { path: 'fees/payments', component: PaymentsPage, canActivate: [adminsOnly] },
-  { path: 'fees/payments/:id/receipt', component: ReceiptPage, canActivate: [adminsOnly] },
+  { path: 'fees', component: FeesPage, canActivate: [financeOnly] },
+  { path: 'fees/payments', component: PaymentsPage, canActivate: [financeOnly] },
+  { path: 'fees/payments/:id/receipt', component: ReceiptPage, canActivate: [financeOnly] },
   { path: 'registration', component: RegistrationPage, canActivate: [adminsOnly] },
   { path: 'registration/:period/students/:student', component: StudentRegistrationPage, canActivate: [adminsOnly] },
+  { path: 'offices', component: OfficesPage, canActivate: [adminsOnly] },
   { path: 'structure', component: StructurePage, canActivate: [staffOnly] },
   { path: 'programmes/:id', component: ProgrammePage, canActivate: [staffOnly] },
   { path: 'modules', component: ModulesPage, canActivate: [staffOnly] },

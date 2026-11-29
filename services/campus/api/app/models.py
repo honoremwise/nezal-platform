@@ -754,3 +754,22 @@ class TranscriptRequest(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     student: Mapped[Student] = relationship()
+
+
+class StaffRole(Base):
+    """A member of staff given an office in Campus by the registrar's office: "admissions" (applications, intakes,
+    enrolment) or "finance" (fees, payments, receipts). Matched to the Nezal account by email, like heads and deans."""
+
+    __tablename__ = "staff_roles"
+    __table_args__ = (
+        UniqueConstraint("org_id", "email", "office", name="uq_staff_roles_org_email_office"),
+        CheckConstraint("office IN ('admissions', 'finance')", name="office_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    office: Mapped[str] = mapped_column(String(12))
+    user_name: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

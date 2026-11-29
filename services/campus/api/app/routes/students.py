@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from .. import accounts
 from ..auth import Person, manager
 from ..models import SPONSORS, STUDENT_STATUSES, Business, Programme, Student
+from .offices import any_office
 from .api import clean, problem, tenant_db, who
 
 router = APIRouter(prefix="/api/students")
@@ -109,7 +110,7 @@ def _add(db: Session, person: Person, data: StudentIn, business: Business, avoid
 
 @router.get("")
 def list_students(q: str = "", programme_id: uuid.UUID | None = None, status: str = "active", study_year: int | None = None,
-                  page: int = 1, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+                  page: int = 1, person: Person = Depends(any_office), db: Session = Depends(tenant_db)):
     query = select(Student).where(Student.org_id == person.org_id)
     if status != "all":
         query = query.where(Student.status == status)

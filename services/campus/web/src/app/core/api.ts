@@ -14,9 +14,12 @@ export interface Me {
   business: { id: string; name: string; slug: string };
   role: 'owner' | 'admin' | 'member' | 'student';
   is_admin: boolean;
+  offices?: ('admissions' | 'finance')[];
   app_role?: 'manager' | 'staff' | 'student';
   applications?: { code: string; url: string; current: boolean }[];
 }
+
+export interface OfficeRole { id: string; email: string; name: string; office: 'admissions' | 'finance'; added_by: string; added_at: string }
 
 export interface School { id: string; code: string; name: string; is_active: boolean; dean_email?: string | null; dean_name?: string | null }
 export type SchoolInput = Omit<School, 'id'>;
@@ -271,6 +274,9 @@ export class Api {
   private http = inject(HttpClient);
 
   me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
+  officeRoles(): Observable<OfficeRole[]> { return this.http.get<OfficeRole[]>('/api/offices'); }
+  addOfficeRole(r: { name: string; email: string; office: 'admissions' | 'finance' }): Observable<OfficeRole> { return this.http.post<OfficeRole>('/api/offices', r); }
+  removeOfficeRole(id: string): Observable<void> { return this.http.delete<void>(`/api/offices/${id}`); }
   structure(): Observable<Structure> { return this.http.get<Structure>('/api/structure'); }
 
   saveSchool(s: SchoolInput, id?: string): Observable<School> {

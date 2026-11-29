@@ -22,6 +22,7 @@ from .. import fees
 from ..auth import Person, manager
 from ..models import (APPLICATION_STATUSES, PAYMENT_METHODS, SPONSORS, STUDENT_STATUSES, AcademicYear, Application, Intake,
                       Mark, MarkSheet, Module, Payment, Period, Programme, Student)
+from .offices import admissions_office, finance_office
 from .api import problem, tenant_db
 
 router = APIRouter(prefix="/api/reports")
@@ -65,7 +66,7 @@ def enrolment(format: str = "json", person: Person = Depends(manager), db: Sessi
 
 
 @router.get("/applications")
-def applications(intake_id: uuid.UUID | None = None, format: str = "json", person: Person = Depends(manager),
+def applications(intake_id: uuid.UUID | None = None, format: str = "json", person: Person = Depends(admissions_office),
                  db: Session = Depends(tenant_db)):
     intake = db.get(Intake, intake_id) if intake_id else db.scalar(select(Intake).order_by(Intake.opens_on.desc()).limit(1))
     if intake is None or intake.org_id != person.org_id:
@@ -89,7 +90,7 @@ def applications(intake_id: uuid.UUID | None = None, format: str = "json", perso
 
 
 @router.get("/payments")
-def payments(year_id: uuid.UUID | None = None, format: str = "json", person: Person = Depends(manager),
+def payments(year_id: uuid.UUID | None = None, format: str = "json", person: Person = Depends(finance_office),
              db: Session = Depends(tenant_db)):
     y = db.get(AcademicYear, year_id) if year_id else db.scalar(
         select(AcademicYear).order_by(AcademicYear.is_current.desc(), AcademicYear.starts_on.desc()).limit(1))

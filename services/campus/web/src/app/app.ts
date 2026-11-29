@@ -1,7 +1,7 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
-import { isPublicPath } from './core/api';
+import { Me, isPublicPath } from './core/api';
 import { I18n } from './core/i18n';
 import { InstallTip } from './core/install';
 import { Session } from './core/session';
@@ -52,11 +52,13 @@ import { Session } from './core/session';
               <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
             </a>
           } @else {
-          @if (me.is_admin) {
+          @if (inOffice(me, 'admissions')) {
             <p class="group">{{ i18n.t('nav.group.admissions') }}</p>
             <a routerLink="/admissions" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: false }">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span>{{ i18n.t('nav.applications') }}
             </a>
+          }
+          @if (me.is_admin) {
             <p class="group">{{ i18n.t('nav.group.students') }}</p>
             <a routerLink="/students" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
               <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span>{{ i18n.t('nav.students') }}
@@ -79,9 +81,13 @@ import { Session } from './core/session';
             <a routerLink="/transcript-requests" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/></svg></span>{{ i18n.t('nav.transcript_requests') }}
             </a>
+          }
+          @if (me.offices?.length) {
             <a routerLink="/reports" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
             </a>
+          }
+          @if (inOffice(me, 'finance')) {
             <p class="group">{{ i18n.t('nav.group.finance') }}</p>
             <a routerLink="/fees" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
               <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/></svg></span>{{ i18n.t('nav.fees') }}
@@ -98,6 +104,11 @@ import { Session } from './core/session';
             <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>{{ i18n.t('approvals.title') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.university') }}</p>
+          @if (me.is_admin) {
+            <a routerLink="/offices" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/></svg></span>{{ i18n.t('offices.title') }}
+            </a>
+          }
           <a routerLink="/structure" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 10 12 4l9 6"/><path d="M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18"/></svg></span>{{ i18n.t('nav.structure') }}
           </a>
@@ -117,7 +128,7 @@ import { Session } from './core/session';
           }
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.app_role === 'student' ? 'role.student' : me.is_admin ? 'role.registrar' : 'role.staff') }}</small></span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(roleOf(me)) }}</small></span>
             <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
@@ -138,7 +149,7 @@ import { Session } from './core/session';
                   <div class="profile-head">
                     <span class="avatar big">@if (photo() && !photoFailed()) { <img [src]="photo()" alt=""> } @else { {{ initials(me.user.name) }} }</span>
                     <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
-                      <small class="muted">{{ i18n.t(me.is_admin ? 'role.registrar' : 'role.staff') }} · {{ me.business.name }}</small></span>
+                      <small class="muted">{{ i18n.t(roleOf(me)) }} · {{ me.business.name }}</small></span>
                   </div>
                   <ul>
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
@@ -211,6 +222,18 @@ export class App implements OnInit {
   }
 
   /** campus.kut.localhost -> http://account.localhost/home */
+  /** The registrar's office works in every office; other staff only in those the registrar named them to. */
+  inOffice(me: Me, office: 'admissions' | 'finance'): boolean {
+    return me.is_admin || (me.offices ?? []).includes(office);
+  }
+
+  roleOf(me: Me): string {
+    if (me.app_role === 'student') return 'role.student';
+    if (me.is_admin) return 'role.registrar';
+    const offices = me.offices ?? [];
+    return offices.length === 1 ? 'role.' + offices[0] : 'role.staff';
+  }
+
   accountUrl(page = '/home?stay=1'): string {
     const parts = window.location.hostname.split('.');
     return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;

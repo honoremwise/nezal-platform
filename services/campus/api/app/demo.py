@@ -16,7 +16,7 @@ from .db import tenant_session
 from . import fees, results
 from .models import (AcademicYear, Adjustment, Application, Business, CurriculumItem, Department, FeeStructure, GradingScale,
                      Intake, IntakeProgramme, Mark, MarkSheet, Module, Payment, Period, Programme, Registration, School,
-                     Student, Teaching)
+                     StaffRole, Student, Teaching)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
@@ -81,6 +81,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
             business = Business(id=oid, slug=SLUG, name=NAME)
             db.add(business)
             db.flush()
+        seed_offices(db, business)
         if db.scalar(select(Student.id).limit(1)) is not None:
             seed_admissions(db, business, today)
             seed_fees(db, business, today)
@@ -251,6 +252,15 @@ def seed_fees(db, business: Business, today: date) -> None:
 
 
 LECTURER = ("lecturer@kigali-university.demo.rw", "Didier Nshimiyimana")  # the account site's demo lecturer
+
+
+def seed_offices(db, business: Business) -> None:
+    """The account site's demo admissions and finance officers, named to their offices."""
+    for office, name in (("admissions", "Chantal Uwamariya"), ("finance", "Jean de Dieu Nkusi")):
+        email = f"{office}@{SLUG}.{EMAIL_DOMAIN}"
+        if db.scalar(select(StaffRole.id).where(StaffRole.email == email, StaffRole.office == office)) is None:
+            db.add(StaffRole(org_id=business.id, email=email, name=name, office=office, user_name="Demo"))
+    db.flush()
 
 
 def seed_marks(db, business: Business) -> None:

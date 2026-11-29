@@ -16,7 +16,7 @@ const MONEY = new Set(['total', 'bank_slip', 'mobile_money', 'bank_transfer', 'c
       <a class="btn ghost" [href]="csvUrl()" download>{{ i18n.t('reports.download') }}</a>
     </div>
     <div class="tabs" role="tablist">
-      @for (n of names; track n) { <button type="button" [attr.aria-pressed]="name() === n" (click)="show(n)">{{ i18n.t('reports.' + n) }}</button> }
+      @for (n of names(); track n) { <button type="button" [attr.aria-pressed]="name() === n" (click)="show(n)">{{ i18n.t('reports.' + n) }}</button> }
     </div>
     <div class="row">
       @if (name() === 'applications') {
@@ -58,7 +58,8 @@ const MONEY = new Set(['total', 'bank_slip', 'mobile_money', 'bank_transfer', 'c
 export class ReportsPage implements OnInit {
   readonly i18n = inject(I18n);
   private api = inject(Api);
-  readonly names: Name[] = ['enrolment', 'applications', 'payments', 'pass-rates'];
+  /** The reports this person's offices may see: the registrar's office sees them all. */
+  readonly names = signal<Name[]>([]);
   readonly name = signal<Name>('enrolment');
   readonly report = signal<Report | null>(null);
   readonly missing = signal(false);
@@ -69,9 +70,15 @@ export class ReportsPage implements OnInit {
   periodId = '';
 
   ngOnInit(): void {
-    this.api.years().subscribe((y) => { this.years.set(y); this.yearId = (y.find((x) => x.is_current) ?? y[0])?.id ?? ''; });
-    this.api.intakes().subscribe((i) => { this.intakes.set(i); this.intakeId = i[0]?.id ?? ''; });
-    this.load();
+    this.api.me().subscribe((me) => {
+      const offices = me.offices ?? [];
+      const names: Name[] = me.is_admin ? ['enrolment', 'applications', 'payments', 'pass-rates']
+        : [...(offices.includes('admissions') ? ['applications' as Name] : []), ...(offices.includes('finance') ? ['payments' as Name] : [])];
+      this.names.set(names);
+      if (names.length) this.name.set(names[0]);
+      this.api.years().subscribe((y) => { this.years.set(y); this.yearId = (y.find((x) => x.is_current) ?? y[0])?.id ?? ''; this.load(); });
+      if (names.includes('applications')) this.api.intakes().subscribe((i) => { this.intakes.set(i); this.intakeId = i[0]?.id ?? ''; });
+    });
   }
 
   show(n: Name): void {
