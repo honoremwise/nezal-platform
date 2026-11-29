@@ -119,7 +119,7 @@ export class AttendancePage implements OnInit {
   readonly confirming = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.api.register(this.period, this.module).subscribe({ next: (d) => this.data.set(d), error: (e) => this.error.set(problemCode(e).code) });
+    this.api.attendanceRegister(this.period, this.module).subscribe({ next: (d) => this.data.set(d), error: (e) => this.error.set(problemCode(e).code) });
   }
 
   private today(): string {

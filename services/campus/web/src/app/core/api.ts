@@ -430,7 +430,7 @@ export class Api {
 
   // ---------- marks and transcripts ----------
   myModules(): Observable<MyModule[]> { return this.http.get<MyModule[]>('/api/marks/mine'); }
-  register(periodId: string, moduleId: string): Observable<Register> { return this.http.get<Register>(`/api/attendance/${periodId}/modules/${moduleId}`); }
+  attendanceRegister(periodId: string, moduleId: string): Observable<Register> { return this.http.get<Register>(`/api/attendance/${periodId}/modules/${moduleId}`); }
   saveSession(periodId: string, moduleId: string, s: SessionInput, id?: string): Observable<Register> {
     const base = `/api/attendance/${periodId}/modules/${moduleId}/sessions`;
     return id ? this.http.put<Register>(`${base}/${id}`, s) : this.http.post<Register>(base, s);
