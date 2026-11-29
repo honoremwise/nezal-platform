@@ -265,6 +265,6 @@ def test_installable_on_phones(client):
 def test_the_public_page(client):
     page = client.get("/welcome")
     assert page.status_code == 200
-    for text in ("Pay your people", "Nezal HR", "Nezal POS", "Nezal Service Desk", "/request-access", "Questions"):
+    for text in ("Pay your people", "Nezal HR", "Nezal POS", "Nezal Service Desk", "Nezal Campus", "app=campus", "/request-access", "Questions"):
         assert text in page.text, text
     assert client.get("/static/landing.css").status_code == 200
