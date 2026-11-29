@@ -47,8 +47,8 @@ PROGRAMMES = [
 
 MODULE_DEPARTMENT = {"MA": "CS", "EC": "ACC"}  # shared modules taught by one department
 
-EXAMPLE_BANDS = [{"min": 80, "grade": "A", "points": 5}, {"min": 70, "grade": "B", "points": 4},
-                 {"min": 60, "grade": "C", "points": 3}, {"min": 50, "grade": "D", "points": 2},
+EXAMPLE_BANDS = [{"min": 80, "grade": "A", "points": 5, "pass": True}, {"min": 70, "grade": "B", "points": 4, "pass": True},
+                 {"min": 60, "grade": "C", "points": 3, "pass": True}, {"min": 50, "grade": "D", "points": 2, "pass": True},
                  {"min": 0, "grade": "F", "points": 0, "pass": False}]
 EXAMPLE_CLASSES = [{"min": 4.5, "name": "First class"}, {"min": 3.5, "name": "Second class, upper"},
                    {"min": 2.5, "name": "Second class, lower"}, {"min": 2.0, "name": "Pass"}]

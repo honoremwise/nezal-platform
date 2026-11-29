@@ -142,7 +142,8 @@ class ScaleIn(BaseModel):
 
 
 def scale_out(g: GradingScale) -> dict:
-    return {"id": str(g.id), "name": g.name, "bands": g.bands, "classify_by": g.classify_by, "classes": g.classes,
+    bands = [{**b, "pass": b.get("pass", True)} for b in g.bands]
+    return {"id": str(g.id), "name": g.name, "bands": bands, "classify_by": g.classify_by, "classes": g.classes,
             "is_default": g.is_default}
 
 
@@ -196,7 +197,8 @@ class TryIn(BaseModel):
 def try_scale(scale_id: uuid.UUID, data: TryIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     """The grade a mark gets on this scale (for the registrar to check a scale before using it)."""
     g = _get(db, person, GradingScale, scale_id)
-    return grading.grade_of(g.bands, data.mark)
+    band = grading.grade_of(g.bands, data.mark)
+    return {**band, "pass": band.get("pass", True)}
 
 
 # ---------- programmes ----------

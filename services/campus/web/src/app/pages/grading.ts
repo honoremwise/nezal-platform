@@ -31,7 +31,7 @@ interface ScaleForm { id?: string; name: string; bands: Band[]; classify_by: 'gp
               <tbody>
                 @for (b of s.bands; track b.grade) {
                   <tr><td>{{ b.min }}</td><td><strong>{{ b.grade }}</strong></td><td class="num">{{ b.points }}</td>
-                    <td>@if (!b.pass) { <span class="pill off">{{ i18n.t('grading.fail') }}</span> }</td></tr>
+                    <td>@if (b.pass === false) { <span class="pill off">{{ i18n.t('grading.fail') }}</span> }</td></tr>
                 }
               </tbody>
             </table>
@@ -44,7 +44,7 @@ interface ScaleForm { id?: string; name: string; bands: Band[]; classify_by: 'gp
             <form class="row" (ngSubmit)="tryMark(s)">
               <input name="mark" type="number" min="0" max="100" step="0.1" [(ngModel)]="marks[s.id]" [placeholder]="i18n.t('grading.try_placeholder')" [attr.aria-label]="i18n.t('grading.try_placeholder')">
               <button class="btn small ghost" type="submit">{{ i18n.t('grading.try') }}</button>
-              @if (tried()[s.id]; as b) { <strong>{{ b.grade }}</strong> <span class="muted small">{{ b.points }} · {{ i18n.t(b.pass ? 'grading.pass' : 'grading.fail') }}</span> }
+              @if (tried()[s.id]; as b) { <strong>{{ b.grade }}</strong> <span class="muted small">{{ b.points }} · {{ i18n.t(b.pass === false ? 'grading.fail' : 'grading.pass') }}</span> }
             </form>
           </div>
         </div>

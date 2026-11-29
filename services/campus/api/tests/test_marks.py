@@ -153,3 +153,14 @@ def test_changing_weights_updates_sheets_still_being_filled_in(kut):
     assert [p["weight"] for p in sheet["parts"]] == [50, 50]
     row = next(r for r in sheet["students"] if r["name"] == "Aline Test")
     assert row["mark"] == "70.0" and row["grade"] == "A"  # was 68.0 (B) at 40/60
+
+
+
+def test_a_band_without_pass_is_a_pass():
+    from app.demo import EXAMPLE_BANDS
+    from app.routes.structure import scale_out
+    from app.models import GradingScale
+    old = GradingScale(name="Old", bands=[{"min": 50, "grade": "P", "points": 1}, {"min": 0, "grade": "F", "points": 0, "pass": False}],
+                       classify_by="gpa", classes=[], is_default=False)
+    assert [b["pass"] for b in scale_out(old)["bands"]] == [True, False]
+    assert all("pass" in b for b in EXAMPLE_BANDS)
