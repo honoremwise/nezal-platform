@@ -1,9 +1,9 @@
 from datetime import date, timedelta
 
-from .conftest import client_for
+from .conftest import client_for, kigali_today
 from .test_marks import LECTURER, setup
 
-TODAY = date.today()
+TODAY = kigali_today()
 
 
 def test_lecturer_takes_registers_and_attendance_shows_beside_marks(kut):

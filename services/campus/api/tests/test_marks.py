@@ -1,8 +1,8 @@
 from datetime import date, timedelta
 
-from .conftest import client_for, public_client
+from .conftest import client_for, public_client, kigali_today
 
-TODAY = date.today()
+TODAY = kigali_today()
 LECTURER = ("lecturer@example.rw", "Didier Lecturer")
 
 

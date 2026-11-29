@@ -1,6 +1,6 @@
 from datetime import date
 
-from .conftest import client_for
+from .conftest import client_for, kigali_today
 
 
 def programme(c, code="BIT", years=3):
@@ -74,7 +74,7 @@ def test_import_checks_every_row_first(kut):
     assert saved["saved"] == 2
     people = {s["first_name"]: s for s in c.get("/api/students").json()["items"]}
     assert people["Divine"]["gender"] == "female" and people["Samuel"]["reg_number"] == "2025/00077"
-    assert people["Divine"]["reg_number"] == f"{date.today().year}/00001"
+    assert people["Divine"]["reg_number"] == f"{kigali_today().year}/00001"
     again = c.post("/api/students/import", content=rows, headers={"Content-Type": "text/plain"}).json()
     assert again["problems"] == [{"row": 3, "field": "reg_number", "code": "reg_number_taken"}]
     missing = c.post("/api/students/import", content="name,phone\nA,1\n", headers={"Content-Type": "text/plain"})

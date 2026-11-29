@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from .conftest import client_for, public_client
+from .conftest import client_for, public_client, kigali_today
 
 PDF = b"%PDF-1.4\n% a certificate\n"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
@@ -15,7 +15,7 @@ def setup(c, places=2):
                                             "duration_years": 3})
         assert p.status_code == 201, p.text
         progs.append(p.json())
-    today = date.today()
+    today = kigali_today()
     intake = c.post("/api/admissions/intakes", json={
         "name": "September 2027", "opens_on": (today - timedelta(days=5)).isoformat(),
         "closes_on": (today + timedelta(days=30)).isoformat(), "classes_start_on": (today + timedelta(days=60)).isoformat(),
@@ -119,7 +119,7 @@ def test_public_form_checks(kut):
     assert missing.status_code == 422 and missing.json()["detail"]["code"] == "document_missing"
     same = v.post("/api/public/applications", json=form(intake, progs[0], upload(v), second_choice_id=progs[0]["id"]))
     assert same.json()["detail"]["code"] == "same_choice"
-    young = v.post("/api/public/applications", json=form(intake, progs[0], upload(v), date_of_birth=date.today().isoformat()))
+    young = v.post("/api/public/applications", json=form(intake, progs[0], upload(v), date_of_birth=kigali_today().isoformat()))
     assert young.status_code == 422
     robot = v.post("/api/public/applications", json=form(intake, progs[0], upload(v), website="http://spam"))
     assert robot.status_code == 201 and robot.json()["token"] == ""
@@ -208,7 +208,7 @@ def test_application_fee_must_be_paid_or_waived_before_an_offer(kut):
     c = client_for(kut)
     progs, _ = setup(c)
     c.put("/api/fees/settings", json={"currency": "RWF", "clearance_percent": 0, "payment_instructions": "MTN MoMo code 12345"})
-    today = date.today()
+    today = kigali_today()
     paid_intake = c.post("/api/admissions/intakes", json={
         "name": "January 2028", "opens_on": (today - timedelta(days=1)).isoformat(), "closes_on": (today + timedelta(days=20)).isoformat(),
         "is_published": True, "application_fee": "10,000", "programmes": [{"programme_id": progs[0]["id"]}]})

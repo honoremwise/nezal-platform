@@ -116,3 +116,11 @@ def outbox():
     notify.OUTBOX.clear()
     yield notify.OUTBOX
     notify.OUTBOX.clear()
+
+
+def kigali_today():
+    """Today for the demo universities (Kigali): the tests' dates must match the app's, also near midnight UTC."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Africa/Kigali")).date()

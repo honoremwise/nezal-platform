@@ -3,9 +3,9 @@ from decimal import Decimal
 
 from app import fees
 
-from .conftest import client_for
+from .conftest import client_for, kigali_today
 
-TODAY = date.today()
+TODAY = kigali_today()
 
 
 def setup(c):
