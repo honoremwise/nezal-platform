@@ -17,7 +17,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
-from .. import admissions, fees, files
+from .. import admissions, fees, files, notify
 from ..auth import Person, manager
 from ..models import (CREDITS, AcademicYear, Adjustment, Business, FeeStructure, Invoice, Payment, Programme, Student,
                       utcnow)
@@ -343,9 +343,25 @@ def open_slip(payment_id: uuid.UUID, person: Person = Depends(manager), db: Sess
     return files.send(p.slip_name, p.slip_type, p.slip_data)
 
 
-def _confirm(db: Session, business: Business, p: Payment, user: str) -> None:
+def _confirm(db: Session, business: Business, p: Payment, user: str, student: Student | None = None) -> None:
     p.status, p.confirmed_by, p.confirmed_at = "confirmed", user, utcnow()
     p.receipt_number = fees.next_receipt(business, p.paid_on.year)
+    tell_student(db, business, student or p.student, p)
+
+
+def tell_student(db: Session, business: Business, s: Student, p: Payment) -> None:
+    """The student hears that a payment was confirmed (with its receipt number) or rejected (and why)."""
+    amount = f"{fees.text(p.amount)} {business.currency}"
+    portal = notify.link(business.slug, "/student")
+    if p.status == "confirmed":
+        subject = f"{business.name}: payment of {amount} received ({p.receipt_number})"
+        body = (f"Hello {s.first_name},\n\nYour payment of {amount} paid on {p.paid_on.isoformat()} is confirmed. "
+                f"Receipt {p.receipt_number}.\n\nSee your fees and receipts: {portal}")
+    else:
+        subject = f"{business.name}: payment of {amount} not confirmed"
+        body = (f"Hello {s.first_name},\n\nThe payment of {amount} (reference {p.reference or '-'}) could not be confirmed: "
+                f"{p.note or ''}\n\nPlease contact the finance office. {portal}")
+    notify.queue(db, business.id, s.email, subject, body, f"payment_{p.status}", f"payment:{p.id}:{p.status}")
 
 
 @router.post("/payments/{payment_id}/confirm")
@@ -369,6 +385,7 @@ def reject_payment(payment_id: uuid.UUID, data: RejectIn, person: Person = Depen
         raise problem(409, "payment_not_pending")
     p.status, p.note = "rejected", clean(data.note)
     p.confirmed_by, p.confirmed_at = who(person), utcnow()
+    tell_student(db, db.get(Business, person.org_id), p.student, p)
     db.commit()
     return payment_out(p)
 
@@ -426,8 +443,8 @@ def import_statement(body: bytes = Body(..., media_type="text/plain", max_length
                     p = Payment(org_id=person.org_id, student_id=sid, year_id=y.id, amount=r["amount"], method="bank_transfer",
                                 reference=key[:80], paid_on=r["date"], status="pending", source="statement",
                                 note=r["description"][:500] or None, recorded_by=who(person))
-                    _confirm(db, business, p, who(person))
                     db.add(p)
+                    _confirm(db, business, p, who(person), db.get(Student, sid))
                     line["result"] = "saved"
                     saved += 1
         out.append(line)

@@ -77,6 +77,10 @@ def test_demo_seed_is_repeatable(db):
     assert registrar.allows("campus") and registrar.app_role("campus") == "manager"
     lecturer = member("lecturer", "kigali-university")
     assert lecturer.allows("campus") and lecturer.app_role("campus") == "staff"
+    student = member("student", "kigali-university")
+    assert student.role == "student" and student.allows("campus") and not student.allows("hr")
+    assert student.app_role("campus") == "student"
+    assert all(m.role != "student" for m in orgs["kigali-university"].staff)
     hr = member("hr-manager", "simba-market")
     assert hr.allows("hr") and not hr.allows("pos") and hr.app_role("hr") == "manager"
     worker = member("employee", "simba-market")

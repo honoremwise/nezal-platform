@@ -81,7 +81,8 @@ def show_when(e: CalendarEvent, lang: str = "en") -> str:
 def colleagues(db: Session, org_id: uuid.UUID) -> list[User]:
     return list(db.scalars(
         select(User).join(Membership, Membership.user_id == User.id)
-        .where(Membership.organization_id == org_id, User.is_active.is_(True)).order_by(User.full_name)
+        .where(Membership.organization_id == org_id, Membership.role != "student", User.is_active.is_(True))
+        .order_by(User.full_name)
     ).all())
 
 

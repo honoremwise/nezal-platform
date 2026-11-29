@@ -61,7 +61,8 @@ def _owners(db: Session, organization_id: uuid.UUID) -> int:
 
 
 def _page(request: Request, db: Session, me: Membership, status_code: int = 200, error: str | None = None, **form):
-    members = db.scalars(select(Membership).where(Membership.organization_id == me.organization_id)
+    members = db.scalars(select(Membership).where(Membership.organization_id == me.organization_id,
+                                                  Membership.role != "student")  # students are kept in Campus
                          .order_by(Membership.created_at)).all()
     now = utcnow()
     invitations = db.scalars(select(Invitation).where(
@@ -135,7 +136,7 @@ def team_invite(request: Request, db: Session = Depends(get_db), full_name: str 
 def _target(db: Session, me: Membership, membership_id: uuid.UUID) -> Membership:
     target = db.scalar(select(Membership).where(Membership.id == membership_id,
                                                 Membership.organization_id == me.organization_id))
-    if target is None:
+    if target is None or target.role == "student":  # students are managed from Campus
         raise HTTPException(status_code=404)
     return target
 

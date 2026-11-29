@@ -16,7 +16,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import admissions, files
+from .. import accounts, admissions, files
 from ..auth import Person, manager
 from ..models import (APPLICATION_STATUSES, Application, ApplicationFile, Business, Intake, IntakeProgramme, Programme,
                       Student, utcnow)
@@ -278,6 +278,7 @@ def enrol(application_id: uuid.UUID, person: Person = Depends(manager), db: Sess
     db.flush()
     a.status, a.student_id = "enrolled", s.id
     admissions.tell(db, a, "enrolled", reg_number=s.reg_number)
+    accounts.give(s)  # their own Nezal account for the student portal (they are emailed an invitation)
     db.commit()
     return {"application": application_out(db, a, full=True), "student": student_out(s)}
 

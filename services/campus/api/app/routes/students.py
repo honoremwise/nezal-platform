@@ -17,6 +17,7 @@ from pydantic import BaseModel, EmailStr, Field, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import accounts
 from ..auth import Person, manager
 from ..models import SPONSORS, STUDENT_STATUSES, Business, Programme, Student
 from .api import clean, problem, tenant_db, who
@@ -56,7 +57,8 @@ def student_out(s: Student) -> dict:
             "guardian_name": s.guardian_name, "guardian_phone": s.guardian_phone, "programme_id": str(s.programme_id),
             "programme": s.programme.name, "programme_code": s.programme.code, "study_year": s.study_year,
             "intake": s.intake, "admitted_on": s.admitted_on.isoformat() if s.admitted_on else None,
-            "sponsor": s.sponsor, "status": s.status, "updated_at": s.updated_at.isoformat(), "updated_by": s.user_name}
+            "sponsor": s.sponsor, "status": s.status, "updated_at": s.updated_at.isoformat(), "updated_by": s.user_name,
+            "account_status": s.account_status}
 
 
 def next_reg_number(db: Session, business: Business, programme: Programme, year: int, avoid: set[str] | None = None) -> str:
@@ -190,11 +192,74 @@ def update_student(student_id: uuid.UUID, data: StudentIn, person: Person = Depe
         if db.scalar(select(Student.id).where(Student.org_id == person.org_id, Student.reg_number == number)):
             raise problem(409, "reg_number_taken", "reg_number")
         s.reg_number = number
+    left = data.status == "withdrawn" and s.status != "withdrawn"
     for key, value in _values(data).items():
         setattr(s, key, value)
     s.programme, s.user_name = programme, who(person)
+    if left:
+        accounts.remove(s)  # no more access to the student portal
     db.commit()
     return student_out(s)
+
+
+# ---------- each student's own Nezal account ----------
+
+class PortalIn(BaseModel):
+    portal_enabled: bool = True
+    self_registration: bool = False
+
+
+@router.get("/settings/portal")
+def portal_settings(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    with_account = db.scalar(select(func.count()).select_from(Student).where(Student.account_status.is_not(None)))
+    without = db.scalar(select(func.count()).select_from(Student).where(
+        Student.status == "active", Student.email.is_not(None), Student.account_status.is_(None)))
+    no_email = db.scalar(select(func.count()).select_from(Student).where(Student.status == "active", Student.email.is_(None)))
+    return {"portal_enabled": b.portal_enabled, "self_registration": b.self_registration, "accounts": with_account,
+            "without_account": without, "without_email": no_email, "accounts_available": accounts.available()}
+
+
+@router.put("/settings/portal")
+def save_portal_settings(data: PortalIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    b.portal_enabled, b.self_registration = data.portal_enabled, data.self_registration
+    db.commit()
+    return portal_settings(person, db)
+
+
+@router.post("/{student_id}/account")
+def give_account(student_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Invite the student to their own Nezal account (or give access to the one they have)."""
+    s = db.get(Student, student_id)
+    if s is None or s.org_id != person.org_id:
+        raise problem(404, "not_found")
+    if not s.email:
+        raise problem(422, "email_needed", "email")
+    if s.status == "withdrawn":
+        raise problem(409, "student_not_active")
+    if not accounts.available() or accounts.give(s) is None:
+        raise problem(503, "accounts_unavailable")
+    db.commit()
+    return student_out(s)
+
+
+@router.post("/accounts/all")
+def give_accounts(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Accounts for every active student with an email and no account yet (up to 300 at a time)."""
+    if not accounts.available():
+        raise problem(503, "accounts_unavailable")
+    done, failed = 0, 0
+    for s in db.scalars(select(Student).where(Student.status == "active", Student.email.is_not(None),
+                                              Student.account_status.is_(None)).order_by(Student.reg_number).limit(300)):
+        if accounts.give(s):
+            done += 1
+        else:
+            failed += 1
+    db.commit()
+    left = db.scalar(select(func.count()).select_from(Student).where(Student.status == "active", Student.email.is_not(None),
+                                                                      Student.account_status.is_(None)))
+    return {"done": done, "failed": failed, "left": left}
 
 
 # ---------- import from a spreadsheet (CSV) ----------

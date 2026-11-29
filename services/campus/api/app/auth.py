@@ -163,7 +163,13 @@ def current_person(request: Request) -> Person:
     person = unpack_session(request.cookies.get(SESSION_COOKIE))
     if person is None or person.org_slug != business_slug(request):
         raise HTTPException(status_code=401, detail={"code": "signed_out"})
+    if person.app_role == "student" and not request.url.path.startswith(STUDENT_PATHS):
+        raise HTTPException(status_code=403, detail={"code": "students_portal_only"})
     return person
+
+
+# What a student's own Nezal account opens: their portal, who they are, their calendar and reminders.
+STUDENT_PATHS = ("/api/student/", "/api/me", "/api/calendar")
 
 
 def manager(request: Request) -> Person:

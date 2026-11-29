@@ -83,7 +83,7 @@ def plan_for(db: Session, subscription) -> PricePlan | None:
 
 def charges_for(db: Session, org: Organization) -> list[Charge]:
     """One line per application the company has, priced for its number of people. Unpriced apps are left out."""
-    users = max(len(org.members), 1)
+    users = max(len(org.staff), 1)  # students are never billed
     result = []
     for sub in sorted(org.subscriptions, key=lambda s: s.application_code):
         if sub.status not in LIVE:

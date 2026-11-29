@@ -104,7 +104,7 @@ def _monthly_revenue(orgs) -> dict[str, int]:
     for org in orgs:
         if org.status != "active":
             continue
-        people = max(len(org.members), 1)
+        people = max(len(org.staff), 1)
         for sub_ in org.subscriptions:
             plan = sub_.price_plan
             if sub_.status != "active" or not sub_.is_current() or plan is None:
@@ -164,7 +164,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         newest_info = {
             "org": newest,
             "apps": [s.application_code for s in current],
-            "people": len(newest.members),
+            "people": len(newest.staff),
             "trial_days": max((min(trial_ends) - now).days, 0) if trial_ends else None,
         }
 

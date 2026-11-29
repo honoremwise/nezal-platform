@@ -332,5 +332,8 @@
   "team.timezone_hint": "Les heures du calendrier sont saisies et affichées dans ce fuseau, pour toute l'entreprise.",
   "team.timezone_save": "Enregistrer le fuseau",
   "team.notice.timezone": "Fuseau horaire enregistré.",
-  "business_type.university": "Université"
+  "business_type.university": "Université",
+  "email.student_access.subject": "{org} : votre portail étudiant est prêt",
+  "email.student_access.body": "Bonjour {name},\n\n{org} vous a ouvert son portail étudiant Nezal Campus. Connectez-vous avec votre e-mail et mot de passe Nezal habituels :\n{link}",
+  "role.student": "Étudiant"
 }

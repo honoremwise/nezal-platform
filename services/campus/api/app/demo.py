@@ -21,6 +21,7 @@ from .models import (AcademicYear, Adjustment, Application, Business, Curriculum
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
 EMAIL_DOMAIN = "demo.rw"
+DEMO_STUDENT = "student@kigali-university.demo.rw"
 
 SCHOOLS = [("SCI", "School of Computing and Engineering", [("CS", "Computer Science"), ("CE", "Civil Engineering")]),
            ("SBE", "School of Business and Economics", [("ACC", "Accounting and Finance"), ("MGT", "Management")])]
@@ -138,6 +139,10 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
                     user_name="Demo"))
                 count += 1
         db.flush()
+        # The account site's demo student (student@kigali-university.demo.rw) is the first BIT student.
+        first = db.scalar(select(Student).where(Student.programme_id == programmes[0].id).order_by(Student.reg_number))
+        first.first_name, first.last_name, first.gender = "Belyse", "Ingabire", "female"
+        first.email, first.account_status = DEMO_STUDENT, "active"
         seed_admissions(db, business, today)
         seed_fees(db, business, today)
         db.flush()

@@ -116,6 +116,11 @@ class Organization(Base):
     members: Mapped[list["Membership"]] = relationship(viewonly=True)
 
     @property
+    def staff(self) -> list["Membership"]:
+        """The people who work there (billed per user); students of a university are not counted."""
+        return [m for m in self.members if m.role != "student"]
+
+    @property
     def is_open(self) -> bool:
         """Its people may use its applications: not suspended and not locked for an unpaid invoice."""
         return self.status == "active" and self.locked_at is None
@@ -188,7 +193,7 @@ class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (
         UniqueConstraint("user_id", "organization_id", name="uq_memberships_user_org"),
-        CheckConstraint("role IN ('owner', 'admin', 'member')", name="role_known"),
+        CheckConstraint("role IN ('owner', 'admin', 'member', 'student')", name="role_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -217,10 +222,14 @@ class Membership(Base):
         self-service applications such as HR, for their own information."""
         from .catalog import SELF_SERVICE
 
+        if self.role == "student":  # students open their university's Campus portal only
+            return application_code == "campus"
         return self.role == "owner" or application_code in self.application_codes or application_code in SELF_SERVICE
 
     def app_role(self, application_code: str) -> str:
-        """'manager' (owners, administrators, and staff made manager of this application) or 'staff'."""
+        """'manager' (owners, administrators, and staff made manager of this application), 'student', or 'staff'."""
+        if self.role == "student":
+            return "student"
         if self.role in ("owner", "admin") or application_code in self.managed_codes:
             return "manager"
         return "staff"

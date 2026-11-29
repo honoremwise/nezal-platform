@@ -332,5 +332,8 @@
   "team.timezone_hint": "Amasaha ya kalendari yandikwa kandi akagaragara muri iyi saha, ku bantu bose bo mu kigo.",
   "team.timezone_save": "Bika isaha",
   "team.notice.timezone": "Isaha yabitswe.",
-  "business_type.university": "Kaminuza"
+  "business_type.university": "Kaminuza",
+  "email.student_access.subject": "{org}: urubuga rwawe rw'umunyeshuri rwiteguye",
+  "email.student_access.body": "Muraho {name},\n\n{org} yagufunguriye urubuga rw'abanyeshuri kuri Nezal Campus. Injira ukoresheje imeli n'ijambo ry'ibanga usanzwe ukoresha kuri Nezal:\n{link}",
+  "role.student": "Umunyeshuri"
 }

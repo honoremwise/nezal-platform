@@ -48,13 +48,14 @@ def deliver(to: str, subject: str, body: str, reply_to: str | None = None, sende
         smtp.send_message(msg)
 
 
-def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: str, kind: str, key: str | None = None) -> bool:
+def queue(db: Session, org_id: uuid.UUID, to: str | None, subject: str, body: str, kind: str, key: str | None = None,
+          always: bool = False) -> bool:
     """Send it once this session's changes are saved. False when there is nobody to write to, the university turned
-    emails off, or this key was already sent."""
+    emails off (unless always: sign-in codes), or this key was already sent."""
     if not to:
         return False
     business = db.get(Business, org_id)
-    if business is None or not business.emails_enabled:
+    if business is None or not (business.emails_enabled or always):
         return False
     key = (key or f"{kind}:{uuid.uuid4()}")[:160]
     pending = db.info.setdefault("mail", [])

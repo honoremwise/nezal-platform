@@ -111,6 +111,9 @@ class Business(Base):
     clearance_percent: Mapped[int] = mapped_column(Integer, default=50, server_default="50")
     invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     receipt_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Student portal: students sign in with their own Nezal account; they may register themselves if allowed.
+    portal_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    self_registration: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -297,6 +300,10 @@ class Student(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     user_name: Mapped[str] = mapped_column(String(120))  # who last saved the record
+    # Their own Nezal account (a student member of the university, not billed): invited, active, or staff (they
+    # already work there and open Campus as staff). None: no account asked for yet.
+    account_status: Mapped[str | None] = mapped_column(String(10))
+    account_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     programme: Mapped[Programme] = relationship()
 
@@ -661,3 +668,4 @@ class Transcript(Base):
     revoked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     issued_by: Mapped[str] = mapped_column(String(120))
     issued_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+

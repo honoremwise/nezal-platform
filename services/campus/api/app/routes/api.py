@@ -64,6 +64,6 @@ def me(person: Person = Depends(current_person)):
         "applications": applications(person),
         "user": {"id": str(person.user_id), "name": person.name, "email": person.email, "locale": person.locale},
         "business": {"id": str(person.org_id), "name": person.org_name, "slug": person.org_slug},
-        "role": person.role, "is_admin": person.can_manage,
+        "role": person.role, "is_admin": person.can_manage, "app_role": person.app_role,
         "expires": person.expires,
     }

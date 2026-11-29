@@ -332,5 +332,8 @@
   "team.timezone_hint": "Muda wa kalenda huandikwa na kuonyeshwa kwa saa hizi, kwa kila mtu katika kampuni.",
   "team.timezone_save": "Hifadhi saa",
   "team.notice.timezone": "Saa zimehifadhiwa.",
-  "business_type.university": "Chuo kikuu"
+  "business_type.university": "Chuo kikuu",
+  "email.student_access.subject": "{org}: lango lako la mwanafunzi liko tayari",
+  "email.student_access.body": "Habari {name},\n\n{org} imekufungulia lango la wanafunzi la Nezal Campus. Ingia kwa barua pepe na nenosiri lako la kawaida la Nezal:\n{link}",
+  "role.student": "Mwanafunzi"
 }
