@@ -6,13 +6,15 @@ students. Running it again leaves a university that already has students as it i
 """
 
 import random
+import secrets
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 
 from .db import tenant_session
-from .models import AcademicYear, Business, CurriculumItem, Department, GradingScale, Module, Period, Programme, School, Student
+from .models import (AcademicYear, Application, Business, CurriculumItem, Department, GradingScale, Intake, IntakeProgramme,
+                     Module, Period, Programme, School, Student)
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")  # the same as the account site's demo
 SLUG, NAME = "kigali-university", "Kigali University of Technology"
@@ -77,6 +79,7 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
             db.add(business)
             db.flush()
         if db.scalar(select(Student.id).limit(1)) is not None:
+            seed_admissions(db, business, today)
             db.commit()
             return [(NAME, 0)]
         scale = GradingScale(org_id=oid, name="Example scale (made up: replace it with yours)", bands=EXAMPLE_BANDS,
@@ -129,5 +132,49 @@ def seed(today: date | None = None) -> list[tuple[str, int]]:
                     sponsor=rnd.choice(("self", "self", "self", "government", "scholarship")), status="active",
                     user_name="Demo"))
                 count += 1
+        db.flush()
+        seed_admissions(db, business, today)
         db.commit()
     return [(NAME, count)]
+
+
+# An open intake, with applications at every step (no documents: the made-up applicants sent none).
+APPLICANTS = [("Belyse", "Uwera", "female", "BIT", "submitted"), ("Jean de Dieu", "Kamanzi", "male", "BIT", "submitted"),
+              ("Nadine", "Umuhoza", "female", "BACC", "submitted"), ("Emmanuel", "Niyitegeka", "male", "BIT", "review"),
+              ("Solange", "Mukeshimana", "female", "DBM", "review"), ("Pacifique", "Ntwari", "male", "BCE", "admitted"),
+              ("Alice", "Uwamahoro", "female", "BIT", "admitted"), ("Gilbert", "Mutabazi", "male", "BACC", "accepted"),
+              ("Chantal", "Nyiransabimana", "female", "BIT", "waitlisted"), ("Innocent", "Habyarimana", "male", "DBM", "rejected")]
+
+
+def seed_admissions(db, business: Business, today: date) -> None:
+    if db.scalar(select(Intake.id).limit(1)) is not None:
+        return
+    programmes = {p.code: p for p in db.scalars(select(Programme))}
+    start = date(today.year + (1 if today.month >= 9 else 0), 9, 1)
+    intake = Intake(org_id=business.id, name=f"September {start.year}", opens_on=today - timedelta(days=20),
+                    closes_on=today + timedelta(days=70), classes_start_on=start + timedelta(days=7), is_published=True,
+                    instructions="Applicants need a secondary school leaving certificate (or their results) and an identity document.",
+                    letter_note="Please report to the registrar's office in the week before classes start, with the originals of your documents.",
+                    requirements=[{"key": "results", "name": "Secondary school certificate or results", "required": True},
+                                  {"key": "identity", "name": "National ID or passport", "required": True},
+                                  {"key": "photo", "name": "Passport photo", "required": False}])
+    intake.programmes = [IntakeProgramme(org_id=business.id, programme_id=programmes[code].id, places=places)
+                         for code, places in (("BIT", 60), ("BCE", 30), ("BACC", 40), ("DBM", None))]
+    db.add(intake)
+    db.flush()
+    decided = datetime.now(timezone.utc) - timedelta(days=3)
+    for first, last, gender, code, status in APPLICANTS:
+        business.application_seq += 1
+        p = programmes[code]
+        admitted = status in ("admitted", "accepted")
+        db.add(Application(
+            org_id=business.id, intake_id=intake.id, number=f"APP-{intake.opens_on.year}-{business.application_seq:05d}",
+            token=secrets.token_urlsafe(32), first_name=first, last_name=last, gender=gender,
+            date_of_birth=date(today.year - 19, 3, 14), nationality="Rwandan",
+            email=f"{first.split()[0].lower()}.{last.lower()}@applicants.{EMAIL_DOMAIN}", phone="+250 788 000 000",
+            previous_school="Groupe Scolaire (made up)", qualification=f"Advanced level certificate, {today.year}",
+            sponsor="self", locale="en", first_choice_id=p.id, status=status,
+            admitted_programme_id=p.id if admitted else None,
+            decided_by="Olivier Habimana" if status in ("admitted", "accepted", "waitlisted", "rejected") else None,
+            decided_at=decided if status in ("admitted", "accepted", "waitlisted", "rejected") else None,
+            responded_at=decided + timedelta(days=1) if status == "accepted" else None))

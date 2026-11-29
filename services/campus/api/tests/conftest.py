@@ -102,3 +102,17 @@ def client_for(business: Business, role: str = "owner", email: str = "aline@exam
     client.cookies.set(auth.CSRF_COOKIE, CSRF)
     client.headers["X-CSRF-Token"] = CSRF
     return client
+
+
+def public_client(business: Business) -> TestClient:
+    """A visitor's browser on the university's Campus address, not signed in."""
+    return TestClient(app, base_url=f"http://campus.{business.slug}.localhost")
+
+
+@pytest.fixture
+def outbox():
+    from app import notify
+
+    notify.OUTBOX.clear()
+    yield notify.OUTBOX
+    notify.OUTBOX.clear()
