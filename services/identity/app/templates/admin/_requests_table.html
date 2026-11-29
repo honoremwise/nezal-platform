@@ -3,7 +3,7 @@
   <tbody>
   {% for r in requests %}
   <tr>
-    <td><strong>{{ r.business_name }}</strong><br><small class="muted">{{ r.business_type }} · {{ r.country }} · {{ r.created_at.strftime("%d %b, %H:%M") }}</small></td>
+    <td><strong>{{ r.business_name }}</strong><br><small class="muted">{{ r.business_type }} · {{ r.country }} · TIN {{ r.tin or "none" }} · {{ r.created_at.strftime("%d %b, %H:%M") }}</small></td>
     <td>{{ r.full_name }}<br><small class="muted">{{ r.email }}{% if r.phone %} · {{ r.phone }}{% endif %}</small>{% if r.message %}<br><small class="muted">“{{ r.message }}”</small>{% endif %}</td>
     <td>{% for code in r.applications.split(",") %}<span class="tag">{{ code | upper }}</span> {% endfor %}</td>
     <td>{{ r.users or "–" }}</td>

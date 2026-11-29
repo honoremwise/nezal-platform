@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import catalog, i18n, mailer
+from .. import tin as tins
 from ..config import get_settings
 from ..db import get_db
 from ..models import BUSINESS_TYPES, AccessRequest, Membership, PayrollRateSet, SalaryScale, User, utcnow
@@ -51,6 +52,7 @@ def request_access(
     email: str = Form(""),
     phone: str = Form(""),
     business_name: str = Form(""),
+    tin: str = Form(""),
     business_type: str = Form(""),
     country: str = Form(""),
     apps: list[str] = Form([]),
@@ -67,6 +69,7 @@ def request_access(
         "email": email.strip().lower(),
         "phone": phone.strip()[:32],
         "business_name": business_name.strip()[:160],
+        "tin": tin.strip()[:30],
         "business_type": business_type,
         "country": country,
         "apps": apps,
@@ -84,6 +87,9 @@ def request_access(
         errors["business_type"] = "signup.error.required"
     if country not in settings.countries:
         errors["country"] = "signup.error.required"
+    clean_tin, tin_error = tins.clean(tin, country)
+    if tin_error:
+        errors["tin"] = tin_error
     try:
         form["email"] = validate_email(form["email"], check_deliverability=False).normalized.lower()
     except EmailNotValidError:
@@ -113,6 +119,7 @@ def request_access(
             business_name=form["business_name"],
             business_type=business_type,
             country=country,
+            tin=clean_tin,
             applications=",".join(chosen),
             users=user_count,
             message=form["message"] or None,
@@ -129,6 +136,7 @@ def request_access(
                     f"Email: {access.email}",
                     f"Phone: {access.phone or '-'}",
                     f"Business: {access.business_name} ({access.business_type}, {access.country})",
+                    f"TIN: {access.tin or '-'}",
                     f"Applications: {access.applications}",
                     f"People: {access.users or '-'}",
                     f"Language: {access.locale}",

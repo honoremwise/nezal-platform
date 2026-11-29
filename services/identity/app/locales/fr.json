@@ -335,5 +335,9 @@
   "business_type.university": "Université",
   "email.student_access.subject": "{org} : votre portail étudiant est prêt",
   "email.student_access.body": "Bonjour {name},\n\n{org} vous a ouvert son portail étudiant Nezal Campus. Connectez-vous avec votre e-mail et mot de passe Nezal habituels :\n{link}",
-  "role.student": "Étudiant"
+  "role.student": "Étudiant",
+  "field.tin": "NIF (numéro d'identification fiscale, TIN)",
+  "field.tin_hint": "Le numéro à 9 chiffres de l'Office rwandais des recettes (RRA). Les organisations hors du Rwanda peuvent le laisser vide.",
+  "signup.error.tin_required": "Indiquez le TIN de votre organisation.",
+  "signup.error.tin": "Au Rwanda, un TIN compte 9 chiffres."
 }

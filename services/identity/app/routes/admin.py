@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import billing, catalog
+from .. import tin as tins
 from .. import invoice_design as design_rules
 from ..config import get_settings
 from ..db import get_db
@@ -280,6 +281,7 @@ def new_company_page(request: Request, db: Session = Depends(get_db)):
                 slug=catalog.slugify(access.business_name),
                 business_type=access.business_type,
                 country=access.country,
+                tin=access.tin or "",
                 owner_name=access.full_name,
                 owner_email=access.email,
                 apps=access.applications.split(","),
@@ -299,6 +301,7 @@ async def create_company(request: Request, db: Session = Depends(get_db)):
         "slug": (data.get("slug") or "").strip().lower(),
         "business_type": data.get("business_type", ""),
         "country": data.get("country", ""),
+        "tin": (data.get("tin") or "").strip()[:30],
         "owner_name": (data.get("owner_name") or "").strip()[:120],
         "owner_email": (data.get("owner_email") or "").strip().lower(),
         "apps": data.getlist("apps"),
@@ -318,6 +321,9 @@ async def create_company(request: Request, db: Session = Depends(get_db)):
         errors["business_type"] = "Required."
     if form["country"] not in settings.countries:
         errors["country"] = "Required."
+    clean_tin, tin_error = tins.clean(form["tin"], form["country"])
+    if tin_error:
+        errors["tin"] = "Rwanda: the company's 9-digit TIN from RRA." if tin_error == "signup.error.tin" else "Required: the company's TIN from RRA."
     if not form["owner_name"]:
         errors["owner_name"] = "Required."
     try:
@@ -341,7 +347,8 @@ async def create_company(request: Request, db: Session = Depends(get_db)):
             **_company_form_context(db),
         )
 
-    org = Organization(name=form["name"], slug=form["slug"], business_type=form["business_type"], country=form["country"])
+    org = Organization(name=form["name"], slug=form["slug"], business_type=form["business_type"], country=form["country"],
+                       tin=clean_tin)
     db.add(org)
     db.flush()
     # Billing decides access from here on: the first payment is due when the trial (or first month) ends.
@@ -407,7 +414,10 @@ def company_billing(
         org.billing_due_at = _end_of_day(due_on)
     except ValueError:
         raise HTTPException(status_code=400)
-    org.tin = "".join(ch for ch in tin if ch.isalnum())[:20] or None
+    clean_tin, tin_error = tins.clean(tin, org.country, required=False)
+    if tin_error:
+        raise HTTPException(status_code=400, detail="Rwanda: a TIN has 9 digits.")
+    org.tin = clean_tin
     org.billing_address = billing_address.strip()[:300] or None
     if timezone:
         from .. import calendar as cal

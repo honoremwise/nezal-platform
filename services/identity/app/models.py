@@ -416,6 +416,7 @@ class AccessRequest(Base):
     business_name: Mapped[str] = mapped_column(String(160))
     business_type: Mapped[str] = mapped_column(String(20))
     country: Mapped[str] = mapped_column(String(2))
+    tin: Mapped[str | None] = mapped_column(String(20))  # taxpayer identification number (RRA, 9 digits in Rwanda)
     applications: Mapped[str] = mapped_column(String(200))  # comma-separated codes
     users: Mapped[int | None] = mapped_column(Integer)
     message: Mapped[str | None] = mapped_column(String(1000))

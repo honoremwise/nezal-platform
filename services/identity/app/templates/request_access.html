@@ -35,6 +35,12 @@
       <input id="business_name" name="business_name" type="text" autocomplete="organization" value="{{ form.business_name or '' }}" required>
       {{ error_for("business_name") }}
     </div>
+    <div class="field">
+      <label for="tin">{{ t("field.tin") }}</label>
+      <input id="tin" name="tin" type="text" inputmode="numeric" autocomplete="off" maxlength="30" value="{{ form.tin or '' }}" aria-describedby="tin-hint">
+      <p class="hint" id="tin-hint">{{ t("field.tin_hint") }}</p>
+      {{ error_for("tin") }}
+    </div>
     <div class="grid2">
       <div class="field">
         <label for="business_type">{{ t("field.business_type") }}</label>

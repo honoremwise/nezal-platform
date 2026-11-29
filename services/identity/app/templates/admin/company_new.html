@@ -17,6 +17,9 @@
     <div class="field"><label for="business_type">Type</label><select id="business_type" name="business_type">{% for bt in business_types %}<option value="{{ bt }}" {% if form.business_type == bt %}selected{% endif %}>{{ bt }}</option>{% endfor %}</select>{{ err("business_type") }}</div>
     <div class="field"><label for="country">Country</label><select id="country" name="country">{% for c in countries %}<option value="{{ c }}" {% if form.country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>{{ err("country") }}</div>
   </div>
+  <div class="grid2">
+    <div class="field"><label for="tin">TIN (RRA)</label><input id="tin" name="tin" type="text" inputmode="numeric" maxlength="30" value="{{ form.tin or '' }}"><p class="hint">Required for Rwanda: 9 digits. Printed on the company's invoices.</p>{{ err("tin") }}</div>
+  </div>
   <h2>Owner</h2>
   <div class="grid2">
     <div class="field"><label for="owner_name">Full name</label><input id="owner_name" name="owner_name" type="text" value="{{ form.owner_name or '' }}" required>{{ err("owner_name") }}</div>

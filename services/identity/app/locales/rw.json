@@ -335,5 +335,9 @@
   "business_type.university": "Kaminuza",
   "email.student_access.subject": "{org}: urubuga rwawe rw'umunyeshuri rwiteguye",
   "email.student_access.body": "Muraho {name},\n\n{org} yagufunguriye urubuga rw'abanyeshuri kuri Nezal Campus. Injira ukoresheje imeli n'ijambo ry'ibanga usanzwe ukoresha kuri Nezal:\n{link}",
-  "role.student": "Umunyeshuri"
+  "role.student": "Umunyeshuri",
+  "field.tin": "TIN (nimero iranga usora)",
+  "field.tin_hint": "Nimero y'imibare 9 itangwa n'Ikigo cy'Igihugu cy'Imisoro n'Amahoro (RRA). Ibigo biri hanze y'u Rwanda bishobora kuyireka.",
+  "signup.error.tin_required": "Andika TIN y'ikigo cyawe.",
+  "signup.error.tin": "Mu Rwanda, TIN igira imibare 9."
 }

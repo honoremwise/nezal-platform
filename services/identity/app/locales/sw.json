@@ -335,5 +335,9 @@
   "business_type.university": "Chuo kikuu",
   "email.student_access.subject": "{org}: lango lako la mwanafunzi liko tayari",
   "email.student_access.body": "Habari {name},\n\n{org} imekufungulia lango la wanafunzi la Nezal Campus. Ingia kwa barua pepe na nenosiri lako la kawaida la Nezal:\n{link}",
-  "role.student": "Mwanafunzi"
+  "role.student": "Mwanafunzi",
+  "field.tin": "TIN (namba ya utambulisho wa mlipakodi)",
+  "field.tin_hint": "Namba ya tarakimu 9 kutoka Mamlaka ya Mapato ya Rwanda (RRA). Taasisi zilizo nje ya Rwanda zinaweza kuiacha wazi.",
+  "signup.error.tin_required": "Weka TIN ya taasisi yako.",
+  "signup.error.tin": "Nchini Rwanda, TIN ina tarakimu 9."
 }

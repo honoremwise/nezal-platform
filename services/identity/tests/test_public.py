@@ -12,6 +12,7 @@ def request_data(client, **overrides):
         "email": "Aline@Kasha.rw",
         "phone": "+250780000000",
         "business_name": "Kasha Rwanda",
+        "tin": "100 000 001",  # made up
         "business_type": "pharmacy",
         "country": "RW",
         "apps": ["pos", "hr"],
@@ -33,9 +34,19 @@ def test_request_access_is_stored_and_emailed_to_nezal_and_the_person(client, db
     assert page.status_code == 200 and "we received your request" in page.text
     saved = db.scalar(select(AccessRequest))
     assert (saved.email, saved.applications, saved.users, saved.status) == ("aline@kasha.rw", "pos,hr", 12, "new")
+    assert saved.tin == "100000001"  # spaces dropped
     recipients = [m["To"] for m in mailer.OUTBOX]
     assert recipients == ["sales@nezal.localhost", "aline@kasha.rw"]
-    assert "Kasha Rwanda" in mailer.OUTBOX[0].get_content()
+    assert "Kasha Rwanda" in mailer.OUTBOX[0].get_content() and "TIN: 100000001" in mailer.OUTBOX[0].get_content()
+
+
+def test_a_rwandan_organisation_gives_its_nine_digit_tin(client, db):
+    page = client.post("/request-access", data=request_data(client, tin=""))
+    assert page.status_code == 400 and "Enter your organisation&#39;s TIN." in page.text
+    for wrong in ("12345678", "1234567890", "10000000A"):
+        page = client.post("/request-access", data=request_data(client, tin=wrong))
+        assert page.status_code == 400 and "A TIN in Rwanda has 9 digits." in page.text
+    assert db.scalar(select(AccessRequest)) is None
 
 
 def test_request_access_checks_the_form(client, db):

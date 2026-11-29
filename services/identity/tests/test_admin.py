@@ -12,6 +12,7 @@ def company_data(client, **overrides):
         "slug": "kasha",
         "business_type": "pharmacy",
         "country": "RW",
+        "tin": "100000001",  # made up
         "owner_name": "Aline Uwase",
         "owner_email": "aline@kasha.rw",
         "apps": ["pos"],
@@ -124,15 +125,17 @@ def test_short_name_rules_in_the_admin_form(client, db):
 
 def test_setting_up_from_an_access_request(client, db):
     db.add(AccessRequest(full_name="Aline", email="aline@kasha.rw", business_name="Kasha Rwanda", business_type="pharmacy",
-                         country="RW", applications="pos,hr", locale="fr"))
+                         country="RW", tin="100000002", applications="pos,hr", locale="fr"))
     db.commit()
     admin_signed_in(client, db)
     access = db.scalar(select(AccessRequest))
     page = client.get(f"/admin/companies/new?request={access.id}").text
-    assert 'value="kasha-rwanda"' in page and 'value="aline@kasha.rw"' in page
-    create_company(client, slug="kasha-rwanda", apps=["pos", "hr"], request_id=str(access.id), locale="fr")
+    assert 'value="kasha-rwanda"' in page and 'value="aline@kasha.rw"' in page and 'value="100000002"' in page
+    assert create_company(client, slug="kasha-rwanda", apps=["pos", "hr"], request_id=str(access.id), locale="fr", tin="").status_code == 400
+    create_company(client, slug="kasha-rwanda", apps=["pos", "hr"], request_id=str(access.id), locale="fr", tin="100000002")
     db.expire_all()
     assert db.get(AccessRequest, access.id).status == "set_up"
+    assert db.scalar(select(Organization).where(Organization.slug == "kasha-rwanda")).tin == "100000002"
     assert "Vous êtes invité" in mailer.OUTBOX[-1]["Subject"]
 
 
