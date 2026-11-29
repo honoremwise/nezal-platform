@@ -6,7 +6,7 @@ import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
-import { GetApp, InstallTip, GetApp, Installer } from './core/install';
+import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
 
 interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean;
@@ -15,7 +15,7 @@ interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
   selector: 'hr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, Bell, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders],
   template: `
     @if (isPublic) {
       <router-outlet />

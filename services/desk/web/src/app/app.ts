@@ -4,12 +4,12 @@ import { isPublicPath } from './core/api';
 import { Bell, BellService } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
-import { GetApp, InstallTip, GetApp, Installer } from './core/install';
+import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
 
 @Component({
   selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, Bell, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders],
   template: `
     @if (publicPage) {
       <div class="public">

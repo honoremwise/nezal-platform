@@ -4,13 +4,13 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Bell } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
-import { GetApp, InstallTip, GetApp, Installer } from './core/install';
+import { GetApp, InstallTip, Installer } from './core/install';
 import { Offline } from './core/offline';
 import { Session } from './core/session';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders, Bell, DatePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, Bell, DatePipe],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
