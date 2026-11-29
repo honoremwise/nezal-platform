@@ -53,7 +53,7 @@ test('the registrar keeps student records', async ({ page }) => {
   await page.goto(campus('/students'));
   await page.getByRole('searchbox').fill('Student');
   await page.getByRole('button', { name: 'Find' }).click();
-  await expect(page.getByRole('link', { name: 'Test Student' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Test Student' }).first()).toBeVisible();
 
   await page.goto(campus('/structure'));
   await page.getByRole('link', { name: 'Bachelor of Science in Information Technology' }).click();
@@ -132,7 +132,7 @@ test('finance records a Mobile Money payment, confirms it and prints the receipt
   await page.getByRole('button', { name: 'Confirmed' }).click();
   await page.locator('tr', { hasText: reference }).getByRole('link', { name: /RCT-/ }).click();
   await expect(page.getByText(/Receipt RCT-/)).toBeVisible();
-  await expect(page.getByText('250,000 RWF', { exact: true })).toBeVisible();
+  await expect(page.locator('strong', { hasText: '250,000 RWF' })).toBeVisible();  // the amount paid
 
   await page.goto(campus('/registration'));
   await expect(page.getByRole('button', { name: 'Register the class' }).first()).toBeVisible();
