@@ -693,8 +693,6 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 
 /* Share menu */
 .share { position: relative; display: inline-block; }
-.share > summary { list-style: none; cursor: pointer; }
-.share > summary::-webkit-details-marker { display: none; }
 .share-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; display: flex; flex-direction: column;
   padding: 6px; background: var(--surface, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); }
 .share-menu a, .share-menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; border-radius: 6px;

@@ -88,3 +88,27 @@ test('employee sees their own pages, not other people, and downloads their data'
   await page.goto(hr('/my-documents'));
   await expect(page.getByRole('link', { name: 'Download my data' })).toBeVisible();
 });
+
+test('HR manager shares an open job; the shared link opens on it', async ({ page }) => {
+  await signIn(page, who('hr-manager'));
+  const res = await api(page, 'POST', '/api/jobs', { title: 'Share test job', description: '<p>Shared on <strong>WhatsApp</strong>.</p>', status: 'open' });
+  expect(res.status()).toBe(201);
+  const job = await res.json() as { id: string };
+  await page.goto(hr('/jobs'));
+  const row = page.locator('li', { hasText: 'Share test job' });
+  await row.getByRole('button', { name: 'Share' }).click();
+  const whatsapp = row.getByRole('menuitem', { name: 'WhatsApp' });
+  await expect(whatsapp).toBeVisible();
+  await expect(whatsapp).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=.*careers%23job-${job.id}$`));
+  await expect(row.getByRole('menuitem', { name: 'LinkedIn' })).toHaveAttribute('href', /linkedin\.com\/sharing/);
+  await page.keyboard.press('Escape');
+  await expect(whatsapp).toBeHidden();
+
+  await page.goto(hr(`/careers#job-${job.id}`));
+  await expect(page.locator(`#job-${job.id}`)).toHaveClass(/picked/);
+  await page.locator(`#job-${job.id}`).getByRole('button', { name: 'Share' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Facebook' })).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('menuitem', { name: 'Facebook' })).toBeHidden();
+  await api(page, 'PUT', `/api/jobs/${job.id}`, { title: 'Share test job', description: '<p>Closed.</p>', status: 'closed' });
+});
