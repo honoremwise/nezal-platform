@@ -38,6 +38,27 @@
   {% elif not suspended and not locked and not user.is_platform_admin %}
   <div class="alert info">{{ t("home.no_apps") }}</div>
   {% endif %}
+  {% if added %}{% for tile in tiles if tile.code == added %}
+  <div class="alert ok" role="status">{{ t("home.added", app=tile.name) }} <a href="{{ tile.url }}">{{ t("home.open_app", app=tile.name) }}</a></div>
+  {% endfor %}{% endif %}
+  {% if addable %}
+  <section class="add-apps" id="add" aria-labelledby="add-title">
+    <h2 id="add-title">{{ t("home.add_title") }}</h2>
+    <p class="muted">{{ t("home.add_lead", days=trial_days) }}</p>
+    <ul>
+      {% for app in addable %}
+      <li>
+        <span class="who"><strong>{{ app.name }}</strong>{% if app.description %}<span>{{ app.description }}</span>{% endif %}</span>
+        <form method="post" action="/applications/{{ app.code }}/add">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="btn secondary small-btn">{% if app.trial %}{{ t("home.add_trial", days=trial_days) }}{% else %}{{ t("home.add_again") }}{% endif %}</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">{{ t("home.add_billing") }} <a href="/applications">{{ t("home.add_prices") }}</a></p>
+  </section>
+  {% endif %}
   {% if many %}<a href="/choose-organization" class="btn">{{ t("home.switch") }}</a>{% endif %}
   <form method="post" action="/logout">
     <input type="hidden" name="csrf" value="{{ csrf }}">

@@ -101,7 +101,7 @@
   "access.not_member.title": "Si biashara yako",
   "access.not_member.text": "Wewe si mwanachama wa {org}. Muombe mmiliki wake akualike, au ingia kwa akaunti nyingine.",
   "access.not_subscribed.title": "Haimo kwenye mpango",
-  "access.not_subscribed.text": "{org} bado haitumii {app}. Mmiliki wake anaweza kuomba Nezal iiongeze kwenye mpango wa kampuni.",
+  "access.not_subscribed.text": "{org} bado haitumii {app}. Mmiliki wake anaweza kuiongeza kutoka ukurasa wa akaunti.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",
@@ -376,5 +376,15 @@
   "email.totp_added.subject": "Nezal: programu ya uthibitishaji imeongezwa kwenye akaunti yako",
   "email.totp_added.body": "Habari {name},\n\nProgramu ya uthibitishaji imeongezwa kwenye akaunti yako ya Nezal. Kuanzia sasa, kuingia kutaomba msimbo wake; bado unaweza kuomba msimbo kwa barua pepe.\n\nIkiwa si wewe, badilisha nenosiri sasa na umjulishe msimamizi wako.",
   "email.totp_removed.subject": "Nezal: programu ya uthibitishaji imeondolewa kwenye akaunti yako",
-  "email.totp_removed.body": "Habari {name},\n\nProgramu ya uthibitishaji imeondolewa kwenye akaunti yako ya Nezal. Misimbo ya kuingia sasa itakuja kwa barua pepe.\n\nIkiwa si wewe, badilisha nenosiri sasa na umjulishe msimamizi wako."
+  "email.totp_removed.body": "Habari {name},\n\nProgramu ya uthibitishaji imeondolewa kwenye akaunti yako ya Nezal. Misimbo ya kuingia sasa itakuja kwa barua pepe.\n\nIkiwa si wewe, badilisha nenosiri sasa na umjulishe msimamizi wako.",
+  "home.add_title": "Ongeza programu",
+  "home.add_lead": "Biashara yako inaweza kutumia hizi pia. Kila moja inaanza na siku {days} za bure.",
+  "home.add_trial": "Jaribu bure kwa siku {days}",
+  "home.add_again": "Ongeza tena",
+  "home.add_billing": "Baada ya siku za bure, programu inaongezwa kwenye ankara yako ya kila mwezi. Wamiliki pekee wanaweza kuongeza programu.",
+  "home.add_prices": "Tazama bei",
+  "home.added": "{app} iko tayari kwa biashara yako.",
+  "home.open_app": "Fungua {app}",
+  "access.owner_only.title": "Mmiliki pekee anaweza kufanya hivi",
+  "access.owner_only.text": "Mmiliki wa {org} pekee anaweza kuongeza programu."
 }

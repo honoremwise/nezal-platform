@@ -81,12 +81,16 @@ def plan_for(db: Session, subscription) -> PricePlan | None:
     return plans[0] if plans else None
 
 
-def charges_for(db: Session, org: Organization) -> list[Charge]:
-    """One line per application the company has, priced for its number of people. Unpriced apps are left out."""
+def charges_for(db: Session, org: Organization, start: datetime | None = None) -> list[Charge]:
+    """One line per application the company has, priced for its number of people, for the month starting at start
+    (the company's due date). Unpriced apps, and apps still in the free trial an owner started, are left out."""
     users = max(len(org.staff), 1)  # students are never billed
+    start = start or org.billing_due_at
     result = []
     for sub in sorted(org.subscriptions, key=lambda s: s.application_code):
         if sub.status not in LIVE:
+            continue
+        if sub.free_until is not None and start is not None and sub.free_until > start:
             continue
         plan = plan_for(db, sub)
         if plan is None:
@@ -170,7 +174,7 @@ def issue_invoices(db: Session, org: Organization, now: datetime | None = None) 
     )
     if already:
         return []
-    charges = charges_for(db, org)
+    charges = charges_for(db, org, start)
     invoices = []
     for currency, group in groupby(sorted(charges, key=lambda c: c.currency), key=lambda c: c.currency):
         group = list(group)

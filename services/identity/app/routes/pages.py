@@ -12,13 +12,16 @@ from ..config import get_settings
 from ..db import get_db
 from .. import catalog
 from ..models import (
+    Application,
     Invoice,
+    Subscription,
     LoginChallenge,
     PasswordReset,
     User,
     UserSession,
     utcnow,
 )
+from ..services import audit
 from ..security import hash_password, hash_secret, new_code, new_token, same, sign, unsign, verify_password
 from .oidc import app_url
 from ..web import (
@@ -439,7 +442,8 @@ def home(request: Request, db: Session = Depends(get_db)):
             if sub_.is_current() and membership.allows(sub_.application_code):
                 tiles.append({"code": sub_.application_code, "name": sub_.application.name,
                               "url": app_url(sub_.application_code, org.slug), "status": sub_.status,
-                              "ends_on": billing.show_date(sub_.ends_at or org.billing_due_at)})
+                              "ends_on": billing.show_date(sub_.free_until or sub_.ends_at or org.billing_due_at)})
+    addable = _addable(db, membership) if not suspended and not locked else []
     if membership is not None and membership.role in ("owner", "admin") and not suspended:
         # Owners and administrators see their open invoice; everyone sees a lock.
         invoice = db.scalar(
@@ -454,7 +458,8 @@ def home(request: Request, db: Session = Depends(get_db)):
     # Everyone goes straight into an application (the applications switch between themselves):
     # the one used last, else one they were given rather than one everyone has. ?stay=1 shows this
     # page (the "My Nezal account" button); an open invoice for owners and administrators shows it too.
-    if membership is not None and tiles and bill is None and not request.query_params.get("stay"):
+    if membership is not None and tiles and bill is None and not request.query_params.get("stay") \
+            and not request.query_params.get("added"):
         from .oidc import LAST_APP_COOKIE
 
         last = request.cookies.get(LAST_APP_COOKIE)
@@ -464,7 +469,56 @@ def home(request: Request, db: Session = Depends(get_db)):
         return redirect(chosen["url"])
     return render(request, "home.html", user=session.user, membership=membership,
                   many=len(session.user.memberships) > 1, tiles=tiles, suspended=suspended, locked=locked,
-                  bill=bill)
+                  bill=bill, addable=addable, added=request.query_params.get("added"),
+                  trial_days=get_settings().trial_days)
+
+
+def _addable(db: Session, membership) -> list[dict]:
+    """For an owner: the applications Nezal offers that the business does not use now. A first time is a free
+    trial; an application used before comes back without a new trial."""
+    if membership is None or membership.role != "owner":
+        return []
+    org = membership.organization
+    had = {s.application_code: s for s in org.subscriptions}
+    out = []
+    for app in db.scalars(select(Application).where(Application.available.is_(True)).order_by(Application.name)):
+        sub = had.get(app.code)
+        if sub is not None and sub.is_current():
+            continue
+        out.append({"code": app.code, "name": app.name, "description": app.description, "trial": sub is None})
+    return out
+
+
+@router.post("/applications/{code}/add")
+def add_application(request: Request, code: str, db: Session = Depends(get_db), csrf: str = Form("")):
+    """An owner adds an application to the business: a free trial the first time, else back at once (billed from
+    the next invoice)."""
+    check_csrf(request, csrf)
+    session = current_session(request, db)
+    if session is None:
+        return redirect("/login")
+    membership = next((m for m in session.user.memberships if m.organization_id == session.organization_id), None)
+    org = membership.organization if membership else None
+    if membership is None or membership.role != "owner" or org.status != "active" or org.locked_at is not None:
+        return render(request, "access.html", 403, problem="access.owner_only", org=org.name if org else "", app=code)
+    app = db.get(Application, code)
+    if app is None or not app.available:
+        return redirect("/home?stay=1")
+    sub = next((s for s in org.subscriptions if s.application_code == code), None)
+    if sub is not None and sub.is_current():
+        return redirect(f"/home?added={code}")
+    now = utcnow()
+    if sub is None:
+        free_until = billing.end_of_day(billing.local_date(now) + timedelta(days=get_settings().trial_days))
+        sub = Subscription(organization_id=org.id, application_code=code, status="trial", free_until=free_until)
+        db.add(sub)
+        kind = "trial"
+    else:
+        sub.status, sub.ends_at, sub.free_until, sub.started_at = "active", None, None, now
+        kind = "again"
+    audit(db, session.user, "subscription.self_add", org.slug, app=code, kind=kind)
+    db.commit()
+    return redirect(f"/home?added={code}")
 
 
 @router.get("/signout")

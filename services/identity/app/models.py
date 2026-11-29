@@ -180,6 +180,8 @@ class Subscription(Base):
     started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # End of the trial or of the paid period; empty = open-ended.
     ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # An application an owner added later: not billed for a month that starts before this date.
+    free_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     organization: Mapped[Organization] = relationship(back_populates="subscriptions")

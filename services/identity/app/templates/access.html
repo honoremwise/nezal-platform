@@ -9,6 +9,6 @@
       <p class="lead">{{ t(problem + ".text", org=org or "", app=t("app." + (app or "unknown"))) }}</p>
     </div>
   </div>
-  <a href="/home" class="btn">{{ t("access.home") }}</a>
+  <a href="/home?stay=1{% if problem == 'access.not_subscribed' %}#add{% endif %}" class="btn">{{ t("access.home") }}</a>
 </div>
 {% endblock %}

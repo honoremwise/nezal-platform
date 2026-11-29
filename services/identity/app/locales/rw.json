@@ -101,7 +101,7 @@
   "access.not_member.title": "Si ubucuruzi bwawe",
   "access.not_member.text": "Ntabwo uri umunyamuryango wa {org}. Saba nyirabwo akwongeremo, cyangwa winjire ukoresheje indi konti.",
   "access.not_subscribed.title": "Ntibiri mu ifatabuguzi",
-  "access.not_subscribed.text": "{org} ntirakoresha {app}. Nyirayo ashobora gusaba Nezal kuyongera muri gahunda y'ikigo.",
+  "access.not_subscribed.text": "{org} ntirakoresha {app}. Nyirayo ashobora kuyongeraho ahereye kuri paji ya konti.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",
@@ -376,5 +376,15 @@
   "email.totp_added.subject": "Nezal: porogaramu yo kwemeza yongewe kuri konti yawe",
   "email.totp_added.body": "Muraho {name},\n\nPorogaramu yo kwemeza imaze kongerwa kuri konti yawe ya Nezal. Guhera ubu, kwinjira bizasaba kode yayo; ushobora no gusaba kode kuri imeyili.\n\nNiba atari wowe, hindura ijambo ry'ibanga ubu kandi ubimenyeshe umuyobozi wawe.",
   "email.totp_removed.subject": "Nezal: porogaramu yo kwemeza yakuwe kuri konti yawe",
-  "email.totp_removed.body": "Muraho {name},\n\nPorogaramu yo kwemeza yakuwe kuri konti yawe ya Nezal. Kode zo kwinjira zizajya ziza kuri imeyili.\n\nNiba atari wowe, hindura ijambo ry'ibanga ubu kandi ubimenyeshe umuyobozi wawe."
+  "email.totp_removed.body": "Muraho {name},\n\nPorogaramu yo kwemeza yakuwe kuri konti yawe ya Nezal. Kode zo kwinjira zizajya ziza kuri imeyili.\n\nNiba atari wowe, hindura ijambo ry'ibanga ubu kandi ubimenyeshe umuyobozi wawe.",
+  "home.add_title": "Ongeraho porogaramu",
+  "home.add_lead": "Ikigo cyawe gishobora no gukoresha izi. Buri imwe itangirana iminsi {days} y'ubuntu.",
+  "home.add_trial": "Gerageza ku buntu iminsi {days}",
+  "home.add_again": "Yongere ugaruremo",
+  "home.add_billing": "Iminsi y'ubuntu irangiye, porogaramu ishyirwa kuri fagitire yawe ya buri kwezi. Ba nyir'ikigo bonyine ni bo bashobora kongeraho porogaramu.",
+  "home.add_prices": "Reba ibiciro",
+  "home.added": "{app} yiteguye ikigo cyawe.",
+  "home.open_app": "Fungura {app}",
+  "access.owner_only.title": "Nyir'ikigo wenyine ni we ushobora kubikora",
+  "access.owner_only.text": "Nyir'ikigo {org} wenyine ni we ushobora kongeraho porogaramu."
 }

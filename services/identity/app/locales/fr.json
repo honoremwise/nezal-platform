@@ -101,7 +101,7 @@
   "access.not_member.title": "Ce n'est pas votre entreprise",
   "access.not_member.text": "Vous n'êtes pas membre de {org}. Demandez à son propriétaire de vous inviter, ou connectez-vous avec un autre compte.",
   "access.not_subscribed.title": "Pas inclus dans l'abonnement",
-  "access.not_subscribed.text": "{org} n'utilise pas encore {app}. Son propriétaire peut demander à Nezal de l'ajouter à l'abonnement de l'entreprise.",
+  "access.not_subscribed.text": "{org} n'utilise pas encore {app}. Son propriétaire peut l'ajouter depuis la page du compte.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal RH",
   "app.servicedesk": "Nezal Service Desk",
@@ -376,5 +376,15 @@
   "email.totp_added.subject": "Nezal : une application d'authentification a été ajoutée à votre compte",
   "email.totp_added.body": "Bonjour {name},\n\nUne application d'authentification vient d'être ajoutée à votre compte Nezal. La connexion demandera désormais son code ; vous pouvez toujours demander un code par e-mail.\n\nSi ce n'était pas vous, changez votre mot de passe maintenant et prévenez votre administrateur.",
   "email.totp_removed.subject": "Nezal : l'application d'authentification a été retirée de votre compte",
-  "email.totp_removed.body": "Bonjour {name},\n\nL'application d'authentification a été retirée de votre compte Nezal. Les codes de connexion arriveront désormais par e-mail.\n\nSi ce n'était pas vous, changez votre mot de passe maintenant et prévenez votre administrateur."
+  "email.totp_removed.body": "Bonjour {name},\n\nL'application d'authentification a été retirée de votre compte Nezal. Les codes de connexion arriveront désormais par e-mail.\n\nSi ce n'était pas vous, changez votre mot de passe maintenant et prévenez votre administrateur.",
+  "home.add_title": "Ajouter une application",
+  "home.add_lead": "Votre entreprise peut aussi utiliser celles-ci. Chacune commence par {days} jours gratuits.",
+  "home.add_trial": "Essayer gratuitement {days} jours",
+  "home.add_again": "Ajouter à nouveau",
+  "home.add_billing": "Après les jours gratuits, l'application est ajoutée à votre facture mensuelle. Seuls les propriétaires peuvent ajouter des applications.",
+  "home.add_prices": "Voir les prix",
+  "home.added": "{app} est prête pour votre entreprise.",
+  "home.open_app": "Ouvrir {app}",
+  "access.owner_only.title": "Seul un propriétaire peut le faire",
+  "access.owner_only.text": "Seul un propriétaire de {org} peut ajouter des applications."
 }

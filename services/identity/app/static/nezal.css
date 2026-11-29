@@ -202,3 +202,15 @@ form.respond > span { font-weight: 600; margin-right: 8px; }
 .qr { display: flex; justify-content: center; margin: 8px 0 12px; }
 .qr svg { width: 220px; height: 220px; }
 .secret-key { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-align: center; background: #F3F6F5; border-radius: 8px; padding: 10px; word-break: break-all; }
+
+/* Account page: applications an owner can add */
+.add-apps { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.add-apps h2 { font-size: 16px; margin: 0; }
+.add-apps p { margin: 0; }
+.add-apps ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.add-apps li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap; }
+.add-apps .who { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 4px; }
+.add-apps .who span { font-size: 13px; color: var(--muted); }
+.add-apps form { margin: 0; }
+.add-apps .muted { color: var(--muted); font-size: 14px; }
+.add-apps .small { font-size: 13px; }

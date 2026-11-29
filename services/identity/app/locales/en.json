@@ -101,7 +101,7 @@
   "access.not_member.title": "Not your business",
   "access.not_member.text": "You are not a member of {org}. Ask its owner to invite you, or sign in with another account.",
   "access.not_subscribed.title": "Not part of this plan",
-  "access.not_subscribed.text": "{org} does not use {app} yet. Its owner can ask Nezal to add it to the company's plan.",
+  "access.not_subscribed.text": "{org} does not use {app} yet. Its owner can add it from the account page.",
   "app.pos": "Nezal POS",
   "app.hr": "Nezal HR",
   "app.servicedesk": "Nezal Service Desk",
@@ -376,5 +376,15 @@
   "email.totp_added.subject": "Nezal: an authenticator app was added to your account",
   "email.totp_added.body": "Hello {name},\n\nAn authenticator app was just added to your Nezal account. From now on, signing in asks for its code; you can still ask for a code by email.\n\nIf this was not you, change your password now and tell your administrator.",
   "email.totp_removed.subject": "Nezal: the authenticator app was removed from your account",
-  "email.totp_removed.body": "Hello {name},\n\nThe authenticator app was removed from your Nezal account. Sign-in codes will now come by email.\n\nIf this was not you, change your password now and tell your administrator."
+  "email.totp_removed.body": "Hello {name},\n\nThe authenticator app was removed from your Nezal account. Sign-in codes will now come by email.\n\nIf this was not you, change your password now and tell your administrator.",
+  "home.add_title": "Add an application",
+  "home.add_lead": "Your business can use these too. Each one starts with {days} free days.",
+  "home.add_trial": "Try free for {days} days",
+  "home.add_again": "Add again",
+  "home.add_billing": "After the free days, the application is added to your monthly invoice. Only owners can add applications.",
+  "home.add_prices": "See prices",
+  "home.added": "{app} is ready for your business.",
+  "home.open_app": "Open {app}",
+  "access.owner_only.title": "Only an owner can do this",
+  "access.owner_only.text": "Only an owner of {org} can add applications."
 }
