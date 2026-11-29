@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import admissions, attendance, fees, files, results
 from ..auth import Person, current_person
-from ..models import (AcademicYear, Adjustment, Business, Invoice, Module, Payment, Period, Registration, Student, Transcript,
+from ..models import (AcademicYear, Adjustment, Business, ClassSlot, Invoice, Module, Payment, Period, Registration, Student, Transcript,
                       TranscriptRequest)
 from .api import clean, problem, tenant_db
 from .registration import offered
@@ -207,6 +207,24 @@ def register_myself(period_id: uuid.UUID, data: RegisterIn, who=Depends(current_
 def my_results(who=Depends(current_student)):
     db, s = who
     return results.student_results(db, s)
+
+
+@router.get("/timetable")
+def my_timetable(who=Depends(current_student)):
+    """The weekly classes of the modules the student is registered for, in teaching periods that have not ended."""
+    from .timetable import week
+
+    db, s = who
+    today = admissions.today_of(db.get(Business, s.org_id))
+    regs = db.scalars(select(Registration).join(Period, Period.id == Registration.period_id).where(
+        Registration.student_id == s.id, Registration.status == "registered", Period.ends_on >= today)).all()
+    slots = []
+    for r in regs:
+        ids = [uuid.UUID(m) for m in r.modules]
+        if ids:
+            slots += db.scalars(select(ClassSlot).where(ClassSlot.period_id == r.period_id, ClassSlot.module_id.in_(ids))
+                                .order_by(ClassSlot.weekday, ClassSlot.starts_at)).all()
+    return week(db, slots)
 
 
 @router.get("/attendance")
