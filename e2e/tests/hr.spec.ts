@@ -99,12 +99,16 @@ test('HR manager shares an open job; the shared link opens on it', async ({ page
   await row.getByRole('button', { name: 'Share' }).click();
   const whatsapp = row.getByRole('menuitem', { name: 'WhatsApp' });
   await expect(whatsapp).toBeVisible();
-  await expect(whatsapp).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=.*careers%23job-${job.id}$`));
+  await expect(whatsapp).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=.*jobs%2F${job.id}%2Fshare$`));
   await expect(row.getByRole('menuitem', { name: 'LinkedIn' })).toHaveAttribute('href', /linkedin\.com\/sharing/);
   await page.keyboard.press('Escape');
   await expect(whatsapp).toBeHidden();
 
-  await page.goto(hr(`/careers#job-${job.id}`));
+  // The shared link: a preview for WhatsApp, LinkedIn and Facebook, then the job on the careers page.
+  const preview = await page.request.get(hr(`/api/public/jobs/${job.id}/share`), { maxRedirects: 0 });
+  expect(await preview.text()).toContain('<meta property="og:title" content="Share test job');
+  await page.goto(hr(`/api/public/jobs/${job.id}/share`));
+  await expect(page).toHaveURL(new RegExp(`/careers#job-${job.id}$`));
   await expect(page.locator(`#job-${job.id}`)).toHaveClass(/picked/);
   await page.locator(`#job-${job.id}`).getByRole('button', { name: 'Share' }).click();
   await expect(page.getByRole('menuitem', { name: 'Facebook' })).toBeVisible();

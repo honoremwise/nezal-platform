@@ -77,7 +77,7 @@ export class Careers implements OnInit {
   }
 
   link(j: PublicJob): string {
-    return `${window.location.origin}/careers#job-${j.id}`;
+    return `${window.location.origin}/api/public/jobs/${j.id}/share`;  // with a preview; opens this job
   }
 
   async pick(event: Event): Promise<void> {

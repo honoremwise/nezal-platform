@@ -53,7 +53,7 @@ function blank(): JobInput {
             <span class="status" [attr.data-status]="j.status === 'open' ? 'approved' : j.status === 'closed' ? 'cancelled' : 'pending'">{{ i18n.t('jobs.status.' + j.status) }}</span>
             <span class="muted">{{ i18n.t('jobs.applicants_n', { n: total(j) }) }}</span>
             @if (j.status === 'open') {
-              <share-menu [url]="careersUrl + '#job-' + j.id" [text]="shareText(j)" />
+              <share-menu [url]="shareUrl(j)" [text]="shareText(j)" />
             }
             <button type="button" class="btn ghost small" (click)="start(j)">{{ i18n.t('common.edit') }}</button>
           </li>
@@ -79,6 +79,11 @@ export class Jobs implements OnInit {
   ngOnInit(): void {
     this.api.departments().subscribe((r) => this.departments.set(r));
     this.load();
+  }
+
+  /** The link people share: it shows a preview of the job, then opens it on the careers page. */
+  shareUrl(j: Job): string {
+    return `${window.location.origin}/api/public/jobs/${j.id}/share`;
   }
 
   shareText(j: Job): string {

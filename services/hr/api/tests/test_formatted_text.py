@@ -52,3 +52,24 @@ def test_pictures_inside_the_text_are_kept_and_others_removed(kasha):
     only_picture = c.post("/api/announcements", json={"title": "Photo", "body": f'<p><img src="{PNG}"></p>', "email": False})
     assert only_picture.status_code in (200, 201)
 
+
+
+def test_a_shared_job_link_has_a_preview_then_opens_the_job(kasha):
+    c = client_for(kasha)
+    body = f'<p>Bake <strong>bread</strong> & "cakes" <script>x</script></p><img src="{PNG}" alt="oven">'
+    job = c.post("/api/jobs", json={"title": "Baker & co", "description": body, "status": "open"}).json()
+    page = public().get(f"/api/public/jobs/{job['id']}/share", follow_redirects=False)
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    text = page.text
+    assert '<meta property="og:title" content="Baker &amp; co – Kasha Rwanda">' in text
+    assert '<meta property="og:description" content="Bake bread &amp; &quot;cakes&quot;">' in text
+    assert f'/careers#job-{job["id"]}' in text and "<script" not in text
+    assert f'og:image" content="http://hr.kasha.localhost/api/public/jobs/{job["id"]}/picture"' in text
+    picture = public().get(f"/api/public/jobs/{job['id']}/picture")
+    assert picture.status_code == 200 and picture.headers["content-type"] == "image/png" and picture.content[:4] == b"\x89PNG"
+    # A draft or unknown job is not previewed: the link falls back to the careers page.
+    draft = c.post("/api/jobs", json={"title": "Secret", "description": "<p>Not yet.</p>"}).json()
+    hidden = public().get(f"/api/public/jobs/{draft['id']}/share", follow_redirects=False)
+    assert hidden.status_code == 302 and hidden.headers["location"].endswith("/careers")
+    assert public().get(f"/api/public/jobs/{draft['id']}/picture").status_code == 404
+    assert public().get("/api/public/jobs/not-a-uuid/share", follow_redirects=False).status_code == 302

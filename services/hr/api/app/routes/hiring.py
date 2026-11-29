@@ -9,12 +9,14 @@
 
 import base64
 import binascii
+import html
+import re
 import uuid
 from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -286,6 +288,78 @@ def public_jobs(request: Request):
         business = db.get(Business, org_id)
         rows = db.scalars(_open(select(Job).where(Job.org_id == org_id), today()).order_by(Job.created_at.desc())).all()
         return {"business": business.name, "jobs": [_public_job(j) for j in rows]}
+
+
+def _open_job(request: Request, job_id: str) -> tuple[Job | None, str]:
+    """An open job of the business at this address, and the business name."""
+    org_id = _public_business(request)
+    try:
+        wanted = uuid.UUID(job_id)
+    except ValueError:
+        wanted = None
+    with tenant_session(org_id) as db:
+        business = db.get(Business, org_id)
+        job = db.scalar(_open(select(Job).where(Job.org_id == org_id, Job.id == wanted), today())) if wanted else None
+        if job is not None:
+            db.expunge(job)
+        return job, business.name
+
+
+def _origin(request: Request) -> str:
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    return f"{scheme}://{request.headers.get('host', request.url.netloc)}"
+
+
+PICTURE = re.compile(r'<img[^>]*\bsrc="data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)"')
+
+
+@router.get("/public/jobs/{job_id}/share", response_class=HTMLResponse)
+def share_page(request: Request, job_id: str):
+    """The link people share: WhatsApp, LinkedIn, Facebook, X and Telegram read its preview (title, company,
+    summary, first picture); a person is sent straight on to the job on the careers page."""
+    job, business = _open_job(request, job_id)
+    origin = _origin(request)
+    if job is None:
+        return RedirectResponse(f"{origin}/careers", status_code=302)
+    target = f"{origin}/careers#job-{job.id}"
+    words = " ".join(richtext.plain(richtext.show(job.description)).split())
+    summary = words[:200] + ("…" if len(words) > 200 else "")
+    title = f"{job.title} – {business}"
+    e = lambda v: html.escape(v, quote=True)  # noqa: E731
+    picture = (f'<meta property="og:image" content="{e(origin)}/api/public/jobs/{job.id}/picture">'
+               '<meta name="twitter:card" content="summary_large_image">'
+               if PICTURE.search(job.description or "") else '<meta name="twitter:card" content="summary">')
+    page = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{e(title)}</title>
+<meta name="description" content="{e(summary)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{e(business)}">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(summary)}">
+<meta property="og:url" content="{e(origin)}/api/public/jobs/{job.id}/share">
+{picture}
+<meta name="twitter:title" content="{e(title)}">
+<meta name="twitter:description" content="{e(summary)}">
+<meta http-equiv="refresh" content="0; url={e(target)}">
+<link rel="canonical" href="{e(target)}">
+</head><body><p><a href="{e(target)}">{e(title)}</a></p></body></html>"""
+    return HTMLResponse(page, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/public/jobs/{job_id}/picture")
+def share_picture(request: Request, job_id: str):
+    """The first picture of an open job's advert, for link previews."""
+    job, _ = _open_job(request, job_id)
+    found = PICTURE.search(job.description or "") if job else None
+    if found is None:
+        raise problem(404, "not_found")
+    try:
+        data = base64.b64decode(found.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        raise problem(404, "not_found")
+    return Response(data, media_type=f"image/{found.group(1)}", headers={"Cache-Control": "public, max-age=3600",
+                                                                         "X-Content-Type-Options": "nosniff"})
 
 
 class ApplyIn(ApplicantIn):
