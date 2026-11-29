@@ -2,6 +2,7 @@ import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } fr
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import { Offline, WaitingSale, noConnection } from '../core/offline';
 import { Api, BasketIn, Branch, Customer, Held, Insurer, Pack, PayMethod, PaymentIn, Product, Quote, Sale, Shift, newId, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
@@ -9,6 +10,8 @@ import { Session } from '../core/session';
 
 interface Item { product: Product; pack: Pack | null; quantity: number; prescription_number: string; prescriber: string }
 interface Pay { method: PayMethod; amount: number | null; reference: string }
+
+const TILL_KEY = 'nezal-pos-till';  // the branch and shift, to open the till without internet
 
 @Component({
   selector: 'pos-sell',
@@ -88,6 +91,17 @@ interface Pay { method: PayMethod; amount: number | null; reference: string }
             <a class="btn" [routerLink]="['/receipt', d.id]">{{ i18n.t('sell.print') }}</a>
             <button type="button" class="btn ghost" (click)="newSale()">{{ i18n.t('sell.new_sale') }}</button>
           </div>
+        </section>
+      } @else if (kept(); as k) {
+        <section class="panel done kept">
+          <h2>{{ i18n.t('offline.kept_title') }}</h2>
+          <p>{{ i18n.t('offline.kept_text') }}</p>
+          <ul class="kept-lines">
+            @for (l of k.lines; track $index) { <li><span>{{ l.quantity }} × {{ l.name }}</span><strong>{{ money(l.total) }}</strong></li> }
+          </ul>
+          <p class="big">{{ i18n.t('sell.change') }}: <strong>{{ money(changeDue()) }}</strong></p>
+          <p class="muted small">{{ i18n.t('offline.kept_receipt') }}</p>
+          <div class="row"><button type="button" class="btn" (click)="newSale()">{{ i18n.t('sell.new_sale') }}</button></div>
         </section>
       } @else {
         <div class="till">
@@ -244,6 +258,9 @@ export class Sell implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   private api = inject(Api);
+  readonly offline = inject(Offline);
+  /** A sale kept on this device while the internet was down. */
+  readonly kept = signal<WaitingSale | null>(null);
   @ViewChild('search') searchBox?: ElementRef<HTMLInputElement>;
 
   readonly branches = signal<Branch[]>([]);
@@ -291,11 +308,40 @@ export class Sell implements OnInit {
     if (this.session.modules().insurance) {
       this.api.insurers().subscribe((rows) => this.insurers.set(rows.filter((i) => i.is_active)));
     }
-    this.api.branches().subscribe((rows) => {
-      this.branches.set(rows.filter((b) => b.is_active));
-      this.branchId = this.branches()[0]?.id ?? '';
-      this.loadShift();
+    this.api.branches().subscribe({
+      next: (rows) => {
+        this.branches.set(rows.filter((b) => b.is_active));
+        this.branchId = this.branches()[0]?.id ?? '';
+        this.remember();
+        this.loadShift();
+      },
+      error: (err) => {
+        if (!noConnection(err)) return;
+        // No internet: the branch and shift this till had last time.
+        const till = this.recalled();
+        if (till) {
+          this.branches.set(till.branches);
+          this.branchId = till.branchId;
+          this.shift.set(till.shift);
+        }
+      },
     });
+    void this.offline.keepCatalog();
+  }
+
+  private remember(): void {
+    try {
+      localStorage.setItem(TILL_KEY, JSON.stringify({ branches: this.branches(), branchId: this.branchId, shift: this.shift() }));
+    } catch { /* no storage */ }
+  }
+
+  private recalled(): { branches: Branch[]; branchId: string; shift: Shift | null } | null {
+    try {
+      const kept = localStorage.getItem(TILL_KEY);
+      return kept ? JSON.parse(kept) : null;
+    } catch {
+      return null;
+    }
   }
 
   money(amount: number): string {
@@ -309,15 +355,19 @@ export class Sell implements OnInit {
 
   loadShift(): void {
     if (!this.branchId) return;
-    this.api.currentShift(this.branchId).subscribe((s) => {
-      this.shift.set(s);
-      this.focus();
+    this.api.currentShift(this.branchId).subscribe({
+      next: (s) => {
+        this.shift.set(s);
+        this.remember();
+        this.focus();
+      },
+      error: () => this.focus(),  // no internet: the shift stays as it was
     });
     this.loadHeld();
   }
 
   loadHeld(): void {
-    if (this.branchId) this.api.held(this.branchId).subscribe((rows) => this.held.set(rows));
+    if (this.branchId) this.api.held(this.branchId).subscribe({ next: (rows) => this.held.set(rows), error: () => undefined });
   }
 
   toggleHeld(): void {
@@ -434,6 +484,12 @@ export class Sell implements OnInit {
   closeShift(): void {
     const s = this.shift();
     if (!s) return;
+    if (this.offline.pending().length) {
+      // The shift's cash count must include every sale: wait until the kept sales have reached the server.
+      this.error.set(this.i18n.t('offline.close_wait', { n: this.offline.pending().length }));
+      void this.offline.send();
+      return;
+    }
     this.api.closeShift(s.id, Math.round(Number(this.countedCash) || 0)).subscribe({
       next: (closed) => {
         this.closedShift.set(closed);
@@ -458,7 +514,12 @@ export class Sell implements OnInit {
         this.results.set([]);
         return;
       }
-      this.api.products({ q }).subscribe((rows) => this.results.set(rows.filter((p) => p.is_active).slice(0, 12)));
+      this.api.products({ q }).subscribe({
+        next: (rows) => this.results.set(rows.filter((p) => p.is_active).slice(0, 12)),
+        error: (err) => {
+          if (noConnection(err)) void this.offline.search(q).then((rows) => this.results.set(rows));
+        },
+      });
     }, 150);
   }
 
@@ -485,8 +546,14 @@ export class Sell implements OnInit {
   }
 
   private addBySearch(q: string): void {
-    this.api.products({ q }).subscribe((rows) => {
+    const choose = (rows: Product[]) => {
       const active = rows.filter((p) => p.is_active);
+      // A pack's barcode (found offline) adds that pack.
+      const pack = active.flatMap((p) => (p.packs ?? []).filter((k) => k.is_active && k.barcode === q).map((k) => ({ p, k })))[0];
+      if (pack) {
+        this.add(pack.p, pack.k);
+        return;
+      }
       const exact = active.find((p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase());
       const pick = exact ?? (active.length === 1 ? active[0] : null);
       if (pick) {
@@ -494,6 +561,12 @@ export class Sell implements OnInit {
       } else {
         this.results.set(active.slice(0, 12));
       }
+    };
+    this.api.products({ q }).subscribe({
+      next: choose,
+      error: (err) => {
+        if (noConnection(err)) void this.offline.search(q).then(choose);
+      },
     });
   }
 
@@ -555,17 +628,24 @@ export class Sell implements OnInit {
         this.quote.set(null);
         return;
       }
+      const show = (q: Quote) => {
+        this.error.set('');
+        const first = this.quote() === null;
+        this.quote.set(q);
+        // Cash covers the whole total unless the cashier changed the payment.
+        if (this.pays.length === 1 && (first || this.pays[0].amount === null || this.pays[0].method === 'cash')) {
+          this.pays[0].amount = q.patient_share ?? q.total;
+        }
+      };
       this.api.quote(body).subscribe({
-        next: (q) => {
-          this.error.set('');
-          const first = this.quote() === null;
-          this.quote.set(q);
-          // Cash covers the whole total unless the cashier changed the payment.
-          if (this.pays.length === 1 && (first || this.pays[0].amount === null || this.pays[0].method === 'cash')) {
-            this.pays[0].amount = q.patient_share ?? q.total;
+        next: show,
+        error: (err) => {
+          if (noConnection(err)) {
+            void this.offline.quote(body).then(show);  // shelf prices; the server applies discounts when it gets the sale
+          } else {
+            this.fail(err);
           }
         },
-        error: (err) => this.fail(err),
       });
     }, 150);
   }
@@ -588,12 +668,37 @@ export class Sell implements OnInit {
       },
       error: (err) => {
         this.busy.set(false);
-        this.fail(err);
+        if (noConnection(err)) {
+          void this.keepOffline(payments);
+        } else {
+          this.fail(err);
+        }
       },
     });
   }
 
+  /** No internet: the sale is kept on this device and sent as soon as the connection is back. */
+  private async keepOffline(payments: PaymentIn[]): Promise<void> {
+    const body = this.body();
+    if (body.coupon_code || body.insurer_id || payments.some((p) => p.method === 'account')) {
+      // Coupons, insurers and customer accounts are checked by the server: not without internet.
+      this.error.set(this.i18n.t('offline.needs_server'));
+      return;
+    }
+    const quote = await this.offline.quote(body);
+    const madeAt = new Date().toISOString();
+    const sale: WaitingSale = {
+      id: this.saleId, total: quote.total, made_at: madeAt,
+      lines: quote.lines.map((l) => ({ name: l.pack_name ? `${l.name} (${l.pack_name})` : l.name, quantity: Number(l.quantity), total: l.total })),
+      body: { ...body, id: this.saleId, payments, made_at: madeAt },
+    };
+    await this.offline.keep(sale);
+    this.error.set('');
+    this.kept.set(sale);
+  }
+
   newSale(): void {
+    this.kept.set(null);
     this.items = [];
     this.quote.set(null);
     this.done.set(null);

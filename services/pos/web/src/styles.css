@@ -461,3 +461,12 @@ input.bad { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(1
 .editor .clear-icon { font-weight: 600; text-decoration: line-through; }
 .editor .clear-icon small { font-size: 0.7em; text-decoration: none; }
 .editor-error { display: block; margin-top: 4px; color: var(--danger, #b42318); }
+
+/* Selling without internet */
+.offline-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px;
+  background: #fff7e6; border: 1px solid #f5d38a; color: #7a4b00; font-size: 14px; }
+.offline-bar.down { background: #fdecea; border-color: #f3b4ad; color: #8a1c12; }
+.offline-bar .refused { font-weight: 600; }
+.offline-refused { margin-bottom: 14px; }
+.kept .kept-lines { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.kept .kept-lines li { display: flex; justify-content: space-between; gap: 12px; }

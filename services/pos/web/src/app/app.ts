@@ -1,14 +1,16 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Bell } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
 import { InstallTip } from './core/install';
+import { Offline } from './core/offline';
 import { Session } from './core/session';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders, Bell],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders, Bell, DatePipe],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
@@ -106,7 +108,7 @@ import { Session } from './core/session';
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
             <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small></span>
-            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+            <a class="out" href="/auth/logout" (click)="session.forget()" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
           </div>
@@ -131,7 +133,7 @@ import { Session } from './core/session';
                   <ul>
                     <li><a class="profile-item" routerLink="/sales" (click)="profileOpen.set(false)">{{ i18n.t('nav.sales') }}</a></li>
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout" (click)="session.forget()">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
                 </div>
               }
@@ -160,6 +162,35 @@ import { Session } from './core/session';
           </label>
         </header>
         <main>
+          @if (!offline.online() || offline.pending().length || offline.refused().length) {
+            <div class="offline-bar" [class.down]="!offline.online()" role="status">
+              @if (!offline.online()) { <strong>{{ i18n.t('offline.down') }}</strong> }
+              @if (offline.pending().length) {
+                <span>{{ i18n.t('offline.waiting', { n: offline.pending().length }) }}</span>
+                @if (offline.online()) { <button type="button" class="btn ghost small" (click)="offline.send()">{{ i18n.t('offline.send_now') }}</button> }
+              }
+              @if (offline.refused().length) {
+                <span class="refused">{{ i18n.t('offline.refused', { n: offline.refused().length }) }}</span>
+                <button type="button" class="btn ghost small" (click)="showRefused.set(!showRefused())">{{ i18n.t('offline.see') }}</button>
+              }
+            </div>
+            @if (showRefused() && offline.refused().length) {
+              <section class="panel offline-refused">
+                <p class="muted">{{ i18n.t('offline.refused_help') }}</p>
+                <ul class="list">
+                  @for (r of offline.refused(); track r.id) {
+                    <li>
+                      <span class="grow"><strong>{{ r.made_at | date: 'short' }}</strong> · {{ r.total }} {{ session.currency() }} · {{ i18n.t('error.' + r.refused) }}<br>
+                        <small class="muted">@for (l of r.lines; track $index) { {{ l.quantity }} × {{ l.name }}@if (!$last) {, } }</small></span>
+                      @if (session.canManage()) {
+                        <button type="button" class="btn ghost small" (click)="offline.drop(r.id)">{{ i18n.t('offline.dealt_with') }}</button>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
           @if (session.me()) {
             <router-outlet />
           } @else {
@@ -173,6 +204,8 @@ import { Session } from './core/session';
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  readonly offline = inject(Offline);
+  readonly showRefused = signal(false);
   readonly calendar = inject(CalendarService);
 
   constructor() {

@@ -382,9 +382,11 @@ export class Api {
     return this.http.delete<void>(`/api/categories/${id}`);
   }
 
-  products(filter: { q?: string; category_id?: string }): Observable<Product[]> {
+  products(filter: { q?: string; category_id?: string; limit?: number; offset?: number }): Observable<Product[]> {
     let params = new HttpParams();
     if (filter.q) params = params.set('q', filter.q);
+    if (filter.limit) params = params.set('limit', filter.limit);
+    if (filter.offset) params = params.set('offset', filter.offset);
     if (filter.category_id) params = params.set('category_id', filter.category_id);
     return this.http.get<Product[]>('/api/products', { params });
   }
@@ -605,7 +607,7 @@ export class Api {
   quote(data: BasketIn): Observable<Quote> {
     return this.http.post<Quote>('/api/sales/quote', data);
   }
-  sell(data: BasketIn & { id: string; payments: PaymentIn[]; note?: string | null }): Observable<Sale> {
+  sell(data: BasketIn & { id: string; payments: PaymentIn[]; note?: string | null; made_at?: string }): Observable<Sale> {
     return this.http.post<Sale>('/api/sales', data);
   }
   sales(filter: { branch_id?: string; day?: string; customer_id?: string }): Observable<SaleRow[]> {
