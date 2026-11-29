@@ -25,6 +25,8 @@ interface Row extends MarkRow { values: Record<string, string> }
       @if (s.sheet.note && s.sheet.status === 'draft') { <p class="alert error">{{ i18n.t('marks.returned') }} {{ s.sheet.note }}</p> }
       @if (notice()) { <p class="alert ok">{{ notice() }}</p> }
       @if (error()) { <p class="alert error">{{ i18n.t('error.' + error()) }}</p> }
+      @if (s.kind === 'normal') { <p class="small"><a [routerLink]="['/teaching', s.period.id, s.module.id, 'attendance']">{{ i18n.t('attendance.open') }}</a>
+        @if (s.min_attendance) { <span class="muted"> · {{ i18n.t('attendance.rule', { n: s.min_attendance }) }}</span> }</p> }
       <p class="muted small">{{ i18n.t('marks.help') }} @for (p of s.parts; track p.name; let last = $last) { {{ p.name }} {{ p.weight }}%@if (!last) {, } }</p>
       @if (!s.students.length) {
         <section class="panel"><p class="muted">{{ i18n.t('marks.no_students') }}</p></section>
@@ -33,7 +35,7 @@ interface Row extends MarkRow { values: Record<string, string> }
           <table class="data marks">
             <thead><tr><th>{{ i18n.t('field.reg_number') }}</th><th>{{ i18n.t('field.name') }}</th>
               @for (p of s.parts; track p.name) { <th class="num">{{ p.name }}</th> }
-              <th>{{ i18n.t('marks.absent') }}</th><th class="num">{{ i18n.t('marks.mark') }}</th><th>{{ i18n.t('grading.grade') }}</th></tr></thead>
+              <th>{{ i18n.t('marks.absent') }}</th><th class="num">{{ i18n.t('marks.mark') }}</th><th>{{ i18n.t('grading.grade') }}</th><th class="num">{{ i18n.t('attendance.rate') }}</th></tr></thead>
             <tbody>
               @for (r of rows(); track r.student_id; let i = $index) {
                 <tr>
@@ -45,6 +47,7 @@ interface Row extends MarkRow { values: Record<string, string> }
                   <td><input type="checkbox" [(ngModel)]="r.absent" [disabled]="!s.editable" [attr.aria-label]="i18n.t('marks.absent') + ', ' + r.name"></td>
                   <td class="num">{{ r.mark ?? '—' }}</td>
                   <td><span [class.bad-text]="r.passed === false">{{ r.grade ?? '—' }}</span></td>
+                  <td class="num"><span [class.bad-text]="r.attendance?.below" [title]="r.attendance?.below ? i18n.t('attendance.below') : ''">{{ r.attendance?.rate ? r.attendance!.rate + '%' : '—' }}</span></td>
                 </tr>
               }
             </tbody>

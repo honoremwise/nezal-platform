@@ -171,18 +171,29 @@ export interface PeriodSheet {
   module_id: string; code: string; title: string; credits: number; lecturers: { id: string; email: string; name: string }[];
   students: number; entered: number; sheet: SheetMeta; approvers: Approvers; failed: number; resit: SheetMeta | null;
 }
-export interface MarkRow { student_id: string; reg_number: string; name: string; parts: Record<string, number>; absent: boolean; mark: string | null; grade: string | null; passed: boolean | null }
+export interface AttendanceFigure { attended: number; counted: number; rate: string | null; below: boolean }
+export interface MarkRow { student_id: string; reg_number: string; name: string; parts: Record<string, number>; absent: boolean; mark: string | null; grade: string | null; passed: boolean | null; attendance?: AttendanceFigure }
+export type AttendanceStatus = 'present' | 'late' | 'absent' | 'excused';
+export interface AttendanceSession { id: string; held_on: string; topic: string | null; taken_by: string; marks: Record<string, AttendanceStatus>; present: number; absent: number }
+export interface Register {
+  period: { id: string; name: string; year: string }; module: { id: string; code: string; title: string };
+  min_attendance: number | null; can_take: boolean;
+  students: ({ student_id: string; reg_number: string; name: string } & AttendanceFigure)[];
+  sessions: AttendanceSession[];
+}
+export interface SessionInput { held_on: string; topic: string | null; marks: { student_id: string; status: AttendanceStatus }[] }
+export interface MyAttendance { min_attendance: number | null; modules: ({ period: string; year: string; code: string; title: string } & AttendanceFigure)[] }
 export interface MarkSheet {
   period: { id: string; name: string; year: string }; module: { id: string; code: string; title: string; credits: number };
   kind: SheetKind; parts: Part[]; sheet: SheetMeta; editable: boolean; can_manage: boolean; next: 'approve' | 'publish' | null;
-  can_return: boolean; approvers: Approvers; students: MarkRow[];
+  can_return: boolean; approvers: Approvers; students: MarkRow[]; min_attendance?: number | null;
 }
 export interface Approvals {
   is_head: boolean; is_dean: boolean;
   sheets: { period_id: string; period: string; module_id: string; code: string; title: string; kind: SheetKind; status: SheetStatus; submitted_by: string | null; students: number }[];
   registrations: { period_id: string; period: string; student_id: string; student: string; reg_number: string; programme: string; modules: number }[];
 }
-export interface AcademicSettings { progression_percent: number; progression_min_gpa: string | null; resit_cap: boolean; registration_approval: boolean; transcript_fee: string | null; currency?: string }
+export interface AcademicSettings { progression_percent: number; progression_min_gpa: string | null; resit_cap: boolean; registration_approval: boolean; transcript_fee: string | null; currency?: string; min_attendance?: number | null }
 export type ProgressionDecision = 'progress' | 'repeat' | 'complete';
 export interface ProgressionRow {
   student_id: string; reg_number: string; name: string; programme: string; study_year: number; duration: number;
@@ -419,6 +430,14 @@ export class Api {
 
   // ---------- marks and transcripts ----------
   myModules(): Observable<MyModule[]> { return this.http.get<MyModule[]>('/api/marks/mine'); }
+  register(periodId: string, moduleId: string): Observable<Register> { return this.http.get<Register>(`/api/attendance/${periodId}/modules/${moduleId}`); }
+  saveSession(periodId: string, moduleId: string, s: SessionInput, id?: string): Observable<Register> {
+    const base = `/api/attendance/${periodId}/modules/${moduleId}/sessions`;
+    return id ? this.http.put<Register>(`${base}/${id}`, s) : this.http.post<Register>(base, s);
+  }
+  removeSession(periodId: string, moduleId: string, id: string): Observable<Register> {
+    return this.http.delete<Register>(`/api/attendance/${periodId}/modules/${moduleId}/sessions/${id}`);
+  }
   periodSheets(periodId: string): Observable<{ period: { id: string; name: string; year: string }; modules: PeriodSheet[] }> {
     return this.http.get<{ period: { id: string; name: string; year: string }; modules: PeriodSheet[] }>(`/api/marks/${periodId}/sheets`);
   }
@@ -500,6 +519,7 @@ export class Api {
     return this.http.put<MyRegistration>(`/api/student/registration/${periodId}`, { electives });
   }
   myResults(): Observable<Results> { return this.http.get<Results>('/api/student/results'); }
+  myAttendance(): Observable<MyAttendance> { return this.http.get<MyAttendance>('/api/student/attendance'); }
 
   // ---------- reports ----------
   report(name: 'enrolment' | 'applications' | 'payments' | 'pass-rates', params_: Record<string, string> = {}): Observable<Report> {

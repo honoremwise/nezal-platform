@@ -18,9 +18,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import admissions, fees, files, results
+from .. import admissions, attendance, fees, files, results
 from ..auth import Person, current_person
-from ..models import (AcademicYear, Adjustment, Business, Invoice, Payment, Period, Registration, Student, Transcript,
+from ..models import (AcademicYear, Adjustment, Business, Invoice, Module, Payment, Period, Registration, Student, Transcript,
                       TranscriptRequest)
 from .api import clean, problem, tenant_db
 from .registration import offered
@@ -207,6 +207,26 @@ def register_myself(period_id: uuid.UUID, data: RegisterIn, who=Depends(current_
 def my_results(who=Depends(current_student)):
     db, s = who
     return results.student_results(db, s)
+
+
+@router.get("/attendance")
+def my_attendance(who=Depends(current_student)):
+    """The student's attendance in each module they are registered for, most recent teaching period first."""
+    db, s = who
+    minimum = db.get(Business, s.org_id).min_attendance
+    regs = db.scalars(select(Registration).join(Period, Period.id == Registration.period_id)
+                      .where(Registration.student_id == s.id, Registration.status == "registered")
+                      .order_by(Period.starts_on.desc()))
+    out = []
+    for r in regs:
+        for mid in r.modules:
+            module = db.get(Module, uuid.UUID(mid))
+            if module is None:
+                continue
+            figures = attendance.rates(db, r.period_id, module.id, [s.id]).get(s.id)
+            out.append({"period": r.period.name, "year": r.period.year.name, "code": module.code, "title": module.title,
+                        **attendance.summary(figures, minimum)})
+    return {"min_attendance": minimum, "modules": out}
 
 
 

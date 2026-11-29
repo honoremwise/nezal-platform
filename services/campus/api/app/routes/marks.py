@@ -23,7 +23,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import results
+from .. import attendance, results
 from ..auth import Person, current_person, manager
 from ..models import (Business, Department, Mark, MarkSheet, Module, Period, Programme, Registration, School, Student,
                       Teaching, Transcript, utcnow)
@@ -236,10 +236,13 @@ def next_step(person: Person, s: MarkSheet, module: Module) -> str | None:
 def sheet_out(db: Session, person: Person, period: Period, module: Module, kind: str = "normal") -> dict:
     s = sheet_status(db, period.id, module.id, kind)
     marks = {m.student_id: m for m in db.scalars(select(Mark).where(Mark.sheet_id == s.id))} if s else {}
+    minimum = db.get(Business, person.org_id).min_attendance
+    present = attendance.rates(db, period.id, module.id)
     rows = []
     for st in class_list(db, period.id, module.id, kind):
         m = marks.get(st.id)
         rows.append({"student_id": str(st.id), "reg_number": st.reg_number, "name": st.full_name,
+                     "attendance": attendance.summary(present.get(st.id), minimum),
                      "parts": m.parts if m else {}, "absent": m.absent if m else False,
                      "mark": f"{m.total}" if m and m.total is not None else None, "grade": m.grade if m else None,
                      "passed": m.passed if m else None})
@@ -249,7 +252,8 @@ def sheet_out(db: Session, person: Person, period: Period, module: Module, kind:
             "module": {"id": str(module.id), "code": module.code, "title": module.title, "credits": module.credits},
             "kind": kind, "parts": s.parts if s else (RESIT_PARTS if kind == "resit" else module.assessment),
             "sheet": sheet_meta(s), "editable": can_edit(db, person, s, period.id, module), "can_manage": person.can_manage,
-            "next": step, "can_return": can_return, "approvers": approvers(module), "students": rows}
+            "next": step, "can_return": can_return, "approvers": approvers(module), "min_attendance": minimum,
+            "students": rows}
 
 
 @router.get("/{period_id}/modules/{module_id}")

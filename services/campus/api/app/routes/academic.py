@@ -48,13 +48,15 @@ class SettingsIn(BaseModel):
     resit_cap: bool = True
     registration_approval: bool = False
     transcript_fee: str | None = Field(default=None, max_length=20)
+    min_attendance: int | None = Field(default=None, ge=1, le=100)
 
 
 def settings_out(b: Business) -> dict:
     return {"progression_percent": b.progression_percent,
             "progression_min_gpa": f"{b.progression_min_gpa}" if b.progression_min_gpa is not None else None,
             "resit_cap": b.resit_cap, "registration_approval": b.registration_approval,
-            "transcript_fee": fees.text(b.transcript_fee) if b.transcript_fee else None, "currency": b.currency}
+            "transcript_fee": fees.text(b.transcript_fee) if b.transcript_fee else None, "currency": b.currency,
+            "min_attendance": b.min_attendance}
 
 
 @router.get("/settings")
@@ -73,6 +75,7 @@ def save_academic_settings(data: SettingsIn, person: Person = Depends(manager), 
             raise problem(422, str(exc), "transcript_fee") from None
     b.progression_percent, b.resit_cap, b.registration_approval, b.transcript_fee = (
         data.progression_percent, data.resit_cap, data.registration_approval, fee)
+    b.min_attendance = data.min_attendance
     b.progression_min_gpa = data.progression_min_gpa.quantize(Decimal("0.01")) if data.progression_min_gpa is not None else None
     db.commit()
     return settings_out(b)

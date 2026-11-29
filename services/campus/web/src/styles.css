@@ -496,3 +496,13 @@ ol.steps li.now { border-color: currentColor; color: inherit; font-weight: 600; 
 }
 .mark-input { width: 5.5em; text-align: right; }
 .transcript table.data { margin-bottom: 12px; font-size: .92rem; }
+
+/* Attendance register: one small segmented choice per student. */
+.marks-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.marks-seg button { height: 32px; min-width: 34px; padding: 0 10px; border: 0; border-left: 1px solid var(--line); background: #fff; font: 600 12px Inter, sans-serif; color: var(--muted); cursor: pointer; }
+.marks-seg button:first-child { border-left: 0; }
+.marks-seg button:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.marks-seg button[aria-pressed="true"].present { background: #E7F6EE; color: #0E6B3B; }
+.marks-seg button[aria-pressed="true"].late { background: #FFF4DB; color: #8A5A00; }
+.marks-seg button[aria-pressed="true"].absent { background: #FDE8E8; color: #A61B1B; }
+.marks-seg button[aria-pressed="true"].excused { background: #EEF1F6; color: var(--text); }

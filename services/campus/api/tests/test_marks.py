@@ -28,7 +28,8 @@ def setup(c):
         {"name": "Semester 1", "starts_on": (start + timedelta(days=5)).isoformat(), "ends_on": (start + timedelta(days=130)).isoformat()}]}).json()
     period = year["periods"][0]["id"]
     students = [c.post("/api/students", json={"first_name": n, "last_name": "Test", "programme_id": bit["id"],
-                                              "admitted_on": "2026-09-01"}).json() for n in ("Aline", "Eric")]
+                                              "email": f"{n.lower()}@example.rw", "admitted_on": "2026-09-01"}).json()
+                for n in ("Aline", "Eric")]
     assert c.post(f"/api/registration/{period}/bulk", json={"programme_id": bit["id"], "study_year": 1}).json()["registered"] == 2
     c.post(f"/api/marks/{period}/teaching", json={"module_id": m1["id"], "lecturer_email": LECTURER[0], "lecturer_name": LECTURER[1]})
     return {"period": period, "m1": m1, "m2": m2, "students": students, "bit": bit}

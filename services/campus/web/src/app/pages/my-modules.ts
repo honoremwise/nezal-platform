@@ -22,7 +22,8 @@ import { I18n } from '../core/i18n';
                   <td>{{ m.period }} · {{ m.year }}</td>
                   <td class="num">{{ m.students }}</td>
                   <td><span class="pill" [class.off]="m.status === 'draft'">{{ i18n.t('sheet.' + m.status) }}</span></td>
-                  <td class="end"><a class="btn small" [routerLink]="['/teaching', m.period_id, m.module_id]" [queryParams]="m.kind === 'resit' ? { kind: 'resit' } : {}">{{ i18n.t('teaching.open') }}</a></td>
+                  <td class="end">@if (m.kind !== 'resit') { <a class="btn small ghost" [routerLink]="['/teaching', m.period_id, m.module_id, 'attendance']">{{ i18n.t('attendance.title') }}</a> }
+                    <a class="btn small" [routerLink]="['/teaching', m.period_id, m.module_id]" [queryParams]="m.kind === 'resit' ? { kind: 'resit' } : {}">{{ i18n.t('teaching.open') }}</a></td>
                 </tr>
               }
             </tbody>

@@ -123,6 +123,8 @@ class Business(Base):
     # Moving up a year: the share of the year's credits to pass, and a lowest year GPA (none: no GPA rule).
     progression_percent: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
     progression_min_gpa: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    # Share of a module's classes (in %) a student must attend to sit its exam; None: no rule.
+    min_attendance: Mapped[int | None] = mapped_column(Integer)
     transcript_fee: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))  # charged when a student asks for one
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -773,3 +775,35 @@ class StaffRole(Base):
     office: Mapped[str] = mapped_column(String(12))
     user_name: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AttendanceSession(Base):
+    """One class of a module in a teaching period, and who was there (the lecturer's register)."""
+
+    __tablename__ = "attendance_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    period_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("periods.id", ondelete="CASCADE"), index=True)
+    module_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("modules.id", ondelete="CASCADE"), index=True)
+    held_on: Mapped[date] = mapped_column(Date)
+    topic: Mapped[str | None] = mapped_column(String(200))
+    taken_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class AttendanceMark(Base):
+    """A student at a class: present, late (counts as attended), absent, or excused (left out of the count)."""
+
+    __tablename__ = "attendance_marks"
+    __table_args__ = (
+        UniqueConstraint("session_id", "student_id", name="uq_attendance_marks_session_student"),
+        CheckConstraint("status IN ('present', 'late', 'absent', 'excused')", name="status_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("attendance_sessions.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(8))

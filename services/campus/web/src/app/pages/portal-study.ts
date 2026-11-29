@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Api, MyRegistration, MyTranscriptRequest, Results, problemCode } from '../core/api';
+import { Api, MyAttendance, MyRegistration, MyTranscriptRequest, Results, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** A student registers for the coming teaching periods (when the university allows it). */
@@ -93,6 +93,19 @@ export class PortalRegistrationPage implements OnInit {
         <div class="kpi"><strong>{{ r.credits_earned }}@if (r.credits_required) { / {{ r.credits_required }} }</strong><span>{{ i18n.t('results.credits') }}</span></div>
         @if (r.class) { <div class="kpi"><strong>{{ r.class }}</strong><span>{{ i18n.t('results.class') }}</span></div> }
       </div>
+      @if (attendance(); as a) {
+        @if (a.modules.length) {
+          <section class="panel">
+            <h2>{{ i18n.t('attendance.title') }}</h2>
+            <p class="muted small">{{ a.min_attendance ? i18n.t('attendance.rule', { n: a.min_attendance }) : i18n.t('attendance.no_rule') }}</p>
+            <ul class="list">@for (m of a.modules; track m.period + m.code) {
+              <li class="row"><span class="grow"><strong>{{ m.code }}</strong> {{ m.title }} <small class="muted">{{ m.period }} · {{ m.year }}</small></span>
+                <span [class.bad-text]="m.below">{{ m.rate !== null ? m.rate + '%' : '—' }} <small class="muted">({{ m.attended }}/{{ m.counted }})</small></span>
+                @if (m.below) { <span class="pill off">{{ i18n.t('attendance.below') }}</span> }</li>
+            }</ul>
+          </section>
+        }
+      }
       @for (p of r.periods; track p.id) {
         <section class="panel">
           <h2>{{ p.name }} · {{ p.year }} <small class="muted">· GPA {{ p.gpa ?? '—' }}</small></h2>
@@ -127,12 +140,14 @@ export class PortalResultsPage implements OnInit {
   readonly data = signal<Results | null>(null);
   readonly error = signal<string | null>(null);
   readonly askError = signal<string | null>(null);
+  readonly attendance = signal<MyAttendance | null>(null);
   readonly requests = signal<{ fee: string | null; currency: string; requests: MyTranscriptRequest[] } | null>(null);
   purpose = '';
   copies = 1;
 
   ngOnInit(): void {
     this.api.myResults().subscribe({ next: (r) => this.data.set(r), error: (e) => this.error.set(problemCode(e).code) });
+    this.api.myAttendance().subscribe((a) => this.attendance.set(a));
     this.loadRequests();
   }
 

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring, notify  # noqa: F401 (notify sends emails after each save)
 from .config import get_settings
-from .routes import (academic, admissions, api, apply, calendar, fees, marks, offices, portal, registration, reports, signin,
+from .routes import (academic, admissions, api, attendance, apply, calendar, fees, marks, offices, portal, registration, reports, signin,
                      structure, students)
 
 get_settings()  # refuse to start without a proper secret key
@@ -38,6 +38,7 @@ app.include_router(signin.router)
 app.include_router(api.router)
 app.include_router(calendar.router)
 app.include_router(offices.router)
+app.include_router(attendance.router)
 app.include_router(structure.router)
 app.include_router(students.router)
 app.include_router(admissions.router)

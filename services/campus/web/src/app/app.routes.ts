@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { admissionsOnly, adminsOnly, anyOffice, financeOnly, staffOnly, startPage, studentsOnly } from './core/guards';
 import { OfficesPage } from './pages/offices';
+import { AttendancePage } from './pages/attendance';
 import { PortalHomePage } from './pages/portal-home';
 import { PortalRegistrationPage, PortalResultsPage } from './pages/portal-study';
 import { ReportsPage } from './pages/reports';
@@ -55,6 +56,7 @@ export const routes: Routes = [
   // Lecturers (and the registrar's office)
   { path: 'teaching', component: MyModulesPage, canActivate: [staffOnly] },
   { path: 'teaching/:period/:module', component: MarkSheetPage, canActivate: [staffOnly] },
+  { path: 'teaching/:period/:module/attendance', component: AttendancePage, canActivate: [staffOnly] },
   { path: 'marks', component: MarksPage, canActivate: [adminsOnly] },
   { path: 'students/:id/results', component: ResultsPage, canActivate: [adminsOnly] },
   { path: 'transcripts/:id', component: TranscriptPage, canActivate: [adminsOnly] },
