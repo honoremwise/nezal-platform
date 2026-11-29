@@ -37,7 +37,7 @@ class PlanIn(BaseModel):
     pay_group_id: uuid.UUID
     kind: Literal["health", "life", "pension", "transport", "meal", "education", "other"] = "health"
     provider: str | None = Field(default=None, max_length=120)
-    description: str | None = Field(default=None, max_length=20000)  # formatted text
+    description: str | None = Field(default=None, max_length=6_000_000)  # formatted text (pictures inside)
     employee_cost: int = Field(default=0, ge=0, le=2_000_000_000)
     employer_cost: int = Field(default=0, ge=0, le=2_000_000_000)
     dependant_cost: int = Field(default=0, ge=0, le=2_000_000_000)

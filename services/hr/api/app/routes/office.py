@@ -151,7 +151,7 @@ def move_asset(asset_id: uuid.UUID, data: AssetMoveIn, person: Person = Depends(
 
 class AnnouncementIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    body: str = Field(min_length=1, max_length=50000)  # formatted text, cleaned
+    body: str = Field(min_length=1, max_length=6_000_000)  # formatted text (pictures inside), cleaned
     pinned: bool = False
     email: bool = True  # also email everyone (it is always under everyone's bell)
 

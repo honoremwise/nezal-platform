@@ -704,3 +704,10 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .share-menu p { margin: 6px 10px 2px; max-width: 220px; }
 .careers .job { scroll-margin-top: 16px; }
 .careers .job.picked { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }
+
+/* Pictures in formatted text, and the editor's remove-formatting icon and messages */
+.rich img, .editor .area img { display: block; max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 6px; }
+.editor .area img { cursor: default; }
+.editor .clear-icon { font-weight: 600; text-decoration: line-through; }
+.editor .clear-icon small { font-size: 0.7em; text-decoration: none; }
+.editor-error { display: block; margin-top: 4px; color: var(--danger, #b42318); }

@@ -61,7 +61,7 @@ import { deadline } from '../core/ui';
               </ol>
               @if (t.can_decide) {
                 <div class="field field-rich"><span class="label">{{ i18n.t('ticket.decision_note') }}</span>
-                  <desk-editor #noteEditor [label]="i18n.t('ticket.decision_note')" [rows]="2" [allowPictures]="false" (valueChange)="decisionNote = $event" /></div>
+                  <desk-editor #noteEditor [label]="i18n.t('ticket.decision_note')" [rows]="2" [embedPictures]="true" (valueChange)="decisionNote = $event" /></div>
                 <div class="actions">
                   <button type="button" class="btn ok" (click)="decide(true)">{{ i18n.t('ticket.approve') }}</button>
                   <button type="button" class="btn ghost danger" [disabled]="!decisionNote.trim()" (click)="decide(false)">{{ i18n.t('ticket.decline') }}</button>

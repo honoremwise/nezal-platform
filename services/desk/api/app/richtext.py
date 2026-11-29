@@ -2,7 +2,8 @@
 
 Only plain formatting survives: paragraphs, bold, italics, underline, strike-through, lists, quotes, small
 headings, code, links (http, https, mailto; opened in a new tab without access to this page) and pictures that
-were uploaded to this ticket (src /api/files/<id>). Everything else, including scripts, styles, event handlers
+were uploaded to this ticket (src /api/files/<id>). Help-centre articles and approval notes, which have no ticket
+files, keep their pictures inside the text instead (PNG, JPEG, GIF or WebP data the editor shrank). Everything else, including scripts, styles, event handlers
 and pictures from other websites (which could track who reads them), is removed.
 """
 
@@ -15,19 +16,35 @@ TAGS = {"p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "a", "b
 ATTRIBUTES = {"a": {"href"}, "img": {"src", "alt"}}
 FILE_SRC = re.compile(r"^/api/files/([0-9a-f-]{36})$")
 MAX_HTML = 100_000
+EMBEDDED = re.compile(r"data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
+MAX_PICTURE = 1_500_000  # characters of one picture kept inside the text
+MAX_EMBEDDED_HTML = 6_000_000  # a text with its pictures inside
 
 
 def _keep(tag: str, attribute: str, value: str) -> str | None:
     if tag == "img" and attribute == "src":
         return value if FILE_SRC.match(value) else None
+    if attribute == "href" and value.strip().lower().startswith("data:"):
+        return None
     return value
 
 
-def clean(raw: str) -> str:
-    if len(raw) > MAX_HTML:
-        raw = raw[:MAX_HTML]
-    out = nh3.clean(raw, tags=TAGS, attributes=ATTRIBUTES, url_schemes={"http", "https", "mailto"}, link_rel="noopener noreferrer",
-                    attribute_filter=_keep, strip_comments=True)
+def _keep_embedded(tag: str, attribute: str, value: str) -> str | None:
+    if tag == "img" and attribute == "src":
+        return value if len(value) <= MAX_PICTURE and EMBEDDED.fullmatch(value) else None
+    if attribute == "href" and value.strip().lower().startswith("data:"):
+        return None
+    return value
+
+
+def clean(raw: str, embedded: bool = False) -> str:
+    """embedded: pictures are kept inside the text (articles, approval notes), never ticket files."""
+    limit = MAX_EMBEDDED_HTML if embedded else MAX_HTML
+    if len(raw) > limit:
+        raw = raw[:limit]
+    schemes = {"http", "https", "mailto", "data"} if embedded else {"http", "https", "mailto"}
+    out = nh3.clean(raw, tags=TAGS, attributes=ATTRIBUTES, url_schemes=schemes, link_rel="noopener noreferrer",
+                    attribute_filter=_keep_embedded if embedded else _keep, strip_comments=True)
     out = re.sub(r"<img(?![^>]*\bsrc=)[^>]*>", "", out)  # a picture whose address was removed
     return out.strip()
 

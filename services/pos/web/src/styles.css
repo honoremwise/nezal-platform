@@ -454,3 +454,10 @@ input.bad { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(1
 .rich h3, .rich h4 { margin: 0.6em 0 0.3em; }
 .rich p:last-child { margin-bottom: 0; }
 .field-rich { display: flex; flex-direction: column; gap: 6px; }
+
+/* Pictures in formatted text, and the editor's remove-formatting icon and messages */
+.rich img, .editor .area img { display: block; max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 6px; }
+.editor .area img { cursor: default; }
+.editor .clear-icon { font-weight: 600; text-decoration: line-through; }
+.editor .clear-icon small { font-size: 0.7em; text-decoration: none; }
+.editor-error { display: block; margin-top: 4px; color: var(--danger, #b42318); }

@@ -85,6 +85,9 @@ def test_email_in_makes_tickets_and_replies(kasha):
     assert web.post("/api/inbound/email/wrong-token-wrong-token", json={"from": "a@b.rw", "text": "x"}).status_code == 404
 
 
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+
 def test_articles_keep_formatting_but_nothing_dangerous(kasha):
     c = client_for(kasha)
     body = ('<h3>Refunds</h3><p>Within <strong>7 days</strong>.<script>alert(1)</script></p>'
@@ -95,4 +98,10 @@ def test_articles_keep_formatting_but_nothing_dangerous(kasha):
     assert a["summary"].startswith("Refunds\nWithin 7 days.")
     empty = c.post("/api/articles", json={"title": "Empty", "body": "<p><br></p>"})
     assert empty.json()["detail"]["code"] == "invalid"
+    # Pictures kept inside the text stay; pictures from other sites and SVG (which can hold scripts) go.
+    with_pictures = (f'<p>See the form:</p><img src="{PNG}" alt="form"><img src="https://tracker.example/p.png">'
+                     '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">')
+    b = c.post("/api/articles", json={"title": "Forms", "body": with_pictures, "audience": "all", "status": "published"}).json()
+    assert b["body"].count("<img") == 1 and PNG in b["body"] and "tracker" not in b["body"] and "svg" not in b["body"]
+    assert b["summary"] == "See the form:"
 

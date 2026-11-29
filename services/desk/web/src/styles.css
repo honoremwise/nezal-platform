@@ -471,3 +471,8 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .article-body.rich { white-space: normal; }
 .note.rich { font-style: italic; color: var(--muted, #667085); }
 .note.rich p:last-child, .article-body.rich p:last-child { margin-bottom: 0; }
+
+/* Pictures inside formatted text, and the remove-formatting icon */
+.rich img, .article-body img, .editor .area img { display: block; max-width: 100%; height: auto; margin: 0.5em 0; border-radius: 6px; }
+.editor .clear-icon { font-weight: 600; text-decoration: line-through; }
+.editor .clear-icon small { font-size: 0.7em; text-decoration: none; }

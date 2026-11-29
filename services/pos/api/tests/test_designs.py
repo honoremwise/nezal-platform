@@ -83,4 +83,7 @@ def test_print_texts_keep_formatting_but_nothing_dangerous(till):
     assert saved["notes"] == "<p>Payment within <strong>30 days</strong>.</p><ul><li>No returns after 7 days</li></ul>"
     too_long = c.put("/api/business/designs/invoice", json={**invoice, "bank": "<p>" + "x" * 301 + "</p>"})
     assert too_long.status_code == 422
+    logo_line = '<p><img src="data:image/png;base64,iVBORw0KGgo=" alt="stamp"></p><img src="https://tracker.example/p.png">'
+    saved = c.put("/api/business/designs/invoice", json={**invoice, "footer_text": logo_line}).json()["designs"]["invoice"]
+    assert saved["footer_text"] == '<p><img src="data:image/png;base64,iVBORw0KGgo=" alt="stamp"></p>'
 

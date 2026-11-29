@@ -37,7 +37,7 @@ class JobIn(BaseModel):
     department_id: uuid.UUID | None = None
     location: str | None = Field(default=None, max_length=120)
     kind: Literal["permanent", "fixed_term", "casual", "internship"] = "permanent"
-    description: str = Field(min_length=1, max_length=50000)  # formatted text, cleaned
+    description: str = Field(min_length=1, max_length=6_000_000)  # formatted text (pictures inside), cleaned
     openings: int = Field(default=1, ge=1, le=500)
     closes_on: date | None = None
     status: Literal["draft", "open", "closed"] = "draft"

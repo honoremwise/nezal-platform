@@ -84,10 +84,10 @@ import { RichEditor } from '../core/editor';
 
           <h2>{{ i18n.t('print.texts') }}</h2>
           <div class="grid tight one">
-            <rich-editor [label]="i18n.t('print.header_text')" [rows]="2" [value]="d.header_text" (valueChange)="d.header_text = $event; touch()"></rich-editor>
-            <rich-editor [label]="i18n.t('print.notes')" [rows]="3" [value]="d.notes" [placeholder]="i18n.t('print.notes_example')" (valueChange)="d.notes = $event; touch()"></rich-editor>
-            <rich-editor [label]="i18n.t('print.bank')" [rows]="2" [value]="d.bank" [placeholder]="i18n.t('print.bank_example')" (valueChange)="d.bank = $event; touch()"></rich-editor>
-            <rich-editor [label]="i18n.t('print.footer_text')" [rows]="2" [value]="d.footer_text" [placeholder]="i18n.t('receipt.thanks')" (valueChange)="d.footer_text = $event; touch()"></rich-editor>
+            <div class="field-rich"><span>{{ i18n.t('print.header_text') }}</span><rich-editor [label]="i18n.t('print.header_text')" [rows]="2" [value]="d.header_text" (valueChange)="d.header_text = $event; touch()"></rich-editor></div>
+            <div class="field-rich"><span>{{ i18n.t('print.notes') }}</span><rich-editor [label]="i18n.t('print.notes')" [rows]="3" [value]="d.notes" [placeholder]="i18n.t('print.notes_example')" (valueChange)="d.notes = $event; touch()"></rich-editor></div>
+            <div class="field-rich"><span>{{ i18n.t('print.bank') }}</span><rich-editor [label]="i18n.t('print.bank')" [rows]="2" [value]="d.bank" [placeholder]="i18n.t('print.bank_example')" (valueChange)="d.bank = $event; touch()"></rich-editor></div>
+            <div class="field-rich"><span>{{ i18n.t('print.footer_text') }}</span><rich-editor [label]="i18n.t('print.footer_text')" [rows]="2" [value]="d.footer_text" [placeholder]="i18n.t('receipt.thanks')" (valueChange)="d.footer_text = $event; touch()"></rich-editor></div>
           </div>
 
           <div class="actions">

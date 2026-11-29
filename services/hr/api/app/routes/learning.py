@@ -48,7 +48,7 @@ LETTERS = "ABCDEFGHIJ"
 
 class CourseIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=20000)  # formatted text, cleaned
+    description: str | None = Field(default=None, max_length=6_000_000)  # formatted text (pictures inside), cleaned
     category: str | None = Field(default=None, max_length=60)
     valid_months: int | None = Field(default=None, ge=1, le=240)
     is_active: bool = True

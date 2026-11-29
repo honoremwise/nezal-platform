@@ -53,7 +53,7 @@ function blank(): JobInput {
             <span class="status" [attr.data-status]="j.status === 'open' ? 'approved' : j.status === 'closed' ? 'cancelled' : 'pending'">{{ i18n.t('jobs.status.' + j.status) }}</span>
             <span class="muted">{{ i18n.t('jobs.applicants_n', { n: total(j) }) }}</span>
             @if (j.status === 'open') {
-              <share-menu [url]="careersUrl + '#job-' + j.id" [text]="i18n.t('share.job', { title: j.title, business: session.me()?.business.name || '' })" />
+              <share-menu [url]="careersUrl + '#job-' + j.id" [text]="shareText(j)" />
             }
             <button type="button" class="btn ghost small" (click)="start(j)">{{ i18n.t('common.edit') }}</button>
           </li>
@@ -79,6 +79,10 @@ export class Jobs implements OnInit {
   ngOnInit(): void {
     this.api.departments().subscribe((r) => this.departments.set(r));
     this.load();
+  }
+
+  shareText(j: Job): string {
+    return this.i18n.t('share.job', { title: j.title, business: this.session.me()?.business?.name ?? '' });
   }
 
   load(): void {

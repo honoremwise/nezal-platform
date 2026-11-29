@@ -1,6 +1,7 @@
 import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild, inject, signal } from '@angular/core';
 import { Api, FileRef, problemCode } from './api';
 import { I18n } from './i18n';
+import { MAX_PICTURE, MAX_TOTAL, PICTURE_TYPES, plainBlocks, shrink } from './pictures';
 
 /** Rich text: bold, italics, lists, quotes, links, and pictures pasted, dropped or chosen (uploaded at once and shown
  *  in the text). The parent gets the formatted text (the server cleans it again) and the pictures to send with it. */
@@ -18,12 +19,13 @@ import { I18n } from './i18n';
         <button type="button" (mousedown)="$event.preventDefault()" (click)="run('formatBlock', 'blockquote')" [title]="i18n.t('editor.quote')" [attr.aria-label]="i18n.t('editor.quote')">❝</button>
         <button type="button" (mousedown)="$event.preventDefault()" (click)="link()" [title]="i18n.t('editor.link')" [attr.aria-label]="i18n.t('editor.link')">🔗</button>
         @if (allowPictures) { <button type="button" (mousedown)="$event.preventDefault()" (click)="picker.click()" [title]="i18n.t('editor.picture')" [attr.aria-label]="i18n.t('editor.picture')">🖼</button> }
-        <button type="button" (mousedown)="$event.preventDefault()" (click)="run('removeFormat')" [title]="i18n.t('editor.clear')" [attr.aria-label]="i18n.t('editor.clear')">⌫</button>
+        <span class="sep"></span>
+        <button type="button" (mousedown)="$event.preventDefault()" (click)="clear()" [title]="i18n.t('editor.clear_help')" [attr.aria-label]="i18n.t('editor.clear')"><span class="clear-icon">T<small>x</small></span></button>
         @if (uploading()) { <small class="muted">{{ i18n.t('editor.uploading') }}</small> }
       </div>
       <div #area class="area" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="label"
         [attr.data-placeholder]="placeholder" [style.min-height.px]="rows * 24"
-        (input)="changed()" (focus)="focused.set(true)" (blur)="focused.set(false); changed()" (paste)="pasted($event)" (drop)="dropped($event)"></div>
+        (input)="changed()" (focus)="focused.set(true)" (blur)="focused.set(false); changed()" (paste)="pasted($event)" (drop)="dropped($event)" (dragover)="$event.preventDefault()"></div>
       <input #picker type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden (change)="chosen($event)">
       @if (error()) { <small class="error-text">{{ error() }}</small> }
     </div>
@@ -34,8 +36,9 @@ export class Editor implements OnDestroy {
   @Input() placeholder = '';
   @Input() rows = 4;
   @Input() isPublic = false;
-  /** Help-centre articles and short notes take no pictures. */
   @Input() allowPictures = true;
+  /** Pictures kept inside the text instead of uploaded to the ticket: help-centre articles and approval notes. */
+  @Input() embedPictures = false;
   /** Text to start from (editing what was written before); not applied while the person is typing. */
   @Input() set value(html: string | null | undefined) {
     const el = this.area?.nativeElement;
@@ -77,6 +80,24 @@ export class Editor implements OnDestroy {
     this.changed();
   }
 
+  /** Remove formatting: from the selected text, or from all of it when nothing is selected. Bold, italics, links,
+   *  lists, quotes and headings become plain paragraphs; the words and pictures stay. */
+  clear(): void {
+    const el = this.area.nativeElement;
+    const sel = window.getSelection();
+    const inside = sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).commonAncestorContainer);
+    if (!sel || !inside || sel.isCollapsed) {
+      el.innerHTML = plainBlocks(el);
+      this.changed();
+      return;
+    }
+    el.focus();
+    const box = document.createElement('div');
+    box.appendChild(sel.getRangeAt(0).cloneContents());
+    document.execCommand('insertHTML', false, plainBlocks(box));
+    this.changed();
+  }
+
   pasted(e: ClipboardEvent): void {
     const files = !this.allowPictures ? [] : Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
     if (!this.allowPictures && e.clipboardData?.files.length) { e.preventDefault(); return; }
@@ -115,6 +136,10 @@ export class Editor implements OnDestroy {
     const copy = this.area.nativeElement.cloneNode(true) as HTMLDivElement;
     const used: FileRef[] = [];
     copy.querySelectorAll('img').forEach((img) => {
+      if (this.embedPictures) {
+        if (!(img.getAttribute('src') ?? '').startsWith('data:image/')) img.remove();
+        return;
+      }
       const id = img.getAttribute('data-file');
       const ref = id ? this.uploads.get(id) : undefined;
       if (!ref) { img.remove(); return; }
@@ -122,13 +147,14 @@ export class Editor implements OnDestroy {
       img.setAttribute('src', `/api/files/${id}`);
       img.removeAttribute('data-file');
     });
-    const html = copy.textContent?.trim() || used.length ? copy.innerHTML : '';
+    const html = copy.textContent?.trim() || copy.querySelector('img') ? copy.innerHTML : '';
     this.valueChange.emit(html);
     this.pictures.emit(used);
   }
 
   private add(files: File[]): void {
     this.error.set('');
+    if (this.embedPictures) { void this.embed(files); return; }
     for (const file of files) {
       if (file.size > 10 * 1024 * 1024) { this.error.set(this.i18n.t('error.file_too_big')); continue; }
       const name = file.name || `screenshot-${Date.now()}.png`;
@@ -146,6 +172,28 @@ export class Editor implements OnDestroy {
         },
         error: (err) => { this.uploading.update((n) => n - 1); this.error.set(this.i18n.t('error.' + problemCode(err).code)); },
       });
+    }
+  }
+
+  /** Pictures shrunk in the browser and kept inside the text. */
+  private async embed(files: File[]): Promise<void> {
+    const pictures = files.filter((f) => PICTURE_TYPES.includes(f.type));
+    if (pictures.length < files.length) this.error.set(this.i18n.t('editor.only_pictures'));
+    this.uploading.update((n) => n + 1);
+    try {
+      for (const file of pictures) {
+        const data = await shrink(file);
+        if (data.length > MAX_PICTURE) { this.error.set(this.i18n.t('editor.picture_too_big')); continue; }
+        if (this.area.nativeElement.innerHTML.length + data.length > MAX_TOTAL) { this.error.set(this.i18n.t('editor.too_many_pictures')); break; }
+        this.area.nativeElement.focus();
+        const alt = file.name.replace(/\.[^.]+$/, '').replace(/["<>&]/g, '').slice(0, 120);
+        document.execCommand('insertHTML', false, `<img src="${data}" alt="${alt}">`);
+      }
+    } catch {
+      this.error.set(this.i18n.t('editor.picture_unreadable'));
+    } finally {
+      this.uploading.update((n) => n - 1);
+      this.changed();
     }
   }
 

@@ -58,7 +58,7 @@ import { Session } from '../core/session';
             <label>{{ i18n.t('articles.desk_field') }}<select [(ngModel)]="f.desk_id"><option [ngValue]="null">–</option>
               @for (d of desks(); track d.id) { <option [value]="d.id">{{ d.name }}</option> }</select></label>
             <div class="wide field-rich"><span class="label">{{ i18n.t('articles.body_field') }}</span>
-              <desk-editor [label]="i18n.t('articles.body_field')" [rows]="12" [allowPictures]="false" [value]="f.body" (valueChange)="f.body = $event" /></div>
+              <desk-editor [label]="i18n.t('articles.body_field')" [rows]="12" [embedPictures]="true" [value]="f.body" (valueChange)="f.body = $event" /></div>
           </div>
           <div class="actions">
             <button type="button" class="btn" [disabled]="!f.title.trim() || !f.body.trim()" (click)="save()">{{ i18n.t('common.save') }}</button>

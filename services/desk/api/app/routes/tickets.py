@@ -329,7 +329,7 @@ def my_approvals(person: Person = Depends(current_person), db: Session = Depends
 
 class DecisionIn(BaseModel):
     approve: bool
-    note: str | None = Field(default=None, max_length=5000)  # formatted text; at most 500 characters of words
+    note: str | None = Field(default=None, max_length=6_000_000)  # formatted text, pictures inside; at most 500 characters of words
 
 
 @router.post("/tickets/{ticket_id}/decide")

@@ -11,6 +11,13 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "editor.picture_unreadable": "This picture could not be read. Try another file.",
+    "editor.too_many_pictures": "There are too many pictures in this text. Remove one to add another.",
+    "editor.picture_too_big": "This picture is too large, even made smaller. Try a smaller one.",
+    "editor.only_pictures": "Only pictures can be added here (PNG, JPEG, GIF or WebP).",
+    "editor.adding_picture": "Adding the picture…",
+    "editor.clear_help": "Remove formatting (from the selected text, or from all of it when nothing is selected)",
+    "editor.picture": "Add a picture",
     "editor.toolbar": "Formatting",
     "editor.bold": "Bold",
     "editor.italic": "Italic",
@@ -825,6 +832,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "editor.picture_unreadable": "Iyi foto ntiyasomwe. Gerageza indi dosiye.",
+    "editor.too_many_pictures": "Iyi nyandiko ifite amafoto menshi cyane. Kuramo imwe kugira ngo ushyiremo indi.",
+    "editor.picture_too_big": "Iyi foto ni nini cyane, n'iyo yagabanyijwe. Gerageza indi ntoya.",
+    "editor.only_pictures": "Hano hashyirwa amafoto gusa (PNG, JPEG, GIF cyangwa WebP).",
+    "editor.adding_picture": "Ifoto irashyirwamo…",
+    "editor.clear_help": "Kuraho imiterere (ku nyandiko wahisemo, cyangwa ku nyandiko yose niba nta yo wahisemo)",
+    "editor.picture": "Shyiramo ifoto",
     "editor.toolbar": "Imiterere y'inyandiko",
     "editor.bold": "Inyuguti zibyibushye",
     "editor.italic": "Inyuguti zihengamye",
@@ -1639,6 +1653,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "editor.picture_unreadable": "Cette image n'a pas pu être lue. Essayez un autre fichier.",
+    "editor.too_many_pictures": "Ce texte contient trop d'images. Retirez-en une pour en ajouter une autre.",
+    "editor.picture_too_big": "Cette image est trop grande, même réduite. Essayez-en une plus petite.",
+    "editor.only_pictures": "Seules des images peuvent être ajoutées ici (PNG, JPEG, GIF ou WebP).",
+    "editor.adding_picture": "Ajout de l'image…",
+    "editor.clear_help": "Effacer la mise en forme (du texte sélectionné, ou de tout le texte si rien n'est sélectionné)",
+    "editor.picture": "Ajouter une image",
     "editor.toolbar": "Mise en forme",
     "editor.bold": "Gras",
     "editor.italic": "Italique",
@@ -2453,6 +2474,13 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "editor.picture_unreadable": "Picha hii haikusomeka. Jaribu faili nyingine.",
+    "editor.too_many_pictures": "Maandishi haya yana picha nyingi mno. Ondoa moja ili kuongeza nyingine.",
+    "editor.picture_too_big": "Picha hii ni kubwa mno, hata ikipunguzwa. Jaribu ndogo zaidi.",
+    "editor.only_pictures": "Picha pekee zinaweza kuongezwa hapa (PNG, JPEG, GIF au WebP).",
+    "editor.adding_picture": "Inaongeza picha…",
+    "editor.clear_help": "Ondoa mpangilio (kwenye maandishi uliyochagua, au kwenye yote ikiwa hujachagua)",
+    "editor.picture": "Ongeza picha",
     "editor.toolbar": "Mpangilio wa maandishi",
     "editor.bold": "Herufi nzito",
     "editor.italic": "Herufi za mlalo",

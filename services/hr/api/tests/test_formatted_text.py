@@ -5,6 +5,7 @@ from app import richtext
 from .conftest import client_for
 from .test_hiring import public
 
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 DANGEROUS = '<p>Hello <strong>team</strong><script>alert(1)</script></p><p><a href="javascript:alert(1)" onclick="x()">x</a></p>'
 
 
@@ -38,3 +39,16 @@ def test_news_and_descriptions(kasha):
     assert d["description"] == "<p>Sells <em>everything</em>.</p>"
     long = c.post("/api/departments", json={"name": "Long", "description": "<p>" + "x" * 600 + "</p>"})
     assert long.json()["detail"]["code"] == "too_long"
+
+
+def test_pictures_inside_the_text_are_kept_and_others_removed(kasha):
+    c = client_for(kasha)
+    body = (f'<p>Our shop:</p><img src="{PNG}" alt="shop" onerror="x()"><img src="https://tracker.example/p.png">'
+            '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="><a href="data:text/html,x">x</a>')
+    job = c.post("/api/jobs", json={"title": "Baker", "description": body, "status": "open"}).json()
+    seen = public().get("/api/public/jobs").json()["jobs"][0]["description"]
+    assert seen == job["description"] and seen.count("<img") == 1 and PNG in seen
+    assert all(bad not in seen for bad in ("tracker", "svg", "onerror", "data:text"))
+    only_picture = c.post("/api/announcements", json={"title": "Photo", "body": f'<p><img src="{PNG}"></p>', "email": False})
+    assert only_picture.status_code in (200, 201)
+

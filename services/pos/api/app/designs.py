@@ -35,10 +35,10 @@ class Design(BaseModel):
     sections: list[Section]
     details: dict[str, bool] = Field(default_factory=dict)
     # Formatted text (bold, lists...), cleaned; the limits count the words, not the formatting.
-    header_text: str = Field(default="", max_length=20000)
-    footer_text: str = Field(default="", max_length=20000)
-    notes: str = Field(default="", max_length=20000)  # terms, return policy
-    bank: str = Field(default="", max_length=20000)  # where to pay
+    header_text: str = Field(default="", max_length=6_000_000)
+    footer_text: str = Field(default="", max_length=6_000_000)
+    notes: str = Field(default="", max_length=6_000_000)  # terms, return policy
+    bank: str = Field(default="", max_length=6_000_000)  # where to pay
 
     @field_validator("sections")
     @classmethod

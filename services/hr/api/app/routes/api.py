@@ -181,7 +181,7 @@ class DepartmentIn(BaseModel):
     code: str | None = Field(default=None, max_length=20)
     cost_centre: str | None = Field(default=None, max_length=40)
     location: str | None = Field(default=None, max_length=120)
-    description: str | None = Field(default=None, max_length=20000)  # formatted text
+    description: str | None = Field(default=None, max_length=6_000_000)  # formatted text (pictures inside)
     parent_id: uuid.UUID | None = None
     head_id: uuid.UUID | None = None
 

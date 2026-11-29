@@ -109,7 +109,7 @@ class QuestionIn(BaseModel):
 
 class SurveyIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    description: str | None = Field(default=None, max_length=20000)  # formatted text
+    description: str | None = Field(default=None, max_length=6_000_000)  # formatted text (pictures inside)
     questions: list[QuestionIn] = Field(min_length=1, max_length=40)
     by_department: bool = False
     closes_on: date | None = None

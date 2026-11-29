@@ -76,7 +76,7 @@ def my_team(person: Person = Depends(current_person), db: Session = Depends(tena
 
 class GoalIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    description: str | None = Field(default=None, max_length=20000)  # formatted text
+    description: str | None = Field(default=None, max_length=6_000_000)  # formatted text (pictures inside)
     due_date: date | None = None
     progress: int = Field(default=0, ge=0, le=100)
     status: str = Field(default="open", pattern="^(open|done|dropped)$")

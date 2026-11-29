@@ -344,7 +344,7 @@ def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: s
         raise problem(403, "not_your_approval")
     if email.lower() == t.requester_email:
         raise problem(403, "approve_other_person")  # nobody approves their own request
-    note_html = richtext.without_pictures(richtext.clean(note or "")) if richtext.is_html(note) else (clean(note) or "")
+    note_html = richtext.clean(note or "", embedded=True) if richtext.is_html(note) else (clean(note) or "")
     note_words = richtext.words(note_html) or None
     if not approve and not note_words:
         raise problem(422, "note_required", "note")

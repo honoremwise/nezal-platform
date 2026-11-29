@@ -29,7 +29,7 @@ def out(a: Article, full: bool = True) -> dict:
 
 
 def _summary(body: str) -> str:
-    text = richtext.words(body)
+    text = richtext.words(richtext.without_pictures(body or ""))
     return text[:200] + ("…" if len(text) > 200 else "")
 
 
@@ -66,7 +66,7 @@ def get_article(article_id: uuid.UUID, person: Person = Depends(current_person),
 
 class ArticleIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
-    body: str = Field(min_length=1, max_length=50_000)
+    body: str = Field(min_length=1, max_length=6_000_000)  # formatted text, pictures inside
     audience: Literal["staff", "customers", "all"] = "all"
     status: Literal["draft", "published"] = "draft"
     desk_id: uuid.UUID | None = None
@@ -75,7 +75,7 @@ class ArticleIn(BaseModel):
 def _apply(db: Session, person: Person, a: Article, data: ArticleIn) -> None:
     if not _writer(db, person):
         raise problem(403, "agents_only")
-    body = richtext.without_pictures(richtext.clean(data.body))
+    body = richtext.clean(data.body, embedded=True)
     if not clean(data.title):
         raise problem(422, "invalid", "title")
     if richtext.is_empty(body):
