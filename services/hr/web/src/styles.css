@@ -691,15 +691,24 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .rich p:last-child { margin-bottom: 0; }
 .field-rich { display: flex; flex-direction: column; gap: 6px; }
 
-/* Share menu */
+/* Share menu: an icon button, then a grid of round icons with their names */
 .share { position: relative; display: inline-block; }
-.share-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; display: flex; flex-direction: column;
-  padding: 6px; background: var(--surface, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); }
-.share-menu a, .share-menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; border-radius: 6px;
-  color: inherit; text-decoration: none; font: inherit; text-align: left; cursor: pointer; }
-.share-menu a:hover, .share-menu button:hover, .share-menu a:focus-visible, .share-menu button:focus-visible { background: var(--hover, #f2f4f7); }
-.share-menu .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.share-menu p { margin: 6px 10px 2px; max-width: 220px; }
+.share-toggle { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line, #d0d5dd); border-radius: 10px;
+  background: #fff; color: var(--text, #101828); cursor: pointer; }
+.share-toggle:hover, .share-toggle[aria-expanded="true"] { background: var(--ground, #f2f4f7); }
+.share-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: 292px; padding: 12px;
+  background: #fff; border: 1px solid var(--line, #d0d5dd); border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 40, .14); }
+.share-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 4px; }
+.share-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 2px; border: 0; border-radius: 10px; background: none;
+  color: inherit; text-decoration: none; font: inherit; cursor: pointer; min-width: 0; }
+.share-item:hover .share-icon, .share-item:focus-visible .share-icon { transform: scale(1.08); }
+.share-item:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 1px; }
+.share-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; transition: transform .12s; }
+.share-icon.plain { background: var(--ground, #f2f4f7); color: var(--text, #101828); }
+.share-icon.insta { background: radial-gradient(circle at 30% 110%, #fdc468 0%, #fa7e1e 30%, #d62976 60%, #962fbf 85%); }
+.share-name { font-size: 11.5px; line-height: 1.2; color: var(--muted, #667085); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-hint { margin: 10px 2px 0; font-size: 12px; color: var(--muted, #667085); }
+@media (prefers-reduced-motion: reduce) { .share-icon { transition: none; } }
 .careers .job { scroll-margin-top: 16px; }
 .careers .job.picked { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }
 

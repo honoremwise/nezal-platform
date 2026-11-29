@@ -11,6 +11,8 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "share.more": "More",
+    "share.instagram_copied": "Link copied. Open Instagram and paste it in your story or bio.",
     "editor.picture_unreadable": "This picture could not be read. Try another file.",
     "editor.too_many_pictures": "There are too many pictures in this text. Remove one to add another.",
     "editor.picture_too_big": "This picture is too large, even made smaller. Try a smaller one.",
@@ -1834,6 +1836,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "share.more": "Ibindi",
+    "share.instagram_copied": "Umurongo wakoporowe. Fungura Instagram uwushyire muri story cyangwa bio.",
     "editor.picture_unreadable": "Iyi foto ntiyasomwe. Gerageza indi dosiye.",
     "editor.too_many_pictures": "Iyi nyandiko ifite amafoto menshi cyane. Kuramo imwe kugira ngo ushyiremo indi.",
     "editor.picture_too_big": "Iyi foto ni nini cyane, n'iyo yagabanyijwe. Gerageza indi ntoya.",
@@ -3657,6 +3661,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "share.more": "Plus",
+    "share.instagram_copied": "Lien copié. Ouvrez Instagram et collez-le dans votre story ou votre bio.",
     "editor.picture_unreadable": "Cette image n'a pas pu être lue. Essayez un autre fichier.",
     "editor.too_many_pictures": "Ce texte contient trop d'images. Retirez-en une pour en ajouter une autre.",
     "editor.picture_too_big": "Cette image est trop grande, même réduite. Essayez-en une plus petite.",
@@ -5480,6 +5486,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "share.more": "Zaidi",
+    "share.instagram_copied": "Kiungo kimenakiliwa. Fungua Instagram na ukibandike kwenye story au bio yako.",
     "editor.picture_unreadable": "Picha hii haikusomeka. Jaribu faili nyingine.",
     "editor.too_many_pictures": "Maandishi haya yana picha nyingi mno. Ondoa moja ili kuongeza nyingine.",
     "editor.picture_too_big": "Picha hii ni kubwa mno, hata ikipunguzwa. Jaribu ndogo zaidi.",
