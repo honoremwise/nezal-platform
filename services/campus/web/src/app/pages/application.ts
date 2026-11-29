@@ -57,6 +57,21 @@ type Decision = 'review' | 'admit' | 'waitlist' | 'reject';
             </ul>
           </section>
 
+          @if (a.fee) {
+            <section class="panel">
+              <h2>{{ i18n.t('appfee.title') }} <span class="pill" [class.off]="a.fee_status === 'unpaid' || a.fee_status === 'reported'">{{ i18n.t('appfee.' + a.fee_status) }}</span></h2>
+              <p>{{ i18n.money(a.fee, a.currency || '') }}
+                @if (a.fee_reference) { · {{ i18n.t('appfee.reference') }} <strong>{{ a.fee_reference }}</strong> · {{ a.fee_paid_on }} }</p>
+              @if (a.fee_handled_by) { <p class="muted small">{{ i18n.t('appfee.handled_by', { name: a.fee_handled_by }) }}</p> }
+              @if (a.fee_status === 'reported') { <p class="muted small">{{ i18n.t('appfee.check') }}</p> }
+              <div class="actions">
+                @if (a.fee_status !== 'paid') { <button class="btn small" type="button" (click)="fee('paid')" [disabled]="busy()">{{ i18n.t('appfee.confirm') }}</button> }
+                @if (a.fee_status !== 'waived') { <button class="btn small ghost" type="button" (click)="fee('waived')" [disabled]="busy()">{{ i18n.t('appfee.waive') }}</button> }
+                @if (a.fee_status !== 'unpaid') { <button class="btn small ghost" type="button" (click)="fee('unpaid')" [disabled]="busy()">{{ i18n.t('appfee.unpaid_again') }}</button> }
+              </div>
+            </section>
+          }
+
           <section class="panel">
             <h2>{{ i18n.t('applications.decision') }}</h2>
             @if (a.decided_by) { <p class="muted small">{{ i18n.t('applications.decided_by', { name: a.decided_by, when: when(a.decided_at!) }) }}</p> }
@@ -135,6 +150,15 @@ export class ApplicationPage implements OnInit {
 
   ngOnInit(): void {
     this.api.application(this.id).subscribe((a) => this.fill(a));
+  }
+
+  fee(status: 'paid' | 'waived' | 'unpaid'): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.applicationFee(this.id, status).subscribe({
+      next: (a) => { this.busy.set(false); this.fill(a); },
+      error: (e) => { this.busy.set(false); this.error.set(problemCode(e).code); },
+    });
   }
 
   fill(a: ApplicationFull): void {

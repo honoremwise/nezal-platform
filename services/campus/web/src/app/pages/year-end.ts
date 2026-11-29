@@ -23,6 +23,7 @@ import { I18n } from '../core/i18n';
           <label><span>{{ i18n.t('progression.min_gpa') }}</span><input name="gpa" [(ngModel)]="st.progression_min_gpa" inputmode="decimal" [placeholder]="i18n.t('progression.no_gpa_rule')"></label>
           <label><span>{{ i18n.t('progression.transcript_fee') }} ({{ st.currency }})</span><input name="fee" [(ngModel)]="st.transcript_fee" inputmode="decimal" [placeholder]="i18n.t('progression.free')"></label>
           <label><span>{{ i18n.t('attendance.min') }}</span><input name="att" type="number" min="1" max="100" [(ngModel)]="st.min_attendance" [placeholder]="i18n.t('attendance.no_min')"></label>
+          <label><span>{{ i18n.t('progression.max_resits') }}</span><input name="maxresits" type="number" min="0" max="5" [(ngModel)]="st.max_resits"></label>
           <label class="check wide"><input type="checkbox" name="cap" [(ngModel)]="st.resit_cap"> {{ i18n.t('progression.resit_cap') }}</label>
           <label class="check wide"><input type="checkbox" name="appr" [(ngModel)]="st.registration_approval"> {{ i18n.t('progression.registration_approval') }}</label>
           <div class="wide actions"><button class="btn" type="submit">{{ i18n.t('common.save') }}</button></div>
@@ -101,7 +102,7 @@ export class ProgressionPage implements OnInit {
     this.settingsError.set(null);
     this.api.saveAcademicSettings({ ...s, progression_percent: Number(s.progression_percent),
       progression_min_gpa: s.progression_min_gpa ? String(s.progression_min_gpa) : null, transcript_fee: s.transcript_fee ? String(s.transcript_fee) : null,
-      min_attendance: s.min_attendance ? Number(s.min_attendance) : null }).subscribe({
+      min_attendance: s.min_attendance ? Number(s.min_attendance) : null, max_resits: Number(s.max_resits ?? 1) }).subscribe({
       next: (x) => { this.settings.set(x); this.load(); },
       error: (e) => this.settingsError.set(problemCode(e).code),
     });

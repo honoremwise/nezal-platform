@@ -84,22 +84,25 @@ export interface MyApplication {
   first_choice: ProgrammeBrief; second_choice: ProgrammeBrief | null; admitted_programme: ProgrammeBrief | null;
   decision_note: string | null; documents: { name: string; requirement: string }[]; requirements: Requirement[];
   letter: Letter | null; locale: string;
+  fee: { amount: string; currency: string; status: FeeStatus; reference: string | null; paid_on: string | null; how_to_pay: string | null } | null;
 }
 export interface IntakeOffer { programme_id: string; code?: string; name?: string; places: number | null; taken?: number }
 export interface Intake {
   id: string; name: string; opens_on: string; closes_on: string; classes_start_on: string | null; is_published: boolean;
   is_open: boolean; instructions: string | null; letter_note: string | null; requirements: Requirement[];
-  programmes: IntakeOffer[]; applications: number; by_status: Partial<Record<ApplicationStatus, number>>;
+  programmes: IntakeOffer[]; applications: number; by_status: Partial<Record<ApplicationStatus, number>>; application_fee?: string | null;
 }
+export type FeeStatus = 'unpaid' | 'reported' | 'paid' | 'waived';
 export interface IntakeInput {
   name: string; opens_on: string; closes_on: string; classes_start_on: string | null; is_published: boolean;
   instructions: string | null; letter_note: string | null; requirements: { key?: string; name: string; required: boolean }[];
-  programmes: { programme_id: string; places: number | null }[];
+  programmes: { programme_id: string; places: number | null }[]; application_fee?: string | null;
 }
 export interface ApplicationRow {
   id: string; number: string; name: string; email: string; phone: string | null; intake_id: string; intake: string;
   status: ApplicationStatus; first_choice: ProgrammeBrief; second_choice: ProgrammeBrief | null;
   admitted_programme: ProgrammeBrief | null; submitted_at: string; student_id: string | null;
+  fee?: string | null; fee_status?: FeeStatus | null; currency?: string | null; fee_reference?: string | null; fee_paid_on?: string | null; fee_handled_by?: string | null;
 }
 export interface ApplicationFull extends ApplicationRow {
   first_name: string; last_name: string; other_names: string | null; gender: string | null; date_of_birth: string | null;
@@ -123,7 +126,12 @@ export interface FeeStructure {
   study_year: number | null; lines: FeeLine[]; total: string; is_active: boolean; invoices: number;
 }
 export type FeeStructureInput = Pick<FeeStructure, 'year_id' | 'name' | 'programme_id' | 'study_year' | 'lines' | 'is_active'>;
-export interface FeeSettings { currency: string; clearance_percent: number }
+export interface FeeSettings {
+  currency: string; clearance_percent: number; payment_instructions?: string | null;
+  late_penalty_kind?: 'fixed' | 'percent' | null; late_penalty_value?: string | null; late_grace_days?: number; resit_fee?: string | null;
+}
+export interface LateCharge { student_id: string; reg_number: string; name: string; due_on: string; overdue: string; amount: string; currency: string }
+export interface LateCharges { year: { id: string; name: string }; rule: boolean; charges: LateCharge[] }
 export interface Totals { billed: string; paid: string; credits: string; balance: string }
 export interface FeesOverview {
   year: { id: string; name: string }; currency: string; clearance_percent: number; totals: Totals; pending_payments: number;
@@ -165,11 +173,11 @@ export interface StudentRegistration {
 export type SheetStatus = 'draft' | 'submitted' | 'checked' | 'approved' | 'published';
 export type SheetKind = 'normal' | 'resit';
 export interface MyModule { period_id: string; period: string; year: string; module_id: string; code: string; title: string; kind: SheetKind; students: number; status: SheetStatus }
-export interface SheetMeta { id: string | null; status: SheetStatus; kind: SheetKind; note: string | null; submitted_by?: string | null; submitted_at?: string | null; checked_by?: string | null; approved_by?: string | null; published_by?: string | null; published_at?: string | null }
+export interface SheetMeta { id: string | null; status: SheetStatus; kind: SheetKind; attempt?: number; note: string | null; submitted_by?: string | null; submitted_at?: string | null; checked_by?: string | null; approved_by?: string | null; published_by?: string | null; published_at?: string | null }
 export interface Approvers { head: { name: string; email: string } | null; dean: { name: string; email: string } | null }
 export interface PeriodSheet {
   module_id: string; code: string; title: string; credits: number; lecturers: { id: string; email: string; name: string }[];
-  students: number; entered: number; sheet: SheetMeta; approvers: Approvers; failed: number; resit: SheetMeta | null;
+  students: number; entered: number; sheet: SheetMeta; approvers: Approvers; failed: number; resit: SheetMeta | null; next_resit?: number | null;
 }
 export interface AttendanceFigure { attended: number; counted: number; rate: string | null; below: boolean }
 export interface MarkRow { student_id: string; reg_number: string; name: string; parts: Record<string, number>; absent: boolean; mark: string | null; grade: string | null; passed: boolean | null; attendance?: AttendanceFigure }
@@ -205,7 +213,7 @@ export interface Approvals {
   sheets: { period_id: string; period: string; module_id: string; code: string; title: string; kind: SheetKind; status: SheetStatus; submitted_by: string | null; students: number }[];
   registrations: { period_id: string; period: string; student_id: string; student: string; reg_number: string; programme: string; modules: number }[];
 }
-export interface AcademicSettings { progression_percent: number; progression_min_gpa: string | null; resit_cap: boolean; registration_approval: boolean; transcript_fee: string | null; currency?: string; min_attendance?: number | null }
+export interface AcademicSettings { progression_percent: number; progression_min_gpa: string | null; resit_cap: boolean; registration_approval: boolean; transcript_fee: string | null; currency?: string; min_attendance?: number | null; max_resits?: number }
 export type ProgressionDecision = 'progress' | 'repeat' | 'complete';
 export interface ProgressionRow {
   student_id: string; reg_number: string; name: string; programme: string; study_year: number; duration: number;
@@ -248,7 +256,7 @@ export interface Portal {
   university: string; self_registration: boolean;
   student: { name: string; first_name: string; reg_number: string; email: string; programme: string; programme_code: string; study_year: number; status: string; sponsor: Sponsor };
   year: { id: string; name: string } | null; account: AccountSummary | null;
-  invoices: { number: string; lines: FeeLine[]; total: string; due_on: string | null }[]; payments: MyPayment[];
+  invoices: { number: string; lines: FeeLine[]; total: string; due_on: string | null }[]; payments: MyPayment[]; how_to_pay?: string | null;
 }
 export interface MyRegistration {
   self_registration: boolean;
@@ -395,6 +403,12 @@ export class Api {
     return this.http.post<{ billed: number; structure: FeeStructure }>(`/api/fees/structures/${id}/bill`, {});
   }
   cancelInvoice(id: string): Observable<unknown> { return this.http.post(`/api/fees/invoices/${id}/cancel`, {}); }
+  lateCharges(yearId?: string): Observable<LateCharges> { return this.http.get<LateCharges>('/api/fees/late-charges', { params: params({ year_id: yearId }) }); }
+  makeLateCharges(yearId?: string): Observable<{ charged: number }> { return this.http.post<{ charged: number }>('/api/fees/late-charges', { year_id: yearId ?? null }); }
+  applicationFee(id: string, status: 'paid' | 'waived' | 'unpaid'): Observable<ApplicationFull> { return this.http.post<ApplicationFull>(`/api/admissions/applications/${id}/fee`, { status }); }
+  reportApplicationFee(token: string, reference: string, paidOn: string): Observable<MyApplication> {
+    return this.http.post<MyApplication>(`/api/public/applications/${token}/fee`, { reference, paid_on: paidOn });
+  }
   feesOverview(yearId?: string): Observable<FeesOverview> { return this.http.get<FeesOverview>('/api/fees/overview', { params: params({ year_id: yearId }) }); }
   account(studentId: string, yearId?: string): Observable<StudentAccount> {
     return this.http.get<StudentAccount>(`/api/fees/students/${studentId}`, { params: params({ year_id: yearId }) });

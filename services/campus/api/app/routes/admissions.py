@@ -168,7 +168,8 @@ def application_out(db: Session, a: Application, full: bool = False) -> dict:
            "second_choice": admissions.programme_brief(a.second_choice),
            "admitted_programme": admissions.programme_brief(a.admitted_programme),
            "submitted_at": a.created_at.isoformat(), "student_id": str(a.student_id) if a.student_id else None,
-           "fee": fees.text(a.fee) if a.fee else None, "fee_status": a.fee_status}
+           "fee": fees.text(a.fee) if a.fee else None, "fee_status": a.fee_status,
+           "currency": db.get(Business, a.org_id).currency if a.fee else None}
     if full:
         out.update({"fee_reference": a.fee_reference, "fee_paid_on": a.fee_paid_on.isoformat() if a.fee_paid_on else None,
                     "fee_handled_by": a.fee_handled_by})

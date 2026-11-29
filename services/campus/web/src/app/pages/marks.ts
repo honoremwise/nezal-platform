@@ -31,11 +31,12 @@ import { I18n } from '../core/i18n';
           </div>
           <p class="muted small">{{ i18n.t('marks.steps') }} {{ m.approvers.head?.name || i18n.t('marks.no_head') }} → {{ m.approvers.dean?.name || i18n.t('marks.no_dean') }} → {{ i18n.t('role.registrar') }}</p>
           @if (m.resit) {
-            <div class="row"><span class="grow">{{ i18n.t('marks.resit') }} <span class="pill" [class.off]="m.resit.status === 'draft'">{{ i18n.t('sheet.' + m.resit.status) }}</span></span>
+            <div class="row"><span class="grow">{{ resitName(m.resit.attempt) }} <span class="pill" [class.off]="m.resit.status === 'draft'">{{ i18n.t('sheet.' + m.resit.status) }}</span></span>
               <a class="btn small ghost" [routerLink]="['/teaching', periodId(), m.module_id]" [queryParams]="{ kind: 'resit' }">{{ i18n.t('marks.open_sheet') }}</a></div>
-          } @else if (m.failed) {
+          }
+          @if (m.next_resit && m.failed) {
             <div class="row"><span class="grow muted small">{{ i18n.t('marks.failed_n', { n: m.failed }) }}</span>
-              <button class="btn small ghost" type="button" (click)="resit(m)">{{ i18n.t('marks.open_resit') }}</button></div>
+              <button class="btn small ghost" type="button" (click)="resit(m)">{{ m.next_resit > 1 ? i18n.t('marks.open_resit_n', { n: m.next_resit }) : i18n.t('marks.open_resit') }}</button></div>
           }
           <div class="row">
             <span class="muted small">{{ i18n.t('marks.lecturers') }}:</span>
@@ -95,6 +96,10 @@ export class MarksPage implements OnInit {
       next: () => { this.adding.set(null); this.load(); },
       error: (e) => this.error.set(problemCode(e).code),
     });
+  }
+
+  resitName(attempt?: number): string {
+    return attempt && attempt > 1 ? this.i18n.t('marks.resit_n', { n: attempt }) : this.i18n.t('marks.resit');
   }
 
   resit(m: PeriodSheet): void {

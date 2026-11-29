@@ -9,6 +9,7 @@ interface Offer { programme_id: string; places: number | null; on: boolean }
 interface IntakeForm {
   id?: string; name: string; opens_on: string; closes_on: string; classes_start_on: string; is_published: boolean;
   instructions: string; letter_note: string; requirements: { key?: string; name: string; required: boolean }[]; offers: Offer[];
+  application_fee: string;
 }
 
 /** Intakes: when the application form is open, for which programmes, and which documents applicants send. */
@@ -100,6 +101,8 @@ interface IntakeForm {
           <button class="btn small ghost" type="button" (click)="f.requirements.push({ name: '', required: true })">{{ i18n.t('intakes.add_requirement') }}</button>
           <div class="grid">
             <label class="wide"><span>{{ i18n.t('intakes.instructions') }}</span><textarea name="instructions" rows="3" [(ngModel)]="f.instructions" maxlength="4000"></textarea></label>
+            <label><span>{{ i18n.t('intakes.application_fee') }}</span><input name="appfee" [(ngModel)]="f.application_fee" inputmode="decimal" [placeholder]="i18n.t('progression.free')"></label>
+            <p class="wide muted small">{{ i18n.t('intakes.application_fee_help') }}</p>
             <label class="wide"><span>{{ i18n.t('intakes.letter_note') }}</span><textarea name="letter" rows="3" [(ngModel)]="f.letter_note" maxlength="4000"></textarea></label>
           </div>
           @if (error()) { <p class="alert error">{{ i18n.t('error.' + error()!.code) }}</p> }
@@ -153,7 +156,7 @@ export class IntakesPage implements OnInit {
 
   create(): void {
     this.error.set(null);
-    this.form.set({ name: '', opens_on: '', closes_on: '', classes_start_on: '', is_published: false, instructions: '', letter_note: '',
+    this.form.set({ name: '', opens_on: '', closes_on: '', classes_start_on: '', is_published: false, instructions: '', letter_note: '', application_fee: '',
       requirements: [{ name: this.i18n.t('intakes.req_results'), required: true }, { name: this.i18n.t('intakes.req_identity'), required: true }],
       offers: this.offers([]) });
   }
@@ -162,6 +165,7 @@ export class IntakesPage implements OnInit {
     this.error.set(null);
     this.form.set({ id: i.id, name: i.name, opens_on: i.opens_on, closes_on: i.closes_on, classes_start_on: i.classes_start_on ?? '',
       is_published: i.is_published, instructions: i.instructions ?? '', letter_note: i.letter_note ?? '',
+      application_fee: i.application_fee ?? '',
       requirements: i.requirements.map((r) => ({ ...r })), offers: this.offers(i.programmes) });
   }
 
@@ -172,7 +176,7 @@ export class IntakesPage implements OnInit {
     this.api.saveIntake({
       name: f.name, opens_on: f.opens_on, closes_on: f.closes_on, classes_start_on: f.classes_start_on || null,
       is_published: f.is_published, instructions: f.instructions || null, letter_note: f.letter_note || null,
-      requirements: f.requirements,
+      requirements: f.requirements, application_fee: f.application_fee ? String(f.application_fee) : null,
       programmes: f.offers.filter((o) => o.on).map((o) => ({ programme_id: o.programme_id,
         places: o.places === null || (o.places as unknown) === '' ? null : Number(o.places) })),
     }, f.id).subscribe({

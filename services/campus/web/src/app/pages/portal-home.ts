@@ -39,6 +39,7 @@ import { I18n } from '../core/i18n';
 
       <section class="panel">
         <h2>{{ i18n.t('portal.report') }}</h2>
+        @if (d.how_to_pay) { <p class="pre note">{{ d.how_to_pay }}</p> }
         <p class="muted small">{{ i18n.t('portal.report_help') }}</p>
         <form class="grid" (ngSubmit)="report()">
           <label><span>{{ i18n.t('payments.method') }}</span>

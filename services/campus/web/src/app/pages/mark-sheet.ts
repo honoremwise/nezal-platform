@@ -15,7 +15,7 @@ interface Row extends MarkRow { values: Record<string, string> }
       <p class="small"><a [routerLink]="s.can_manage ? '/marks' : (s.editable || s.sheet.status === 'draft' ? '/teaching' : '/approvals')">← {{ i18n.t(s.can_manage ? 'marks.title' : 'teaching.title') }}</a></p>
       <div class="page-head">
         <div>
-          <h1>{{ s.module.code }} · {{ s.module.title }} @if (s.kind === 'resit') { <span class="pill">{{ i18n.t('marks.resit') }}</span> }</h1>
+          <h1>{{ s.module.code }} · {{ s.module.title }} @if (s.kind === 'resit') { <span class="pill">{{ (s.sheet.attempt ?? 1) > 1 ? i18n.t('marks.resit_n', { n: s.sheet.attempt! }) : i18n.t('marks.resit') }}</span> }</h1>
           <p class="muted">{{ s.period.name }} · {{ s.period.year }} · {{ i18n.t('curriculum.credits_n', { n: s.module.credits }) }}</p>
           <p class="muted small">{{ i18n.t('marks.steps') }}
             {{ s.approvers.head ? s.approvers.head.name : i18n.t('marks.no_head') }} → {{ s.approvers.dean ? s.approvers.dean.name : i18n.t('marks.no_dean') }} → {{ i18n.t('role.registrar') }}</p>

@@ -72,7 +72,7 @@ def me(who=Depends(current_student)):
                         "programme": s.programme.name, "programme_code": s.programme.code, "study_year": s.study_year,
                         "status": s.status, "sponsor": s.sponsor},
             "year": {"id": str(y.id), "name": y.name} if y else None, "account": account, "invoices": invoices,
-            "payments": payments}
+            "payments": payments, "how_to_pay": b.payment_instructions}
 
 
 class ReportIn(BaseModel):

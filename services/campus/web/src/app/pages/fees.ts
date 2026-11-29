@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, FeeLine, FeeSettings, FeeStructure, FeesOverview, Programme, Year, problemCode } from '../core/api';
+import { Api, FeeLine, FeeSettings, FeeStructure, FeesOverview, LateCharges, Programme, Year, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
@@ -74,10 +74,49 @@ interface StructureForm { id?: string; year_id: string; name: string; programme_
           <label><span>{{ i18n.t('fees.currency') }}</span><input name="currency" [(ngModel)]="f.currency" required pattern="[A-Z][A-Z][A-Z]" maxlength="3"></label>
           <label><span>{{ i18n.t('fees.clearance') }}</span><input name="clearance" type="number" min="0" max="100" [(ngModel)]="f.clearance_percent" required></label>
           <p class="wide muted small">{{ i18n.t('fees.clearance_help') }}</p>
+          <label class="wide"><span>{{ i18n.t('fees.how_to_pay') }}</span><textarea name="howto" rows="3" [(ngModel)]="f.payment_instructions" maxlength="2000" [placeholder]="i18n.t('fees.how_to_pay_hint')"></textarea></label>
+          <label><span>{{ i18n.t('fees.late_rule') }}</span>
+            <select name="latekind" [(ngModel)]="f.late_penalty_kind">
+              <option [ngValue]="null">{{ i18n.t('fees.late_none') }}</option>
+              <option value="fixed">{{ i18n.t('fees.late_fixed', { currency: f.currency }) }}</option>
+              <option value="percent">{{ i18n.t('fees.late_percent') }}</option>
+            </select></label>
+          @if (f.late_penalty_kind) {
+            <label><span>{{ i18n.t(f.late_penalty_kind === 'fixed' ? 'fees.late_amount' : 'fees.late_share') }}</span><input name="latevalue" [(ngModel)]="f.late_penalty_value" inputmode="decimal" required></label>
+            <label><span>{{ i18n.t('fees.grace_days') }}</span><input name="grace" type="number" min="0" max="365" [(ngModel)]="f.late_grace_days"></label>
+          }
+          <label><span>{{ i18n.t('fees.resit_fee') }} ({{ f.currency }})</span><input name="resitfee" [(ngModel)]="f.resit_fee" inputmode="decimal" [placeholder]="i18n.t('progression.free')"></label>
+          <p class="wide muted small">{{ i18n.t('fees.late_help') }}</p>
           <div class="wide actions"><button class="btn" type="submit">{{ i18n.t('common.save') }}</button></div>
         </form>
         @if (settingsSaved()) { <p class="alert ok">{{ i18n.t('students.saved') }}</p> }
+        @if (settingsError()) { <p class="alert error">{{ i18n.t('error.' + settingsError()) }}</p> }
       </section>
+    }
+
+    @if (late(); as l) {
+      @if (l.rule) {
+        <section class="panel">
+          <h2>{{ i18n.t('fees.late_title') }}</h2>
+          @if (lateDone() !== null) { <p class="alert ok">{{ i18n.t('fees.late_done', { n: lateDone()! }) }}</p> }
+          @if (l.charges.length) {
+            <p class="muted small">{{ i18n.t('fees.late_preview', { n: l.charges.length }) }}</p>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>{{ i18n.t('field.reg_number') }}</th><th>{{ i18n.t('field.name') }}</th><th>{{ i18n.t('fees.due_on') }}</th>
+                  <th class="num">{{ i18n.t('fees.overdue') }}</th><th class="num">{{ i18n.t('fees.charge') }}</th></tr></thead>
+                <tbody>
+                  @for (x of l.charges; track x.student_id + x.due_on) {
+                    <tr><td class="nowrap">{{ x.reg_number }}</td><td>{{ x.name }}</td><td>{{ x.due_on }}</td>
+                      <td class="num">{{ i18n.money(x.overdue, x.currency) }}</td><td class="num">{{ i18n.money(x.amount, x.currency) }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="actions"><button class="btn" type="button" (click)="chargeLate()" [disabled]="busy()">{{ i18n.t('fees.late_charge', { n: l.charges.length }) }}</button></div>
+          } @else { <p class="muted">{{ i18n.t('fees.late_nothing') }}</p> }
+        </section>
+      }
     }
 
     @if (form(); as f) {
@@ -135,6 +174,9 @@ export class FeesPage implements OnInit {
   readonly programmes = signal<Programme[]>([]);
   readonly settings = signal<FeeSettings | null>(null);
   readonly settingsSaved = signal(false);
+  readonly settingsError = signal<string | null>(null);
+  readonly late = signal<LateCharges | null>(null);
+  readonly lateDone = signal<number | null>(null);
   readonly form = signal<StructureForm | null>(null);
   readonly error = signal<string | null>(null);
   readonly billError = signal<string | null>(null);
@@ -161,6 +203,7 @@ export class FeesPage implements OnInit {
   load(): void {
     this.api.feesOverview(this.yearId()).subscribe((o) => this.overview.set(o));
     this.api.structures(this.yearId()).subscribe((s) => this.structures.set(s));
+    this.loadLate();
   }
 
   share(r: { billed: string; paid: string; credits: string }): string {
@@ -210,11 +253,31 @@ export class FeesPage implements OnInit {
     const f = this.settings();
     if (!f) return;
     this.settingsSaved.set(false);
-    this.api.saveFeeSettings({ currency: f.currency.toUpperCase(), clearance_percent: Number(f.clearance_percent) }).subscribe((x) => {
-      this.settings.set(x);
-      this.currency.set(x.currency);
-      this.settingsSaved.set(true);
-      this.load();
+    this.settingsError.set(null);
+    const kind = f.late_penalty_kind || null;
+    this.api.saveFeeSettings({ currency: f.currency.toUpperCase(), clearance_percent: Number(f.clearance_percent),
+      payment_instructions: f.payment_instructions?.trim() || null, late_penalty_kind: kind,
+      late_penalty_value: kind && f.late_penalty_value ? String(f.late_penalty_value) : null, late_grace_days: Number(f.late_grace_days) || 0,
+      resit_fee: f.resit_fee ? String(f.resit_fee) : null }).subscribe({
+      next: (x) => {
+        this.settings.set(x);
+        this.currency.set(x.currency);
+        this.settingsSaved.set(true);
+        this.load();
+      },
+      error: (e) => this.settingsError.set(problemCode(e).code),
+    });
+  }
+
+  loadLate(): void {
+    this.api.lateCharges(this.yearId() || undefined).subscribe({ next: (l) => this.late.set(l), error: () => this.late.set(null) });
+  }
+
+  chargeLate(): void {
+    this.busy.set(true);
+    this.api.makeLateCharges(this.yearId() || undefined).subscribe({
+      next: (r) => { this.busy.set(false); this.lateDone.set(r.charged); this.load(); },
+      error: (e) => { this.busy.set(false); this.settingsError.set(problemCode(e).code); },
     });
   }
 }

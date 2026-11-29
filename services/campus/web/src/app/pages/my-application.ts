@@ -1,4 +1,5 @@
 import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, MyApplication, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
@@ -8,7 +9,7 @@ const STEPS = ['submitted', 'review', 'decision', 'answer', 'enrolled'] as const
 /** An applicant's private link: where their application is, the answer, the offer and the letter. */
 @Component({
   selector: 'campus-my-application',
-  imports: [RouterLink],
+  imports: [FormsModule, RouterLink],
   template: `
     @if (missing()) {
       <section class="panel"><h1>{{ i18n.t('mine.not_found') }}</h1><p class="muted">{{ i18n.t('mine.not_found_help') }}</p></section>
@@ -50,6 +51,23 @@ const STEPS = ['submitted', 'review', 'decision', 'answer', 'enrolled'] as const
           }
         </div>
       </section>
+      @if (a.fee; as f) {
+        <section class="panel">
+          <h2>{{ i18n.t('appfee.title') }} <span class="pill" [class.off]="f.status === 'unpaid' || f.status === 'reported'">{{ i18n.t('appfee.' + f.status) }}</span></h2>
+          <p>{{ i18n.t('appfee.amount', { amount: i18n.money(f.amount, f.currency) }) }}</p>
+          @if (f.status === 'unpaid') {
+            @if (f.how_to_pay) { <p class="pre note">{{ f.how_to_pay }}</p> }
+            <p class="muted small">{{ i18n.t('appfee.tell_us') }}</p>
+            <form class="grid" (ngSubmit)="reportFee()">
+              <label><span>{{ i18n.t('appfee.reference') }}</span><input name="ref" [(ngModel)]="feeReference" required minlength="3" maxlength="80"></label>
+              <label><span>{{ i18n.t('appfee.paid_on') }}</span><input name="paidon" type="date" [(ngModel)]="feePaidOn" required></label>
+              <div class="wide actions"><button class="btn" type="submit" [disabled]="busy() || feeReference.trim().length < 3 || !feePaidOn">{{ i18n.t('appfee.send') }}</button></div>
+            </form>
+          } @else if (f.status === 'reported') {
+            <p>{{ i18n.t('appfee.waiting', { reference: f.reference || '' }) }}</p>
+          }
+        </section>
+      }
       <section class="panel">
         <h2>{{ i18n.t('mine.what_you_sent') }}</h2>
         <ul class="list">
@@ -104,6 +122,18 @@ export class MyApplicationPage implements OnInit {
 
   requirementName(key: string): string {
     return this.app()?.requirements.find((r) => r.key === key)?.name ?? key;
+  }
+
+  feeReference = '';
+  feePaidOn = '';
+
+  reportFee(): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.reportApplicationFee(this.token, this.feeReference.trim(), this.feePaidOn).subscribe({
+      next: (a) => { this.busy.set(false); this.app.set(a); },
+      error: (e) => { this.busy.set(false); this.error.set(problemCode(e).code); },
+    });
   }
 
   answer(answer: 'accept' | 'decline' | 'withdraw'): void {
