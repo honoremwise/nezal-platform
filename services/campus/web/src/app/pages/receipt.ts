@@ -10,7 +10,7 @@ import { I18n } from '../core/i18n';
   template: `
     @if (data(); as r) {
       <div class="row no-print">
-        <a class="grow small" [routerLink]="['/students', r.payment.student_id, 'account']">← {{ i18n.t('account.title') }}</a>
+        <a class="grow small" [routerLink]="mine ? ['/student'] : ['/students', r.payment.student_id, 'account']">← {{ i18n.t(mine ? 'portal.fees' : 'account.title') }}</a>
         <button class="btn" type="button" (click)="print()">{{ i18n.t('letter.print') }}</button>
       </div>
       <article class="letter">
@@ -37,13 +37,16 @@ import { I18n } from '../core/i18n';
 })
 export class ReceiptPage implements OnInit {
   @Input() id = '';
+  /** Set by the route: the signed-in student's own receipt. */
+  @Input() mine = false;
   readonly i18n = inject(I18n);
   private api = inject(Api);
   readonly data = signal<Receipt | null>(null);
   readonly missing = signal(false);
 
   ngOnInit(): void {
-    this.api.receipt(this.id).subscribe({ next: (r) => this.data.set(r), error: () => this.missing.set(true) });
+    (this.mine ? this.api.myReceipt(this.id) : this.api.receipt(this.id))
+      .subscribe({ next: (r) => this.data.set(r), error: () => this.missing.set(true) });
   }
 
   credit(amount: string): boolean {

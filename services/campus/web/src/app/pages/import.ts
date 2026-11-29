@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, ImportResult, NumberSettings, problemCode } from '../core/api';
+import { Api, ImportResult, NumberSettings, PortalSettings, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 
 const COLUMNS = 'reg_number,first_name,last_name,other_names,gender,date_of_birth,national_id,nationality,email,phone,programme_code,study_year,intake,admitted_on,sponsor,status';
@@ -53,6 +53,23 @@ const COLUMNS = 'reg_number,first_name,last_name,other_names,gender,date_of_birt
       }
     </section>
 
+    @if (portal(); as p) {
+      <section class="panel">
+        <h2>{{ i18n.t('portal.accounts_title') }}</h2>
+        <p class="muted small">{{ i18n.t('portal.accounts_help') }}</p>
+        <p>{{ i18n.t('portal.accounts_count', { n: p.accounts ?? 0, left: p.without_account ?? 0, none: p.without_email ?? 0 }) }}</p>
+        <div class="row">
+          <label class="check"><input type="checkbox" [ngModel]="p.portal_enabled" (ngModelChange)="p.portal_enabled = $event; savePortal()"> {{ i18n.t('portal.enabled') }}</label>
+          <label class="check"><input type="checkbox" [ngModel]="p.self_registration" (ngModelChange)="p.self_registration = $event; savePortal()"> {{ i18n.t('portal.self_registration') }}</label>
+        </div>
+        @if (!p.accounts_available) { <p class="alert error">{{ i18n.t('error.accounts_unavailable') }}</p> }
+        @else if (p.without_account) {
+          <button class="btn" type="button" (click)="giveAll()" [disabled]="busy()">{{ i18n.t('portal.give_all', { n: p.without_account }) }}</button>
+        }
+        @if (accountsDone()) { <p class="alert ok">{{ accountsDone() }}</p> }
+      </section>
+    }
+
     <section class="panel">
       <h2>{{ i18n.t('numbers.title') }}</h2>
       <p class="muted">{{ i18n.t('numbers.help') }}</p>
@@ -79,7 +96,28 @@ export class ImportPage implements OnInit {
   readonly csv = signal('');
   format = '';
 
+  readonly portal = signal<PortalSettings | null>(null);
+  readonly accountsDone = signal('');
+
+  savePortal(): void {
+    const p = this.portal();
+    if (p) this.api.savePortalSettings(p).subscribe((x) => this.portal.set(x));
+  }
+
+  giveAll(): void {
+    this.busy.set(true);
+    this.api.giveAllAccounts().subscribe({
+      next: (r) => {
+        this.busy.set(false);
+        this.accountsDone.set(this.i18n.t('portal.given', { n: r.done, failed: r.failed, left: r.left }));
+        this.api.portalSettings().subscribe((x) => this.portal.set(x));
+      },
+      error: () => this.busy.set(false),
+    });
+  }
+
   ngOnInit(): void {
+    this.api.portalSettings().subscribe((x) => this.portal.set(x));
     this.api.numbers().subscribe((n) => { this.numbers.set(n); this.format = n.reg_number_format; });
   }
 

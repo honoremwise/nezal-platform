@@ -159,3 +159,26 @@ test('finance records a Mobile Money payment, confirms it and prints the receipt
   await page.goto(campus('/registration'));
   await expect(page.getByRole('button', { name: 'Register the class' }).first()).toBeVisible();
 });
+
+test('a student signs in with their own account and tells finance about a payment', async ({ page }) => {
+  await signIn(page, who('student'));
+  await expect(page).toHaveURL(/\/student$/);
+  await expect(page.getByRole('heading', { name: 'Hello, Belyse' })).toBeVisible();
+  expect((await page.request.get(campus('/api/students'))).status()).toBe(403);
+  await page.locator('input[name="amount"]').fill('100000');
+  await page.locator('input[name="reference"]').fill(`MP${Date.now()}`);
+  await page.getByRole('button', { name: 'Send to finance' }).click();
+  await expect(page.getByText('Sent. You will get an email once finance confirms it.')).toBeVisible();
+  await page.goto(campus('/student/results'));
+  await expect(page.getByRole('heading', { name: 'Results' })).toBeVisible();
+  await page.goto(campus('/structure'));
+  await expect(page).toHaveURL(/\/student$/);
+});
+
+test('the registrar reads the reports', async ({ page }) => {
+  await signIn(page, who('registrar'));
+  await page.goto(campus('/reports'));
+  await expect(page.getByRole('cell', { name: 'BIT' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Payments by month' }).click();
+  await expect(page.getByRole('link', { name: 'Download (CSV)' })).toBeVisible();
+});

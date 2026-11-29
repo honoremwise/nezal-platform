@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
-import { adminsOnly, startPage } from './core/guards';
+import { adminsOnly, staffOnly, startPage, studentsOnly } from './core/guards';
+import { PortalHomePage } from './pages/portal-home';
+import { PortalRegistrationPage, PortalResultsPage } from './pages/portal-study';
+import { ReportsPage } from './pages/reports';
 import { AccountPage } from './pages/account';
 import { ApplicationPage } from './pages/application';
 import { ApplicationsPage } from './pages/applications';
@@ -35,9 +38,15 @@ export const routes: Routes = [
   { path: 'my-application/:token/letter', component: LetterPage },
   { path: 'verify', component: VerifyPage },
   { path: 'verify/:code', component: VerifyPage },
+  // A student's own account: their portal
+  { path: 'student', component: PortalHomePage, canActivate: [studentsOnly] },
+  { path: 'student/registration', component: PortalRegistrationPage, canActivate: [studentsOnly] },
+  { path: 'student/results', component: PortalResultsPage, canActivate: [studentsOnly] },
+  { path: 'student/receipts/:id', component: ReceiptPage, canActivate: [studentsOnly], data: { mine: true } },
+  { path: 'reports', component: ReportsPage, canActivate: [adminsOnly] },
   // Lecturers (and the registrar's office)
-  { path: 'teaching', component: MyModulesPage },
-  { path: 'teaching/:period/:module', component: MarkSheetPage },
+  { path: 'teaching', component: MyModulesPage, canActivate: [staffOnly] },
+  { path: 'teaching/:period/:module', component: MarkSheetPage, canActivate: [staffOnly] },
   { path: 'marks', component: MarksPage, canActivate: [adminsOnly] },
   { path: 'students/:id/results', component: ResultsPage, canActivate: [adminsOnly] },
   { path: 'transcripts/:id', component: TranscriptPage, canActivate: [adminsOnly] },
@@ -56,10 +65,10 @@ export const routes: Routes = [
   { path: 'fees/payments/:id/receipt', component: ReceiptPage, canActivate: [adminsOnly] },
   { path: 'registration', component: RegistrationPage, canActivate: [adminsOnly] },
   { path: 'registration/:period/students/:student', component: StudentRegistrationPage, canActivate: [adminsOnly] },
-  { path: 'structure', component: StructurePage },
-  { path: 'programmes/:id', component: ProgrammePage },
-  { path: 'modules', component: ModulesPage },
-  { path: 'years', component: YearsPage },
-  { path: 'grading', component: GradingPage },
+  { path: 'structure', component: StructurePage, canActivate: [staffOnly] },
+  { path: 'programmes/:id', component: ProgrammePage, canActivate: [staffOnly] },
+  { path: 'modules', component: ModulesPage, canActivate: [staffOnly] },
+  { path: 'years', component: YearsPage, canActivate: [staffOnly] },
+  { path: 'grading', component: GradingPage, canActivate: [staffOnly] },
   { path: '**', redirectTo: '' },
 ];

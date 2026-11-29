@@ -1,0 +1,113 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Api, MyRegistration, Results, problemCode } from '../core/api';
+import { I18n } from '../core/i18n';
+
+/** A student registers for the coming teaching periods (when the university allows it). */
+@Component({
+  selector: 'campus-portal-registration',
+  imports: [RouterLink],
+  template: `
+    <div class="page-head"><h1>{{ i18n.t('nav.registration') }}</h1></div>
+    @if (notice()) { <p class="alert ok">{{ notice() }}</p> }
+    @if (error()) { <p class="alert error">{{ i18n.t('error.' + error()) }}</p> }
+    @if (data(); as d) {
+      @if (!d.self_registration) { <p class="muted">{{ i18n.t('portal.registration_by_office') }}</p> }
+      @for (p of d.periods; track p.period.id) {
+        <section class="panel">
+          <div class="row">
+            <h2 class="grow">{{ p.period.name }} <small class="muted">{{ p.period.starts_on }} – {{ p.period.ends_on }}</small></h2>
+            @if (p.registration?.status === 'registered') { <span class="pill">{{ i18n.t('registration.is_registered') }}</span> }
+          </div>
+          @if (!p.cleared) { <p class="alert error">{{ i18n.t('portal.not_cleared', { n: p.clearance_percent }) }} <a routerLink="/student">{{ i18n.t('portal.fees') }}</a></p> }
+          <ul class="list">
+            @for (m of p.modules; track m.id) {
+              <li class="row"><label class="check grow">
+                @if (m.kind === 'core') { <input type="checkbox" checked disabled> }
+                @else { <input type="checkbox" [checked]="isChosen(p.period.id, m.id, p.registration?.modules)" [disabled]="!d.self_registration" (change)="toggle(p.period.id, m.id, p.registration?.modules)"> }
+                <strong>{{ m.code }}</strong> {{ m.title }}</label>
+                <span class="tag" [class.plain]="m.kind === 'elective'">{{ i18n.t('kind.' + m.kind) }}</span><span class="muted small">{{ m.credits }}</span></li>
+            } @empty { <li class="muted">{{ i18n.t('registration.no_modules') }}</li> }
+          </ul>
+          @if (d.self_registration && p.modules.length) {
+            <div class="actions"><button class="btn" type="button" (click)="register(p.period.id, p.registration?.modules)" [disabled]="busy() || !p.cleared">
+              {{ i18n.t(p.registration?.status === 'registered' ? 'registration.update' : 'registration.register') }}</button></div>
+          }
+        </section>
+      } @empty { <section class="panel"><p class="muted">{{ i18n.t('portal.no_periods') }}</p></section> }
+    } @else if (!error()) { <p class="muted">{{ i18n.t('common.loading') }}</p> }
+  `,
+})
+export class PortalRegistrationPage implements OnInit {
+  readonly i18n = inject(I18n);
+  private api = inject(Api);
+  readonly data = signal<MyRegistration | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly notice = signal('');
+  private chosen = new Map<string, Set<string>>();
+
+  ngOnInit(): void {
+    this.api.myRegistration().subscribe({ next: (d) => this.data.set(d), error: (e) => this.error.set(problemCode(e).code) });
+  }
+
+  private set(periodId: string, saved?: string[]): Set<string> {
+    if (!this.chosen.has(periodId)) this.chosen.set(periodId, new Set(saved ?? []));
+    return this.chosen.get(periodId)!;
+  }
+
+  isChosen(periodId: string, moduleId: string, saved?: string[]): boolean {
+    return this.set(periodId, saved).has(moduleId);
+  }
+
+  toggle(periodId: string, moduleId: string, saved?: string[]): void {
+    const s = this.set(periodId, saved);
+    if (s.has(moduleId)) s.delete(moduleId); else s.add(moduleId);
+  }
+
+  register(periodId: string, saved?: string[]): void {
+    const p = this.data()?.periods.find((x) => x.period.id === periodId);
+    const electives = new Set(p?.modules.filter((m) => m.kind === 'elective').map((m) => m.id));
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.registerMyself(periodId, [...this.set(periodId, saved)].filter((id) => electives.has(id))).subscribe({
+      next: (d) => { this.busy.set(false); this.chosen.clear(); this.data.set(d); this.notice.set(this.i18n.t('registration.saved')); },
+      error: (e) => { this.busy.set(false); this.error.set(problemCode(e).code); },
+    });
+  }
+}
+
+/** A student's published results. */
+@Component({
+  selector: 'campus-portal-results',
+  template: `
+    <div class="page-head"><h1>{{ i18n.t('results.title') }}</h1></div>
+    @if (data(); as r) {
+      <div class="kpis">
+        <div class="kpi"><strong>{{ r.gpa ?? '—' }}</strong><span>GPA</span></div>
+        <div class="kpi"><strong>{{ r.credits_earned }}@if (r.credits_required) { / {{ r.credits_required }} }</strong><span>{{ i18n.t('results.credits') }}</span></div>
+        @if (r.class) { <div class="kpi"><strong>{{ r.class }}</strong><span>{{ i18n.t('results.class') }}</span></div> }
+      </div>
+      @for (p of r.periods; track p.id) {
+        <section class="panel">
+          <h2>{{ p.name }} · {{ p.year }} <small class="muted">· GPA {{ p.gpa ?? '—' }}</small></h2>
+          <ul class="list">@for (m of p.modules; track m.code) {
+            <li class="row"><span class="grow"><strong>{{ m.code }}</strong> {{ m.title }} <small class="muted">{{ m.credits }}</small></span>
+              <span>{{ m.mark ?? '—' }}</span><strong [class.bad-text]="m.passed === false">{{ m.grade ?? '—' }}</strong></li> }</ul>
+        </section>
+      } @empty { <section class="panel"><p class="muted">{{ i18n.t('results.none') }}</p></section> }
+      <p class="muted small">{{ i18n.t('portal.transcript_help') }}</p>
+    } @else if (error()) { <p class="alert error">{{ i18n.t('error.' + error()) }}</p> }
+    @else { <p class="muted">{{ i18n.t('common.loading') }}</p> }
+  `,
+})
+export class PortalResultsPage implements OnInit {
+  readonly i18n = inject(I18n);
+  private api = inject(Api);
+  readonly data = signal<Results | null>(null);
+  readonly error = signal<string | null>(null);
+
+  ngOnInit(): void {
+    this.api.myResults().subscribe({ next: (r) => this.data.set(r), error: (e) => this.error.set(problemCode(e).code) });
+  }
+}

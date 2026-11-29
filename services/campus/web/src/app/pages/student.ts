@@ -27,6 +27,15 @@ const EMPTY: StudentInput = {
           <a class="btn ghost" routerLink="/registration">{{ i18n.t('nav.registration') }}</a>
           <a class="btn ghost" [routerLink]="['/students', s.id, 'results']">{{ i18n.t('results.title') }}</a>
         </div>
+        <p class="small">
+          <span class="muted">{{ i18n.t('portal.account') }}:</span>
+          <span class="pill" [class.off]="!s.account_status">{{ i18n.t('portal.account_' + (s.account_status || 'none')) }}</span>
+          @if (s.status !== 'withdrawn' && s.account_status !== 'active' && s.account_status !== 'staff') {
+            <button class="btn small ghost" type="button" (click)="giveAccount(s.id)" [disabled]="busy() || !s.email">
+              {{ i18n.t(s.account_status === 'invited' ? 'portal.invite_again' : 'portal.give_account') }}</button>
+          }
+          @if (!s.email) { <small class="muted">{{ i18n.t('portal.needs_email') }}</small> }
+        </p>
       }
     </div>
     @if (done()) { <p class="alert ok">{{ i18n.t('students.saved') }}</p> }
@@ -135,6 +144,15 @@ export class StudentPageComponent implements OnInit {
         this.done.set(true);
         if (!id) this.router.navigate(['/students', s.id], { replaceUrl: true });
       },
+      error: (e) => { this.busy.set(false); this.error.set(problemCode(e)); },
+    });
+  }
+
+  giveAccount(id: string): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.giveAccount(id).subscribe({
+      next: (s) => { this.busy.set(false); this.saved.set(s); this.done.set(false); },
       error: (e) => { this.busy.set(false); this.error.set(problemCode(e)); },
     });
   }

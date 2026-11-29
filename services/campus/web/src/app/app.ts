@@ -37,6 +37,21 @@ import { Session } from './core/session';
             <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
             <span class="who"><strong>{{ me.business.name }}</strong><small>campus.{{ me.business.slug }}</small></span>
           </div>
+          @if (me.app_role === 'student') {
+            <p class="group">{{ i18n.t('nav.group.portal') }}</p>
+            <a routerLink="/student" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></span>{{ i18n.t('portal.fees') }}
+            </a>
+            <a routerLink="/student/registration" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="m9 14 2 2 4-4"/></svg></span>{{ i18n.t('nav.registration') }}
+            </a>
+            <a routerLink="/student/results" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5M8 16h3"/></svg></span>{{ i18n.t('results.title') }}
+            </a>
+            <a class="cal-nav" [href]="accountUrl('/calendar')">
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
+            </a>
+          } @else {
           @if (me.is_admin) {
             <p class="group">{{ i18n.t('nav.group.admissions') }}</p>
             <a routerLink="/admissions" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: false }">
@@ -54,6 +69,9 @@ import { Session } from './core/session';
             </a>
             <a routerLink="/marks" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5M8 16h3"/><path d="m14 15 1.5 1.5L19 13"/></svg></span>{{ i18n.t('nav.marks') }}
+            </a>
+            <a routerLink="/reports" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
             </a>
             <p class="group">{{ i18n.t('nav.group.finance') }}</p>
             <a routerLink="/fees" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
@@ -84,9 +102,10 @@ import { Session } from './core/session';
             <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
             @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
           </a>
+          }
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.registrar' : 'role.staff') }}</small></span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.app_role === 'student' ? 'role.student' : me.is_admin ? 'role.registrar' : 'role.staff') }}</small></span>
             <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>

@@ -12,8 +12,9 @@ export type Sponsor = (typeof SPONSORS)[number];
 export interface Me {
   user: { id: string; name: string; email: string; locale: string };
   business: { id: string; name: string; slug: string };
-  role: 'owner' | 'admin' | 'member';
+  role: 'owner' | 'admin' | 'member' | 'student';
   is_admin: boolean;
+  app_role?: 'manager' | 'staff' | 'student';
   applications?: { code: string; url: string; current: boolean }[];
 }
 
@@ -46,8 +47,9 @@ export interface Student {
   email: string | null; phone: string | null; address: string | null; guardian_name: string | null; guardian_phone: string | null;
   programme_id: string; programme: string; programme_code: string; study_year: number; intake: string | null;
   admitted_on: string | null; sponsor: Sponsor; status: StudentStatus; updated_at: string; updated_by: string;
+  account_status?: 'invited' | 'active' | 'staff' | null;
 }
-export type StudentInput = Omit<Student, 'id' | 'full_name' | 'programme' | 'programme_code' | 'updated_at' | 'updated_by' | 'reg_number'> & { reg_number: string | null };
+export type StudentInput = Omit<Student, 'id' | 'full_name' | 'programme' | 'programme_code' | 'updated_at' | 'updated_by' | 'reg_number' | 'account_status'> & { reg_number: string | null };
 export interface StudentPage { total: number; page: number; size: number; items: Student[] }
 export interface ImportResult { saved: number; ready: number; problems: { row: number; field: string; code: string }[] }
 export interface NumberSettings { reg_number_format: string; example: string }
@@ -188,6 +190,21 @@ export interface Verified {
   code: string; valid: boolean; issued_at: string; university: string; name: string; reg_number: string; programme: string;
   level: Level; gpa: string | null; class: string | null; credits_earned: number; periods: { name: string; year: string; gpa: string | null; modules: ResultModule[] }[];
 }
+
+export interface PortalSettings { portal_enabled: boolean; self_registration: boolean; accounts?: number; without_account?: number; without_email?: number; accounts_available?: boolean }
+export interface MyPayment { id: string; amount: string; method: PaymentMethod; reference: string | null; paid_on: string; status: 'pending' | 'confirmed' | 'rejected'; note: string | null; receipt_number: string | null; has_slip: boolean }
+export interface Portal {
+  university: string; self_registration: boolean;
+  student: { name: string; first_name: string; reg_number: string; email: string; programme: string; programme_code: string; study_year: number; status: string; sponsor: Sponsor };
+  year: { id: string; name: string } | null; account: AccountSummary | null;
+  invoices: { number: string; lines: FeeLine[]; total: string; due_on: string | null }[]; payments: MyPayment[];
+}
+export interface MyRegistration {
+  self_registration: boolean;
+  periods: { period: { id: string; name: string; starts_on: string; ends_on: string }; modules: { id: string; code: string; title: string; credits: number; kind: 'core' | 'elective' }[];
+             cleared: boolean; clearance_percent: number; registration: { status: string; modules: string[] } | null }[];
+}
+export interface Report { columns: string[]; rows: Record<string, string | number | null>[]; [extra: string]: unknown }
 
 /** Pages for applicants: no sign-in. */
 export function isPublicPath(path = window.location.pathname): boolean {
@@ -390,4 +407,33 @@ export class Api {
   transcript(id: string): Observable<Transcript> { return this.http.get<Transcript>(`/api/marks/transcripts/${id}`); }
   revokeTranscript(id: string): Observable<Transcript> { return this.http.post<Transcript>(`/api/marks/transcripts/${id}/revoke`, {}); }
   verify(code: string): Observable<Verified> { return this.http.get<Verified>(`/api/public/verify/${encodeURIComponent(code)}`); }
+
+  // ---------- student accounts and the portal ----------
+  giveAccount(studentId: string): Observable<Student> { return this.http.post<Student>(`/api/students/${studentId}/account`, {}); }
+  giveAllAccounts(): Observable<{ done: number; failed: number; left: number }> {
+    return this.http.post<{ done: number; failed: number; left: number }>('/api/students/accounts/all', {});
+  }
+  portalSettings(): Observable<PortalSettings> { return this.http.get<PortalSettings>('/api/students/settings/portal'); }
+  savePortalSettings(p: PortalSettings): Observable<PortalSettings> {
+    return this.http.put<PortalSettings>('/api/students/settings/portal', { portal_enabled: p.portal_enabled, self_registration: p.self_registration });
+  }
+  portal(): Observable<Portal> { return this.http.get<Portal>('/api/student/me'); }
+  reportPayment(p: { amount: string; method: 'bank_slip' | 'mobile_money'; reference: string; paid_on: string }): Observable<MyPayment> {
+    return this.http.post<MyPayment>('/api/student/payments', p);
+  }
+  attachMySlip(id: string, file: File): Observable<MyPayment> {
+    return this.http.put<MyPayment>(`/api/student/payments/${id}/slip`, file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  }
+  myReceipt(id: string): Observable<Receipt> { return this.http.get<Receipt>(`/api/student/payments/${id}/receipt`); }
+  myRegistration(): Observable<MyRegistration> { return this.http.get<MyRegistration>('/api/student/registration'); }
+  registerMyself(periodId: string, electives: string[]): Observable<MyRegistration> {
+    return this.http.put<MyRegistration>(`/api/student/registration/${periodId}`, { electives });
+  }
+  myResults(): Observable<Results> { return this.http.get<Results>('/api/student/results'); }
+
+  // ---------- reports ----------
+  report(name: 'enrolment' | 'applications' | 'payments' | 'pass-rates', params_: Record<string, string> = {}): Observable<Report> {
+    return this.http.get<Report>(`/api/reports/${name}`, { params: params(params_) });
+  }
 }
