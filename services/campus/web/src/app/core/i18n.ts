@@ -12,7 +12,8 @@ export class I18n {
   /** Reading this inside a template makes it update when the language changes. */
   t(key: string, values: Record<string, string | number> = {}): string {
     const text = TEXTS[this.lang()][key] ?? TEXTS.en[key] ?? key;
-    return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
+    // Placeholders not given stay as written (texts that show {year} or {seq} to the reader).
+    return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name] ?? '') : whole));
   }
 
   use(lang: Lang): void {

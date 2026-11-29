@@ -66,3 +66,47 @@ test('staff see the structure but not student records', async ({ page }) => {
   const res = await page.request.get(campus('/api/students'));
   expect(res.status()).toBe(403);
 });
+
+test('an applicant applies, is offered a place, accepts it and is enrolled', async ({ page, browser }) => {
+  const visitor = await browser.newPage();
+  const email = `applicant.${Date.now()}@example.rw`;
+  await visitor.goto(campus('/apply'));
+  await expect(visitor.getByRole('heading', { name: /Apply to Kigali University of Technology/ })).toBeVisible();
+  await visitor.locator('select[name="first"]').selectOption({ index: 1 });
+  await visitor.locator('input[name="first_name"]').fill('Test');
+  await visitor.locator('input[name="last_name"]').fill('Applicant');
+  await visitor.locator('input[name="dob"]').fill('2006-05-20');
+  await visitor.locator('input[name="nationality"]').fill('Rwandan');
+  await visitor.locator('input[name="email"]').fill(email);
+  await visitor.locator('input[name="phone"]').fill('+250788123456');
+  const pdf = { mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% e2e test document\n') };
+  const files = visitor.locator('input[type="file"]');
+  await files.nth(0).setInputFiles({ name: 'results.pdf', ...pdf });
+  await expect(visitor.getByText('✓ results.pdf')).toBeVisible();
+  await files.nth(1).setInputFiles({ name: 'id.pdf', ...pdf });
+  await expect(visitor.getByText('✓ id.pdf')).toBeVisible();
+  await visitor.locator('input[name="truthful"]').check();
+  await visitor.getByRole('button', { name: 'Send my application' }).click();
+  await visitor.waitForURL(/\/my-application\/[A-Za-z0-9_-]{40,}/);
+  await expect(visitor.getByText(/Application APP-\d{4}-\d{5} sent/)).toBeVisible();
+
+  await signIn(page, who('registrar'));
+  await page.goto(campus('/admissions'));
+  await page.getByRole('searchbox').fill(email);
+  await page.getByRole('button', { name: 'Find' }).click();
+  await page.getByRole('link', { name: 'Test Applicant' }).click();
+  await page.locator('select[name="decision"]').selectOption('admit');
+  await page.getByRole('button', { name: 'Save the decision' }).click();
+  await expect(page.getByText('Saved. The applicant is told by email.')).toBeVisible();
+
+  await visitor.reload();
+  await visitor.getByRole('button', { name: 'Accept the place' }).click();
+  await expect(visitor.getByText('Offer accepted')).toBeVisible();
+  await visitor.getByRole('link', { name: 'Admission letter' }).click();
+  await expect(visitor.getByText(/We are pleased to offer you a place at Kigali University of Technology/)).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Enrol as a student' }).click();
+  await expect(page.getByText(/Enrolled with registration number/)).toBeVisible();
+  await visitor.close();
+});

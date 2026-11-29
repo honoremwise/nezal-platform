@@ -1,6 +1,7 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
+import { isPublicPath } from './core/api';
 import { I18n } from './core/i18n';
 import { InstallTip } from './core/install';
 import { Session } from './core/session';
@@ -9,6 +10,22 @@ import { Session } from './core/session';
   selector: 'campus-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, CalendarButton, Reminders],
   template: `
+    @if (publicPage) {
+      <div class="public">
+        <header class="public-top no-print">
+          <div class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>{{ i18n.t('public.admissions') }}</span></div>
+          <label class="switch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
+        </header>
+        <main class="public-main"><router-outlet /></main>
+        <footer class="public-foot muted small no-print">{{ i18n.t('public.by_nezal') }}</footer>
+      </div>
+    } @else {
     <div class="shell">
       <aside class="nav" aria-label="Nezal Campus">
         <div class="brand">
@@ -21,6 +38,10 @@ import { Session } from './core/session';
             <span class="who"><strong>{{ me.business.name }}</strong><small>campus.{{ me.business.slug }}</small></span>
           </div>
           @if (me.is_admin) {
+            <p class="group">{{ i18n.t('nav.group.admissions') }}</p>
+            <a routerLink="/admissions" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: false }">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></span>{{ i18n.t('nav.applications') }}
+            </a>
             <p class="group">{{ i18n.t('nav.group.students') }}</p>
             <a routerLink="/students" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
               <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></svg></span>{{ i18n.t('nav.students') }}
@@ -101,11 +122,14 @@ import { Session } from './core/session';
         </main>
       </div>
     </div>
+    }
   `,
 })
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  /** The application form and an applicant's private link: no sign-in, no menu. */
+  readonly publicPage = isPublicPath();
   readonly calendar = inject(CalendarService);
   readonly profileOpen = signal(false);
   readonly photoFailed = signal(false);
@@ -120,7 +144,7 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
-    this.session.load();
+    if (!this.publicPage) this.session.load();
   }
 
   @HostListener('document:click', ['$event'])

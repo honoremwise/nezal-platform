@@ -52,6 +52,67 @@ export interface StudentPage { total: number; page: number; size: number; items:
 export interface ImportResult { saved: number; ready: number; problems: { row: number; field: string; code: string }[] }
 export interface NumberSettings { reg_number_format: string; example: string }
 
+export const APPLICATION_STATUSES = ['submitted', 'review', 'admitted', 'waitlisted', 'rejected', 'accepted', 'declined', 'enrolled', 'withdrawn'] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+export interface ProgrammeBrief { id: string; code: string; name: string; level: Level; duration_years: number }
+export interface Requirement { key: string; name: string; required: boolean }
+export interface PublicIntake {
+  id: string; name: string; opens_on: string; closes_on: string; classes_start_on: string | null; instructions: string | null;
+  requirements: Requirement[]; programmes: ProgrammeBrief[];
+}
+export interface Admissions { university: string; today: string; intakes: PublicIntake[]; upcoming: { name: string; opens_on: string }[] }
+export interface Uploaded { id: string; claim: string; name: string; size: number }
+export interface ApplyInput {
+  intake_id: string; first_name: string; last_name: string; other_names: string | null; gender: 'female' | 'male' | 'other' | null;
+  date_of_birth: string; national_id: string | null; nationality: string; email: string; phone: string; address: string | null;
+  guardian_name: string | null; guardian_phone: string | null; previous_school: string | null; qualification: string | null;
+  results: string | null; sponsor: Sponsor; first_choice_id: string; second_choice_id: string | null;
+  documents: { id: string; claim: string; requirement: string }[]; locale: string; website: string;
+}
+export interface Letter {
+  university: string; date: string; number: string; name: string; address: string | null; programme: ProgrammeBrief;
+  department: string; school: string; intake: string; classes_start_on: string | null; note: string | null;
+  intake_note: string | null; signatory_name: string | null; signatory_title: string | null; status: ApplicationStatus;
+}
+export interface MyApplication {
+  university: string; number: string; status: ApplicationStatus; name: string; email: string; intake: string; submitted_at: string;
+  first_choice: ProgrammeBrief; second_choice: ProgrammeBrief | null; admitted_programme: ProgrammeBrief | null;
+  decision_note: string | null; documents: { name: string; requirement: string }[]; requirements: Requirement[];
+  letter: Letter | null; locale: string;
+}
+export interface IntakeOffer { programme_id: string; code?: string; name?: string; places: number | null; taken?: number }
+export interface Intake {
+  id: string; name: string; opens_on: string; closes_on: string; classes_start_on: string | null; is_published: boolean;
+  is_open: boolean; instructions: string | null; letter_note: string | null; requirements: Requirement[];
+  programmes: IntakeOffer[]; applications: number; by_status: Partial<Record<ApplicationStatus, number>>;
+}
+export interface IntakeInput {
+  name: string; opens_on: string; closes_on: string; classes_start_on: string | null; is_published: boolean;
+  instructions: string | null; letter_note: string | null; requirements: { key?: string; name: string; required: boolean }[];
+  programmes: { programme_id: string; places: number | null }[];
+}
+export interface ApplicationRow {
+  id: string; number: string; name: string; email: string; phone: string | null; intake_id: string; intake: string;
+  status: ApplicationStatus; first_choice: ProgrammeBrief; second_choice: ProgrammeBrief | null;
+  admitted_programme: ProgrammeBrief | null; submitted_at: string; student_id: string | null;
+}
+export interface ApplicationFull extends ApplicationRow {
+  first_name: string; last_name: string; other_names: string | null; gender: string | null; date_of_birth: string | null;
+  national_id: string | null; nationality: string | null; address: string | null; guardian_name: string | null;
+  guardian_phone: string | null; previous_school: string | null; qualification: string | null; results: string | null;
+  sponsor: Sponsor; locale: string; decision_note: string | null; staff_note: string | null; decided_by: string | null;
+  decided_at: string | null; responded_at: string | null; requirements: Requirement[];
+  documents: { id: string; name: string; size: number; type: string; requirement: string | null }[];
+  offers: IntakeOffer[]; letter: Letter | null;
+}
+export interface ApplicationPage { total: number; page: number; size: number; by_status: Partial<Record<ApplicationStatus, number>>; items: ApplicationRow[] }
+export interface AdmissionsSettings { emails_enabled: boolean; admissions_email: string | null; signatory_name: string | null; signatory_title: string | null; timezone?: string }
+
+/** Pages for applicants: no sign-in. */
+export function isPublicPath(path = window.location.pathname): boolean {
+  return path === '/apply' || path.startsWith('/apply/') || path.startsWith('/my-application/');
+}
+
 export function problemCode(err: unknown): { code: string; field?: string } {
   if (err instanceof HttpErrorResponse) {
     const detail = err.error?.detail;
@@ -67,7 +128,7 @@ export function problemCode(err: unknown): { code: string; field?: string } {
 export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
   next(req).pipe(
     catchError((err: unknown) => {
-      if (err instanceof HttpErrorResponse && err.status === 401) {
+      if (err instanceof HttpErrorResponse && err.status === 401 && !isPublicPath()) {
         const here = window.location.pathname + window.location.search;
         window.location.href = '/auth/login?next=' + encodeURIComponent(here);
       }
@@ -131,5 +192,42 @@ export class Api {
   numbers(): Observable<NumberSettings> { return this.http.get<NumberSettings>('/api/students/settings/numbers'); }
   saveNumbers(format: string): Observable<NumberSettings> {
     return this.http.put<NumberSettings>('/api/students/settings/numbers', { reg_number_format: format });
+  }
+
+  // ---------- admissions office ----------
+  intakes(): Observable<Intake[]> { return this.http.get<Intake[]>('/api/admissions/intakes'); }
+  saveIntake(i: IntakeInput, id?: string): Observable<Intake> {
+    return id ? this.http.put<Intake>(`/api/admissions/intakes/${id}`, i) : this.http.post<Intake>('/api/admissions/intakes', i);
+  }
+  applications(f: { intake_id?: string; status?: string; programme_id?: string; q?: string; page?: number }): Observable<ApplicationPage> {
+    return this.http.get<ApplicationPage>('/api/admissions/applications', { params: params(f) });
+  }
+  application(id: string): Observable<ApplicationFull> { return this.http.get<ApplicationFull>(`/api/admissions/applications/${id}`); }
+  decide(id: string, d: { decision: 'review' | 'admit' | 'waitlist' | 'reject'; programme_id?: string | null; note?: string | null; staff_note?: string | null }): Observable<ApplicationFull> {
+    return this.http.post<ApplicationFull>(`/api/admissions/applications/${id}/decision`, d);
+  }
+  enrol(id: string): Observable<{ application: ApplicationFull; student: Student }> {
+    return this.http.post<{ application: ApplicationFull; student: Student }>(`/api/admissions/applications/${id}/enrol`, {});
+  }
+  admissionsSettings(): Observable<AdmissionsSettings> { return this.http.get<AdmissionsSettings>('/api/admissions/settings'); }
+  saveAdmissionsSettings(s: AdmissionsSettings): Observable<AdmissionsSettings> {
+    return this.http.put<AdmissionsSettings>('/api/admissions/settings', s);
+  }
+
+  // ---------- applicants (no sign-in) ----------
+  openIntakes(): Observable<Admissions> { return this.http.get<Admissions>('/api/public/admissions'); }
+  uploadDocument(file: File): Observable<Uploaded> {
+    return this.http.post<Uploaded>('/api/public/files', file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+    });
+  }
+  apply(a: ApplyInput): Observable<{ number: string; token: string }> {
+    return this.http.post<{ number: string; token: string }>('/api/public/applications', a);
+  }
+  myApplication(token: string): Observable<MyApplication> {
+    return this.http.get<MyApplication>(`/api/public/applications/${encodeURIComponent(token)}`);
+  }
+  respond(token: string, answer: 'accept' | 'decline' | 'withdraw'): Observable<MyApplication> {
+    return this.http.post<MyApplication>(`/api/public/applications/${encodeURIComponent(token)}/respond`, { answer });
   }
 }
