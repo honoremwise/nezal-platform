@@ -5,7 +5,7 @@ the cash. Prices, discounts, VAT and change are always worked out here, never by
 """
 
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -175,6 +175,7 @@ class PaymentIn(BaseModel):
 
 class SaleIn(BasketIn):
     id: uuid.UUID  # made by the till: a sale sent twice is recorded once
+    made_at: datetime | None = None  # a sale made without internet and sent later: when it happened
     payments: list[PaymentIn] = Field(default_factory=list, max_length=5)  # none when an insurer pays it all
     note: str | None = Field(default=None, max_length=300)
 
@@ -478,6 +479,12 @@ def make_sale(data: SaleIn, response: Response, person: Person = Depends(current
         response.status_code = 200
         return _sale(existing, db)
     sale = record_sale(db, person, data)
+    if data.made_at is not None:
+        # Kept by the till while the internet was down: the time it happened, within the last 3 days.
+        made = data.made_at if data.made_at.tzinfo else data.made_at.replace(tzinfo=timezone.utc)
+        now, opened = utcnow(), db.get(Shift, sale.shift_id).opened_at
+        if max(now - timedelta(days=3), opened) <= made <= now:
+            sale.created_at = made
     db.commit()
     db.refresh(sale)
     return _sale(sale, db)

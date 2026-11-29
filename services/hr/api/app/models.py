@@ -26,6 +26,8 @@ from sqlalchemy import (
 )
 from sqlalchemy import false, true
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Index
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -1620,13 +1622,14 @@ class OutboxEvent(Base):
     Not limited to one business (the worker sends every business's events), and never shown in the app."""
 
     __tablename__ = "outbox_events"
+    __table_args__ = (Index("ix_outbox_events_unsent", "created_at", postgresql_where=sql_text("sent_at IS NULL")),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     kind: Mapped[str] = mapped_column(String(60))
     org_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class ProcessedEvent(Base):

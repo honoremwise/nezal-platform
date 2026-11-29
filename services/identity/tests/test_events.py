@@ -20,7 +20,7 @@ def announced(db, org_id):
                                                                    OutboxEvent.kind == "identity.access.changed"))]
 
 
-def test_a_leaver_loses_the_pos_tills(db):
+def test_a_leaver_loses_the_pos_tills(client, db):  # client: the app has started (its applications exist)
     make_user(db, apps=("pos", "hr"))  # aline owns Umucyo Pharmacy
     org = db.scalar(select(Organization))
     cashier = make_user(db, email="cashier@umucyo.rw", orgs=())

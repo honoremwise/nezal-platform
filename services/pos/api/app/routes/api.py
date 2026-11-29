@@ -327,9 +327,10 @@ def _save(db: Session, product: Product) -> None:
 @router.get("/products")
 def list_products(
     q: str = "", category_id: uuid.UUID | None = None, active: bool | None = None,
-    limit: int = Query(200, ge=1, le=1000), person: Person = Depends(current_person),
+    limit: int = Query(200, ge=1, le=1000), offset: int = Query(0, ge=0), person: Person = Depends(current_person),
     db: Session = Depends(tenant_db),
 ):
+    """Products by name; offset pages through them all (the till keeps a copy to sell without internet)."""
     query = select(Product).where(Product.org_id == person.org_id)
     if q.strip():
         like = f"%{q.strip().lower()}%"
@@ -339,7 +340,7 @@ def list_products(
         query = query.where(Product.category_id == category_id)
     if active is not None:
         query = query.where(Product.is_active.is_(active))
-    rows = db.scalars(query.order_by(Product.name).limit(limit)).all()
+    rows = db.scalars(query.order_by(Product.name, Product.id).offset(offset).limit(limit)).all()
     return [_product(p) for p in rows]
 
 

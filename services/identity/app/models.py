@@ -20,6 +20,8 @@ from sqlalchemy import (
 )
 from sqlalchemy import false
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Index
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 NAMING = {
@@ -673,6 +675,7 @@ class OutboxEvent(Base):
     """An event for the other Nezal applications, saved with the change it tells about; the events worker sends it."""
 
     __tablename__ = "outbox_events"
+    __table_args__ = (Index("ix_outbox_events_unsent", "created_at", postgresql_where=sql_text("sent_at IS NULL")),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     kind: Mapped[str] = mapped_column(String(60))

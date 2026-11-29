@@ -957,6 +957,7 @@ class OutboxEvent(Base):
     Not limited to one business (the worker sends every business's events), and never shown in the app."""
 
     __tablename__ = "outbox_events"
+    __table_args__ = (Index("ix_outbox_events_unsent", "created_at", postgresql_where=sql_text("sent_at IS NULL")),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     kind: Mapped[str] = mapped_column(String(60))

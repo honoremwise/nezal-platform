@@ -40,3 +40,25 @@ def test_someone_whose_access_was_taken_away_is_refused_at_once(till, kasha):
     assert c.get("/api/branches").status_code == 200
     # A business that never opened POS: nothing is kept.
     assert events.handle(access(uuid.uuid4(), me.user_id, [])) is True
+
+
+def test_a_sale_made_without_internet_keeps_its_time_and_is_recorded_once(till):
+    from datetime import datetime, timedelta, timezone
+
+    from .test_sales import basket, new_id
+
+    c = till["c"]
+    made = datetime.now(timezone.utc)  # after the shift opened, before the sale reaches the server
+    body = {**basket(till, (till["soda"], 2)), "id": new_id(), "payments": [{"method": "cash", "amount": 2000}],
+            "made_at": made.isoformat()}
+    first = c.post("/api/sales", json=body)
+    assert first.status_code == 201, first.text
+    assert c.post("/api/sales", json=body).status_code == 200  # sent again when the connection came back
+    assert datetime.fromisoformat(first.json()["created_at"]) == made
+    # A time before the shift opened (a wrong clock) is not kept.
+    odd = {**body, "id": new_id(), "made_at": (made - timedelta(days=2)).isoformat()}
+    assert datetime.fromisoformat(c.post("/api/sales", json=odd).json()["created_at"]) > made
+    # The whole catalogue, page by page.
+    names = [p["name"] for p in c.get("/api/products", params={"limit": 1}).json()] + \
+        [p["name"] for p in c.get("/api/products", params={"limit": 1, "offset": 1}).json()]
+    assert len(set(names)) == 2
