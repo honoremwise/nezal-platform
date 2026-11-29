@@ -1,17 +1,23 @@
 import { Routes } from '@angular/router';
 import { adminsOnly, startPage } from './core/guards';
+import { AccountPage } from './pages/account';
 import { ApplicationPage } from './pages/application';
 import { ApplicationsPage } from './pages/applications';
 import { ApplyPage } from './pages/apply';
+import { FeesPage } from './pages/fees';
 import { GradingPage } from './pages/grading';
 import { IntakesPage } from './pages/intakes';
 import { LetterPage } from './pages/letter';
 import { MyApplicationPage } from './pages/my-application';
 import { ImportPage } from './pages/import';
 import { ModulesPage } from './pages/modules';
+import { PaymentsPage } from './pages/payments';
 import { ProgrammePage } from './pages/programme';
+import { ReceiptPage } from './pages/receipt';
+import { RegistrationPage } from './pages/registration';
 import { StructurePage } from './pages/structure';
 import { StudentPageComponent } from './pages/student';
+import { StudentRegistrationPage } from './pages/student-registration';
 import { StudentsPage } from './pages/students';
 import { YearsPage } from './pages/years';
 
@@ -29,6 +35,13 @@ export const routes: Routes = [
   { path: 'students', component: StudentsPage, canActivate: [adminsOnly] },
   { path: 'students/import', component: ImportPage, canActivate: [adminsOnly] },
   { path: 'students/:id', component: StudentPageComponent, canActivate: [adminsOnly] },
+  { path: 'students/:id/account', component: AccountPage, canActivate: [adminsOnly] },
+  // Finance and registration
+  { path: 'fees', component: FeesPage, canActivate: [adminsOnly] },
+  { path: 'fees/payments', component: PaymentsPage, canActivate: [adminsOnly] },
+  { path: 'fees/payments/:id/receipt', component: ReceiptPage, canActivate: [adminsOnly] },
+  { path: 'registration', component: RegistrationPage, canActivate: [adminsOnly] },
+  { path: 'registration/:period/students/:student', component: StudentRegistrationPage, canActivate: [adminsOnly] },
   { path: 'structure', component: StructurePage },
   { path: 'programmes/:id', component: ProgrammePage },
   { path: 'modules', component: ModulesPage },

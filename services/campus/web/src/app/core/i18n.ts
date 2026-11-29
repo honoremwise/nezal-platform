@@ -34,8 +34,12 @@ export class I18n {
     }
   }
 
-  money(amount: number, currency: string): string {
-    return `${amount.toLocaleString('en-US')} ${currency}`;
+  /** "1050000.00" -> "1,050,000 RWF"; cents shown only when there are some. */
+  money(amount: number | string, currency = ''): string {
+    const n = Number(amount) || 0;
+    const cents = Math.round(n * 100) % 100 !== 0;
+    const text = n.toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 });
+    return currency ? `${text} ${currency}` : text;
   }
 
   private saved(): Lang | null {

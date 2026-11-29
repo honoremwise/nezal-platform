@@ -108,6 +108,55 @@ export interface ApplicationFull extends ApplicationRow {
 export interface ApplicationPage { total: number; page: number; size: number; by_status: Partial<Record<ApplicationStatus, number>>; items: ApplicationRow[] }
 export interface AdmissionsSettings { emails_enabled: boolean; admissions_email: string | null; signatory_name: string | null; signatory_title: string | null; timezone?: string }
 
+export const PAYMENT_METHODS = ['bank_slip', 'mobile_money', 'bank_transfer', 'cash', 'other'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const ADJUSTMENT_KINDS = ['scholarship', 'discount', 'waiver', 'charge'] as const;
+export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
+export interface FeeLine { name: string; amount: string; due_on: string | null }
+export interface FeeStructure {
+  id: string; year_id: string; year: string; name: string; programme_id: string | null; programme: string | null;
+  study_year: number | null; lines: FeeLine[]; total: string; is_active: boolean; invoices: number;
+}
+export type FeeStructureInput = Pick<FeeStructure, 'year_id' | 'name' | 'programme_id' | 'study_year' | 'lines' | 'is_active'>;
+export interface FeeSettings { currency: string; clearance_percent: number }
+export interface Totals { billed: string; paid: string; credits: string; balance: string }
+export interface FeesOverview {
+  year: { id: string; name: string }; currency: string; clearance_percent: number; totals: Totals; pending_payments: number;
+  programmes: (Totals & { programme_id: string; code: string; name: string })[];
+}
+export interface AccountSummary {
+  billed: string; charges: string; credits: string; paid: string; pending: string; balance: string; due: string; covered: string;
+  cleared: boolean; clearance_percent: number; currency: string;
+}
+export interface Payment {
+  id: string; student_id: string; student: string; reg_number: string; year_id: string; year: string; amount: string;
+  method: PaymentMethod; reference: string | null; paid_on: string; status: 'pending' | 'confirmed' | 'rejected'; note: string | null;
+  source: string; has_slip: boolean; slip_name: string | null; receipt_number: string | null; recorded_by: string;
+  confirmed_by: string | null; confirmed_at: string | null; created_at: string;
+}
+export interface PaymentInput { student_id: string; year_id?: string | null; amount: string; method: PaymentMethod; reference: string | null; paid_on: string; note: string | null }
+export interface Invoice { id: string; number: string; lines: FeeLine[]; total: string; due_on: string | null; status: 'issued' | 'cancelled'; created_at: string }
+export interface Adjustment { id: string; kind: AdjustmentKind; amount: string; reason: string; user_name: string; created_at: string }
+export interface StudentAccount {
+  student: { id: string; name: string; reg_number: string; programme: string; study_year: number; sponsor: Sponsor };
+  year: { id: string; name: string }; account: AccountSummary; invoices: Invoice[]; payments: Payment[]; adjustments: Adjustment[];
+}
+export interface Receipt { university: string; currency: string; payment: Payment; programme: string; balance: string }
+export interface StatementRow {
+  row: number; date: string | null; amount: string | null; reference: string; description: string; student: string | null;
+  reg_number: string | null; result: string;
+}
+export interface StatementResult { year: string; saved: number; counts: Record<string, number>; rows: StatementRow[] }
+export interface ClassRow { programme_id: string; code: string; name: string; study_year: number; students: number; registered: number }
+export interface RegistrationInfo { id: string; status: 'registered' | 'cancelled'; modules: string[]; cleared: boolean; override_reason: string | null; user_name: string; updated_at: string }
+export interface ClassStudent { id: string; reg_number: string; name: string; balance: string; cleared: boolean; registration: RegistrationInfo | null }
+export interface StudentRegistration {
+  student: { id: string; name: string; reg_number: string; programme: string; study_year: number; status: string };
+  period: { id: string; name: string };
+  modules: { id: string; code: string; title: string; credits: number; kind: 'core' | 'elective' }[];
+  account: AccountSummary; registration: RegistrationInfo | null;
+}
+
 /** Pages for applicants: no sign-in. */
 export function isPublicPath(path = window.location.pathname): boolean {
   return path === '/apply' || path.startsWith('/apply/') || path.startsWith('/my-application/');
@@ -229,5 +278,61 @@ export class Api {
   }
   respond(token: string, answer: 'accept' | 'decline' | 'withdraw'): Observable<MyApplication> {
     return this.http.post<MyApplication>(`/api/public/applications/${encodeURIComponent(token)}/respond`, { answer });
+  }
+
+  // ---------- fees ----------
+  feeSettings(): Observable<FeeSettings> { return this.http.get<FeeSettings>('/api/fees/settings'); }
+  saveFeeSettings(f: FeeSettings): Observable<FeeSettings> { return this.http.put<FeeSettings>('/api/fees/settings', f); }
+  structures(yearId?: string): Observable<FeeStructure[]> { return this.http.get<FeeStructure[]>('/api/fees/structures', { params: params({ year_id: yearId }) }); }
+  saveStructure(f: FeeStructureInput, id?: string): Observable<FeeStructure> {
+    return id ? this.http.put<FeeStructure>(`/api/fees/structures/${id}`, f) : this.http.post<FeeStructure>('/api/fees/structures', f);
+  }
+  bill(id: string): Observable<{ billed: number; structure: FeeStructure }> {
+    return this.http.post<{ billed: number; structure: FeeStructure }>(`/api/fees/structures/${id}/bill`, {});
+  }
+  cancelInvoice(id: string): Observable<unknown> { return this.http.post(`/api/fees/invoices/${id}/cancel`, {}); }
+  feesOverview(yearId?: string): Observable<FeesOverview> { return this.http.get<FeesOverview>('/api/fees/overview', { params: params({ year_id: yearId }) }); }
+  account(studentId: string, yearId?: string): Observable<StudentAccount> {
+    return this.http.get<StudentAccount>(`/api/fees/students/${studentId}`, { params: params({ year_id: yearId }) });
+  }
+  addAdjustment(a: { student_id: string; year_id?: string; kind: AdjustmentKind; amount: string; reason: string }): Observable<StudentAccount> {
+    return this.http.post<StudentAccount>('/api/fees/adjustments', a);
+  }
+  removeAdjustment(id: string): Observable<StudentAccount> { return this.http.delete<StudentAccount>(`/api/fees/adjustments/${id}`); }
+  payments(f: { status?: string; year_id?: string; q?: string; page?: number }): Observable<{ total: number; page: number; size: number; items: Payment[] }> {
+    return this.http.get<{ total: number; page: number; size: number; items: Payment[] }>('/api/fees/payments', { params: params(f) });
+  }
+  recordPayment(p: PaymentInput): Observable<Payment> { return this.http.post<Payment>('/api/fees/payments', p); }
+  attachSlip(id: string, file: File): Observable<Payment> {
+    return this.http.put<Payment>(`/api/fees/payments/${id}/slip`, file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  }
+  confirmPayment(id: string): Observable<Payment> { return this.http.post<Payment>(`/api/fees/payments/${id}/confirm`, {}); }
+  rejectPayment(id: string, note: string): Observable<Payment> { return this.http.post<Payment>(`/api/fees/payments/${id}/reject`, { note }); }
+  receipt(id: string): Observable<Receipt> { return this.http.get<Receipt>(`/api/fees/payments/${id}/receipt`); }
+  importStatement(csv: string, checkOnly: boolean): Observable<StatementResult> {
+    return this.http.post<StatementResult>('/api/fees/statement', csv, { params: params({ check_only: checkOnly }), headers: { 'Content-Type': 'text/plain' } });
+  }
+
+  // ---------- registration ----------
+  registrationSummary(periodId: string): Observable<{ period: { id: string; name: string; year: string }; classes: ClassRow[] }> {
+    return this.http.get<{ period: { id: string; name: string; year: string }; classes: ClassRow[] }>(`/api/registration/${periodId}/summary`);
+  }
+  classList(periodId: string, programmeId: string, studyYear: number): Observable<{ currency: string; students: ClassStudent[] }> {
+    return this.http.get<{ currency: string; students: ClassStudent[] }>(`/api/registration/${periodId}/students`,
+      { params: params({ programme_id: programmeId, study_year: studyYear }) });
+  }
+  registerClass(periodId: string, programmeId: string, studyYear: number): Observable<{ registered: number; already: number; not_cleared: { id: string; reg_number: string; name: string }[] }> {
+    return this.http.post<{ registered: number; already: number; not_cleared: { id: string; reg_number: string; name: string }[] }>(
+      `/api/registration/${periodId}/bulk`, { programme_id: programmeId, study_year: studyYear });
+  }
+  studentRegistration(periodId: string, studentId: string): Observable<StudentRegistration> {
+    return this.http.get<StudentRegistration>(`/api/registration/${periodId}/students/${studentId}`);
+  }
+  register(periodId: string, studentId: string, electives: string[], overrideReason: string | null): Observable<StudentRegistration> {
+    return this.http.put<StudentRegistration>(`/api/registration/${periodId}/students/${studentId}`, { electives, override_reason: overrideReason });
+  }
+  cancelRegistration(periodId: string, studentId: string): Observable<StudentRegistration> {
+    return this.http.post<StudentRegistration>(`/api/registration/${periodId}/students/${studentId}/cancel`, {});
   }
 }

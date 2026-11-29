@@ -21,6 +21,12 @@ const EMPTY: StudentInput = {
         <h1>{{ saved()?.full_name || i18n.t('students.add') }}</h1>
         @if (saved(); as s) { <p class="muted">{{ s.reg_number }} · {{ s.programme }} · {{ i18n.t('students.updated', { name: s.updated_by, when: when(s.updated_at) }) }}</p> }
       </div>
+      @if (saved(); as s) {
+        <div class="actions">
+          <a class="btn ghost" [routerLink]="['/students', s.id, 'account']">{{ i18n.t('account.title') }}</a>
+          <a class="btn ghost" routerLink="/registration">{{ i18n.t('nav.registration') }}</a>
+        </div>
+      }
     </div>
     @if (done()) { <p class="alert ok">{{ i18n.t('students.saved') }}</p> }
     <form class="panel" (ngSubmit)="save()">

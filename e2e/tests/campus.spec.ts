@@ -110,3 +110,30 @@ test('an applicant applies, is offered a place, accepts it and is enrolled', asy
   await expect(page.getByText(/Enrolled with registration number/)).toBeVisible();
   await visitor.close();
 });
+
+test('finance records a Mobile Money payment, confirms it and prints the receipt', async ({ page }) => {
+  await signIn(page, who('registrar'));
+  await page.goto(campus('/students'));
+  const reg = (await page.locator('table.data tbody tr td a').first().innerText()).trim();
+  await page.goto(campus('/fees/payments'));
+  await page.getByRole('button', { name: 'Record a payment' }).first().click();
+  const modal = page.locator('campus-modal');
+  await modal.locator('input[name="find"]').fill(reg);
+  await modal.getByRole('button', { name: 'Find' }).click();
+  await modal.getByRole('button', { name: 'Choose' }).first().click();
+  const reference = `MP${Date.now()}`;
+  await modal.locator('input[name="amount"]').fill('250000');
+  await modal.locator('input[name="reference"]').fill(reference);
+  await modal.getByRole('button', { name: 'Record a payment' }).click();
+  await expect(page.getByText(/Recorded\. Confirm it/)).toBeVisible();
+  const row = page.locator('tr', { hasText: reference });
+  await row.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/Confirmed: receipt RCT-\d{4}-\d{5}/)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmed' }).click();
+  await page.locator('tr', { hasText: reference }).getByRole('link', { name: /RCT-/ }).click();
+  await expect(page.getByText(/Receipt RCT-/)).toBeVisible();
+  await expect(page.getByText('250,000 RWF')).toBeVisible();
+
+  await page.goto(campus('/registration'));
+  await expect(page.getByRole('button', { name: 'Register the class' }).first()).toBeVisible();
+});
