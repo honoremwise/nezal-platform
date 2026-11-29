@@ -55,12 +55,13 @@ import { deadline } from '../core/ui';
                       @else if (t.waiting_for?.email === a.email) { {{ i18n.t('ticket.waiting_for') }} }
                       @else { {{ i18n.t('ticket.after') }} }
                     </span>
-                    @if (a.note) { <em>“{{ a.note }}”</em> }
+                    @if (a.note) { <div class="note rich" [innerHTML]="a.note"></div> }
                   </li>
                 }
               </ol>
               @if (t.can_decide) {
-                <label class="field">{{ i18n.t('ticket.decision_note') }}<textarea rows="2" [(ngModel)]="decisionNote" maxlength="500"></textarea></label>
+                <div class="field field-rich"><span class="label">{{ i18n.t('ticket.decision_note') }}</span>
+                  <desk-editor #noteEditor [label]="i18n.t('ticket.decision_note')" [rows]="2" [allowPictures]="false" (valueChange)="decisionNote = $event" /></div>
                 <div class="actions">
                   <button type="button" class="btn ok" (click)="decide(true)">{{ i18n.t('ticket.approve') }}</button>
                   <button type="button" class="btn ghost danger" [disabled]="!decisionNote.trim()" (click)="decide(false)">{{ i18n.t('ticket.decline') }}</button>
@@ -88,7 +89,7 @@ import { deadline } from '../core/ui';
               }
             </ul>
             @if (canWrite(t)) {
-              <desk-editor [label]="i18n.t('ticket.reply')" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
+              <desk-editor #replyEditor [label]="i18n.t('ticket.reply')" [placeholder]="i18n.t(internal ? 'ticket.note_placeholder' : 'ticket.reply_placeholder')"
                 (valueChange)="reply = $event" (pictures)="pictures = $event" />
               <desk-files [paste]="true" (changed)="attachments = $event" />
               <div class="row">
@@ -186,8 +187,9 @@ export class TicketPage implements OnChanges {
   attachments: FileRef[] = [];
   pictures: FileRef[] = [];
   @ViewChild(Files) private box?: Files;
-  @ViewChild(Editor) private editor?: Editor;
+  @ViewChild('replyEditor') private editor?: Editor;
   decisionNote = '';
+  @ViewChild('noteEditor') noteEditor?: Editor;
   rating = 0;
   ratingComment = '';
 
@@ -236,7 +238,7 @@ export class TicketPage implements OnChanges {
     const t = this.t();
     if (!t) return;
     this.api.decide(t.id, approve, this.decisionNote.trim() || null).subscribe({
-      next: (x) => { this.use(x); this.decisionNote = ''; this.say(approve ? 'ticket.approved' : 'ticket.declined'); },
+      next: (x) => { this.use(x); this.decisionNote = ''; this.noteEditor?.reset(); this.say(approve ? 'ticket.approved' : 'ticket.declined'); },
       error: (e) => this.fail(e),
     });
   }

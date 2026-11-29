@@ -2,13 +2,14 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, Article, ArticleInput, Desk, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
+import { Editor } from '../core/editor';
 import { Modal } from '../core/modal';
 import { Session } from '../core/session';
 
 /** Help articles: everyone reads the published staff ones; agents and administrators write them. */
 @Component({
   selector: 'desk-articles',
-  imports: [FormsModule, Modal],
+  imports: [FormsModule, Modal, Editor],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('articles.title') }}</h1><p class="muted">{{ i18n.t(writer() ? 'articles.lead_writer' : 'articles.lead') }}</p></div>
@@ -36,7 +37,7 @@ import { Session } from '../core/session';
       <desk-modal (close)="reading.set(null)" [label]="a.title">
         <div class="pad">
           <h2>{{ a.title }}</h2>
-          <div class="article-body">{{ a.body }}</div>
+          <div class="article-body rich" [innerHTML]="a.body"></div>
           <p class="muted small">{{ i18n.t('articles.was_it_helpful') }}
             <button type="button" class="btn ghost small" (click)="vote(a, true)">👍</button>
             <button type="button" class="btn ghost small" (click)="vote(a, false)">👎</button></p>
@@ -56,7 +57,8 @@ import { Session } from '../core/session';
               <option value="draft">{{ i18n.t('articles.status.draft') }}</option><option value="published">{{ i18n.t('articles.status.published') }}</option></select></label>
             <label>{{ i18n.t('articles.desk_field') }}<select [(ngModel)]="f.desk_id"><option [ngValue]="null">–</option>
               @for (d of desks(); track d.id) { <option [value]="d.id">{{ d.name }}</option> }</select></label>
-            <label class="wide">{{ i18n.t('articles.body_field') }}<textarea rows="14" [(ngModel)]="f.body" maxlength="50000"></textarea></label>
+            <div class="wide field-rich"><span class="label">{{ i18n.t('articles.body_field') }}</span>
+              <desk-editor [label]="i18n.t('articles.body_field')" [rows]="12" [allowPictures]="false" [value]="f.body" (valueChange)="f.body = $event" /></div>
           </div>
           <div class="actions">
             <button type="button" class="btn" [disabled]="!f.title.trim() || !f.body.trim()" (click)="save()">{{ i18n.t('common.save') }}</button>

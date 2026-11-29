@@ -344,24 +344,29 @@ def decide(db: Session, t: Ticket, email: str, name: str, approve: bool, note: s
         raise problem(403, "not_your_approval")
     if email.lower() == t.requester_email:
         raise problem(403, "approve_other_person")  # nobody approves their own request
-    if not approve and not clean(note):
+    note_html = richtext.without_pictures(richtext.clean(note or "")) if richtext.is_html(note) else (clean(note) or "")
+    note_words = richtext.words(note_html) or None
+    if not approve and not note_words:
         raise problem(422, "note_required", "note")
+    if note_words and len(note_words) > 500:
+        raise problem(422, "too_long", "note")
+    note_html = richtext.show(note_html) if note_words else None
     business = db.get(Business, t.org_id)
     now = utcnow()
     approvals = [dict(x) for x in t.approvals]
     for x in approvals:
         if x["email"] == a["email"] and x["decision"] is None:
-            x.update(decision="approved" if approve else "declined", at=now.isoformat(), note=clean(note), name=name or x["name"])
+            x.update(decision="approved" if approve else "declined", at=now.isoformat(), note=note_html, name=name or x["name"])
             break
     t.approvals = approvals
     if not approve:
         t.status, t.closed_at, t.paused_at = "declined", now, None
-        event(t, f"Declined by {name}: {clean(note)}", name)
+        event(t, f"Declined by {name}: {note_words}", name)
         notify.tell(db, t, t.requester_email, subject_line(t, "Your request was declined"),
                      f"Hello {t.requester_name},\n\n{name} declined your request {ref(t)}: {t.subject}.\n"
-                     f"Why: {clean(note)}\n\n{requester_link(t, business.slug)}", "approval_declined", f"declined:{t.id}")
+                     f"Why: {note_words}\n\n{requester_link(t, business.slug)}", "approval_declined", f"declined:{t.id}")
         return
-    event(t, f"Approved by {name}." + (f" {clean(note)}" if clean(note) else ""), name)
+    event(t, f"Approved by {name}." + (f" {note_words}" if note_words else ""), name)
     if waiting_approver(t) is not None:
         ask_next_approver(db, business, t)
         return

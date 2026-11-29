@@ -127,8 +127,10 @@ def test_a_declined_request_stops_there(kasha):
         "city": "Huye", "check_in_and_check_out": {"from": "2026-12-01", "to": "2026-12-03"}}}).json()
     assert t["subject"] == "Hotel booking"  # the type's name when no subject is given
     hr = client_for(kasha, role="member", email=HR_MANAGER)
-    declined = hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": False, "note": "Stay with the team in the guest house"}).json()
+    declined = hr.post(f"/api/tickets/{t['id']}/decide",
+                       json={"approve": False, "note": "<p>Stay with the team in the <strong>guest house</strong></p>"}).json()
     assert declined["status"] == "declined"
+    assert any(a["note"] == "<p>Stay with the team in the <strong>guest house</strong></p>" for a in declined["approvals"])
     assert staff.post(f"/api/tickets/{t['id']}/messages", json={"body": "Why?"}).json()["detail"]["code"] == "ticket_declined"
 
 

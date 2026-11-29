@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from .. import richtext
 from ..auth import Person, current_person
 from ..models import Article, Desk
 from ..service import clean
@@ -21,10 +22,15 @@ def out(a: Article, full: bool = True) -> dict:
     data = {"id": str(a.id), "title": a.title, "audience": a.audience, "status": a.status,
             "desk_id": str(a.desk_id) if a.desk_id else None, "views": a.views, "helpful": a.helpful,
             "not_helpful": a.not_helpful, "updated_by": a.updated_by, "updated_at": a.updated_at.isoformat(),
-            "summary": a.body[:200] + ("…" if len(a.body) > 200 else "")}
+            "summary": _summary(a.body)}
     if full:
-        data["body"] = a.body
+        data["body"] = richtext.show(a.body)
     return data
+
+
+def _summary(body: str) -> str:
+    text = richtext.words(body)
+    return text[:200] + ("…" if len(text) > 200 else "")
 
 
 def _writer(db: Session, person: Person) -> bool:
@@ -69,11 +75,14 @@ class ArticleIn(BaseModel):
 def _apply(db: Session, person: Person, a: Article, data: ArticleIn) -> None:
     if not _writer(db, person):
         raise problem(403, "agents_only")
-    if not clean(data.title) or not clean(data.body):
+    body = richtext.without_pictures(richtext.clean(data.body))
+    if not clean(data.title):
         raise problem(422, "invalid", "title")
+    if richtext.is_empty(body):
+        raise problem(422, "invalid", "body")
     if data.desk_id and not db.scalar(select(Desk.id).where(Desk.id == data.desk_id, Desk.org_id == person.org_id)):
         raise problem(422, "invalid", "desk_id")
-    a.title, a.body, a.audience, a.status, a.desk_id = clean(data.title), data.body.strip(), data.audience, data.status, data.desk_id
+    a.title, a.body, a.audience, a.status, a.desk_id = clean(data.title), body, data.audience, data.status, data.desk_id
     a.updated_by = who(person)
 
 

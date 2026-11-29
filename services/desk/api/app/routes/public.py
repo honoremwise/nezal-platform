@@ -20,6 +20,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from .. import auth, richtext, service
+from .articles import _summary
 from ..db import owner_engine, session_for
 from ..models import Agent, Article, Business, Desk, Ticket, utcnow
 from ..service import EMAIL, clean, problem
@@ -64,9 +65,9 @@ def _portal(db: Session) -> Business:
 
 def article_out(a: Article, full: bool = False) -> dict:
     out = {"id": str(a.id), "title": a.title, "updated_at": a.updated_at.isoformat(),
-           "summary": a.body[:200] + ("…" if len(a.body) > 200 else "")}
+           "summary": _summary(a.body)}
     if full:
-        out["body"] = a.body
+        out["body"] = richtext.show(a.body)
     return out
 
 

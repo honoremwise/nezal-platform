@@ -468,3 +468,6 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .install-tip .grow { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .install-tip small { color: #475467; }
 @media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+.article-body.rich { white-space: normal; }
+.note.rich { font-style: italic; color: var(--muted, #667085); }
+.note.rich p:last-child, .article-body.rich p:last-child { margin-bottom: 0; }

@@ -54,3 +54,23 @@ def picture_ids(text_html: str) -> set[str]:
 def from_text(text: str) -> str:
     """Plain text as formatted text (to put plain lines and formatted text in one message)."""
     return "".join(f"<p>{html.escape(line)}</p>" for line in text.split("\n") if line.strip())
+
+
+def is_html(text: str | None) -> bool:
+    return bool(re.search(r"<(p|div|br|ul|ol|li|strong|em|b|i|u|s|a|blockquote|h3|h4|img|pre|code)\b", text or "", re.I))
+
+
+def show(stored: str | None) -> str | None:
+    """Formatted text, whether it was written formatted or (before formatting existed) as plain text."""
+    if not stored:
+        return stored
+    return stored if is_html(stored) else from_text(stored)
+
+
+def words(stored: str | None) -> str:
+    """The plain words of formatted or plain text (emails, history, summaries)."""
+    return plain(stored) if is_html(stored) else (stored or "").strip()
+
+
+def without_pictures(text_html: str) -> str:
+    return re.sub(r"(?i)<img[^>]*>", "", text_html).strip()

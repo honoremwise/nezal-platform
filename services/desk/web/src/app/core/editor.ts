@@ -17,7 +17,7 @@ import { I18n } from './i18n';
         <button type="button" (mousedown)="$event.preventDefault()" (click)="run('insertOrderedList')" [title]="i18n.t('editor.numbers')" [attr.aria-label]="i18n.t('editor.numbers')">1.</button>
         <button type="button" (mousedown)="$event.preventDefault()" (click)="run('formatBlock', 'blockquote')" [title]="i18n.t('editor.quote')" [attr.aria-label]="i18n.t('editor.quote')">❝</button>
         <button type="button" (mousedown)="$event.preventDefault()" (click)="link()" [title]="i18n.t('editor.link')" [attr.aria-label]="i18n.t('editor.link')">🔗</button>
-        <button type="button" (mousedown)="$event.preventDefault()" (click)="picker.click()" [title]="i18n.t('editor.picture')" [attr.aria-label]="i18n.t('editor.picture')">🖼</button>
+        @if (allowPictures) { <button type="button" (mousedown)="$event.preventDefault()" (click)="picker.click()" [title]="i18n.t('editor.picture')" [attr.aria-label]="i18n.t('editor.picture')">🖼</button> }
         <button type="button" (mousedown)="$event.preventDefault()" (click)="run('removeFormat')" [title]="i18n.t('editor.clear')" [attr.aria-label]="i18n.t('editor.clear')">⌫</button>
         @if (uploading()) { <small class="muted">{{ i18n.t('editor.uploading') }}</small> }
       </div>
@@ -34,6 +34,14 @@ export class Editor implements OnDestroy {
   @Input() placeholder = '';
   @Input() rows = 4;
   @Input() isPublic = false;
+  /** Help-centre articles and short notes take no pictures. */
+  @Input() allowPictures = true;
+  /** Text to start from (editing what was written before); not applied while the person is typing. */
+  @Input() set value(html: string | null | undefined) {
+    const el = this.area?.nativeElement;
+    if (!el || this.focused() || el.innerHTML === (html ?? '')) return;
+    el.innerHTML = html ?? '';
+  }
   /** The formatted text (pictures point to /api/files/<id>). */
   @Output() valueChange = new EventEmitter<string>();
   /** The pictures in the text, to send with it so they belong to the request. */
@@ -70,7 +78,8 @@ export class Editor implements OnDestroy {
   }
 
   pasted(e: ClipboardEvent): void {
-    const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+    const files = !this.allowPictures ? [] : Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'));
+    if (!this.allowPictures && e.clipboardData?.files.length) { e.preventDefault(); return; }
     if (files.length) {
       e.preventDefault();
       e.stopPropagation();  // not also into the page's file box
@@ -87,6 +96,7 @@ export class Editor implements OnDestroy {
   }
 
   dropped(e: DragEvent): void {
+    if (!this.allowPictures) { if (e.dataTransfer?.files.length) e.preventDefault(); return; }
     const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.type.startsWith('image/'));
     if (files.length) {
       e.preventDefault();

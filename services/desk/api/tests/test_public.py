@@ -20,7 +20,7 @@ def test_help_centre_articles(kasha):
     shown = web.get("/api/public/help").json()
     assert [a["title"] for a in shown["articles"]] == ["Opening hours"] and shown["desks"][0]["name"] == "Customer care"
     one = web.get(f"/api/public/articles/{shown['articles'][0]['id']}").json()
-    assert one["body"] == "About Opening hours."
+    assert one["body"] == "<p>About Opening hours.</p>"  # plain text is shown as a paragraph
     staff = client_for(kasha, role="member", email="olivier@kasha.rw")
     assert [a["title"] for a in staff.get("/api/articles").json()] == ["Wi-Fi password"]
     assert staff.post("/api/articles", json={"title": "x", "body": "y"}).json()["detail"]["code"] == "agents_only"
@@ -83,3 +83,16 @@ def test_email_in_makes_tickets_and_replies(kasha):
     assert one["subject"] == "Delivery late" and one["source"] == "email"
     assert [m["body"] for m in one["messages"] if m["kind"] == "reply"] == ["My order did not arrive.", "Any news?"]
     assert web.post("/api/inbound/email/wrong-token-wrong-token", json={"from": "a@b.rw", "text": "x"}).status_code == 404
+
+
+def test_articles_keep_formatting_but_nothing_dangerous(kasha):
+    c = client_for(kasha)
+    body = ('<h3>Refunds</h3><p>Within <strong>7 days</strong>.<script>alert(1)</script></p>'
+            '<ul><li>Bring the receipt</li></ul><p><a href="javascript:alert(1)">x</a><img src="/api/files/00000000-0000-0000-0000-000000000000"></p>')
+    a = c.post("/api/articles", json={"title": "Refunds", "body": body, "audience": "all", "status": "published"}).json()
+    assert "<strong>7 days</strong>" in a["body"] and "<ul><li>Bring the receipt</li></ul>" in a["body"]
+    assert "script" not in a["body"] and "javascript" not in a["body"] and "<img" not in a["body"]
+    assert a["summary"].startswith("Refunds\nWithin 7 days.")
+    empty = c.post("/api/articles", json={"title": "Empty", "body": "<p><br></p>"})
+    assert empty.json()["detail"]["code"] == "invalid"
+

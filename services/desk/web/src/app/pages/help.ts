@@ -22,7 +22,7 @@ import { I18n } from '../core/i18n';
         <section class="panel">
           <p class="small"><a routerLink="/help">← {{ i18n.t('public.all_articles') }}</a></p>
           <h2>{{ a.title }}</h2>
-          <div class="article-body">{{ a.body }}</div>
+          <div class="article-body rich" [innerHTML]="a.body"></div>
           @if (!voted()) {
             <p class="muted small">{{ i18n.t('articles.was_it_helpful') }}
               <button type="button" class="btn ghost small" (click)="vote(a.id, true)">👍</button>
