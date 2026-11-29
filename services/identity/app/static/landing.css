@@ -45,9 +45,28 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 .nav nav a:hover { color: var(--ink); text-decoration: underline; }
 .nav-actions { margin-left: auto; display: flex; align-items: center; gap: 18px; }
 
-/* Opening */
-.hero { padding: 88px 0 80px; }
+/* Opening: the headline beside two things Nezal produces, a payslip and a till receipt */
+.hero { padding: 72px 0 64px; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 48px; align-items: center; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.hero-art { display: flex; flex-direction: column; }
+.slip, .receipt { margin: 0; background: #fff; border: 1px solid var(--line); font-size: 14px; }
+.slip { width: min(360px, 100%); border-radius: 14px; padding: 20px 22px; box-shadow: 0 24px 48px -24px rgba(19, 32, 59, .35); }
+.receipt { position: relative; align-self: flex-end; margin-top: -14px; margin-right: 4px; width: 250px; padding: 16px 18px 20px; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace;
+           border-radius: 4px; box-shadow: 0 18px 36px -20px rgba(19, 32, 59, .4); transform: rotate(2.5deg);
+           -webkit-mask: radial-gradient(circle 6px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100%; mask: radial-gradient(circle 6px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100%; }
+.slip figcaption, .receipt figcaption { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.slip figcaption span, .receipt figcaption span { color: var(--muted); font-size: 12px; }
+.slip .who { font-weight: 600; color: var(--ink); margin-bottom: 8px; display: flex; flex-direction: column; }
+.slip .who span { font-weight: 400; color: var(--muted); font-size: 13px; }
+.slip table, .receipt table { width: 100%; border-collapse: collapse; }
+.slip th, .receipt th { text-align: left; font-weight: 400; padding: 3px 0; }
+.slip td, .receipt td { text-align: right; padding: 3px 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.slip .sum th, .slip .sum td, .receipt .sum th, .receipt .sum td { border-top: 1px solid var(--line); padding-top: 7px; font-weight: 600; color: var(--ink); }
+.slip .minus th { color: var(--muted); }
+.slip .net th, .slip .net td { border-top: 2px solid var(--ink); padding-top: 8px; font: 700 16px "Space Grotesk", sans-serif; color: var(--ink); }
+.auto { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #E7F6EF; color: var(--green-dark); font-family: Inter, sans-serif; font-weight: 500; }
+.slip .note { margin-top: 12px; font-size: 12px; color: var(--muted); }
 
 /* The applications: one row each, the same layout for all four */
 .apps { padding: 72px 0; background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -95,7 +114,10 @@ details p { padding: 0 0 18px; max-width: 64ch; }
 
 @media (max-width: 900px) {
   .nav nav { display: none; }
-  .hero { padding: 56px 0; }
+  .hero { padding: 48px 0; }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .hero-art { gap: 16px; }
+  .receipt { transform: none; margin-top: 0; width: min(280px, 100%); }
   .app { grid-template-columns: 1fr; gap: 14px; }
   .more { justify-self: start; }
   .three { grid-template-columns: 1fr; gap: 24px; }
