@@ -3,10 +3,10 @@ import { CanActivateFn, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { Api } from './api';
 
-/** Student records: the registrar's office (Campus managers) only; others go to the structure. */
+/** Student records: the registrar's office (Campus managers) only; others go to their own start page. */
 export const adminsOnly: CanActivateFn = () => {
   const router = inject(Router);
-  return inject(Api).me().pipe(map((me) => (me.is_admin ? true : router.createUrlTree([me.app_role === 'student' ? '/student' : '/structure']))));
+  return inject(Api).me().pipe(map((me) => (me.is_admin ? true : router.createUrlTree(['/']))));
 };
 
 /** The first page: students for the registrar's office, applications or payments for those offices, teaching for others. */
