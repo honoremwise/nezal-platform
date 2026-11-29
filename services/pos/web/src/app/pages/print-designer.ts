@@ -4,11 +4,12 @@ import { RouterLink } from '@angular/router';
 import { ALWAYS_SHOWN, Api, BusinessProfile, DETAIL_KEYS, DocKind, PrintDesign, Sale, SectionKey, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Printed } from '../core/printed';
+import { RichEditor } from '../core/editor';
 
 /** The owner designs the till receipt and the A4 invoice, with a live preview of a real sale. */
 @Component({
   selector: 'pos-print-designer',
-  imports: [FormsModule, RouterLink, Printed],
+  imports: [FormsModule, RouterLink, Printed, RichEditor],
   template: `
     <div class="page-head">
       <div><h1>{{ i18n.t('print.title') }}</h1><p class="muted">{{ i18n.t('print.lead') }} <a routerLink="/settings">{{ i18n.t('nav.settings') }}</a></p></div>
@@ -83,10 +84,10 @@ import { Printed } from '../core/printed';
 
           <h2>{{ i18n.t('print.texts') }}</h2>
           <div class="grid tight one">
-            <label>{{ i18n.t('print.header_text') }}<textarea rows="2" [(ngModel)]="d.header_text" (ngModelChange)="touch()" maxlength="300"></textarea></label>
-            <label>{{ i18n.t('print.notes') }}<textarea rows="3" [(ngModel)]="d.notes" (ngModelChange)="touch()" maxlength="600" [placeholder]="i18n.t('print.notes_example')"></textarea></label>
-            <label>{{ i18n.t('print.bank') }}<textarea rows="2" [(ngModel)]="d.bank" (ngModelChange)="touch()" maxlength="300" [placeholder]="i18n.t('print.bank_example')"></textarea></label>
-            <label>{{ i18n.t('print.footer_text') }}<textarea rows="2" [(ngModel)]="d.footer_text" (ngModelChange)="touch()" maxlength="300" [placeholder]="i18n.t('receipt.thanks')"></textarea></label>
+            <rich-editor [label]="i18n.t('print.header_text')" [rows]="2" [value]="d.header_text" (valueChange)="d.header_text = $event; touch()"></rich-editor>
+            <rich-editor [label]="i18n.t('print.notes')" [rows]="3" [value]="d.notes" [placeholder]="i18n.t('print.notes_example')" (valueChange)="d.notes = $event; touch()"></rich-editor>
+            <rich-editor [label]="i18n.t('print.bank')" [rows]="2" [value]="d.bank" [placeholder]="i18n.t('print.bank_example')" (valueChange)="d.bank = $event; touch()"></rich-editor>
+            <rich-editor [label]="i18n.t('print.footer_text')" [rows]="2" [value]="d.footer_text" [placeholder]="i18n.t('receipt.thanks')" (valueChange)="d.footer_text = $event; touch()"></rich-editor>
           </div>
 
           <div class="actions">

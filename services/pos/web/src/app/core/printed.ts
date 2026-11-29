@@ -18,7 +18,7 @@ import { I18n } from './i18n';
                   @if (logoUrl && design.logo !== 'none') { <img class="d-logo" [src]="logoUrl" alt=""> }
                   <div class="d-biz">
                     <strong class="biz">{{ sale.business?.name }}</strong>
-                    @if (design.header_text) { <span class="pre">{{ design.header_text }}</span> }
+                    @if (design.header_text) { <div class="rich" [innerHTML]="design.header_text"></div> }
                     @if (on('address') && sale.business?.address) { <span>{{ sale.business?.address }}</span> }
                     @if (on('phone') && sale.business?.phone) { <span>{{ i18n.t('suppliers.phone') }}: {{ sale.business?.phone }}</span> }
                     @if (on('tin') && sale.business?.tin) { <span>TIN: {{ sale.business?.tin }}</span> }
@@ -109,9 +109,9 @@ import { I18n } from './i18n';
                 }
                 @if (sale.delivery_address) { <p class="d-small">{{ i18n.t('sell.delivery_address') }}: {{ sale.delivery_address }}</p> }
               }
-              @case ('notes') { @if (design.notes) { <div class="d-box"><span class="d-label">{{ i18n.t('print.notes') }}</span><span class="pre">{{ design.notes }}</span></div> } }
-              @case ('bank') { @if (design.bank) { <div class="d-box"><span class="d-label">{{ i18n.t('print.bank') }}</span><span class="pre">{{ design.bank }}</span></div> } }
-              @case ('footer') { <footer class="d-footer pre">{{ design.footer_text || i18n.t('receipt.thanks') }}</footer> }
+              @case ('notes') { @if (design.notes) { <div class="d-box"><span class="d-label">{{ i18n.t('print.notes') }}</span><div class="rich" [innerHTML]="design.notes"></div></div> } }
+              @case ('bank') { @if (design.bank) { <div class="d-box"><span class="d-label">{{ i18n.t('print.bank') }}</span><div class="rich" [innerHTML]="design.bank"></div></div> } }
+              @case ('footer') { @if (design.footer_text) { <footer class="d-footer rich" [innerHTML]="design.footer_text"></footer> } @else { <footer class="d-footer">{{ i18n.t('receipt.thanks') }}</footer> } }
             }
           }
         }

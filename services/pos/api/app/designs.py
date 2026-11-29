@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from . import richtext
 from .models import Business
 
 KINDS = ("receipt", "invoice")
@@ -33,10 +34,11 @@ class Design(BaseModel):
     logo: Literal["none", "left", "center", "right"] = "center"
     sections: list[Section]
     details: dict[str, bool] = Field(default_factory=dict)
-    header_text: str = Field(default="", max_length=300)
-    footer_text: str = Field(default="", max_length=300)
-    notes: str = Field(default="", max_length=600)  # terms, return policy
-    bank: str = Field(default="", max_length=300)  # where to pay
+    # Formatted text (bold, lists...), cleaned; the limits count the words, not the formatting.
+    header_text: str = Field(default="", max_length=20000)
+    footer_text: str = Field(default="", max_length=20000)
+    notes: str = Field(default="", max_length=20000)  # terms, return policy
+    bank: str = Field(default="", max_length=20000)  # where to pay
 
     @field_validator("sections")
     @classmethod
@@ -55,10 +57,20 @@ class Design(BaseModel):
             raise ValueError(f"unknown details: {', '.join(sorted(unknown))}")
         return value
 
-    @field_validator("title", "header_text", "footer_text", "notes", "bank")
+    @field_validator("title")
     @classmethod
     def _trim(cls, value: str) -> str:
         return "\n".join(line.rstrip() for line in value.strip().splitlines())
+
+    @field_validator("header_text", "footer_text", "notes", "bank")
+    @classmethod
+    def _formatted(cls, value: str, info) -> str:
+        text = richtext.clean(value if richtext.is_html(value) else richtext.from_text(value))
+        if richtext.is_empty(text):
+            return ""
+        if len(richtext.plain(text)) > (600 if info.field_name == "notes" else 300):
+            raise ValueError("too long")
+        return text
 
 
 def _sections(order: tuple[str, ...], shown: set[str]) -> list[dict]:

@@ -10,8 +10,8 @@ def test_defaults_keep_the_old_receipt_and_add_an_invoice(till):
     c = till["c"]
     c.put("/api/business", json={"receipt_header": "Open every day", "receipt_footer": "Murakoze!"})
     d = c.get("/api/business").json()["designs"]
-    assert d["receipt"]["paper"] == "80mm" and d["receipt"]["header_text"] == "Open every day"
-    assert d["receipt"]["footer_text"] == "Murakoze!"
+    assert d["receipt"]["paper"] == "80mm" and d["receipt"]["header_text"] == "<p>Open every day</p>"
+    assert d["receipt"]["footer_text"] == "<p>Murakoze!</p>"
     assert d["invoice"]["paper"] == "a4" and d["invoice"]["title"] == "Invoice"
     assert [s["key"] for s in d["invoice"]["sections"]][:3] == ["business", "title", "meta"]
 
@@ -32,7 +32,7 @@ def test_the_owner_designs_the_invoice(till, kasha):
     assert shown["lines"] and shown["totals"]  # never hidden
     assert not shown["footer"]  # left out: hidden
     assert saved["details"]["sku"] is False and saved["details"]["tin"] is True
-    assert saved["bank"] == "BK 000-111-222\nMoMo 078 000 0000"
+    assert saved["bank"] == "<p>BK 000-111-222</p><p>MoMo 078 000 0000</p>"  # plain lines become paragraphs
     # the receipt is untouched; the sale carries both designs
     sale = sell(till, (till["soda"], 1)).json()
     printed = c.get(f"/api/sales/{sale['id']}").json()
@@ -73,3 +73,14 @@ def test_the_invoice_shows_the_customer_tin(till):
     sale = sell(till, (till["soda"], 2), customer_id=buyer["id"]).json()
     printed = c.get(f"/api/sales/{sale['id']}").json()
     assert printed["customer_tin"] == "102345678" and printed["customer_address"] == "KG 7 Ave"
+
+
+def test_print_texts_keep_formatting_but_nothing_dangerous(till):
+    c = till["c"]
+    invoice = c.get("/api/business").json()["designs"]["invoice"]
+    notes = '<p>Payment within <strong>30 days</strong>.</p><ul><li>No returns after 7 days</li></ul><script>alert(1)</script>'
+    saved = c.put("/api/business/designs/invoice", json={**invoice, "notes": notes}).json()["designs"]["invoice"]
+    assert saved["notes"] == "<p>Payment within <strong>30 days</strong>.</p><ul><li>No returns after 7 days</li></ul>"
+    too_long = c.put("/api/business/designs/invoice", json={**invoice, "bank": "<p>" + "x" * 301 + "</p>"})
+    assert too_long.status_code == 422
+

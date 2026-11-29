@@ -11,6 +11,16 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "editor.toolbar": "Formatting",
+    "editor.bold": "Bold",
+    "editor.italic": "Italic",
+    "editor.underline": "Underline",
+    "editor.bullets": "Bulleted list",
+    "editor.numbers": "Numbered list (steps)",
+    "editor.quote": "Quote",
+    "editor.link": "Link",
+    "editor.link_ask": "Link address (https://…)",
+    "editor.clear": "Remove formatting",
     "profile.menu": "My profile",
     "install.title": "Install Nezal on this phone",
     "install.android": "Opens like an app, from your home screen.",
@@ -815,6 +825,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "editor.toolbar": "Imiterere y'inyandiko",
+    "editor.bold": "Inyuguti zibyibushye",
+    "editor.italic": "Inyuguti zihengamye",
+    "editor.underline": "Shyiraho umurongo munsi",
+    "editor.bullets": "Urutonde rw'utudomo",
+    "editor.numbers": "Urutonde rufite nimero (intambwe)",
+    "editor.quote": "Amagambo yasubiwemo",
+    "editor.link": "Ihuza",
+    "editor.link_ask": "Aderesi y'ihuza (https://…)",
+    "editor.clear": "Kuraho imiterere",
     "profile.menu": "Umwirondoro wanjye",
     "install.title": "Shyira Nezal kuri iyi telefoni",
     "install.android": "Ifunguka nka porogaramu, uhereye ku rupapuro rw'ibanze.",
@@ -1619,6 +1639,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "editor.toolbar": "Mise en forme",
+    "editor.bold": "Gras",
+    "editor.italic": "Italique",
+    "editor.underline": "Souligner",
+    "editor.bullets": "Liste à puces",
+    "editor.numbers": "Liste numérotée (étapes)",
+    "editor.quote": "Citation",
+    "editor.link": "Lien",
+    "editor.link_ask": "Adresse du lien (https://…)",
+    "editor.clear": "Effacer la mise en forme",
     "profile.menu": "Mon profil",
     "install.title": "Installer Nezal sur ce téléphone",
     "install.android": "S'ouvre comme une application, depuis l'écran d'accueil.",
@@ -2423,6 +2453,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "editor.toolbar": "Mpangilio wa maandishi",
+    "editor.bold": "Herufi nzito",
+    "editor.italic": "Herufi za mlalo",
+    "editor.underline": "Pigia mstari",
+    "editor.bullets": "Orodha ya vitone",
+    "editor.numbers": "Orodha ya namba (hatua)",
+    "editor.quote": "Nukuu",
+    "editor.link": "Kiungo",
+    "editor.link_ask": "Anwani ya kiungo (https://…)",
+    "editor.clear": "Ondoa mpangilio",
     "profile.menu": "Wasifu wangu",
     "install.title": "Sakinisha Nezal kwenye simu hii",
     "install.android": "Inafunguka kama programu, kutoka skrini ya nyumbani.",
