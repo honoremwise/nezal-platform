@@ -21,16 +21,20 @@ import { I18n } from '../core/i18n';
             <option value="onboarding">{{ i18n.t('tasks.kind.onboarding') }}</option><option value="offboarding">{{ i18n.t('tasks.kind.offboarding') }}</option>
           </select>
         </div>
-        <table class="data">
+        <table class="data checklist-table">
           <thead><tr><th>{{ i18n.t('checklists.task') }}</th><th>{{ i18n.t('checklists.who') }}</th><th>{{ i18n.t('checklists.when') }}</th><th></th></tr></thead>
           <tbody>
             @for (it of c.items; track $index; let i = $index) {
               <tr>
-                <td><input [(ngModel)]="it.title" maxlength="160" [attr.aria-label]="i18n.t('checklists.task')"></td>
+                <td class="task"><input [(ngModel)]="it.title" maxlength="160" [attr.aria-label]="i18n.t('checklists.task')" [title]="it.title"></td>
                 <td><select [(ngModel)]="it.assignee" [attr.aria-label]="i18n.t('checklists.who')">
                   @for (a of assignees; track a) { <option [value]="a">{{ i18n.t('tasks.for.' + a) }}</option> }</select></td>
-                <td><input type="number" class="short" min="-365" max="365" [(ngModel)]="it.days" [attr.aria-label]="i18n.t('checklists.when')">
-                  <small class="muted">{{ i18n.t(c.kind === 'onboarding' ? 'checklists.days_after_start' : 'checklists.days_after_last') }}</small></td>
+                <td class="when"><div class="when-row">
+                  <input type="number" class="short" min="0" max="365" [ngModel]="size(it)" (ngModelChange)="setSize(it, $event)" [attr.aria-label]="i18n.t('checklists.days')">
+                  <select [ngModel]="side(it)" (ngModelChange)="setSide(it, $event)" [attr.aria-label]="i18n.t('checklists.when')">
+                    <option value="before">{{ i18n.t(c.kind === 'onboarding' ? 'checklists.before_start' : 'checklists.before_last') }}</option>
+                    <option value="after">{{ i18n.t(c.kind === 'onboarding' ? 'checklists.after_start' : 'checklists.after_last') }}</option>
+                  </select></div></td>
                 <td class="end"><button type="button" class="btn ghost small" (click)="c.items.splice(i, 1)">×</button></td>
               </tr>
             }
@@ -55,6 +59,28 @@ export class Checklists implements OnInit {
 
   ngOnInit(): void {
     this.load();
+  }
+
+  // "When" is kept as days from the first (or last) day: negative is before. On screen: a number and before / after.
+  private sides = new WeakMap<object, 'before' | 'after'>();
+
+  size(it: { days: number }): number {
+    return Math.abs(Number(it.days) || 0);
+  }
+
+  side(it: { days: number }): 'before' | 'after' {
+    return Number(it.days) < 0 ? 'before' : this.sides.get(it) ?? 'after';
+  }
+
+  setSize(it: { days: number }, value: number | string): void {
+    const n = Math.min(365, Math.max(0, Math.round(Math.abs(Number(value) || 0))));
+    it.days = this.side(it) === 'before' ? -n : n;
+  }
+
+  setSide(it: { days: number }, side: 'before' | 'after'): void {
+    this.sides.set(it, side);
+    const n = this.size(it);
+    it.days = side === 'before' ? -n : n;
   }
 
   load(): void {

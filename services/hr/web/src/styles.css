@@ -734,3 +734,11 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .getapp-key { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid #D0D5DD; border-radius: 6px; vertical-align: middle; margin-left: 4px; }
 .getapp-ok { padding: 10px 12px; border-radius: 10px; background: #ECFDF3; color: #067647; }
 .getapp .small { font-size: 12.5px; margin: 14px 0 0; }
+
+/* Checklists: the task name gets the room; "when" is a number and before / after */
+.checklist-table td.task { width: 56%; }
+.checklist-table td.task input { width: 100%; }
+.checklist-table td.when { white-space: nowrap; }
+.checklist-table .when-row { display: flex; gap: 8px; align-items: center; }
+.checklist-table .when-row input.short { width: 72px; }
+@media (max-width: 820px) { .checklist-table td.task { width: auto; min-width: 220px; } }

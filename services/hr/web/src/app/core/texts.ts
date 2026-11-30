@@ -11,6 +11,11 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "checklists.days": "Days",
+    "checklists.before_start": "days before the first day",
+    "checklists.after_start": "days after the first day",
+    "checklists.before_last": "days before the last day",
+    "checklists.after_last": "days after the last day",
     "getapp.menu": "Get the app",
     "getapp.title": "Get {app}",
     "getapp.why_phone": "Its own icon on your home screen; it opens full screen like any app.",
@@ -1854,6 +1859,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "checklists.days": "Iminsi",
+    "checklists.before_start": "iminsi mbere y'umunsi wa mbere",
+    "checklists.after_start": "iminsi nyuma y'umunsi wa mbere",
+    "checklists.before_last": "iminsi mbere y'umunsi wa nyuma",
+    "checklists.after_last": "iminsi nyuma y'umunsi wa nyuma",
     "getapp.menu": "Shyira porogaramu ku gikoresho",
     "getapp.title": "Shyiraho {app}",
     "getapp.why_phone": "Igishushanyo cyayo kuri ekarani y'ibanze; ifunguka yuzuye nk'izindi porogaramu.",
@@ -3697,6 +3707,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "checklists.days": "Jours",
+    "checklists.before_start": "jours avant le premier jour",
+    "checklists.after_start": "jours après le premier jour",
+    "checklists.before_last": "jours avant le dernier jour",
+    "checklists.after_last": "jours après le dernier jour",
     "getapp.menu": "Obtenir l'application",
     "getapp.title": "Installer {app}",
     "getapp.why_phone": "Sa propre icône sur l'écran d'accueil ; elle s'ouvre en plein écran comme une application.",
@@ -5540,6 +5555,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "checklists.days": "Siku",
+    "checklists.before_start": "siku kabla ya siku ya kwanza",
+    "checklists.after_start": "siku baada ya siku ya kwanza",
+    "checklists.before_last": "siku kabla ya siku ya mwisho",
+    "checklists.after_last": "siku baada ya siku ya mwisho",
     "getapp.menu": "Pata programu",
     "getapp.title": "Pata {app}",
     "getapp.why_phone": "Ikoni yake kwenye skrini ya mwanzo; inafunguka skrini nzima kama programu yoyote.",
