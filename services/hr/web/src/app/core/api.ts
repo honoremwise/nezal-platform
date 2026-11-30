@@ -108,7 +108,9 @@ export interface EmployeeRow {
   contract_kind?: ContractKind | null; contract_end?: string | null;
   pay_group_id: string | null; pay_group: string | null; country: Country; currency: string; decimals: number;
 }
+export interface ChecklistProgress { done: number; total: number; overdue: number }
 export interface Employee extends EmployeeRow {
+  checklists?: Partial<Record<'onboarding' | 'offboarding', ChecklistProgress>>;
   date_of_birth: string | null; national_id: string | null; rssb_number: string | null; tin: string | null; declares_tax?: boolean;
   address: string | null; emergency_name: string | null; emergency_phone: string | null; bank_name: string | null;
   bank_account: string | null; momo_number: string | null; note?: string | null; contract: Contract | null;
@@ -352,6 +354,7 @@ export interface PayrollRun {
   id: string; month: string; period_start: string; period_end: string; pay_group: PayGroup; status: 'draft' | 'approved' | 'paid';
   user_name: string; approved_by: string | null; approved_at: string | null; paid_at: string | null; employees: number;
   totals: PayTotals & { deductions_all: number }; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
+  checklists_open?: { employee_id: string; name: string; kind: 'onboarding' | 'offboarding'; pay: 'first' | 'final'; tasks: string[] }[];
   approvals?: { step: PayrollStep; user_id: string; name: string; at: string }[]; steps?: PayrollStep[]; waiting_for?: PayrollStep | null;
   can_approve?: boolean; prepared_by_me?: boolean; made_automatically?: boolean;
   /** People paid by the hour whose weeks are not all approved yet (week starts). */
@@ -405,7 +408,7 @@ export interface EmployeeDocument {
 }
 export type Assignee = 'hr' | 'manager' | 'employee';
 export interface ChecklistItem { title: string; assignee: Assignee; days: number }
-export interface Checklist { id: string; name: string; kind: 'onboarding' | 'offboarding'; items: ChecklistItem[] }
+export interface Checklist { id: string; name: string; kind: 'onboarding' | 'offboarding'; automatic?: boolean; items: ChecklistItem[] }
 export interface Task {
   id: string; employee_id: string; employee: string; kind: 'onboarding' | 'offboarding' | 'other'; title: string;
   assignee: Assignee; due_date: string | null; done: boolean; done_at: string | null; done_by: string | null; overdue: boolean;
@@ -1127,8 +1130,8 @@ export class Api {
   withholding(month: string): Observable<WithholdingReport> {
     return this.http.get<WithholdingReport>('/api/consultant-payments/withholding', { params: { month } });
   }
-  approvePayroll(id: string): Observable<PayrollRun> {
-    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/approve`, {});
+  approvePayroll(id: string, checklistsReason?: string): Observable<PayrollRun> {
+    return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/approve`, checklistsReason ? { checklists_reason: checklistsReason } : {});
   }
   payrollPaid(id: string): Observable<PayrollRun> {
     return this.http.post<PayrollRun>(`/api/payroll/runs/${id}/paid`, {});

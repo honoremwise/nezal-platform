@@ -420,6 +420,8 @@ class Checklist(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(12))
+    # Starts by itself when someone is added (joining) or marked as having left (leaving).
+    automatic: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     items: Mapped[list["ChecklistItem"]] = relationship(order_by="ChecklistItem.position", cascade="all, delete-orphan")
 
 
@@ -452,6 +454,8 @@ class Task(Base):
     kind: Mapped[str] = mapped_column(String(12))
     title: Mapped[str] = mapped_column(String(160))
     assignee: Mapped[str] = mapped_column(String(8))
+    # The checklist it came from (a checklist is started once per person); empty for tasks added by hand.
+    checklist_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("checklists.id", ondelete="SET NULL"), index=True)
     due_date: Mapped[date | None] = mapped_column(Date)
     done_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     done_by: Mapped[str | None] = mapped_column(String(120))

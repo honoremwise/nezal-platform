@@ -742,3 +742,14 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .checklist-table .when-row { display: flex; gap: 8px; align-items: center; }
 .checklist-table .when-row input.short { width: 72px; }
 @media (max-width: 820px) { .checklist-table td.task { width: auto; min-width: 220px; } }
+
+/* Joining / leaving checklist status on a person, and the pay run warning */
+.checklist-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.checklist-status .pill { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; }
+.checklist-status .pill[data-state="done"] { background: #ECFDF3; color: #067647; border-color: #ABEFC6; }
+.checklist-status .pill[data-state="open"] { background: #F2F4F7; color: #344054; border-color: #D0D5DD; }
+.checklist-status .pill[data-state="late"] { background: #FEF3F2; color: #B42318; border-color: #FECDCA; }
+.checklists-open { border-color: #FEC84B; background: #FFFCF5; }
+.checklists-open h3 { margin: 0 0 4px; }
+.checklists-open ul { margin: 8px 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.checklists-open textarea { width: 100%; }

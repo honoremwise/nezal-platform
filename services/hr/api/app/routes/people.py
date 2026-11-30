@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..audit import viewed
+from .. import checklists
 from ..auth import Person, current_person, manager
 from ..models import Checklist, ChecklistItem, Document, Employee, Task, utcnow
 from .api import clean, my_employee, problem, tenant_db, today, who
@@ -175,6 +176,7 @@ class ItemIn(BaseModel):
 class ChecklistIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     kind: Literal["onboarding", "offboarding"]
+    automatic: bool = True  # starts by itself for everyone joining (or leaving)
     items: list[ItemIn] = Field(default_factory=list, max_length=100)
 
     @field_validator("name")
@@ -187,7 +189,7 @@ class ChecklistIn(BaseModel):
 
 
 def checklist_out(c: Checklist) -> dict:
-    return {"id": str(c.id), "name": c.name, "kind": c.kind,
+    return {"id": str(c.id), "name": c.name, "kind": c.kind, "automatic": c.automatic,
             "items": [{"title": i.title, "assignee": i.assignee, "days": i.days} for i in c.items]}
 
 
@@ -205,7 +207,7 @@ def _checklist(db: Session, person: Person, checklist_id: uuid.UUID) -> Checklis
 
 
 def _fill(person: Person, c: Checklist, data: ChecklistIn) -> None:
-    c.name, c.kind = data.name, data.kind
+    c.name, c.kind, c.automatic = data.name, data.kind, data.automatic
     c.items.clear()
     for i, item in enumerate(data.items):
         c.items.append(ChecklistItem(org_id=person.org_id, position=i, title=item.title.strip(), assignee=item.assignee,
@@ -253,7 +255,7 @@ def task_out(t: Task) -> dict:
     return {"id": str(t.id), "employee_id": str(t.employee_id), "employee": t.employee.full_name, "kind": t.kind,
             "title": t.title, "assignee": t.assignee, "due_date": t.due_date.isoformat() if t.due_date else None,
             "done": t.done_at is not None, "done_at": t.done_at.isoformat() if t.done_at else None,
-            "done_by": t.done_by, "overdue": t.done_at is None and t.due_date is not None and t.due_date < today()}
+            "done_by": t.done_by, "checklist_id": str(t.checklist_id) if t.checklist_id else None, "overdue": t.done_at is None and t.due_date is not None and t.due_date < today()}
 
 
 class StartIn(BaseModel):
@@ -266,13 +268,14 @@ def start_checklist(employee_id: uuid.UUID, data: StartIn, person: Person = Depe
                     db: Session = Depends(tenant_db)):
     employee = get_employee(db, person, employee_id)
     c = _checklist(db, person, data.checklist_id)
+    already = db.scalars(select(Task).where(Task.employee_id == employee.id, Task.checklist_id == c.id)).all()
+    if already:
+        # Started already (by itself when they joined or left, or by hand): once per person.
+        order = {item.title: i for i, item in enumerate(c.items)}
+        return [task_out(t) for t in sorted(already, key=lambda t: (order.get(t.title, len(order)), t.title))]
     base = data.start or (employee.hire_date if c.kind == "onboarding" else (employee.left_on or today()))
-    made = []
-    for item in c.items:
-        t = Task(org_id=person.org_id, employee_id=employee.id, kind=c.kind, title=item.title, assignee=item.assignee,
-                 due_date=base + timedelta(days=item.days), created_by=who(person))
-        db.add(t)
-        made.append(t)
+    made = checklists.add(db, employee, c, who(person), base)
+    checklists.tell(db, employee, c.kind, made)
     db.commit()
     return [task_out(t) for t in made]
 

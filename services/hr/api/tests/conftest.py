@@ -106,11 +106,13 @@ def client_for(business: Business, role: str = "owner", email: str = "aline@exam
 
 
 def approve_payroll(business: Business, run_id: str):
-    """A payroll is approved by people other than whoever made it: an HR manager, then the CEO (the default steps)."""
+    """A payroll is approved by people other than whoever made it: an HR manager, then the CEO (the default steps).
+    New staff in tests get the starter joining checklist, never ticked: the approvers say why they go ahead."""
+    reason = {"checklists_reason": "Checked with the team"}
     hr = client_for(business, role="admin", email="hr-approver@example.rw")
-    first = hr.post(f"/api/payroll/runs/{run_id}/approve")
+    first = hr.post(f"/api/payroll/runs/{run_id}/approve", json=reason)
     assert first.status_code == 200, first.text
     ceo = client_for(business, role="owner", email="ceo@example.rw")
-    last = ceo.post(f"/api/payroll/runs/{run_id}/approve")
+    last = ceo.post(f"/api/payroll/runs/{run_id}/approve", json=reason)
     assert last.status_code == 200, last.text
     return last

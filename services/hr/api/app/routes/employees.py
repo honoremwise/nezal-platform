@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, object_session
 
 from ..auth import Person, current_person, manager
 from ..events import tell_left
+from .. import checklists
 from ..models import Contract, Employee, PayGroup, Position, monthly_salary, utcnow
 from ..payroll import COUNTRIES
 from .api import clean, get_department, my_employee, problem, tenant_db, today, who
@@ -220,6 +221,8 @@ def create_employee(data: EmployeeIn, person: Person = Depends(manager), db: Ses
     _apply(db, person, employee, data)
     db.add(employee)
     try:
+        db.flush()
+        checklists.start(db, employee, "onboarding", who(person))  # the joining checklists start by themselves
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -232,6 +235,7 @@ def create_employee(data: EmployeeIn, person: Person = Depends(manager), db: Ses
 def get_employee_(employee_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     e = get_employee(db, person, employee_id)
     data = employee_out(db, e)
+    data["checklists"] = checklists.progress(db, e.id)  # joining / leaving: how many tasks are done
     if not person.can("read_pay") and data.get("contract"):
         data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None, "level_salary": None}  # HR officers do not see pay
     from ..audit import viewed
@@ -342,6 +346,7 @@ def employee_left(employee_id: uuid.UUID, data: LeftIn, person: Person = Depends
             c.end_date = data.left_on
     employee.status, employee.left_on, employee.left_reason = "left", data.left_on, clean(data.reason)
     tell_left(db, employee)
+    checklists.start(db, employee, "offboarding", who(person))  # the leaving checklists start by themselves
     db.commit()
     db.refresh(employee)
     return employee_out(db, employee)

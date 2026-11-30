@@ -21,6 +21,8 @@ import { I18n } from '../core/i18n';
             <option value="onboarding">{{ i18n.t('tasks.kind.onboarding') }}</option><option value="offboarding">{{ i18n.t('tasks.kind.offboarding') }}</option>
           </select>
         </div>
+        <label class="check"><input type="checkbox" [ngModel]="c.automatic !== false" (ngModelChange)="c.automatic = $event">
+          {{ i18n.t(c.kind === 'onboarding' ? 'checklists.automatic_joining' : 'checklists.automatic_leaving') }}</label>
         <table class="data checklist-table">
           <thead><tr><th>{{ i18n.t('checklists.task') }}</th><th>{{ i18n.t('checklists.who') }}</th><th>{{ i18n.t('checklists.when') }}</th><th></th></tr></thead>
           <tbody>
@@ -88,11 +90,11 @@ export class Checklists implements OnInit {
   }
 
   add(): void {
-    this.lists.set([...this.lists(), { id: '', name: '', kind: 'onboarding', items: [{ title: '', assignee: 'hr', days: 0 }] }]);
+    this.lists.set([...this.lists(), { id: '', name: '', kind: 'onboarding', automatic: true, items: [{ title: '', assignee: 'hr', days: 0 }] }]);
   }
 
   save(c: Checklist): void {
-    const data = { name: c.name.trim(), kind: c.kind,
+    const data = { name: c.name.trim(), kind: c.kind, automatic: c.automatic !== false,
                    items: c.items.filter((i) => i.title.trim()).map((i) => ({ ...i, title: i.title.trim(), days: Math.round(Number(i.days) || 0) })) };
     (c.id ? this.api.saveChecklist(c.id, data) : this.api.createChecklist(data)).subscribe({
       next: () => { this.error.set(''); this.load(); },

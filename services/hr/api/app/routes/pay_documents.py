@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..events import tell_left
+from .. import checklists
 from .. import notify, pdf
 from ..auth import Person, current_person, manager
 from ..models import Business, Contract, Department, Employee, EmployeeCharge, LeaveType, PayGroup, PayItem, PayrollRun, Payslip, monthly_salary
@@ -425,6 +426,7 @@ def settle(employee_id: uuid.UUID, data: FinalPayIn, person: Person = Depends(ma
                 c.end_date = data.left_on
         e.status, e.left_on, e.left_reason = "left", data.left_on, clean(data.reason)
         tell_left(db, e)
+        checklists.start(db, e, "offboarding", who(person))  # the leaving checklists start by themselves
     made = []
     for amount, name, kind, note in (
             (data.leave_pay, "Unused leave pay", "earning", f"{data.leave_days:g} day(s) of annual leave not taken"),

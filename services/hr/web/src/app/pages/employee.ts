@@ -35,6 +35,17 @@ function blankContract(): ContractInput {
           <h1>{{ e.full_name }} @if (e.status === 'left') { <span class="pill off">{{ i18n.t('employees.left') }}</span> }
             @if (e.anonymised_at) { <span class="pill off">{{ i18n.t('privacy.erased') }}</span> }</h1>
           <p class="muted"><a routerLink="/employees">{{ i18n.t('employees.title') }}</a> · {{ e.code }} · {{ e.job_title || '–' }}@if (e.department) { · {{ e.department }} }</p>
+          @if (e.checklists; as cl) {
+            <p class="checklist-status">
+              @for (k of checklistKinds; track k) {
+                @if (cl[k]; as p) {
+                  <button type="button" class="pill" [attr.data-state]="p.done === p.total ? 'done' : p.overdue ? 'late' : 'open'" (click)="tab.set('tasks')">
+                    {{ i18n.t('checklists.status.' + k, { done: p.done, total: p.total }) }}@if (p.overdue && p.done < p.total) { · {{ i18n.t('checklists.status.overdue', { n: p.overdue }) }} }
+                  </button>
+                }
+              }
+            </p>
+          }
           </div>
         </div>
         <div class="tabs">
@@ -308,6 +319,7 @@ export class EmployeePage implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   private route = inject(ActivatedRoute);
+  readonly checklistKinds = ['onboarding', 'offboarding'] as const;
   readonly allTabs = ['details', 'contracts', 'leave', 'growth', 'documents', 'tasks', 'history'] as const;
   readonly history = signal<ChangeEntry[]>([]);
   readonly views = signal<AccessEntry[]>([]);

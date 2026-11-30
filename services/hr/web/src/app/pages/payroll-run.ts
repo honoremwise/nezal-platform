@@ -30,6 +30,22 @@ import { I18n } from '../core/i18n';
       </div>
       @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
       @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
+      @if (r.status === 'draft' && r.checklists_open?.length) {
+        <section class="panel checklists-open" role="status">
+          <h3>{{ i18n.t('payroll.checklists_open') }}</h3>
+          <p class="muted">{{ i18n.t('payroll.checklists_open_help') }}</p>
+          <ul>
+            @for (p of r.checklists_open; track p.employee_id + p.kind) {
+              <li><a [routerLink]="['/employees', p.employee_id]"><strong>{{ p.name }}</strong></a> · {{ i18n.t('payroll.pay_' + p.pay) }} ·
+                {{ i18n.t('payroll.tasks_left', { n: p.tasks.length }) }}: <span class="muted">{{ p.tasks.join(', ') }}</span></li>
+            }
+          </ul>
+          @if (r.can_approve) {
+            <label>{{ i18n.t('payroll.checklists_reason') }}
+              <textarea rows="2" maxlength="300" [(ngModel)]="checklistsReason" [placeholder]="i18n.t('payroll.checklists_reason_hint')"></textarea></label>
+          }
+        </section>
+      }
       @if (r.steps; as steps) {
         <section class="panel approvals">
           <h3>{{ i18n.t('approval.title') }}</h3>
@@ -291,9 +307,20 @@ export class PayrollRunPage implements OnInit {
       error: (e) => this.fail(e) });
   }
 
+  checklistsReason = '';
+
   approve(r: PayrollRun): void {
+    const open = r.checklists_open?.length ?? 0;
+    if (open && this.checklistsReason.trim().length < 5) {
+      // First or final pay before the joining or leaving tasks are done: only with a reason.
+      this.error.set(this.i18n.t('payroll.checklists_reason_needed'));
+      return;
+    }
     if (window.confirm(this.i18n.t('payroll.confirm_approve', { month: this.period(r) }))) {
-      this.api.approvePayroll(r.id).subscribe({ next: () => this.reload(), error: (e) => this.fail(e) });
+      this.api.approvePayroll(r.id, open ? this.checklistsReason.trim() : undefined).subscribe({
+        next: () => { this.checklistsReason = ''; this.reload(); },
+        error: (e) => this.fail(e),
+      });
     }
   }
 

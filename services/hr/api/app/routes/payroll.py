@@ -8,11 +8,12 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
+from .. import checklists
 from ..auth import Person, current_person, manager
 from ..models import Business, Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, monthly_salary, utcnow
 from ..payroll import COUNTRIES, PERIODS_PER_YEAR, W4, follow_scale, items_for, rates_for, rwf, work_out, work_out_us
@@ -612,7 +613,15 @@ def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depe
 @router.get("/payroll/runs/{run_id}")
 def get_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     run = _run(db, person, run_id)
-    return with_steps(db, person, run, run_out(run))
+    out = with_steps(db, person, run, run_out(run))
+    if run.status == "draft":
+        out["checklists_open"] = checklists.open_before_pay(db, run)  # first or final pay with tasks not done
+    return out
+
+
+class ApproveIn(BaseModel):
+    # Approving although some joining or leaving tasks are not done: why (kept in the change history).
+    checklists_reason: str | None = Field(default=None, max_length=300)
 
 
 @router.post("/payroll/runs/{run_id}/refresh")
@@ -635,7 +644,8 @@ def delete_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session
 
 
 @router.post("/payroll/runs/{run_id}/approve")
-def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+def approve_run(run_id: uuid.UUID, data: ApproveIn | None = None, person: Person = Depends(manager),
+                db: Session = Depends(tenant_db)):
     run = _run(db, person, run_id, lock=True)
     _draft(run)
     if not run.slips:
@@ -651,7 +661,17 @@ def approve_run(run_id: uuid.UUID, person: Person = Depends(manager), db: Sessio
         raise problem(403, "not_your_step")
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
-    run.approvals = [*(run.approvals or []), {"step": step, "user_id": mine, "name": who(person), "at": utcnow().isoformat()}]
+    # Someone's first pay before their joining tasks are done, or final pay before their leaving tasks are done.
+    still_open = checklists.open_before_pay(db, run)
+    reason = (data.checklists_reason or "").strip() if data else ""
+    if still_open and len(reason) < 5:
+        raise HTTPException(status_code=409, detail={"code": "checklists_open", "field": "checklists_reason",
+                                                     "people": still_open})
+    approval = {"step": step, "user_id": mine, "name": who(person), "at": utcnow().isoformat()}
+    if still_open:
+        approval["checklists_reason"] = reason[:300]
+        approval["checklists_open"] = [f"{p['name']} ({p['kind']}): {len(p['tasks'])}" for p in still_open]
+    run.approvals = [*(run.approvals or []), approval]
     if len(run.approvals) < len(steps):
         _tell_approvers(db, run, steps[len(run.approvals)])
         db.commit()
