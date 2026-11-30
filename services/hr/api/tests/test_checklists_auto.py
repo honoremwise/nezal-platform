@@ -1,5 +1,6 @@
 """Joining and leaving checklists start by themselves, tell who has tasks, and are checked before first and final pay."""
 
+import pytest
 from sqlalchemy import select
 
 from app.db import tenant_session
@@ -8,6 +9,8 @@ from app.models import Notification
 from .conftest import client_for
 from .test_hr import hire
 from .test_payroll import months_back
+
+pytestmark = pytest.mark.auto_checklists
 
 
 def bell(org_id, kind):

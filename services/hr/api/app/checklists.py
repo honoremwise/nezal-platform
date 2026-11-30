@@ -50,32 +50,37 @@ def add(db: Session, employee: Employee, c: Checklist, created_by: str, base: da
 
 
 def tell(db: Session, employee: Employee, kind: str, tasks: list[Task]) -> None:
-    """HR, the manager and the employee each hear about their own tasks (under the bell, and by email)."""
+    """HR, the manager and the employee each hear about their own tasks, in one message each (under the bell, and by
+    email). Without a manager, HR also gets the manager's tasks."""
     business = db.get(Business, employee.org_id)
     if business is None:
         return
     what = "joining" if kind == "onboarding" else "leaving"
     batch = uuid.uuid4()
-    for assignee in ("hr", "manager", "employee"):
-        mine = sorted((t for t in tasks if t.assignee == assignee), key=lambda t: t.due_date or date.max)
-        if not mine:
-            continue
+    hr = notify.to_hr(db, employee.org_id)
+    managers = [a for a in notify.manager_or_hr(db, employee) if a != hr]
+    by_address: dict[str, list[Task]] = {}
+    for t in tasks:
+        if t.assignee == "employee":
+            targets = [employee.email] if employee.email else []
+        elif t.assignee == "manager":
+            targets = managers or [hr]
+        else:
+            targets = [hr]
+        for address in targets:
+            if address:
+                by_address.setdefault(address, []).append(t)
+    for address, mine in by_address.items():
+        mine.sort(key=lambda t: t.due_date or date.max)
         lines = "\n".join(f"• {t.title}" + (f" (by {t.due_date.strftime('%d/%m/%Y')})" if t.due_date else "") for t in mine)
-        if assignee == "employee":
-            to = [employee.email] if employee.email else []
+        if employee.email and address.lower() == employee.email.lower():
             subject = f"Your {what} tasks at {business.name}"
             body = f"Hello {employee.first_name},\n\nA few things for you to do:\n{lines}\n\n{notify.link(business.slug, '/')}"
         else:
-            if assignee == "hr":
-                to = [notify.to_hr(db, employee.org_id)]
-            else:
-                hr = notify.to_hr(db, employee.org_id)
-                to = [a for a in notify.manager_or_hr(db, employee) if a != hr] or [hr]
             subject = f"{employee.full_name} is {what}: {len(mine)} task(s) for you"
             body = f"Tasks for {employee.full_name} ({what}):\n{lines}\n\n{notify.link(business.slug, f'/employees/{employee.id}')}"
-        for address in to:
-            notify.queue(db, employee.org_id, address, subject, body, kind=f"tasks.{kind}",
-                         key=f"tasks:{employee.id}:{kind}:{assignee}:{batch}:{address}")
+        notify.queue(db, employee.org_id, address, subject, body, kind=f"tasks.{kind}",
+                     key=f"tasks:{employee.id}:{kind}:{batch}:{address}")
 
 
 def progress(db: Session, employee_id: uuid.UUID) -> dict:

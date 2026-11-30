@@ -116,3 +116,18 @@ def approve_payroll(business: Business, run_id: str):
     last = ceo.post(f"/api/payroll/runs/{run_id}/approve", json=reason)
     assert last.status_code == 200, last.text
     return last
+
+
+@pytest.fixture(autouse=True)
+def no_automatic_checklists(request, monkeypatch):
+    """Tests written before checklists started by themselves count emails, notifications and tasks exactly: there the
+    starter checklists stay off. Tests marked auto_checklists (and every real business) have them on."""
+    if request.node.get_closest_marker("auto_checklists") is None:
+        from app import checklists
+
+        monkeypatch.setattr(checklists, "start", lambda *args, **kwargs: [])
+
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "auto_checklists: joining and leaving checklists start by themselves")
