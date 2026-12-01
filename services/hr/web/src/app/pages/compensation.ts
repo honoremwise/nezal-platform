@@ -23,6 +23,7 @@ import { Session } from '../core/session';
               <br>{{ money(c.current_salary, c) }} → <strong>{{ money(c.new_salary, c) }}</strong>
               @if (c.change_percent !== null) { <span class="pill" [class.off]="c.change_percent < 0">{{ c.change_percent > 0 ? '+' : '' }}{{ c.change_percent }}%</span> }
               @if (c.new_title && c.new_title !== c.current_title) { <br><small>{{ c.current_title || '–' }} → {{ c.new_title }}</small> }
+              @if (c.new_index_value) { <br><small>{{ i18n.t('comp.own_index_value') }}: <strong>{{ money(c.new_index_value, c) }}</strong></small> }
               <br><small class="muted">{{ i18n.t('comp.asked_by', { name: c.requested_by }) }}@if (c.note) { · {{ c.note }} }</small></div>
             <input [(ngModel)]="notes[c.id]" maxlength="500" [placeholder]="i18n.t('comp.note')" [attr.aria-label]="i18n.t('comp.note')">
             <button type="button" class="btn" (click)="decide(c, 'approve')">{{ i18n.t('comp.approve') }}</button>
@@ -40,10 +41,21 @@ import { Session } from '../core/session';
         <label>{{ i18n.t('comp.reason') }}<select [(ngModel)]="f.reason">
           @for (r of reasons; track r) { <option [value]="r">{{ i18n.t('comp.reason.' + r) }}</option> }</select></label>
         <label>{{ i18n.t('comp.effective') }}<input type="date" [(ngModel)]="f.effective_date"></label>
+        @if (history()?.history?.[0]?.pay_basis !== 'hourly') {
+          <label>{{ i18n.t('comp.pay_by') }}<select [(ngModel)]="by">
+            <option value="salary">{{ i18n.t('comp.by_salary') }}</option>
+            <option value="index">{{ i18n.t('comp.by_index_value') }}</option></select></label>
+        }
+        @if (by === 'index' && history()?.history?.[0]?.pay_basis !== 'hourly') {
+          <label>{{ i18n.t('comp.own_index_value') }}
+            @if (history(); as h) { ({{ h.currency }}) }<input type="number" min="0" step="any" [(ngModel)]="amount">
+            <small class="muted">{{ i18n.t('comp.own_index_value_hint') }}</small></label>
+        } @else {
         <label>{{ history()?.history?.[0]?.pay_basis === 'hourly' ? i18n.t('contract.hourly_rate') : i18n.t('comp.new_salary') }}
           @if (history(); as h) { ({{ h.currency }}) }<input type="number" min="0" [(ngModel)]="amount">
           @if (history()?.history?.[0]; as cur) { <small class="muted">{{ i18n.t('comp.now', { amount: money(cur.pay, history()!) }) }}
             @if (pct() !== null) { · <strong [class.minus]="pct()! < 0">{{ pct()! > 0 ? '+' : '' }}{{ pct() }}%</strong> }</small> }</label>
+        }
         <label>{{ i18n.t('comp.new_title') }}<input [(ngModel)]="f.new_title" maxlength="80"></label>
         @if (session.canManage()) {
           <label>{{ i18n.t('nav.positions') }}<select [(ngModel)]="f.new_position_id">
@@ -122,6 +134,8 @@ export class CompensationPage implements OnInit {
   notes: Record<string, string> = {};
   f = { employee_id: '', reason: 'merit' as PayReason, effective_date: '', new_title: '', new_position_id: null as string | null, note: '' };
   amount: number | null = null;
+  /** A new salary, or the person's own index value (an exception to the company's; paid index x value). */
+  by: 'salary' | 'index' = 'salary';
 
   ngOnInit(): void {
     this.load();
@@ -161,6 +175,7 @@ export class CompensationPage implements OnInit {
   }
 
   pct(): number | null {
+    if (this.by === 'index') return null;
     const cur = this.history()?.history?.[0]?.pay;
     if (!cur || !this.amount) return null;
     const minor = Math.round(Number(this.amount) * 10 ** (this.history()!.decimals));
@@ -174,8 +189,10 @@ export class CompensationPage implements OnInit {
   ask(): void {
     const h = this.history();
     const decimals = h?.decimals ?? 0;
+    const minor = Math.round(Number(this.amount) * 10 ** decimals);
+    const pay = this.by === 'index' && h?.history?.[0]?.pay_basis !== 'hourly' ? { new_index_value: minor } : { new_salary: minor };
     this.api.askPayChange({ employee_id: this.f.employee_id, reason: this.f.reason, effective_date: this.f.effective_date,
-      new_salary: Math.round(Number(this.amount) * 10 ** decimals), new_title: this.f.new_title.trim() || null,
+      ...pay, new_title: this.f.new_title.trim() || null,
       new_position_id: this.f.new_position_id, note: this.f.note.trim() || null }).subscribe({
       next: (c) => {
         this.ok(this.i18n.t(c.status === 'approved' ? 'comp.applied' : 'comp.sent'));

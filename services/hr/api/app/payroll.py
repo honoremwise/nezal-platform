@@ -124,7 +124,6 @@ def _fetch_scales(country: str) -> list[dict]:
     scales = answer.json()["scales"]
     for s in scales:
         str(s["id"]), str(s["name"]), bool(s["is_active"])
-        assert s.get("index_value") is None or int(s["index_value"]) > 0
         for lv in s["levels"]:
             assert str(lv["level"]) and int(lv["index"]) > 0
     return scales
@@ -152,27 +151,34 @@ def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | 
     return None
 
 
-def level_salary(own: dict[str, dict], scale_id: str, level: str) -> int | None:
-    """The salary the company planned for this level of the scale, if it set one."""
+def index_value_of(own: dict[str, dict], scale_id: str) -> int | None:
+    """The company's index value on this scale (pay of one index point), if it set one."""
+    return (own.get(scale_id) or {}).get("value") or None
+
+
+def level_salary(own: dict[str, dict], scale_id: str, level: str, index: int | None) -> int | None:
+    """What the company pays for this level: the index x its index value. A scale without an index value yet
+    keeps the salary typed for the level before index values came back, if there is one."""
+    value = index_value_of(own, scale_id)
+    if value and index:
+        return int(index) * value
     return ((own.get(scale_id) or {}).get("levels") or {}).get(level) or None
 
 
 def follow_scale(position, own: dict[str, dict]) -> bool:
-    """Bring a position up to date: the platform's scale name and level number, and the company's salary for the
-    level. True if anything changed (contracts that follow the level are paid the new amount). When the platform cannot be
-    reached, or the level is gone, the copies kept on the position stay, except the company's own salary."""
+    """Bring a position up to date: the platform's scale name and level index, and the index x the company's
+    index value. True if anything changed (contracts that follow the level are paid the new amount). When the
+    platform cannot be reached, or the level is gone, the copies kept on the position stay."""
     if not position.scale_id or not position.level:
         return False
-    salary = level_salary(own, position.scale_id, position.level) or position.scale_salary
     found = scale_level(position.pay_group.country, position.scale_id, position.level)
-    if found is None:
-        now = (position.scale_name, position.index, salary)
-    else:
-        scale, lv = found
-        now = (scale["name"][:120], int(lv["index"]), salary)
-    if (position.scale_name, position.index, position.scale_salary) == now:
+    name, index = (position.scale_name, position.index) if found is None else (found[0]["name"][:120], int(found[1]["index"]))
+    value = index_value_of(own, position.scale_id)
+    salary = level_salary(own, position.scale_id, position.level, index) or position.scale_salary
+    now = (name, index, value, salary)
+    if (position.scale_name, position.index, position.index_value, position.scale_salary) == now:
         return False
-    position.scale_name, position.index, position.scale_salary = now
+    position.scale_name, position.index, position.index_value, position.scale_salary = now
     return True
 
 

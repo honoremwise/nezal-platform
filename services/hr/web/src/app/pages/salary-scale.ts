@@ -4,7 +4,9 @@ import { RouterLink } from '@angular/router';
 import { Api, Country, SalaryScaleDef, SalaryScales, problemCode, showMoney } from '../core/api';
 import { I18n } from '../core/i18n';
 
-/** Salary scales: levels kept by the Nezal platform team; the monthly salary this company pays for each level is set here. */
+/** Salary scales: levels and their index kept by the Nezal platform team; this company sets its index value (pay of one
+ * index point) for each scale here, and each level pays index x value. People with their own index value are set on
+ * their contract, through a pay change. */
 @Component({
   selector: 'hr-salary-scale',
   imports: [FormsModule, RouterLink],
@@ -21,21 +23,23 @@ import { I18n } from '../core/i18n';
       @for (sc of d.scales; track sc.id) {
         <section class="panel">
           <h2>{{ sc.name }}</h2>
-          <p class="muted small">{{ i18n.t('scale.planned_hint') }}</p>
+          <p class="muted small">{{ i18n.t('scale.index_value_hint') }}</p>
+          <div class="row">
+            <label>{{ i18n.t('scale.index_value') }} ({{ d.currency }})
+              <input type="number" min="0" step="any" class="amount" [(ngModel)]="values[sc.id]"></label>
+            <button type="button" class="btn" (click)="save(sc, d)">{{ i18n.t('scale.save_value') }}</button>
+          </div>
           <div class="table-wrap"><table class="data">
             <thead><tr><th>{{ i18n.t('positions.level') }}</th><th class="num">{{ i18n.t('positions.index') }}</th>
-              <th class="num">{{ i18n.t('scale.your_salary') }} ({{ d.currency }})</th><th></th></tr></thead>
+              <th class="num">{{ i18n.t('scale.your_salary') }} ({{ d.currency }})</th></tr></thead>
             <tbody>
               @for (lv of sc.levels; track lv.level) {
                 <tr><td><strong>{{ lv.level }}</strong></td><td class="num">{{ lv.index.toLocaleString('en') }}</td>
-                  <td class="num"><input type="number" min="0" step="any" class="amount" [(ngModel)]="salaries[sc.id][lv.level]"
-                    [attr.aria-label]="i18n.t('scale.your_salary') + ' ' + lv.level"></td>
-                  <td>@if (lv.salary) { <span class="pill">{{ money(lv.salary, d) }}</span> }
+                  <td class="num">@if (preview(sc, lv.index, d); as pay) { {{ money(pay, d) }} }
                     @else { <span class="muted small">{{ i18n.t('scale.not_set') }}</span> }</td></tr>
               }
             </tbody>
           </table></div>
-          <div class="row"><span class="grow"></span><button type="button" class="btn" (click)="save(sc, d)">{{ i18n.t('scale.save_salaries') }}</button></div>
           @if (sc.positions) { <p class="muted small">{{ i18n.t('scale.positions_on', { count: sc.positions }) }} {{ i18n.t('scale.follow') }}</p> }
         </section>
       } @empty { <section class="panel"><p class="muted">{{ i18n.t('scale.none_for_country') }}</p></section> }
@@ -51,7 +55,8 @@ export class SalaryScale implements OnInit {
   readonly data = signal<SalaryScales | null>(null);
   readonly error = signal('');
   readonly saved = signal(false);
-  salaries: Record<string, Record<string, number | null>> = {};
+  /** The index value typed for each scale, in major units (as people type money). */
+  values: Record<string, number | null> = {};
 
   ngOnInit(): void {
     this.api.payGroups().subscribe((groups) => {
@@ -67,21 +72,26 @@ export class SalaryScale implements OnInit {
       next: (r) => {
         this.data.set(r);
         this.error.set('');
-        this.salaries = Object.fromEntries(r.scales.map((s) => [s.id, Object.fromEntries(s.levels.map((lv) =>
-          [lv.level, lv.salary ? lv.salary / 10 ** r.decimals : null]))]));
+        this.values = Object.fromEntries(r.scales.map((s) => [s.id, s.index_value ? s.index_value / 10 ** r.decimals : null]));
       },
       error: () => { this.data.set(null); this.error.set(this.i18n.t('scale.unavailable')); },
     });
   }
 
+  /** What a level pays with the value typed now (before saving): index x value, in the smallest unit. */
+  preview(sc: SalaryScaleDef, index: number, d: { decimals: number }): number | null {
+    const v = this.minor(this.values[sc.id], d);
+    return v && v > 0 ? index * v : null;
+  }
+
+  private minor(v: number | null | undefined, d: { decimals: number }): number | null {
+    return v === null || v === undefined || String(v) === '' ? null : Math.round(Number(v) * 10 ** d.decimals);
+  }
+
   save(sc: SalaryScaleDef, d: SalaryScales): void {
-    const levels: Record<string, number | null> = {};
-    for (const [level, v] of Object.entries(this.salaries[sc.id] ?? {})) {
-      const amount = v === null || v === undefined || String(v) === '' ? null : Math.round(Number(v) * 10 ** d.decimals);
-      if (amount !== null && !(amount > 0)) { this.error.set(this.i18n.t('error.invalid')); return; }
-      levels[level] = amount;
-    }
-    this.api.setScaleSalaries(sc.id, levels).subscribe({
+    const value = this.minor(this.values[sc.id], d);
+    if (value !== null && !(value > 0)) { this.error.set(this.i18n.t('error.invalid')); return; }
+    this.api.setIndexValue(sc.id, value).subscribe({
       next: () => { this.saved.set(true); this.choose(this.country()); setTimeout(() => this.saved.set(false), 3000); },
       error: (err) => this.error.set(this.i18n.t('error.' + problemCode(err).code)),
     });

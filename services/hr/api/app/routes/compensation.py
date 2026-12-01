@@ -4,6 +4,10 @@ The company chooses its approval steps, in order: the person's line manager, HR,
 change is asked by HR or by the person's line manager; steps the asker may approve themselves count as approved.
 Nobody approves their own pay. When the last step approves, the change becomes a new contract from its date
 (the contract before it ends the day before), so payroll pays it from then on.
+
+A change can give someone their own index value, an exception to the company's index value: they are then paid
+the position's index x their value, and follow when the index changes. A change without one goes back to the
+company's index value (or to the new salary, when it differs from the level salary).
 """
 
 import uuid
@@ -63,6 +67,7 @@ def change_out(db: Session, c: PayChange, person: Person | None = None) -> dict:
     return {"id": str(c.id), "employee_id": str(c.employee_id), "employee": c.employee.full_name, "reason": c.reason,
             "effective_date": c.effective_date.isoformat(), "pay_basis": c.pay_basis, "current_salary": c.current_salary,
             "new_salary": c.new_salary, "change_percent": pct, "current_title": c.current_title, "new_title": c.new_title,
+            "current_index_value": c.current_index_value, "new_index_value": c.new_index_value,
             "note": c.note, "steps": c.steps, "step": c.step, "waiting_for": waiting, "status": c.status,
             "requested_by": c.requested_by, "created_at": c.created_at.isoformat(),
             "currency": g.currency if g else "RWF", "decimals": 2 if g and g.country == "US" else 0,
@@ -107,15 +112,17 @@ def _apply(db: Session, c: PayChange) -> None:
     new = Contract(org_id=c.org_id, employee_id=e.id, kind=base.kind, job_title=c.new_title or base.job_title,
                    start_date=c.effective_date, end_date=base.end_date if base.end_date and base.end_date >= c.effective_date else None,
                    probation_end=None, position_id=c.new_position_id or base.position_id, pay_basis=base.pay_basis,
-                   gross_salary=c.new_salary if base.pay_basis == "salary" else 0,
+                   gross_salary=c.new_salary if base.pay_basis == "salary" else 0, index_value=c.new_index_value,
                    hourly_rate=c.new_salary if base.pay_basis == "hourly" else None, hours_per_week=base.hours_per_week,
                    note=f"Pay change ({c.reason.replace('_', ' ')})" + (f": {c.note}" if c.note else ""), user_name=c.requested_by)
     if base.kind == "fixed_term" and new.end_date is None:
         new.kind = "permanent"
     pos = db.get(Position, new.position_id) if new.position_id else None
     # An approved salary different from the level salary is this person's own; the level's amount follows the level.
-    new.own_salary = bool(new.pay_basis == "salary" and pos is not None and pos.scale_id and pos.basic
-                          and new.gross_salary != pos.basic)
+    if c.new_index_value and pos is not None and pos.index:
+        new.gross_salary = pos.index * c.new_index_value  # their own index value: follows the index
+    new.own_salary = bool(not c.new_index_value and new.pay_basis == "salary" and pos is not None and pos.scale_id
+                          and pos.basic and new.gross_salary != pos.basic)
     db.add(new)
     db.flush()
     c.contract_id, c.status = new.id, "approved"
@@ -157,7 +164,9 @@ class ChangeIn(BaseModel):
     employee_id: uuid.UUID
     reason: Literal["merit", "promotion", "cost_of_living", "market", "correction", "other"] = "merit"
     effective_date: date
-    new_salary: int = Field(ge=0, le=2_000_000_000)  # monthly salary (or hourly rate), in the smallest unit
+    new_salary: int = Field(default=0, ge=0, le=2_000_000_000)  # monthly salary (or hourly rate), in the smallest unit
+    # Instead of a salary: this person's own index value (an exception); the new salary is the index x this value.
+    new_index_value: int | None = Field(default=None, gt=0, le=100_000_000)
     new_title: str | None = Field(default=None, max_length=80)
     new_position_id: uuid.UUID | None = None
     note: str | None = Field(default=None, max_length=1000)
@@ -183,9 +192,20 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
     if db.scalar(select(PayChange.id).where(PayChange.employee_id == e.id, PayChange.status == "pending").limit(1)):
         raise problem(409, "pay_change_pending")
     current = monthly_salary(contract) if contract.pay_basis == "salary" else (contract.hourly_rate or 0)
+    new_salary = data.new_salary
+    if data.new_index_value is not None:
+        pos_id = data.new_position_id or contract.position_id
+        pos = db.get(Position, pos_id) if pos_id else None
+        if contract.pay_basis != "salary" or pos is None or not pos.scale_id or not pos.index:
+            raise problem(422, "index_value_needs_scale", "new_index_value")
+        new_salary = pos.index * data.new_index_value
+    elif "new_salary" not in data.model_fields_set:
+        raise problem(422, "required", "new_salary")
     steps = [s for s in (db.get(Business, person.org_id).pay_change_steps or ["hr"]) if s in STEPS] or ["hr"]
     c = PayChange(org_id=person.org_id, employee_id=e.id, employee=e, reason=data.reason, effective_date=data.effective_date,
-                  pay_basis=contract.pay_basis, current_salary=current, new_salary=data.new_salary,
+                  pay_basis=contract.pay_basis, current_salary=current, new_salary=new_salary,
+                  current_index_value=contract.index_value if not contract.own_salary else None,
+                  new_index_value=data.new_index_value,
                   current_title=contract.job_title, new_title=clean(data.new_title), new_position_id=data.new_position_id,
                   note=clean(data.note), steps=steps, step=0, status="pending", requested_by=who(person),
                   requested_by_id=str(person.user_id))
