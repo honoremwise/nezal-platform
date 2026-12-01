@@ -50,7 +50,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
           <label>{{ i18n.t('scale.level_from_scale') }}<select [(ngModel)]="pick">
             <option value="">{{ i18n.t('scale.not_on_scale') }}</option>
             @for (sc of scales(); track sc.id) { @if (priced(sc).length) {
-              <optgroup [label]="sc.name">
+              <optgroup [label]="sc.own ? sc.name + ' (' + i18n.t('scale.own_tag') + ')' : sc.name">
                 @for (lv of priced(sc); track lv.level) {
                   <option [value]="sc.id + '|' + lv.level">{{ i18n.t('scale.level_n', { level: lv.level }) }}@if (group(); as g) { — {{ money(lv.salary!, g) }} }</option>
                 }
@@ -139,6 +139,7 @@ export class Positions implements OnInit {
 
   /** Only the levels the company has given a salary appear. */
   priced(sc: SalaryScaleDef): ScaleLevel[] {
+    if (!sc.is_active && !this.pick.startsWith(sc.id + '|')) return [];  // switched off: only for positions already on it
     return sc.levels.filter((lv) => !!lv.salary);
   }
 

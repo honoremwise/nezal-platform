@@ -151,6 +151,40 @@ def scale_level(country: str, scale_id: str, level: str) -> tuple[dict, dict] | 
     return None
 
 
+def company_scale(db, org_id, scale_id: str):
+    """The company's own scale with this id, or None (a Nezal scale, or not found)."""
+    import uuid as _uuid
+    from sqlalchemy import select
+    from .models import CompanyScale
+    try:
+        key = _uuid.UUID(str(scale_id))
+    except ValueError:
+        return None
+    return db.scalar(select(CompanyScale).where(CompanyScale.id == key, CompanyScale.org_id == org_id))
+
+
+def company_scales(db, org_id, country: str | None = None) -> list[dict]:
+    """The company's own scales (as dicts shaped like Nezal's), optionally for one country."""
+    from sqlalchemy import select
+    from .models import CompanyScale
+    query = select(CompanyScale).where(CompanyScale.org_id == org_id)
+    if country:
+        query = query.where(CompanyScale.country == country)
+    return [s.as_dict() for s in db.scalars(query.order_by(CompanyScale.name))]
+
+
+def find_level(db, org_id, country: str, scale_id: str, level: str) -> tuple[dict, dict] | None:
+    """The scale (the company's own, else Nezal's) and its level, or None."""
+    own = company_scale(db, org_id, scale_id)
+    if own is not None:
+        scale = own.as_dict()
+        for lv in scale["levels"]:
+            if lv["level"] == level:
+                return scale, lv
+        return None
+    return scale_level(country, scale_id, level)
+
+
 def index_value_of(own: dict[str, dict], scale_id: str) -> int | None:
     """The company's index value on this scale (pay of one index point), if it set one."""
     return (own.get(scale_id) or {}).get("value") or None
@@ -171,7 +205,12 @@ def follow_scale(position, own: dict[str, dict]) -> bool:
     platform cannot be reached, or the level is gone, the copies kept on the position stay."""
     if not position.scale_id or not position.level:
         return False
-    found = scale_level(position.pay_group.country, position.scale_id, position.level)
+    from sqlalchemy.orm import object_session
+    db = object_session(position)
+    if db is not None:
+        found = find_level(db, position.org_id, position.pay_group.country, position.scale_id, position.level)
+    else:
+        found = scale_level(position.pay_group.country, position.scale_id, position.level)
     name, index = (position.scale_name, position.index) if found is None else (found[0]["name"][:120], int(found[1]["index"]))
     value = index_value_of(own, position.scale_id)
     salary = level_salary(own, position.scale_id, position.level, index) or position.scale_salary

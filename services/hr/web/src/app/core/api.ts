@@ -303,8 +303,13 @@ export interface ScaleLevel { level: string; index: number; salary?: number | nu
 export interface SalaryScaleDef {
   id: string; country: Country; name: string; index_value?: number | null;
   is_active: boolean; positions: number; levels: ScaleLevel[];
+  /** own: a scale this company keeps for itself (only it sees it); otherwise kept by Nezal. */
+  own?: boolean;
 }
-export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[] }
+export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[];
+  /** Nezal's scales could not be loaded; the company's own are still listed. */
+  platform_unavailable?: boolean }
+export interface CompanyScaleInput { name: string; country: Country; is_active: boolean; levels: { level: string; index: number }[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
 export interface PayItem {
@@ -1153,6 +1158,18 @@ export class Api {
   salaryScales(country: Country): Observable<SalaryScales> {
     return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
   }
+  addCompanyScale(data: CompanyScaleInput): Observable<SalaryScaleDef> {
+    return this.http.post<SalaryScaleDef>('/api/company-scales', data);
+  }
+
+  updateCompanyScale(id: string, data: CompanyScaleInput): Observable<SalaryScaleDef> {
+    return this.http.put<SalaryScaleDef>(`/api/company-scales/${id}`, data);
+  }
+
+  deleteCompanyScale(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/company-scales/${id}`);
+  }
+
   setIndexValue(scaleId: string, indexValue: number | null): Observable<SalaryScaleDef> {
     return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue });
   }

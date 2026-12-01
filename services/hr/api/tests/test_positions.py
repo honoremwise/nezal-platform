@@ -302,3 +302,54 @@ def test_people_on_the_same_index_with_their_own_index_value(kasha, scales):
     latest = c.get(f"/api/employees/{aline['id']}/contracts").json()[0]
     assert (latest["start_date"], latest["index_value"], latest["gross_salary"], latest["own_salary"]) == (
         when, 820, 1_804_000, False)
+
+
+def test_a_company_keeps_its_own_scale(kasha, simba, scales, monkeypatch):
+    c = client_for(kasha)
+    rw = c.get("/api/payroll/groups").json()[0]["id"]
+    body = {"name": "Kasha grades", "country": "RW", "levels": [{"level": "1", "index": 400}, {"level": "7", "index": 2100}]}
+    assert client_for(kasha, role="member", email="eric@kasha.rw").post("/api/company-scales", json=body).status_code == 403
+    twice = {**body, "levels": [{"level": "1", "index": 1}, {"level": "1", "index": 2}]}
+    assert c.post("/api/company-scales", json=twice).json()["detail"]["code"] == "level_twice"
+    made = c.post("/api/company-scales", json=body)
+    assert made.status_code == 201, made.text
+    own = made.json()
+    assert own["own"] is True and [lv["salary"] for lv in own["levels"]] == [None, None]
+    assert c.post("/api/company-scales", json=body).json()["detail"]["code"] == "name_taken"
+
+    # Listed beside Nezal's scales, and only for this company.
+    listed = [(s["name"], s["own"]) for s in c.get("/api/salary-scales").json()["scales"]]
+    assert ("Kasha grades", True) in listed and ("Public service", False) in listed
+    assert "Kasha grades" not in [s["name"] for s in client_for(simba).get("/api/salary-scales").json()["scales"]]
+
+    # It pays like the others: index x the company's index value.
+    position = {"name": "Head pharmacist", "pay_group_id": rw, "scale_id": own["id"], "level": "7"}
+    assert c.post("/api/positions", json=position).json()["detail"]["code"] == "no_index_value"
+    assert c.put(f"/api/salary-scales/{own['id']}/value", json={"index_value": 400}).status_code == 200
+    pos = c.post("/api/positions", json=position).json()
+    assert (pos["scale_name"], pos["level"], pos["index"], pos["basic"]) == ("Kasha grades", "7", 2100, 840_000)
+    me = hire(c)
+    c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": pos["id"]})
+
+    # The company changes an index and adds a level: its people follow at once.
+    more = {**body, "levels": [{"level": "1", "index": 400}, {"level": "7", "index": 2200}, {"level": "8", "index": 2600}]}
+    assert c.put(f"/api/company-scales/{own['id']}", json=more).status_code == 200
+    assert c.get(f"/api/employees/{me['id']}/contracts").json()[0]["gross_salary"] == 880_000
+    # A level in use cannot be removed, nor a scale in use deleted.
+    assert c.put(f"/api/company-scales/{own['id']}", json=body | {"levels": [{"level": "1", "index": 400}]}
+                 ).json()["detail"]["code"] == "level_in_use"
+    assert c.delete(f"/api/company-scales/{own['id']}").json()["detail"]["code"] == "scale_in_use"
+
+    # Nezal cannot be reached: the company's own scale still works.
+    def down(country):
+        raise payroll.httpx.ConnectError("down")
+    payroll._cache.clear()
+    monkeypatch.setattr(payroll, "_fetch_scales", down)
+    listed = c.get("/api/salary-scales").json()
+    assert listed["platform_unavailable"] is True and [s["name"] for s in listed["scales"]] == ["Kasha grades"]
+    senior = c.post("/api/positions", json={**position, "name": "Chief pharmacist", "level": "8"}).json()
+    assert senior["basic"] == 1_040_000
+
+    # A scale nobody uses can be deleted.
+    spare = c.post("/api/company-scales", json={**body, "name": "Spare"}).json()
+    assert c.delete(f"/api/company-scales/{spare['id']}").status_code == 204

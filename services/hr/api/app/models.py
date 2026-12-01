@@ -1121,6 +1121,28 @@ def monthly_salary(contract: "Contract", position: "Position | None" = _ASK) -> 
     return contract.gross_salary
 
 
+class CompanyScale(Base):
+    """A salary scale a company keeps for itself, beside the scales kept by Nezal: its levels and their index.
+    Only this company sees it. It pays like the others: each level's index x the company's index value."""
+
+    __tablename__ = "company_scales"
+    __table_args__ = (UniqueConstraint("org_id", "country", "name", name="uq_company_scales_org_country_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    country: Mapped[str] = mapped_column(String(2))
+    name: Mapped[str] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    levels: Mapped[list] = mapped_column(JSONB, default=list)  # [{"level": "7", "index": 2100}, ...] in order
+    user_name: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    def as_dict(self) -> dict:
+        """The same shape as a Nezal scale, marked as the company's own."""
+        return {"id": str(self.id), "country": self.country, "name": self.name, "is_active": self.is_active, "own": True,
+                "levels": [{"level": str(lv["level"]), "index": int(lv["index"])} for lv in self.levels or []]}
+
+
 class ScaleValue(Base):
     """What this company pays on a platform salary scale: its index value, the pay of one index point. A level
     pays its index x this value. (level_salaries: salaries typed per level before index values came back; read
