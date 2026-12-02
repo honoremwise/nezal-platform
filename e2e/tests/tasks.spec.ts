@@ -66,7 +66,20 @@ test('the owner works on a board and reads its analytics, the portfolio and the 
   const card = page.locator('.kcard', { hasText: title });
   await expect(card).toBeVisible();
   const target = page.locator('.kcell[data-column="Doing"][data-lane="Standard"]');
-  await card.dragTo(target);
+  page.on('console', (m) => { if (m.type() === 'error') console.log('BROWSER', m.text()); });
+  page.on('response', (r) => { if (r.url().includes('/move')) console.log('MOVE', r.status()); });
+  // HTML5 drag and drop as the browser fires it: dragstart on the card, dragover and drop on the cell.
+  await page.evaluate(([cardTitle]) => {
+    const from = Array.from(document.querySelectorAll<HTMLElement>('.kcard')).find((el) => el.textContent?.includes(cardTitle))!;
+    const to = document.querySelector<HTMLElement>('.kcell[data-column="Doing"][data-lane="Standard"]')!;
+    const dt = new DataTransfer();
+    const r = to.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + 10, bubbles: true, cancelable: true, dataTransfer: dt };
+    from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    to.dispatchEvent(new DragEvent('dragover', at));
+    to.dispatchEvent(new DragEvent('drop', at));
+    from.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  }, [title]);
   await expect(target.locator('.kcard', { hasText: title })).toBeVisible({ timeout: 10_000 });
 
   // The card panel: a comment and a checklist item.
