@@ -132,7 +132,7 @@ def _apply(db: Session, person: Person, board: Board, card: Card, data: CardIn) 
         parent_board = db.get(Board, parent.board_id) if parent is not None and parent.org_id == person.org_id else None
         if parent is None or parent.id == card.id or parent_board is None or parent_board.workspace_id != board.workspace_id:
             raise problem(422, "invalid_parent", "parent_id")
-        if parent.parent_id == card.id:
+        if card.id is not None and parent.parent_id == card.id:
             raise problem(422, "invalid_parent", "parent_id")  # no loops
     if data.key_result_id:
         kr = db.get(KeyResult, data.key_result_id)
