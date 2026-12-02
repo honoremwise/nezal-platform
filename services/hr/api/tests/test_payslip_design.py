@@ -19,7 +19,7 @@ def test_jpeg_size_and_picture_in_pdf():
     assert pdf.jpeg_size(b"\x89PNG....") is None
     page = pdf.Page().image(40, 40, 100, 40, JPEG)
     out = pdf.build([page])
-    assert b"/Subtype /Image" in out and b"/DCTDecode" in out and b"/Im1 Do" in out
+    assert b"/Subtype /Image" in out and b"/DCTDecode" in out and b"/XObject << /Im1 " in out
 
 
 def test_a_company_designs_its_payslip(kasha):
