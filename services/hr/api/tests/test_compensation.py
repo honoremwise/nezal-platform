@@ -37,7 +37,7 @@ def test_hr_asks_a_raise_the_ceo_approves(kasha):
     assert asked.status_code == 201, asked.text
     ch = asked.json()
     # A raise in the same position: no department head step; the CEO decides.
-    assert (ch["step"], ch["waiting_for"], ch["change_percent"], ch["status"]) == (0, "owner", 12.5, "pending")
+    assert (ch["step"], ch["waiting_for"], ch["change_percent"], ch["status"]) == (1, "owner", 12.5, "pending")
     assert hr.post(f"/api/pay-changes/{ch['id']}/approve", json={}).json()["detail"]["code"] == "approve_other_person"
     assert diane.post(f"/api/pay-changes/{ch['id']}/approve", json={}).status_code in (403, 404)
     assert hr.post("/api/pay-changes", json={"employee_id": eric["id"], "effective_date": str(when), "new_salary": 1}

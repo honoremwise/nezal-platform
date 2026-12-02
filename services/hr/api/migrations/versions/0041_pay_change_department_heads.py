@@ -20,6 +20,7 @@ ORDER = ("department_head", "hr", "owner")
 
 def upgrade() -> None:
     op.alter_column("businesses", "pay_change_steps", server_default='["department_head", "owner"]')
+    op.alter_column("pay_change_steps", "step", type_=sa.String(16), existing_type=sa.String(7), existing_nullable=False)
     bind = op.get_bind()
     rows = bind.execute(sa.text("SELECT id, pay_change_steps FROM businesses")).fetchall()
     for org_id, steps in rows:
@@ -35,4 +36,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.alter_column("pay_change_steps", "step", type_=sa.String(7), existing_type=sa.String(16), existing_nullable=False)
     op.alter_column("businesses", "pay_change_steps", server_default='["manager", "hr"]')

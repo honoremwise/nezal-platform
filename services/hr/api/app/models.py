@@ -1372,7 +1372,7 @@ class PayChangeStep(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     change_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_changes.id", ondelete="CASCADE"), index=True)
-    step: Mapped[str] = mapped_column(String(7))
+    step: Mapped[str] = mapped_column(String(16))  # department_head, hr, owner (manager: older changes)
     decision: Mapped[str] = mapped_column(String(8))
     note: Mapped[str | None] = mapped_column(String(500))
     user_name: Mapped[str] = mapped_column(String(120))
