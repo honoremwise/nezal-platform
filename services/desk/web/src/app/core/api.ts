@@ -25,6 +25,10 @@ export interface Me {
 /** A field of a request type's form, as the company designed it. */
 export interface Field {
   key: string; label: string; kind: FieldKind; required: boolean; help: string | null; options?: string[]; currency?: string;
+  /** number: filled with the number of days of this date range field (first and last day count). */
+  days_of?: string;
+  /** money: worked out as the product of these two fields (e.g. days x daily allowance); never typed. */
+  total_of?: string[];
 }
 export interface Approver { email: string; name: string }
 export interface RequestType {

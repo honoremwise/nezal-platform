@@ -4,7 +4,8 @@ import { Api, Desk, FIELD_KINDS, Field, FieldKind, Options, PRIORITIES, Priority
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
-interface FieldDraft { key: string; label: string; kind: FieldKind; required: boolean; help: string; options: string; currency: string }
+interface FieldDraft { key: string; label: string; kind: FieldKind; required: boolean; help: string; options: string; currency: string;
+  days_of: string; total_a: string; total_b: string }
 interface TypeDraft { id: string; name: string; description: string; category_id: string | null; priority: Priority; is_active: boolean;
   position: number; fields: FieldDraft[]; approvers: { email: string; name: string }[] }
 interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; description: string; is_active: boolean;
@@ -161,6 +162,17 @@ interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; des
                 }
                 @if (x.kind === 'money') {
                   <input class="currency" [(ngModel)]="x.currency" maxlength="3" [attr.aria-label]="i18n.t('settings.currency')" placeholder="RWF">
+                  <label class="inline">{{ i18n.t('settings.total_of') }}
+                    <select [(ngModel)]="x.total_a" [attr.aria-label]="i18n.t('settings.total_of')"><option value="">–</option>
+                      @for (y of f.fields; track $index) { @if (y !== x && y.key && (y.kind === 'number' || y.kind === 'money')) { <option [value]="y.key">{{ y.label }}</option> } }</select>
+                    ×
+                    <select [(ngModel)]="x.total_b" [attr.aria-label]="i18n.t('settings.total_of')"><option value="">–</option>
+                      @for (y of f.fields; track $index) { @if (y !== x && y.key && (y.kind === 'number' || y.kind === 'money')) { <option [value]="y.key">{{ y.label }}</option> } }</select></label>
+                }
+                @if (x.kind === 'number') {
+                  <label class="inline">{{ i18n.t('settings.days_of') }}
+                    <select [(ngModel)]="x.days_of" [attr.aria-label]="i18n.t('settings.days_of')"><option value="">–</option>
+                      @for (y of f.fields; track $index) { @if (y.kind === 'daterange' && y.key) { <option [value]="y.key">{{ y.label }}</option> } }</select></label>
                 }
               </div>
             } @empty { <p class="muted">{{ i18n.t('settings.no_fields') }}</p> }
@@ -289,13 +301,14 @@ export class SettingsPage implements OnInit {
       id: t?.id ?? '', name: t?.name ?? '', description: t?.description ?? '', category_id: t?.category_id ?? null,
       priority: t?.priority ?? 'normal', is_active: t?.is_active ?? true, position: t?.position ?? (d.types?.length ?? 0),
       fields: (t?.fields ?? []).map((x) => ({ key: x.key, label: x.label, kind: x.kind, required: x.required, help: x.help ?? '',
-                                              options: (x.options ?? []).join('\n'), currency: x.currency ?? 'RWF' })),
+                                              options: (x.options ?? []).join('\n'), currency: x.currency ?? 'RWF',
+                                              days_of: x.days_of ?? '', total_a: x.total_of?.[0] ?? '', total_b: x.total_of?.[1] ?? '' })),
       approvers: (t?.approvers ?? []).map((a) => ({ ...a })),
     });
   }
 
   addField(f: TypeDraft): void {
-    f.fields.push({ key: '', label: '', kind: 'text', required: false, help: '', options: '', currency: 'RWF' });
+    f.fields.push({ key: '', label: '', kind: 'text', required: false, help: '', options: '', currency: 'RWF', days_of: '', total_a: '', total_b: '' });
   }
 
   move(f: TypeDraft, i: number, by: number): void {
@@ -308,6 +321,8 @@ export class SettingsPage implements OnInit {
       key: x.key, label: x.label.trim(), kind: x.kind, required: x.required, help: x.help.trim() || null,
       ...(x.kind === 'select' ? { options: x.options.split(/\n|,/).map((o) => o.trim()).filter(Boolean) } : {}),
       ...(x.kind === 'money' ? { currency: (x.currency || 'RWF').trim().toUpperCase() } : {}),
+      ...(x.kind === 'money' && x.total_a && x.total_b ? { total_of: [x.total_a, x.total_b] } : {}),
+      ...(x.kind === 'number' && x.days_of ? { days_of: x.days_of } : {}),
     }));
     const data: RequestTypeInput = { name: f.name.trim(), description: f.description.trim() || null, category_id: f.category_id,
       priority: f.priority, is_active: f.is_active, position: Number(f.position) || 0, fields,

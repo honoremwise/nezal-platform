@@ -182,7 +182,7 @@ def _tickets(db, rnd: random.Random, slug: str, people: dict, it: Desk, finance:
             answers = service.check_answers(mission, {
                 "destination": dest, "purpose_of_the_mission": purpose,
                 "dates": {"from": start.isoformat(), "to": (start + timedelta(days=days - 1)).isoformat()},
-                "days_of_allowance": days, "amount_requested": amount, "transport": travel,
+                "days_of_allowance": days, "amount_requested": amount // days, "transport": travel,
                 "hotel_needed": True, "paid_to_momo_or_bank_account": "MoMo 078 000 0000"})
             sname, smail = staff[0]
             t = service.new_ticket(db, finance, subject=f"Mission to {dest}", body=None, requester_email=smail,
