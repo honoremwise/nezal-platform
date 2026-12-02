@@ -200,7 +200,11 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
             raise problem(422, "index_value_needs_scale", "new_index_value")
         new_salary = pos.index * data.new_index_value
     elif "new_salary" not in data.model_fields_set:
-        raise problem(422, "required", "new_salary")
+        # No new amount: a move to a position pays that position's salary (its level salary on a scale), and follows it.
+        pos = db.get(Position, data.new_position_id) if data.new_position_id else None
+        if contract.pay_basis != "salary" or pos is None or not pos.basic:
+            raise problem(422, "required", "new_salary")
+        new_salary = pos.basic
     steps = [s for s in (db.get(Business, person.org_id).pay_change_steps or ["hr"]) if s in STEPS] or ["hr"]
     c = PayChange(org_id=person.org_id, employee_id=e.id, employee=e, reason=data.reason, effective_date=data.effective_date,
                   pay_basis=contract.pay_basis, current_salary=current, new_salary=new_salary,

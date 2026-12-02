@@ -43,10 +43,16 @@ import { Session } from '../core/session';
         <label>{{ i18n.t('comp.effective') }}<input type="date" [(ngModel)]="f.effective_date"></label>
         @if (history()?.history?.[0]?.pay_basis !== 'hourly') {
           <label>{{ i18n.t('comp.pay_by') }}<select [(ngModel)]="by">
+            @if (chosen()?.basic) { <option value="position">{{ i18n.t('comp.by_position') }}</option> }
             <option value="salary">{{ i18n.t('comp.by_salary') }}</option>
             <option value="index">{{ i18n.t('comp.by_index_value') }}</option></select></label>
         }
-        @if (by === 'index' && history()?.history?.[0]?.pay_basis !== 'hourly') {
+        @if (by === 'position' && chosen(); as p) {
+          <div class="field"><span class="label">{{ i18n.t('comp.new_salary') }}</span>
+            <strong>{{ history() ? money(p.basic, history()!) : p.basic }}</strong>
+            <small class="muted">{{ i18n.t('comp.position_salary_hint', { position: p.name + (p.level ? ' · ' + p.level : '') }) }}
+              @if (pct() !== null) { · <strong [class.minus]="pct()! < 0">{{ pct()! > 0 ? '+' : '' }}{{ pct() }}%</strong> }</small></div>
+        } @else if (by === 'index' && history()?.history?.[0]?.pay_basis !== 'hourly') {
           <label>{{ i18n.t('comp.own_index_value') }}
             @if (history(); as h) { ({{ h.currency }}) }<input type="number" min="0" step="any" [(ngModel)]="amount">
             <small class="muted">{{ i18n.t('comp.own_index_value_hint') }}</small></label>
@@ -58,14 +64,14 @@ import { Session } from '../core/session';
         }
         <label>{{ i18n.t('comp.new_title') }}<input [(ngModel)]="f.new_title" maxlength="80"></label>
         @if (session.canManage()) {
-          <label>{{ i18n.t('nav.positions') }}<select [(ngModel)]="f.new_position_id">
+          <label>{{ i18n.t('nav.positions') }}<select [(ngModel)]="f.new_position_id" (ngModelChange)="positionChosen()">
             <option [ngValue]="null">{{ i18n.t('comp.same_position') }}</option>
             @for (p of positions(); track p.id) { <option [ngValue]="p.id">{{ p.name }}@if (p.level) { · {{ p.level }} }</option> }</select></label>
         }
         <label class="wide">{{ i18n.t('comp.why') }}<textarea rows="2" [(ngModel)]="f.note" maxlength="1000"></textarea></label>
       </div>
       <p class="muted small">{{ i18n.t('comp.steps_are', { steps: stepsText() }) }}</p>
-      <button type="button" class="btn" [disabled]="!f.employee_id || !f.effective_date || !amount" (click)="ask()">{{ i18n.t('comp.send') }}</button>
+      <button type="button" class="btn" [disabled]="!f.employee_id || !f.effective_date || (by !== 'position' && !amount)" (click)="ask()">{{ i18n.t('comp.send') }}</button>
 
       @if (history(); as h) {
         <h3>{{ i18n.t('comp.history_of', { name: h.employee }) }}</h3>
@@ -135,7 +141,18 @@ export class CompensationPage implements OnInit {
   f = { employee_id: '', reason: 'merit' as PayReason, effective_date: '', new_title: '', new_position_id: null as string | null, note: '' };
   amount: number | null = null;
   /** A new salary, or the person's own index value (an exception to the company's; paid index x value). */
-  by: 'salary' | 'index' = 'salary';
+  by: 'position' | 'salary' | 'index' = 'salary';
+
+  /** The new position picked, if any. */
+  chosen(): Position | null {
+    return this.positions().find((p) => p.id === this.f.new_position_id) ?? null;
+  }
+
+  /** A new position usually pays its own salary: offer that first; back to a typed salary when none is picked. */
+  positionChosen(): void {
+    if (this.chosen()?.basic) this.by = 'position';
+    else if (this.by === 'position') this.by = 'salary';
+  }
 
   ngOnInit(): void {
     this.load();
@@ -177,6 +194,10 @@ export class CompensationPage implements OnInit {
   pct(): number | null {
     if (this.by === 'index') return null;
     const cur = this.history()?.history?.[0]?.pay;
+    if (this.by === 'position') {
+      const basic = this.chosen()?.basic;
+      return cur && basic ? Math.round((1000 * (basic - cur)) / cur) / 10 : null;
+    }
     if (!cur || !this.amount) return null;
     const minor = Math.round(Number(this.amount) * 10 ** (this.history()!.decimals));
     return Math.round((1000 * (minor - cur)) / cur) / 10;
@@ -190,7 +211,8 @@ export class CompensationPage implements OnInit {
     const h = this.history();
     const decimals = h?.decimals ?? 0;
     const minor = Math.round(Number(this.amount) * 10 ** decimals);
-    const pay = this.by === 'index' && h?.history?.[0]?.pay_basis !== 'hourly' ? { new_index_value: minor } : { new_salary: minor };
+    const pay = this.by === 'position' && this.chosen()?.basic ? {}  // the position's salary, worked out by the server
+      : this.by === 'index' && h?.history?.[0]?.pay_basis !== 'hourly' ? { new_index_value: minor } : { new_salary: minor };
     this.api.askPayChange({ employee_id: this.f.employee_id, reason: this.f.reason, effective_date: this.f.effective_date,
       ...pay, new_title: this.f.new_title.trim() || null,
       new_position_id: this.f.new_position_id, note: this.f.note.trim() || null }).subscribe({

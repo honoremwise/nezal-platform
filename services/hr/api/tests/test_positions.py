@@ -353,3 +353,29 @@ def test_a_company_keeps_its_own_scale(kasha, simba, scales, monkeypatch):
     # A scale nobody uses can be deleted.
     spare = c.post("/api/company-scales", json={**body, "name": "Spare"}).json()
     assert c.delete(f"/api/company-scales/{spare['id']}").status_code == 204
+
+
+def test_a_move_to_a_position_pays_its_salary(kasha, scales):
+    c = client_for(kasha)  # the owner
+    hr = client_for(kasha, role="admin", email="hr@kasha.rw")
+    rw = c.get("/api/payroll/groups").json()[0]["id"]
+    c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 700})
+    senior = c.post("/api/positions", json={"name": "Senior developer", "pay_group_id": rw, "scale_id": SCALE_ID, "level": "3.VI"}).json()
+    clerk = c.post("/api/positions", json={"name": "Clerk", "pay_group_id": rw, "base_salary": 250_000}).json()
+    me = hire(c)
+    c.post(f"/api/employees/{me['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "position_id": clerk["id"]})
+    when = str(today() + timedelta(days=5))
+    # No amount and no new position: an amount is needed.
+    assert hr.post("/api/pay-changes", json={"employee_id": me["id"], "effective_date": when, "reason": "promotion"}
+                   ).json()["detail"]["code"] == "required"
+    # A promotion with no special salary: the new position's level salary (2,096 x 700).
+    asked = hr.post("/api/pay-changes", json={"employee_id": me["id"], "effective_date": when, "reason": "promotion",
+                                              "new_position_id": senior["id"]})
+    assert asked.status_code == 201, asked.text
+    assert (asked.json()["current_salary"], asked.json()["new_salary"]) == (250_000, 1_467_200)
+    assert c.post(f"/api/pay-changes/{asked.json()['id']}/approve", json={}).json()["status"] == "approved"
+    latest = c.get(f"/api/employees/{me['id']}/contracts").json()[0]
+    assert (latest["gross_salary"], latest["own_salary"], latest["level_salary"]) == (1_467_200, False, 1_467_200)
+    # It follows the level: the company raises its index value.
+    c.put(f"/api/salary-scales/{SCALE_ID}/value", json={"index_value": 750})
+    assert c.get(f"/api/employees/{me['id']}/contracts").json()[0]["gross_salary"] == 1_572_000
