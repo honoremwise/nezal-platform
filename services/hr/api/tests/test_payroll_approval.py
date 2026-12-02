@@ -59,6 +59,7 @@ def test_changing_a_payroll_starts_the_approvals_again(kasha):
     c.put(f"/api/payroll/slips/{slip['id']}", json={"other_allowances": 10_000})
     again = c.get(f"/api/payroll/runs/{run['id']}").json()
     assert again["approvals"] == [] and again["prepared_by_me"] and not again["can_approve"]
+    assert again["user_name"] == "Aline Uwase"  # shown as the person who last changed it
 
 
 def test_payroll_settings(kasha):

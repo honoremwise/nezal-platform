@@ -514,6 +514,7 @@ def _changed(run: PayrollRun, person: Person | None) -> None:
     """Anything changed: approvals start again, and whoever changed it may not approve it."""
     run.approvals = []
     run.prepared_by_id = str(person.user_id) if person else SYSTEM
+    run.user_name = who(person) if person else "Nezal HR (automatic)"  # shown as "made or last changed by"
 
 
 def _tell_approvers(db: Session, run: PayrollRun, step: str) -> None:
