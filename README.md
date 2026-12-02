@@ -126,6 +126,9 @@ Kanban boards in the style of Kanbanize/Businessmap, at `tasks.<business>.<domai
   progress.
 - **Deadlines**: a card's due date. Two days before it (and again when it is late) the people on the card (else the
   board's managers) get a bell notice and an email, from the `tasks-worker` service. Cards due soon show amber.
+- **Notifications**: the people on a card and its owner hear (bell and email) when it is given to them, moved to
+  another column or lane, its title, due date, priority or description changes, it is blocked, archived, commented
+  on, or they are @mentioned; never about their own changes.
 - **Burndown and burn-up** per board (Analytics, towards a target date) and per initiative (in its card), counting
   cards or sizes, with the forecast finishing day.
 - Open boards are for every staff member; private boards only for their members. Board managers change the

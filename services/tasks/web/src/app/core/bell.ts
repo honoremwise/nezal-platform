@@ -99,6 +99,8 @@ export class Bell {
   icon(kind: string): string {
     if (kind === 'card_blocked') return '⛔';
     if (kind === 'due_soon' || kind === 'overdue') return '⏰';
+    if (kind === 'card_moved') return '➜';
+    if (kind === 'card_changed') return '✎';
     if (kind === 'mentioned') return '@';
     return this.group(kind) === 'act' ? '✋' : '🔔';
   }

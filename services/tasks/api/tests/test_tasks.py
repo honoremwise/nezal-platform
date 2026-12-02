@@ -243,3 +243,41 @@ def test_reminders_two_days_before_the_deadline_and_when_late(kasha, outbox):
               "tags", "size", "start_date", "parent_id", "health", "key_result_id")}, "description": None, "checklist": [],
               "due_date": (today + timedelta(days=1)).isoformat()})
     assert worker.run_for(str(kasha.id), today) == 1
+
+
+def test_people_on_a_card_hear_when_it_moves_or_changes(kasha, outbox):
+    owner = client_for(kasha)
+    staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
+    _, mine = boards(owner)
+    board = owner.get(f"/api/boards/{mine['Team board']['id']}").json()
+    standard, expedite = board["lanes"]
+    card = owner.post(f"/api/boards/{board['id']}/cards", json={"title": "Print the flyers", "assignees": [STAFF],
+                                                               "owner_email": OTHER}).json()
+    outbox.clear()
+    owner.post(f"/api/cards/{card['id']}/move", json={"column_id": leaf(board, "Doing")["id"], "lane_id": expedite["id"]})
+    moved = sorted((m["To"], m["Subject"]) for m in outbox)
+    assert moved == [(OTHER, f"[#{card['number']}] Aline Uwase moved Print the flyers to Doing"),
+                     (STAFF, f"[#{card['number']}] Aline Uwase moved Print the flyers to Doing")]
+    assert "from Backlog to Doing and from the Standard lane to Expedite" in outbox[0].get_content()
+    note = staff.get("/api/notifications").json()["items"][0]
+    assert note["kind"] == "card_moved" and note["link"] == f"/cards/{card['id']}"
+
+    # Reordering inside the same cell, or a move by the assignee themself, tells nobody else of the assignee.
+    outbox.clear()
+    owner.post(f"/api/cards/{card['id']}/move", json={"column_id": leaf(board, "Doing")["id"], "lane_id": expedite["id"], "index": 0})
+    assert outbox == []
+    staff.post(f"/api/cards/{card['id']}/move", json={"column_id": leaf(board, "Review")["id"], "lane_id": expedite["id"]})
+    assert [m["To"] for m in outbox] == [OTHER]
+
+    # Important changes are told; a checklist tick is not.
+    outbox.clear()
+    detail = owner.get(f"/api/cards/{card['id']}").json()
+    base = {k: detail[k] for k in ("title", "type_key", "priority", "assignees", "owner_email", "tags", "size", "start_date",
+                                   "due_date", "parent_id", "health", "key_result_id", "description")}
+    owner.put(f"/api/cards/{card['id']}", json={**base, "checklist": [{"text": "Proof", "done": True}]})
+    assert outbox == []
+    owner.put(f"/api/cards/{card['id']}", json={**base, "priority": "high", "due_date": "2027-01-15",
+                                                 "checklist": [{"text": "Proof", "done": True}]})
+    assert sorted(m["To"] for m in outbox) == [OTHER, STAFF]
+    body = outbox[0].get_content()
+    assert "Due date: none → 15 Jan 2027" in body and "Priority: normal → high" in body

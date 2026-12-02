@@ -162,6 +162,20 @@ def _tell_assigned(db: Session, person: Person, card: Card, emails: list[str]) -
                     "card_assigned", f"assigned:{card.id}:{email}:{utcnow().timestamp():.0f}")
 
 
+def _tell_people(db: Session, person: Person, card: Card, kind: str, subject: str, lines: list[str],
+                 skip: set[str] = frozenset()) -> None:
+    """The people on the card and its owner hear about a change, except whoever made it."""
+    people = set(card.assignees or []) | ({card.owner_email} if card.owner_email else set())
+    link = notify.link(person.org_slug, f"/cards/{card.id}")
+    for email in sorted(people - {person.email.lower()} - set(skip)):
+        notify.tell(db, card, email, f"[#{card.number}] {subject}", "\n".join(lines) + f"\n\n{link}", kind,
+                    f"{kind}:{card.id}:{email}:{uuid.uuid4().hex[:12]}")
+
+
+def _day(d: date | None) -> str:
+    return d.strftime("%d %b %Y") if d else "none"
+
+
 def full(db: Session, card: Card, board: Board, role: str) -> dict:
     now = utcnow()
     progress = children_progress(db, [card.id])
@@ -231,12 +245,25 @@ def get_card(card_id: uuid.UUID, person: Person = Depends(current_person), db: S
 @router.put("/cards/{card_id}")
 def edit_card(card_id: uuid.UUID, data: CardIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     card, board, role = _card(db, person, card_id, "work")
-    before = {"title": card.title, "due_date": card.due_date, "priority": card.priority, "assignees": list(card.assignees or [])}
+    before = {"title": card.title, "due_date": card.due_date, "priority": card.priority, "assignees": list(card.assignees or []),
+              "description": card.description}
     new = _apply(db, person, board, card, data)
     changed = [k for k, v in before.items() if v != getattr(card, k)]
     if changed:
         event(db, card, "edited", who(person), {"fields": changed})
     _tell_assigned(db, person, card, new)
+    lines = []
+    if "title" in changed:
+        lines.append(f"Title: {before['title']} → {card.title}")
+    if "due_date" in changed:
+        lines.append(f"Due date: {_day(before['due_date'])} → {_day(card.due_date)}")
+    if "priority" in changed:
+        lines.append(f"Priority: {before['priority']} → {card.priority}")
+    if "description" in changed:
+        lines.append("The description was changed.")
+    if lines:
+        _tell_people(db, person, card, "card_changed", f"{who(person)} changed {card.title}",
+                     [f"{who(person)} changed card #{card.number} {card.title}:", *lines], skip=set(new))
     db.commit()
     return full(db, card, board, role)
 
@@ -259,7 +286,7 @@ def move_card(card_id: uuid.UUID, data: MoveIn, person: Person = Depends(current
         card.type_key = target.card_types[0]["key"]
     same_column = card.column_id == column.id and card.board_id == target.id
     over = [] if same_column and card.lane_id == lane.id else wip_check(db, target, column, lane, card)
-    from_col = card.column_id
+    from_col, from_lane = card.column_id, card.lane_id
     now = utcnow()
     card.board_id, card.lane_id = target.id, lane.id
     if not same_column:
@@ -267,6 +294,16 @@ def move_card(card_id: uuid.UUID, data: MoveIn, person: Person = Depends(current
         event(db, card, "moved", who(person), {"wip_over": over, **({"from_board": board.name} if target.id != board.id else {})},
               from_col=from_col, to_col=column.id, at=now)
     place(db, card, column, lane, data.index)
+    if not same_column or from_lane != lane.id:
+        names = {c.id: c.name for c in columns_of(db, board.id)} | {c.id: c.name for c in columns_of(db, target.id)}
+        old_lane = db.get(Lane, from_lane)
+        where = []
+        if not same_column:
+            where.append(f"from {names.get(from_col, '?')} to {column.name}" + (f" on {target.name}" if target.id != board.id else ""))
+        if from_lane != lane.id:
+            where.append(f"from the {old_lane.name if old_lane else '?'} lane to {lane.name}")
+        _tell_people(db, person, card, "card_moved", f"{who(person)} moved {card.title} to {column.name}",
+                     [f"{who(person)} moved card #{card.number} {card.title} " + " and ".join(where) + "."])
     db.commit()
     return {"card": full(db, card, target, role), "wip_over": over}
 
@@ -293,6 +330,8 @@ def archive_card(card_id: uuid.UUID, person: Person = Depends(current_person), d
     if not card.is_archived:
         card.is_archived = True
         event(db, card, "archived", who(person))
+        _tell_people(db, person, card, "card_archived", f"{who(person)} archived {card.title}",
+                     [f"{who(person)} archived card #{card.number} {card.title}."])
         db.commit()
     return full(db, card, board, role)
 
