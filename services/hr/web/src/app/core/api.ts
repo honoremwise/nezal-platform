@@ -309,6 +309,11 @@ export interface SalaryScaleDef {
 export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[];
   /** Nezal's scales could not be loaded; the company's own are still listed. */
   platform_unavailable?: boolean }
+/** How the company's payslips look. color: #rrggbb. */
+export interface PayslipDesign {
+  color: string; address: string | null; tin: string | null; rssb: string | null; phone: string | null; email: string | null;
+  footer: string | null; signer_name: string | null; signer_title: string | null; hide_brand: boolean; has_logo: boolean;
+}
 export interface CompanyScaleInput { name: string; country: Country; is_active: boolean; levels: { level: string; index: number }[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
@@ -635,6 +640,22 @@ export class Api {
   }
   correctSlip(slipId: string, data: { kind: 'arrears' | 'recovery'; amount: number; month: string; note: string | null }): Observable<{ component: string; month: string }> {
     return this.http.post<{ component: string; month: string }>(`/api/payroll/slips/${slipId}/correction`, data);
+  }
+  payslipDesign(): Observable<PayslipDesign> {
+    return this.http.get<PayslipDesign>('/api/settings/payslip');
+  }
+  savePayslipDesign(data: Omit<PayslipDesign, 'has_logo'>): Observable<PayslipDesign> {
+    return this.http.put<PayslipDesign>('/api/settings/payslip', data);
+  }
+  savePayslipLogo(jpegBase64: string): Observable<PayslipDesign> {
+    return this.http.put<PayslipDesign>('/api/settings/payslip/logo', { jpeg_base64: jpegBase64 });
+  }
+  deletePayslipLogo(): Observable<PayslipDesign> {
+    return this.http.delete<PayslipDesign>('/api/settings/payslip/logo');
+  }
+  /** Email one approved payslip again (someone asks for an old month); written in their history. */
+  emailPayslip(slipId: string): Observable<{ sent: boolean; to: string }> {
+    return this.http.post<{ sent: boolean; to: string }>(`/api/payslips/${slipId}/email`, {});
   }
   paymentFileLayout(): Observable<PaymentFileLayout> {
     return this.http.get<PaymentFileLayout>('/api/settings/payment-file');

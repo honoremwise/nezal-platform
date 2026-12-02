@@ -125,7 +125,8 @@ import { I18n } from '../core/i18n';
                   </div>
                   <div class="row"><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('payroll.payslip') }}</a>
                     <a class="btn ghost small" [href]="'/api/payslips/' + s.id + '/payslip.pdf'" target="_blank" rel="noopener">PDF</a>
-                    <a class="btn ghost small" [routerLink]="['/employees', s.employee_id]">{{ i18n.t('payroll.open_employee') }}</a></div>
+                    <a class="btn ghost small" [routerLink]="['/employees', s.employee_id]">{{ i18n.t('payroll.open_employee') }}</a>
+                    @if (r.status !== 'draft') { <button type="button" class="btn ghost small" (click)="emailOne(s)">{{ i18n.t('payslip.email_again') }}</button> }</div>
                   @if (r.status !== 'draft') {
                     <div class="row correction"><strong class="small">{{ i18n.t('payroll.correction') }}</strong>
                       <select [(ngModel)]="fix.kind" [attr.aria-label]="i18n.t('payroll.correction')">
@@ -250,6 +251,13 @@ export class PayrollRunPage implements OnInit {
     this.api.emailPayslips(r.id).subscribe({
       next: (x) => { this.error.set(''); this.notice.set(this.i18n.t('payroll.emailed', { n: x.sent }) + (x.without_email.length
         ? ' ' + this.i18n.t('payroll.no_email', { names: x.without_email.join(', ') }) : '')); },
+      error: (e) => this.fail(e),
+    });
+  }
+
+  emailOne(s: Payslip): void {
+    this.api.emailPayslip(s.id).subscribe({
+      next: (x) => { this.error.set(''); this.notice.set(this.i18n.t('payslip.emailed_to', { email: x.to })); },
       error: (e) => this.fail(e),
     });
   }

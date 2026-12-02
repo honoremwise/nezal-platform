@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, PayrollStep, LeaveType, PaymentFileLayout, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, PayrollStep, LeaveType, PaymentFileLayout, PayslipDesign, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -99,6 +99,32 @@ import { I18n } from '../core/i18n';
       @if (dueNow() > 0) { <p class="alert warn small">{{ i18n.t('privacy.due', { n: dueNow() }) }}</p> }
       <div><button type="button" class="btn" (click)="savePrivacy()">{{ i18n.t('common.save') }}</button></div>
     </section>
+
+    @if (design(); as ds) {
+      <section class="panel">
+        <h2>{{ i18n.t('payslipdesign.title') }}</h2>
+        <p class="muted small">{{ i18n.t('payslipdesign.lead') }}</p>
+        <div class="row">
+          @if (ds.has_logo) { <img class="logo-preview" [src]="'/api/settings/payslip/logo.jpg?v=' + logoVersion()" alt="" height="48"> }
+          <label>{{ i18n.t('payslipdesign.logo') }}<input type="file" accept="image/png,image/jpeg,image/webp" (change)="pickLogo($event)"></label>
+          @if (ds.has_logo) { <button type="button" class="btn ghost small" (click)="dropLogo()">{{ i18n.t('common.remove') }}</button> }
+        </div>
+        <div class="grid">
+          <label>{{ i18n.t('payslipdesign.color') }}<input type="color" [(ngModel)]="pd.color"></label>
+          <label>{{ i18n.t('payslipdesign.address') }}<input [(ngModel)]="pd.address" maxlength="160"></label>
+          <label>{{ i18n.t('payslipdesign.tin') }}<input [(ngModel)]="pd.tin" maxlength="20"></label>
+          <label>{{ i18n.t('payslipdesign.rssb') }}<input [(ngModel)]="pd.rssb" maxlength="30"></label>
+          <label>{{ i18n.t('payslipdesign.phone') }}<input [(ngModel)]="pd.phone" maxlength="40"></label>
+          <label>{{ i18n.t('payslipdesign.email') }}<input type="email" [(ngModel)]="pd.email" maxlength="120"></label>
+          <label>{{ i18n.t('payslipdesign.signer_name') }}<input [(ngModel)]="pd.signer_name" maxlength="80"></label>
+          <label>{{ i18n.t('payslipdesign.signer_title') }}<input [(ngModel)]="pd.signer_title" maxlength="80"></label>
+        </div>
+        <label>{{ i18n.t('payslipdesign.footer') }}<textarea rows="2" [(ngModel)]="pd.footer" maxlength="300"></textarea></label>
+        <label class="check"><input type="checkbox" [(ngModel)]="pd.hide_brand"><span>{{ i18n.t('payslipdesign.hide_brand') }}</span></label>
+        <div class="row"><button type="button" class="btn" (click)="saveDesign()">{{ i18n.t('common.save') }}</button>
+          <a class="btn ghost" href="/api/settings/payslip/preview.pdf" target="_blank" rel="noopener">{{ i18n.t('payslipdesign.preview') }}</a></div>
+      </section>
+    }
 
     @if (layout(); as l) {
       <section class="panel">
@@ -242,6 +268,11 @@ export class SettingsPage implements OnInit {
   nfOptions = '';
   newType = '';
   readonly layout = signal<PaymentFileLayout | null>(null);
+  /** How payslips look (null: this person may not change it). */
+  readonly design = signal<PayslipDesign | null>(null);
+  readonly logoVersion = signal(0);
+  pd: Omit<PayslipDesign, 'has_logo'> = { color: '#0b7a5c', address: null, tin: null, rssb: null, phone: null, email: null,
+    footer: null, signer_name: null, signer_title: null, hide_brand: false };
   readonly journal = signal<JournalAccounts | null>(null);
   cols: string[] = [];
   addCol = '';
@@ -268,6 +299,7 @@ export class SettingsPage implements OnInit {
       error: () => undefined });
     this.api.privacy().subscribe({ next: (p) => this.usePrivacy(p), error: () => undefined });
     this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
+    this.api.payslipDesign().subscribe({ next: (x) => this.useDesign(x), error: () => this.design.set(null) });
     this.api.journalAccounts().subscribe({ next: (j) => { this.journal.set(j); this.accounts = { ...j.accounts }; }, error: () => this.journal.set(null) });
     this.api.departments().subscribe((d) => this.departments.set(d.filter((x) => x.is_active)));
   }
@@ -297,6 +329,56 @@ export class SettingsPage implements OnInit {
   savePrivacy(): void {
     const years = this.retainOn ? Math.min(50, Math.max(1, Math.round(Number(this.retainYears) || 1))) : null;
     this.api.savePrivacy(years).subscribe({ next: (p) => { this.usePrivacy(p); this.done(); }, error: (e) => this.fail(e) });
+  }
+
+  useDesign(x: PayslipDesign): void {
+    this.pd = { color: x.color, address: x.address, tin: x.tin, rssb: x.rssb, phone: x.phone, email: x.email, footer: x.footer,
+      signer_name: x.signer_name, signer_title: x.signer_title, hide_brand: x.hide_brand };
+    this.design.set(x);
+  }
+
+  saveDesign(): void {
+    const clean = (v: string | null) => (v ?? '').trim() || null;
+    this.api.savePayslipDesign({ ...this.pd, address: clean(this.pd.address), tin: clean(this.pd.tin), rssb: clean(this.pd.rssb),
+      phone: clean(this.pd.phone), email: clean(this.pd.email), footer: clean(this.pd.footer), signer_name: clean(this.pd.signer_name),
+      signer_title: clean(this.pd.signer_title) }).subscribe({
+      next: (x) => { this.useDesign(x); this.notice.set(this.i18n.t('common.saved')); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
+  }
+
+  /** Any picture becomes a JPEG on a white background, at most 600 px wide (the PDF draws it small). */
+  pickLogo(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 600 / img.naturalWidth, 240 / img.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+        this.api.savePayslipLogo(data).subscribe({
+          next: (x) => { this.useDesign(x); this.logoVersion.update((v) => v + 1); },
+          error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+        });
+      };
+      img.onerror = () => this.error.set(this.i18n.t('error.invalid'));
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  dropLogo(): void {
+    this.api.deletePayslipLogo().subscribe({ next: (x) => this.useDesign(x),
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
   }
 
   useLayout(l: PaymentFileLayout): void {

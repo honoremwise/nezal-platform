@@ -1,6 +1,6 @@
 """A small PDF writer for one-page documents Nezal HR makes itself (training certificates, signing records).
 
-Only what those need: text in Helvetica (regular and bold), lines and rectangles, colours, on A4. Text is
+Only what those need: text in Helvetica (regular and bold), lines and rectangles, colours, JPEG pictures, on A4. Text is
 written in the PDF's standard Latin encoding, so accents (é, ü...) show; other characters become "?".
 """
 
@@ -41,10 +41,40 @@ def wrap(text: str, size: float, max_width: float, bold: bool = False) -> list[s
     return lines
 
 
+def jpeg_size(data: bytes) -> tuple[int, int, int] | None:
+    """Width, height and colour components of a baseline or progressive JPEG; None if it is not one."""
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            return None
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            h = int.from_bytes(data[i + 5:i + 7], "big")
+            w = int.from_bytes(data[i + 7:i + 9], "big")
+            return (w, h, data[i + 9]) if w and h and data[i + 9] in (1, 3, 4) else None
+        i += 2 + length
+    return None
+
+
 class Page:
     def __init__(self, size: tuple[float, float] = A4):
         self.w, self.h = size
         self.ops: list[bytes] = []
+        self.images: list[bytes] = []
+
+    def image(self, x: float, y: float, w: float, h: float, jpeg: bytes) -> "Page":
+        """A JPEG picture in the box (y from the top), drawn w x h."""
+        if jpeg_size(jpeg) is None:
+            return self
+        self.images.append(jpeg)
+        self.ops.append(f"q {w:.2f} 0 0 {h:.2f} {x:.2f} {self.h - y - h:.2f} cm /Im{len(self.images)} Do Q".encode())
+        return self
 
     def color(self, r: float, g: float, b: float, stroke: bool = False) -> "Page":
         self.ops.append(f"{r:.3f} {g:.3f} {b:.3f} {'RG' if stroke else 'rg'}".encode())
@@ -92,8 +122,16 @@ def build(pages: list[Page], title: str = "") -> bytes:
     for p in pages:
         stream = zlib.compress(b"\n".join(p.ops))
         content = add(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream")
-        kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.0f %.0f] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> "
-                        b"/Contents %d 0 R >>" % (pages_id, p.w, p.h, f1, f2, content)))
+        xobjects = b""
+        for n, jpeg in enumerate(p.images, start=1):
+            w, h, comps = jpeg_size(jpeg)
+            space = {1: b"/DeviceGray", 3: b"/DeviceRGB", 4: b"/DeviceCMYK"}[comps]
+            im = add(b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace %s /BitsPerComponent 8 "
+                     b"/Filter /DCTDecode /Length %d >>\nstream\n" % (w, h, space, len(jpeg)) + jpeg + b"\nendstream")
+            xobjects += b"/Im%d %d 0 R " % (n, im)
+        extra = b" /XObject << %s>>" % xobjects if xobjects else b""
+        kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.0f %.0f] /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> "
+                        b"/Contents %d 0 R >>" % (pages_id, p.w, p.h, f1, f2, extra, content)))
     objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % pages_id
     objects[pages_id - 1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
     info = add(b"<< /Title (" + _esc(title) + b") /Producer (Nezal HR) >>")

@@ -58,59 +58,257 @@ def period_label(run: PayrollRun) -> str:
 
 # ---------- payslip PDF ----------
 
-def payslip_pdf(db: Session, s: Payslip) -> bytes:
+DEFAULT_COLOR = "#0b7a5c"
+NAVY, GREY, RULE = (0.075, 0.125, 0.23), (0.4, 0.44, 0.52), (0.85, 0.87, 0.9)
+
+
+def _rgb(hex_color: str | None) -> tuple[float, float, float]:
+    h = (hex_color or DEFAULT_COLOR).lstrip("#")
+    try:
+        return tuple(int(h[k:k + 2], 16) / 255 for k in (0, 2, 4))  # type: ignore[return-value]
+    except ValueError:
+        return _rgb(DEFAULT_COLOR)
+
+
+def _tint(c: tuple[float, float, float], amount: float = 0.9) -> tuple[float, float, float]:
+    return tuple(x + (1 - x) * amount for x in c)  # type: ignore[return-value]
+
+
+def _on(c: tuple[float, float, float]) -> tuple[float, float, float]:
+    """White text on a dark colour, navy on a light one."""
+    return (1, 1, 1) if 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 0.6 else NAVY
+
+
+def year_to_date(db: Session, s: Payslip) -> dict:
+    """This person's totals in this pay group from January to this period: approved payslips before it, plus this one."""
+    run = s.run
+    earlier = db.scalars(select(Payslip).join(PayrollRun, Payslip.run_id == PayrollRun.id).where(
+        Payslip.org_id == s.org_id, Payslip.employee_id == s.employee_id, Payslip.id != s.id,
+        PayrollRun.pay_group_id == run.pay_group_id, PayrollRun.status != "draft",
+        PayrollRun.period_start >= run.period_start.replace(month=1, day=1),
+        PayrollRun.period_start < run.period_start)).all()
+    slips = [*earlier, s]
+
+    def taken(x: Payslip) -> int:
+        return sum(line["amount"] or 0 for line in x.lines or [] if line["kind"] in ("tax", "deduction"))
+    return {"gross": sum(x.gross for x in slips), "taken": sum(taken(x) for x in slips), "net": sum(x.net for x in slips),
+            "periods": len(slips)}
+
+
+def payslip_pdf(db: Session, s: Payslip, business: Business | None = None) -> bytes:
     run, g, e = s.run, s.run.pay_group, s.employee
-    business = db.get(Business, s.org_id)
+    business = business or db.get(Business, s.org_id)
+    design = business.payslip_design or {}
+    brand = _rgb(design.get("color"))
     places, cur = decimals(g), g.currency
-    navy, grey, line_c = (0.075, 0.125, 0.23), (0.4, 0.44, 0.52), (0.85, 0.87, 0.9)
     p = pdf.Page()
-    p.color(*navy).text(40, 60, business.name, 18, bold=True)
-    p.color(*grey).text(40, 78, "Payslip", 11)
-    p.color(*navy).text(555, 60, period_label(run), 14, bold=True, align="right")
-    p.color(*grey).text(555, 78, f"{run.period_start:%d %b %Y} – {run.period_end:%d %b %Y}", 9, align="right")
-    p.color(*line_c, stroke=True).line(40, 92, 555, 92, 1)
+    left, right, mid = 40, 555, 297.5
+
+    # Header: logo and the company, then the period.
+    x = left
+    logo = business.payslip_logo
+    size = pdf.jpeg_size(logo) if logo else None
+    if size:
+        w, h = size[0], size[1]
+        scale = min(110 / w, 48 / h)
+        p.image(left, 34, w * scale, h * scale, logo)
+        x = left + w * scale + 12
+    p.color(*NAVY).text(x, 52, business.name[:48], 16, bold=True)
+    details = [design.get("address"), " · ".join(f"{label} {design[key]}" for key, label in (("tin", "TIN"), ("rssb", "RSSB"))
+                                                if design.get(key)),
+               " · ".join(design[k] for k in ("phone", "email") if design.get(k))]
+    dy = 66
+    for d in [d for d in details if d][:3]:
+        p.color(*GREY).text(x, dy, d[:80], 8)
+        dy += 11
+    p.color(*brand).text(right, 50, "PAYSLIP", 16, bold=True, align="right")
+    p.color(*NAVY).text(right, 66, period_label(run), 11, bold=True, align="right")
+    p.color(*GREY).text(right, 78, f"{run.period_start:%d %b %Y} – {run.period_end:%d %b %Y}", 8, align="right")
+    top = max(dy, 92) + 4
+    p.color(*brand).rect(left, top, right - left, 2.5, fill=True)
+
+    # The person.
     facts = [("Employee", s.employee_name), ("Code", s.employee_code or ""), ("Position", s.position_name or s.job_title or ""),
              ("Unit", s.unit or (e.department.name if e.department else "")), ("Level", s.level or ""),
              ("National ID", e.national_id or ""), ("RSSB number", e.rssb_number or ""),
              ("Days paid", f"{s.days_paid} of {s.days_in_month}"),
              ("Paid to", (f"{e.bank_name or ''} {e.bank_account}".strip() if e.bank_account else e.momo_number) or "")]
-    y = 112
-    for i, (label, value) in enumerate(f for f in facts if f[1]):
-        x = 40 if i % 2 == 0 else 300
-        p.color(*grey).text(x, y, label, 8, bold=True)
-        p.color(*navy).text(x + 80, y, str(value)[:45], 9)
-        if i % 2 == 1:
+    facts = [f for f in facts if f[1]]
+    rows = (len(facts) + 1) // 2
+    box_top = top + 14
+    p.color(0.965, 0.97, 0.98).rect(left, box_top, right - left, rows * 16 + 12, fill=True)
+    y = box_top + 18
+    for k, (label, value) in enumerate(facts):
+        fx = left + 12 if k % 2 == 0 else mid + 12
+        p.color(*GREY).text(fx, y, label, 7.5, bold=True)
+        p.color(*NAVY).text(fx + 72, y, str(value)[:40], 9)
+        if k % 2 == 1:
             y += 16
-    y += 28
+    y = box_top + rows * 16 + 12 + 22
 
-    def table(title: str, rows: list[tuple[str, int]], total_label: str, total: int, y: float) -> float:
-        p.color(*navy).text(40, y, title, 11, bold=True)
-        y += 16
-        for name, amount in rows:
-            p.color(*navy).text(48, y, name[:70], 9)
-            p.text(555, y, _money(amount, places), 9, align="right")
-            y += 14
-        p.color(*line_c, stroke=True).line(40, y - 6, 555, y - 6, 0.6)
-        p.color(*navy).text(48, y + 6, total_label, 10, bold=True)
-        p.text(555, y + 6, f"{_money(total, places)} {cur}", 10, bold=True, align="right")
-        return y + 32
-
+    # Earnings | taxes and deductions, side by side.
     lines = s.lines or []
     earnings = [(line_name(x), x["amount"]) for x in lines if x["kind"] == "earning" and (x["amount"] or x["code"] == "basic")]
     yours = [(line_name(x) if x["code"] != "other_deductions" else (s.deduction_note or "Other deductions"), x["amount"])
              for x in lines if x["kind"] in ("tax", "deduction") and x["amount"]]
     employer = [(line_name(x), x["amount"]) for x in lines if x["kind"] == "employer" and x["amount"]]
-    y = table("Earnings", earnings, "Gross pay", s.gross, y)
-    y = table("Taxes and deductions", yours, "Total taken", sum(amount for _, amount in yours), y)
-    p.color(0.043, 0.478, 0.361).rect(40, y - 4, 515, 30, fill=True)
-    p.color(1, 1, 1).text(52, y + 15, "NET PAY", 12, bold=True)
-    p.text(543, y + 15, f"{_money(s.net, places)} {cur}", 13, bold=True, align="right")
+
+    def column(x0: float, x1: float, title: str, rows_: list[tuple[str, int]], y0: float) -> float:
+        p.color(*_tint(brand, 0.88)).rect(x0, y0, x1 - x0, 20, fill=True)
+        p.color(*NAVY).text(x0 + 8, y0 + 13.5, title, 9.5, bold=True)
+        p.color(*GREY).text(x1 - 8, y0 + 13.5, cur, 7.5, bold=True, align="right")
+        yy = y0 + 34
+        for name, amount in rows_:
+            for n, part in enumerate(pdf.wrap(name, 8.5, x1 - x0 - 90)[:2]):
+                p.color(*NAVY).text(x0 + 8, yy + n * 10, part, 8.5)
+            p.text(x1 - 8, yy, _money(amount, places), 8.5, align="right")
+            yy += 15 + (10 if pdf.width(name, 8.5) > x1 - x0 - 90 else 0)
+        return yy
+
+    col_top = y
+    end = max(column(left, mid - 6, "Earnings", earnings, col_top), column(mid + 6, right, "Taxes and deductions", yours, col_top))
+    end = max(end, col_top + 60)
+    for x0, x1, label, total in ((left, mid - 6, "Gross pay", s.gross),
+                                 (mid + 6, right, "Total taken", sum(amount for _, amount in yours))):
+        p.color(*RULE, stroke=True).line(x0, end - 4, x1, end - 4, 0.8)
+        p.color(*NAVY).text(x0 + 8, end + 10, label, 9.5, bold=True)
+        p.text(x1 - 8, end + 10, _money(total, places), 9.5, bold=True, align="right")
+    y = end + 30
+
+    # Net pay.
+    p.color(*brand).rect(left, y, right - left, 34, fill=True)
+    p.color(*_on(brand)).text(left + 14, y + 21.5, "NET PAY", 12, bold=True)
+    p.text(right - 14, y + 22, f"{_money(s.net, places)} {cur}", 15, bold=True, align="right")
     y += 56
-    if employer:
-        y = table("Paid by the employer on top", employer, "Cost to the employer", s.employer_cost, y)
-    p.color(*grey).text(40, 800, f"Made with Nezal HR · payslip {str(s.id)[:8].upper()} · "
-                                 f"{'approved' if run.status != 'draft' else 'DRAFT, not final'}", 8)
+
+    # Paid by the employer | year to date.
+    ytd = year_to_date(db, s)
+    ytd_rows = [("Gross pay", ytd["gross"]), ("Taxes and deductions", ytd["taken"]), ("Net pay", ytd["net"])]
+
+    def small(x0: float, x1: float, title: str, rows_: list[tuple[str, int]], total: tuple[str, int] | None, y0: float) -> float:
+        p.color(*NAVY).text(x0, y0, title, 9.5, bold=True)
+        p.color(*RULE, stroke=True).line(x0, y0 + 5, x1, y0 + 5, 0.8)
+        yy = y0 + 19
+        for name, amount in rows_:
+            p.color(*NAVY).text(x0 + 2, yy, name[:44], 8.5)
+            p.text(x1, yy, _money(amount, places), 8.5, align="right")
+            yy += 14
+        if total:
+            p.color(*NAVY).text(x0 + 2, yy + 2, total[0], 9, bold=True)
+            p.text(x1, yy + 2, f"{_money(total[1], places)} {cur}", 9, bold=True, align="right")
+            yy += 16
+        return yy
+
+    year = f"Year to date ({run.period_start:%Y}, {ytd['periods']} {'pay' if ytd['periods'] == 1 else 'pays'})"
+    end_left = small(left, mid - 14, "Paid by the employer on top", employer, ("Cost to the employer", s.employer_cost),
+                     y) if employer else y
+    end_right = small(mid + 14, right, year, ytd_rows, None, y)
+    y = max(end_left, end_right) + 30
+
+    # Signature, footer.
+    signer = design.get("signer_name") or ""
+    title = design.get("signer_title") or ""
+    if signer or title:
+        y += 24
+        p.color(*RULE, stroke=True).line(left, y, left + 190, y, 0.8)
+        p.color(*NAVY).text(left, y + 13, signer[:40], 9, bold=True)
+        p.color(*GREY).text(left, y + 25, title[:50], 8)
+        p.color(*RULE, stroke=True).line(right - 190, y, right, y, 0.8)
+        p.color(*GREY).text(right - 190, y + 13, "Employee", 8)
+        y += 50
+    if design.get("footer"):
+        p.color(*GREY).paragraph(left, min(y, 780), design["footer"][:300], 8, max_width=right - left, align="center")
+    mark = f"payslip {str(s.id)[:8].upper()} · {'approved' if run.status != 'draft' else 'DRAFT, not final'}"
+    p.color(*GREY).text(mid, 808, mark if design.get("hide_brand") else f"Made with Nezal HR · {mark}", 7, align="center")
     return pdf.build([p], f"Payslip {period_label(run)} - {s.employee_name}")
+
+
+# ---------- how the company's payslips look ----------
+
+class PayslipDesignIn(BaseModel):
+    color: str = Field(default=DEFAULT_COLOR, pattern=r"^#[0-9a-fA-F]{6}$")
+    address: str | None = Field(default=None, max_length=160)
+    tin: str | None = Field(default=None, max_length=20)
+    rssb: str | None = Field(default=None, max_length=30)
+    phone: str | None = Field(default=None, max_length=40)
+    email: str | None = Field(default=None, max_length=120)
+    footer: str | None = Field(default=None, max_length=300)
+    signer_name: str | None = Field(default=None, max_length=80)
+    signer_title: str | None = Field(default=None, max_length=80)
+    hide_brand: bool = False
+
+
+def design_out(b: Business) -> dict:
+    return {**PayslipDesignIn().model_dump(), **(b.payslip_design or {}), "has_logo": bool(b.payslip_logo)}
+
+
+@router.get("/settings/payslip")
+def get_payslip_design(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    return design_out(db.get(Business, person.org_id))
+
+
+@router.put("/settings/payslip")
+def set_payslip_design(data: PayslipDesignIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Colour, company details, footer and signature on every payslip (old ones too, when downloaded again)."""
+    if not person.can("settings"):
+        raise problem(403, "forbidden")
+    b = db.get(Business, person.org_id)
+    b.payslip_design = {k: (clean(v) if isinstance(v, str) and k != "color" else v) for k, v in data.model_dump().items()}
+    db.commit()
+    return design_out(b)
+
+
+class LogoIn(BaseModel):
+    jpeg_base64: str = Field(max_length=400_000)  # the browser turns any picture into a JPEG of at most ~300 KB
+
+
+@router.put("/settings/payslip/logo")
+def set_payslip_logo(data: LogoIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    import base64
+    import binascii
+    if not person.can("settings"):
+        raise problem(403, "forbidden")
+    try:
+        raw = base64.b64decode(data.jpeg_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise problem(422, "invalid", "jpeg_base64")
+    if pdf.jpeg_size(raw) is None:
+        raise problem(422, "not_a_jpeg", "jpeg_base64")
+    b = db.get(Business, person.org_id)
+    b.payslip_logo = raw
+    db.commit()
+    return design_out(b)
+
+
+@router.delete("/settings/payslip/logo")
+def delete_payslip_logo(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    if not person.can("settings"):
+        raise problem(403, "forbidden")
+    b = db.get(Business, person.org_id)
+    b.payslip_logo = None
+    db.commit()
+    return design_out(b)
+
+
+@router.get("/settings/payslip/logo.jpg")
+def payslip_logo(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    b = db.get(Business, person.org_id)
+    if not b.payslip_logo:
+        raise problem(404, "not_found")
+    return Response(b.payslip_logo, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/settings/payslip/preview.pdf")
+def payslip_preview(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """The latest payslip with today's design, to see the look before anyone gets one."""
+    if not person.can("pay"):
+        raise problem(403, "forbidden")
+    s = db.scalar(select(Payslip).join(PayrollRun, Payslip.run_id == PayrollRun.id).where(Payslip.org_id == person.org_id)
+                  .order_by(PayrollRun.period_start.desc(), Payslip.employee_name).limit(1))
+    if s is None:
+        raise problem(404, "no_payslip")
+    return Response(payslip_pdf(db, s), media_type="application/pdf", headers={
+        "Content-Disposition": 'inline; filename="payslip-preview.pdf"', "Cache-Control": "private, no-store"})
 
 
 def _slip(db: Session, person: Person, slip_id: uuid.UUID) -> Payslip:
@@ -155,6 +353,37 @@ def email_payslips(run_id: uuid.UUID, person: Person = Depends(manager), db: Ses
                              "payslip", f"payslip:{s.id}", attachments=[(name, payslip_pdf(db, s), "application/pdf")])
     db.commit()
     return {"sent": sent, "without_email": without}
+
+
+@router.post("/payslips/{slip_id}/email")
+def email_one_payslip(slip_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Email one person their payslip again (someone asks for an old month). Written in their history."""
+    from ..models import ChangeLog
+    if not person.can("pay"):
+        raise problem(403, "forbidden")
+    s = db.scalar(select(Payslip).where(Payslip.id == slip_id, Payslip.org_id == person.org_id))
+    if s is None:
+        raise problem(404, "not_found")
+    run = s.run
+    if run.status == "draft":
+        raise problem(409, "approve_first")
+    e = s.employee
+    if not e.email:
+        raise problem(422, "no_email")
+    business = db.get(Business, person.org_id)
+    if not business.emails_enabled:
+        raise problem(409, "emails_off")
+    name = f"payslip-{run.period_start:%Y-%m}.pdf"
+    notify.queue(db, person.org_id, e.email, f"Your payslip: {period_label(run)}",
+                 f"Hello {e.first_name},\n\nAs asked, here is your payslip for {period_label(run)}. Net pay: "
+                 f"{_money(s.net, decimals(run.pay_group))} {run.pay_group.currency}.\n"
+                 f"You can also see it in Nezal HR: {notify.link(business.slug, f'/payslips/{s.id}')}",
+                 "payslip", f"payslip-again:{s.id}:{uuid.uuid4()}", attachments=[(name, payslip_pdf(db, s), "application/pdf")])
+    db.add(ChangeLog(org_id=person.org_id, entity="payslip", entity_id=str(s.id), employee_id=e.id, action="emailed",
+                     changes={"to": [None, e.email], "period": [None, period_label(run)]},
+                     label=f"{period_label(run)} · {e.email}"[:200], user_name=who(person), user_email=person.email))
+    db.commit()
+    return {"sent": True, "to": e.email}
 
 
 # ---------- corrections after approval ----------

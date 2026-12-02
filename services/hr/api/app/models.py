@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
+    LargeBinary,
     Boolean,
     Text,
     LargeBinary,
@@ -122,6 +123,10 @@ class Business(Base):
     late_after_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
     retention_years: Mapped[int | None] = mapped_column(Integer)
+    # How the company's payslips look: {"color": "#0b7a5c", "address", "tin", "rssb", "phone", "email", "footer",
+    # "signer_name", "signer_title", "hide_brand": bool}; empty: Nezal's default look. The logo is a JPEG.
+    payslip_design: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    payslip_logo: Mapped[bytes | None] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
