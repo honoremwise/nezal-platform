@@ -12,8 +12,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, manager
-from ..models import Department, EmployeeCharge, PayGroup, PayItem, PayrollRun, Position, PositionItem, ScaleValue
-from ..payroll import COUNTRIES, follow_scale, level_salary, salary_scales, scale_level
+from ..models import CompanyScale, Department, EmployeeCharge, PayGroup, PayItem, PayrollRun, Position, PositionItem, ScaleValue
+from ..payroll import (COUNTRIES, company_scale, company_scales, find_level, follow_scale, index_value_of, level_salary,
+                       salary_scales)
 from .api import clean, problem, tenant_db, today, who
 from .employees import get_employee
 from .payroll import decimals, get_group, group_of, parse_month
@@ -33,8 +34,8 @@ class PositionItemIn(BaseModel):
 class PositionIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     pay_group_id: uuid.UUID
-    department_id: uuid.UUID | None = None  # the unit
-    # A level of a platform salary scale: its index and the scale's index value make the basic pay.
+    department_id: uuid.UUID | None = None  # the unit: required (its head agrees to moves into the position)
+    # A level of a platform salary scale: its index x the company's index value for the scale is the basic pay.
     scale_id: str | None = Field(default=None, max_length=36)
     level: str | None = Field(default=None, max_length=20)
     base_salary: int = Field(default=0, ge=0, le=2_000_000_000)
@@ -56,7 +57,7 @@ def position_out(p: Position, people: int | None = None) -> dict:
             "decimals": decimals(g), "department_id": str(p.department_id) if p.department_id else None,
             "unit": p.department.name if p.department else None, "scale_id": p.scale_id, "scale_name": p.scale_name,
             "level": p.level if p.scale_id else None, "index": p.index if p.scale_id else None,
-            "scale_salary": p.scale_salary if p.scale_id else None,
+            "index_value": p.index_value if p.scale_id else None, "scale_salary": p.scale_salary if p.scale_id else None,
             "base_salary": p.base_salary, "basic": p.basic, "is_active": p.is_active,
             "items": [{"item_id": str(i.item_id), "name": i.item.name, "kind": i.item.kind, "method": i.method,
                        "amount": i.amount, "rate": i.rate} for i in p.items]}
@@ -79,6 +80,8 @@ def _rate(method: str, text: str) -> str:
 
 def _apply(db: Session, person: Person, p: Position, data: PositionIn) -> None:
     g = get_group(db, person, data.pay_group_id)
+    if data.department_id is None:
+        raise problem(422, "department_required", "department_id")  # every position belongs to a department
     if data.department_id and db.scalar(select(Department.id).where(Department.id == data.department_id,
                                                                     Department.org_id == person.org_id)) is None:
         raise problem(404, "not_found", "department_id")
@@ -90,23 +93,26 @@ def _apply(db: Session, person: Person, p: Position, data: PositionIn) -> None:
     if data.scale_id:
         if not data.level:
             raise problem(422, "required", "level")
-        if salary_scales(g.country) is None:
+        mine = company_scale(db, person.org_id, data.scale_id)
+        if mine is None and salary_scales(g.country) is None:
             raise problem(503, "scales_unavailable")
-        found = scale_level(g.country, data.scale_id, data.level)
+        if mine is not None and mine.country != g.country:
+            raise problem(422, "level_not_in_scale", "scale_id")  # a scale of another country
+        found = find_level(db, person.org_id, g.country, data.scale_id, data.level)
         if found is None:
             raise problem(422, "level_not_in_scale", "level")
         if not found[0]["is_active"] and data.scale_id != p.scale_id:
             raise problem(422, "level_not_in_scale", "scale_id")
         own = ScaleValue.of(db, person.org_id)
-        salary = level_salary(own, data.scale_id, data.level)
+        salary = level_salary(own, data.scale_id, data.level, int(found[1]["index"]))
         if salary is None:
-            raise problem(422, "no_level_salary", "level")  # set the company's salary for this level first
+            raise problem(422, "no_index_value", "level")  # set the company's index value for this scale first
     components = {i.id: i for i in db.scalars(select(PayItem).where(PayItem.pay_group_id == g.id))}
     p.name, p.pay_group_id, p.pay_group, p.department_id = data.name, g.id, g, data.department_id
     if found:
         scale, lv = found
         p.scale_id, p.scale_name, p.level = scale["id"], scale["name"][:120], lv["level"]
-        p.index, p.index_value, p.scale_salary = int(lv["index"]), None, salary
+        p.index, p.index_value, p.scale_salary = int(lv["index"]), index_value_of(own, scale["id"]), salary
     else:
         p.scale_id, p.scale_name, p.level, p.index, p.index_value, p.scale_salary = None, None, None, None, None, None
     p.base_salary, p.is_active = data.base_salary, data.is_active
@@ -137,7 +143,7 @@ def list_positions(pay_group_id: uuid.UUID | None = None, person: Person = Depen
         query = query.where(Position.pay_group_id == pay_group_id)
     rows = db.scalars(query.order_by(Position.name)).all()
     own = ScaleValue.of(db, person.org_id)
-    if sum(follow_scale(p, own) for p in rows):  # the platform changed an index or an index value
+    if sum(follow_scale(p, own) for p in rows):  # the platform changed an index
         db.commit()
     return [position_out(p) for p in rows]
 
@@ -238,42 +244,53 @@ def delete_charge(charge_id: uuid.UUID, person: Person = Depends(manager), db: S
     db.commit()
 
 
-# ---------- salary scales (kept by Nezal super admins) ----------
+# ---------- salary scales (kept by Nezal super admins, and the company's own) ----------
 
 @router.get("/salary-scales")
 def list_salary_scales(country: Literal["RW", "US"] = "RW", person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """The salary scales of a country with their levels, and what this company pays: its planned salary for each
-    level, its index value, and the pay each level gets (the planned salary, else index x index value)."""
-    scales = salary_scales(country)
-    if scales is None:
+    """The salary scales of a country with their levels (Nezal's, then the company's own), and what this company
+    pays: its index value on each scale and the pay each level gets (index x index value). When Nezal cannot be
+    reached, the company's own scales are still listed."""
+    platform = salary_scales(country)
+    mine = company_scales(db, person.org_id, country)
+    if platform is None and not mine:
         raise problem(503, "scales_unavailable")
+    scales = (platform or []) + mine
     own = ScaleValue.of(db, person.org_id)
     used: dict[str, int] = {}
     for sid in db.scalars(select(Position.scale_id).where(Position.org_id == person.org_id, Position.scale_id.is_not(None))):
         used[sid] = used.get(sid, 0) + 1
     return {"country": country, "currency": COUNTRIES[country]["currency"], "decimals": COUNTRIES[country]["decimals"],
-            "scales": [scale_out(s, own, used.get(s["id"], 0)) for s in scales if s["is_active"] or s["id"] in used]}
+            "platform_unavailable": platform is None,
+            "scales": [scale_out(s, own, used.get(s["id"], 0)) for s in scales
+                       if s["is_active"] or s["id"] in used or s.get("own")]}
 
 
 def scale_out(s: dict, own: dict[str, dict], positions: int = 0) -> dict:
-    """A scale with this company's monthly salary for each level (None: not set, so the level cannot be used)."""
-    levels = [{"level": lv["level"], "index": lv["index"], "salary": level_salary(own, s["id"], lv["level"])}
+    """A scale with this company's index value and each level's monthly salary, index x index value (None: no
+    index value yet, so the level cannot be used)."""
+    levels = [{"level": lv["level"], "index": lv["index"], "salary": level_salary(own, s["id"], lv["level"], lv["index"])}
               for lv in s["levels"]]
-    out = {k: v for k, v in s.items() if k != "index_value"}
-    return {**out, "levels": levels, "positions": positions}
+    out = {k: v for k, v in s.items() if k != "index_value"}  # the platform's suggestion is not used
+    return {**out, "own": bool(s.get("own")), "index_value": index_value_of(own, s["id"]), "levels": levels,
+            "positions": positions}
 
 
 class ScaleValueIn(BaseModel):
-    # The company's monthly salary for each level; a level left out or empty cannot be given to a position.
-    level_salaries: dict[str, int | None] = Field(default_factory=dict)
+    # The company's index value on the scale: pay of one index point, in the smallest currency unit. Empty: none.
+    index_value: int | None = Field(default=None, gt=0, le=100_000_000)
 
 
 @router.put("/salary-scales/{scale_id}/value")
 def set_scale_value(scale_id: str, data: ScaleValueIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """What this company pays on a scale: a monthly salary for each level. Its positions, and the people who
-    follow their level salary, follow at once; draft payrolls when they are updated; approved payslips stay."""
+    """What this company pays on a scale: its index value; each level pays index x value. Its positions, and the
+    people who follow their level salary (or have their own index value), follow at once; draft payrolls when
+    they are updated; approved payslips stay."""
     found = None
-    for country in COUNTRIES:
+    mine = company_scale(db, person.org_id, scale_id)
+    if mine is not None:
+        found = mine.as_dict()
+    for country in COUNTRIES if found is None else ():
         for s in salary_scales(country) or []:
             if s["id"] == scale_id:
                 found = s
@@ -281,27 +298,106 @@ def set_scale_value(scale_id: str, data: ScaleValueIn, person: Person = Depends(
         if all(salary_scales(c) is None for c in COUNTRIES):
             raise problem(503, "scales_unavailable")
         raise problem(404, "not_found")
-    known = {lv["level"] for lv in found["levels"]}
-    salaries = {}
-    for level, amount in data.level_salaries.items():
-        if level not in known:
-            raise problem(422, "level_not_in_scale", "level_salaries")
-        if amount is not None:
-            if amount < 1 or amount > 2_000_000_000:
-                raise problem(422, "invalid", f"level_salaries.{level}")
-            salaries[level] = amount
     row = db.scalar(select(ScaleValue).where(ScaleValue.org_id == person.org_id, ScaleValue.scale_id == scale_id))
-    if not salaries:
+    if data.index_value is None:
         if row is not None:
+            if db.scalar(select(Position.id).where(Position.org_id == person.org_id, Position.scale_id == scale_id).limit(1)):
+                raise problem(409, "scale_in_use", "index_value")  # its positions need a value
             db.delete(row)
     else:
         if row is None:
             row = ScaleValue(org_id=person.org_id, scale_id=scale_id)
             db.add(row)
-        row.index_value, row.level_salaries, row.user_name = None, salaries, who(person)
+        row.index_value, row.level_salaries, row.user_name = data.index_value, {}, who(person)
     db.flush()
     own = ScaleValue.of(db, person.org_id)
     for p in db.scalars(select(Position).where(Position.org_id == person.org_id, Position.scale_id == scale_id)):
         follow_scale(p, own)
     db.commit()
     return scale_out(found, own)
+
+
+# ---------- the company's own salary scales ----------
+
+class OwnLevelIn(BaseModel):
+    level: str = Field(min_length=1, max_length=20)
+    index: int = Field(gt=0, le=1_000_000)
+
+
+class CompanyScaleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    country: Literal["RW", "US"] = "RW"
+    is_active: bool = True
+    levels: list[OwnLevelIn] = Field(min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("required")
+        return v
+
+
+def _company_scale(db: Session, person: Person, scale_id: uuid.UUID) -> CompanyScale:
+    row = db.scalar(select(CompanyScale).where(CompanyScale.id == scale_id, CompanyScale.org_id == person.org_id))
+    if row is None:
+        raise problem(404, "not_found")
+    return row
+
+
+def _fill(db: Session, person: Person, row: CompanyScale, data: CompanyScaleIn) -> None:
+    levels = [{"level": lv.level.strip(), "index": lv.index} for lv in data.levels]
+    names = [lv["level"] for lv in levels]
+    if any(not n for n in names) or len(set(names)) != len(names):
+        raise problem(422, "level_twice", "levels")
+    clash = db.scalar(select(CompanyScale.id).where(CompanyScale.org_id == person.org_id, CompanyScale.country == data.country,
+                                                    CompanyScale.name == data.name))
+    if clash and clash != row.id:
+        raise problem(409, "name_taken", "name")
+    if row.id is not None:
+        used = db.scalars(select(Position).where(Position.org_id == person.org_id, Position.scale_id == str(row.id))).all()
+        if used and data.country != row.country:
+            raise problem(409, "scale_in_use", "country")
+        gone = {p.level for p in used} - set(names)
+        if gone:
+            raise problem(409, "level_in_use", "levels")  # positions still use these levels
+    row.name, row.country, row.is_active, row.levels, row.user_name = data.name, data.country, data.is_active, levels, who(person)
+
+
+@router.post("/company-scales", status_code=201)
+def add_company_scale(data: CompanyScaleIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """A salary scale for this company only: its levels and their index. Set its index value on the same page."""
+    row = CompanyScale(org_id=person.org_id)
+    _fill(db, person, row, data)
+    db.add(row)
+    db.commit()
+    return scale_out(row.as_dict(), ScaleValue.of(db, person.org_id))
+
+
+@router.put("/company-scales/{scale_id}")
+def update_company_scale(scale_id: uuid.UUID, data: CompanyScaleIn, person: Person = Depends(manager),
+                         db: Session = Depends(tenant_db)):
+    """New levels or indexes: positions on the scale, and their people, follow at once; draft payrolls when they
+    are updated; approved payslips stay. A level that positions use cannot be removed."""
+    row = _company_scale(db, person, scale_id)
+    _fill(db, person, row, data)
+    db.flush()
+    own = ScaleValue.of(db, person.org_id)
+    for p in db.scalars(select(Position).where(Position.org_id == person.org_id, Position.scale_id == str(row.id))):
+        follow_scale(p, own)
+    db.commit()
+    return scale_out(row.as_dict(), own)
+
+
+@router.delete("/company-scales/{scale_id}", status_code=204)
+def delete_company_scale(scale_id: uuid.UUID, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Only a scale no position uses; otherwise switch it off (is_active false) to stop new positions picking it."""
+    row = _company_scale(db, person, scale_id)
+    if db.scalar(select(Position.id).where(Position.org_id == person.org_id, Position.scale_id == str(row.id)).limit(1)):
+        raise problem(409, "scale_in_use")
+    value = db.scalar(select(ScaleValue).where(ScaleValue.org_id == person.org_id, ScaleValue.scale_id == str(row.id)))
+    if value is not None:
+        db.delete(value)
+    db.delete(row)
+    db.commit()

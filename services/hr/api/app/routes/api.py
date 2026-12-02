@@ -274,14 +274,45 @@ def _apply_department(db: Session, person: Person, d: Department, data: Departme
         d.head_id = data.head_id
 
 
+def next_cost_centre(db: Session, org_id, name: str) -> str:
+    """CC-, the first two letters of the name and the company's next number: CC-IT-001, then CC-MA-002 (Management)..."""
+    import re
+    import unicodedata
+    letters = "".join(ch for ch in unicodedata.normalize("NFKD", name) if ch.isascii() and ch.isalpha()).upper()
+    prefix = (letters[:2] or "CC").ljust(2, "X")
+    numbers = [int(m.group(1)) for cc in db.scalars(select(Department.cost_centre).where(
+        Department.org_id == org_id, Department.cost_centre.is_not(None))) if (m := re.fullmatch(r"CC-[A-Z]{2}-(\d+)", cc.upper()))]
+    return f"CC-{prefix}-{max(numbers, default=0) + 1:03d}"
+
+
 @router.post("/departments", status_code=201)
 def create_department(data: DepartmentIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """A top-level department left without a cost centre is given one (CC-, first two letters of the name, the
+    next number). A department under another uses the cost centre above it unless it has its own."""
     department = Department(org_id=person.org_id, name=data.name, is_active=data.is_active)
     _apply_department(db, person, department, data)
+    if not department.cost_centre and department.parent_id is None:
+        department.cost_centre = next_cost_centre(db, person.org_id, department.name)
     db.add(department)
     db.commit()
     rows, counts, names, heads = department_rows(db, person.org_id)
     return _department(department, counts.get(department.id, 0), names, heads)
+
+
+@router.post("/departments/cost-centres")
+def fill_cost_centres(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Give a cost centre to every top-level department without one, oldest first. Those already set stay, and
+    departments under another keep using the one above them."""
+    if not person.can("settings"):
+        raise problem(403, "forbidden")
+    filled = []
+    for d in db.scalars(select(Department).where(Department.org_id == person.org_id, Department.cost_centre.is_(None),
+                                               Department.parent_id.is_(None)).order_by(Department.created_at, Department.name)):
+        d.cost_centre = next_cost_centre(db, person.org_id, d.name)
+        db.flush()
+        filled.append({"name": d.name, "cost_centre": d.cost_centre})
+    db.commit()
+    return {"filled": filled}
 
 
 @router.patch("/departments/{department_id}")

@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Api, PayLine, Payslip, showDate } from '../core/api';
+import { Api, PayLine, Payslip, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -16,7 +16,10 @@ import { Session } from '../core/session';
           <h1>{{ period(s) }} @if (s.status === 'draft') { <span class="status" data-status="pending">{{ i18n.t('mypay.in_progress') }}</span> }</h1></div>
         <div class="row">@if (!session.canManage()) { <a class="btn ghost" routerLink="/my-pay">{{ i18n.t('nav.my_pay') }}</a> }
           <a class="btn ghost" [href]="'/api/payslips/' + s.id + '/payslip.pdf'" target="_blank" rel="noopener">{{ i18n.t('payslip.pdf') }}</a>
+          @if (session.canManage() && s.status !== 'draft') {
+            <button type="button" class="btn ghost" (click)="emailAgain(s)">{{ i18n.t('payslip.email_again') }}</button> }
           <button type="button" class="btn" (click)="print()">{{ i18n.t('payslip.print') }}</button></div>
+      @if (notice()) { <div class="alert ok no-print" role="status">{{ notice() }}</div> }
       </div>
       <article class="payslip-ippis">
         <section class="panel who">
@@ -76,6 +79,14 @@ export class PayslipPage implements OnInit {
   private route = inject(ActivatedRoute);
   readonly slip = signal<Payslip | null>(null);
   readonly error = signal('');
+  readonly notice = signal('');
+
+  emailAgain(s: Payslip): void {
+    this.api.emailPayslip(s.id).subscribe({
+      next: (x) => { this.error.set(''); this.notice.set(this.i18n.t('payslip.emailed_to', { email: x.to })); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
+  }
 
   ngOnInit(): void {
     this.api.payslip(this.route.snapshot.paramMap.get('id') ?? '').subscribe({

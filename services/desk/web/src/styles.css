@@ -366,8 +366,17 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 .tip:hover::after, .tip:focus::after { opacity: 1; }
 .grid > label > span:first-child { display: inline-flex; align-items: center; flex-wrap: wrap; }
 /* Every field the same height, so a row of fields lines up. */
-.grid > label.check.boxed { height: 42px; align-self: end; align-items: center; padding: 0 12px; border: 1px solid var(--field); border-radius: 10px; }
-.grid > label.check.boxed input { margin: 0; }
+.grid > label.check.boxed { flex-direction: row; justify-content: flex-start; gap: 10px; height: 42px; align-self: end; align-items: center;
+  padding: 0 14px; border: 1px solid var(--field); border-radius: 10px; cursor: pointer; background: var(--card, #fff); }
+.grid > label.check.boxed.on { border-color: var(--green); background: var(--green-soft, #E7F5EF); }
+.grid > label.check.boxed input { margin: 0; width: 18px; height: 18px; flex: none; accent-color: var(--green); }
+.grid > label.check.boxed span { font-weight: 500; }
+.total-field { display: flex; flex-direction: column; gap: 6px; font-weight: 500; color: var(--text); }
+.total-field output { display: flex; align-items: baseline; gap: 6px; height: 42px; padding: 0 14px; border-radius: 10px; font-size: 18px; font-weight: 700;
+  color: var(--ink); background: var(--green-soft, #E7F5EF); border: 1px solid #bfe3d3; }
+.total-field output small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.total-field output { line-height: 42px; }
+.total-field > small { font-weight: 400; }
 .range { display: flex; flex-direction: column; gap: 6px; font-weight: 500; color: var(--text); }
 .range .pair { display: flex; align-items: center; gap: 6px; }
 .range .pair input { flex: 1 1 0; min-width: 0; }

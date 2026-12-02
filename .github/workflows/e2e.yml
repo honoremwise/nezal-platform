@@ -90,7 +90,9 @@ jobs:
         if: always()
         with:
           name: e2e-results
-          path: e2e/results.json
+          path: |
+            e2e/results.json
+            e2e/test-results/pay-trends.png
           retention-days: 14
 
       - name: Logs and report on failure

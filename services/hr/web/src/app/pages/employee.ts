@@ -91,7 +91,8 @@ function blankContract(): ContractInput {
                 <div><span class="label">{{ i18n.t('contract.kind') }}</span>{{ i18n.t('contract.kind.' + k.kind) }} · {{ show(k.start_date) }} – {{ k.end_date ? show(k.end_date) : i18n.t('contract.open_ended') }}</div>
                 @if (session.can('read_pay')) {
                   <div><span class="label">{{ i18n.t('contract.salary') }}</span>@if (k.pay_basis === 'hourly') { {{ money(k.hourly_rate ?? 0, e) }} / h } @else { {{ money(k.gross_salary, e) }}
-                    @if (gap(k); as g) { <br><small class="tag">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(k.level_salary ?? 0, e) }) }}</small> }
+                    @if (k.index_value) { <br><small class="tag">{{ i18n.t('pay.own_index_value', { value: money(k.index_value, e), index: k.index ?? '' }) }}</small> }
+                    @else if (gap(k); as g) { <br><small class="tag">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(k.level_salary ?? 0, e) }) }}</small> }
                     @else if (k.level_salary) { <br><small class="muted">{{ i18n.t('pay.follows_level') }}</small> } }</div>
                   <div><span class="label">{{ i18n.t('employee.pay_group') }}</span>{{ e.pay_group || '–' }}</div>
                   @if (k.kind === 'consultant') {
@@ -196,11 +197,16 @@ function blankContract(): ContractInput {
                 @for (p of positions(); track p.id) { @if (p.is_active) { <option [ngValue]="p.id">{{ p.name }}@if (p.unit) { · {{ p.unit }} }@if (p.level) { · {{ p.level }} }</option> } }</select></label>
               <label>{{ i18n.t('contract.pay_basis') }}<select name="basis" [(ngModel)]="c.pay_basis">
                 <option value="salary">{{ i18n.t('contract.basis.salary') }}</option><option value="hourly">{{ i18n.t('contract.basis.hourly') }}</option></select></label>
-              @if (c.pay_basis === 'salary') {
+              @if (c.pay_basis === 'salary' && chosenIndex()) {
+                <label>{{ i18n.t('contract.own_index_value') }} ({{ e.currency }})<input name="ownidx" type="number" min="0" step="any" [(ngModel)]="ownIndex">
+                  <small class="hint">@if (ownIndexPay(e); as pay) { {{ i18n.t('contract.own_index_pay', { index: chosenIndex()!, value: money(minor(ownIndex, e)!, e), amount: money(pay, e) }) }} }
+                    @else { {{ i18n.t('contract.own_index_value_hint') }} }</small></label>
+              }
+              @if (c.pay_basis === 'salary' && !ownIndexPay(e)) {
                 <label>{{ i18n.t('contract.salary') }} ({{ e.currency }})<input name="sal" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required>
                   @if (typedGap(e); as g) { <small class="hint">{{ i18n.t(g > 0 ? 'pay.above_level' : 'pay.below_level', { amount: money(abs(g), e), level: money(chosenLevel()!, e) }) }} {{ i18n.t('pay.own_hint') }}</small> }
                   @else if (chosenLevel()) { <small class="hint">{{ i18n.t('pay.follows_level') }}</small> }</label>
-              } @else {
+              } @else if (c.pay_basis === 'hourly') {
                 <label [class.bad]="bad() === 'hourly_rate'">{{ i18n.t('contract.hourly_rate') }} ({{ e.currency }})<input name="rate" type="number" min="0" [step]="e.decimals ? 0.01 : 1" [(ngModel)]="amount" required></label>
               }
               <label>{{ i18n.t('contract.hours') }}<input name="hrs" type="number" min="1" max="84" step="1" [(ngModel)]="c.hours_per_week"></label>
@@ -353,6 +359,8 @@ export class EmployeePage implements OnInit {
   readonly show = showDate;
   c: ContractInput = blankContract();
   amount = 0;  // in the pay group's currency, as typed
+  /** This person's own index value (an exception to the company's), typed in major units. */
+  ownIndex: number | null = null;
   readonly positions = signal<Position[]>([]);
   leftOn = isoToday();
   leftReason = '';
@@ -486,6 +494,23 @@ export class EmployeePage implements OnInit {
     return Math.abs(n);
   }
 
+  /** The chosen position's index, when it is on a salary scale (then an own index value can be given). */
+  chosenIndex(): number | null {
+    const p = this.positions().find((x) => x.id === this.c.position_id);
+    return p && p.scale_id && p.index ? p.index : null;
+  }
+
+  minor(v: number | null | undefined, e: Employee): number | null {
+    return v === null || v === undefined || String(v) === '' ? null : Math.round(Number(v) * 10 ** e.decimals);
+  }
+
+  /** Index x the person's own index value, when one is typed: the salary they are paid instead of the level salary. */
+  ownIndexPay(e: Employee): number | null {
+    const index = this.chosenIndex();
+    const value = this.minor(this.ownIndex, e);
+    return this.c.pay_basis === 'salary' && index && value && value > 0 ? index * value : null;
+  }
+
   /** A position brings its salary (its level salary on a scale) and its title. */
   positionChosen(id: string | null, e: Employee): void {
     const p = this.positions().find((x) => x.id === id);
@@ -506,11 +531,16 @@ export class EmployeePage implements OnInit {
       gross_salary: this.c.pay_basis === 'salary' ? Math.round((Number(this.amount) || 0) * 10 ** e.decimals) : 0,
       hourly_rate: this.c.pay_basis === 'hourly' ? Math.round((Number(this.amount) || 0) * 10 ** e.decimals) || null : null,
       hours_per_week: Math.round(Number(this.c.hours_per_week) || 45), note: this.c.note?.trim() || null };
+    if (this.ownIndexPay(e)) {
+      data.index_value = this.minor(this.ownIndex, e);
+      data.gross_salary = 0;  // the server works out index x value
+    }
     this.api.addContract(e.id, data).subscribe({
       next: () => {
         this.ok();
         this.c = blankContract();
         this.amount = 0;
+        this.ownIndex = null;
         this.api.contracts(e.id).subscribe((rows) => this.contracts.set(rows));
         this.api.employee(e.id).subscribe((x) => this.e.set(x));
       },

@@ -14,8 +14,10 @@ interface Row { d: Department; depth: number }
   imports: [RichEditor, FormsModule, RouterLink, Modal],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('departments.title') }}</h1><p class="muted">{{ i18n.t('departments.lead2') }}</p></div>
-      <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('departments.add') }}</button></div>
+      <div class="row">@if (missingCost()) { <button type="button" class="btn ghost" (click)="fillCost()">{{ i18n.t('departments.fill_cost', { n: missingCost() }) }}</button> }
+        <button type="button" class="btn" (click)="start(null)">+ {{ i18n.t('departments.add') }}</button></div></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+    @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
 
     @if (form(); as f) {
       <hr-modal (close)="form.set(null)">
@@ -76,6 +78,7 @@ export class Departments implements OnInit {
   readonly rows = signal<Department[]>([]);
   readonly people = signal<EmployeeRow[]>([]);
   readonly error = signal('');
+  readonly notice = signal('');
   readonly form = signal<(DepartmentInput & { name: string }) | null>(null);
   editingId = '';
 
@@ -99,6 +102,18 @@ export class Departments implements OnInit {
   ngOnInit(): void {
     this.load();
     this.api.employees({ status: 'active' }).subscribe((p) => this.people.set(p));
+  }
+
+  /** Departments without a cost centre. */
+  missingCost(): number {
+    return this.rows().filter((d) => !d.cost_centre && !d.parent_id).length;
+  }
+
+  fillCost(): void {
+    this.api.fillCostCentres().subscribe({
+      next: (r) => { this.notice.set(r.filled.map((x) => `${x.name}: ${x.cost_centre}`).join(' · ')); this.load(); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
   }
 
   load(): void {

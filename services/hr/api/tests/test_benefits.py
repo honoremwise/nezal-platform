@@ -2,6 +2,7 @@
 
 from .conftest import client_for
 from .test_hr import hire
+from .test_positions import unit
 
 
 def test_benefits_requests_and_payroll(kasha):
@@ -60,9 +61,9 @@ def test_a_benefit_given_to_a_position(kasha):
     c = client_for(kasha)
     rw = c.get("/api/payroll/groups").json()[0]["id"]
     us = c.post("/api/payroll/groups", json={"name": "USA", "country": "US", "frequency": "monthly"}).json()
-    seller = c.post("/api/positions", json={"name": "Sales agent", "pay_group_id": rw, "base_salary": 300_000}).json()
-    driver = c.post("/api/positions", json={"name": "Driver", "pay_group_id": rw, "base_salary": 250_000}).json()
-    abroad = c.post("/api/positions", json={"name": "Buyer", "pay_group_id": us["id"], "base_salary": 300_000}).json()
+    seller = c.post("/api/positions", json={"name": "Sales agent", "department_id": unit(c), "pay_group_id": rw, "base_salary": 300_000}).json()
+    driver = c.post("/api/positions", json={"name": "Driver", "department_id": unit(c), "pay_group_id": rw, "base_salary": 250_000}).json()
+    abroad = c.post("/api/positions", json={"name": "Buyer", "department_id": unit(c), "pay_group_id": us["id"], "base_salary": 300_000}).json()
     eric = hire(c, email="eric@kasha.rw")
     aline = hire(c, "Aline", "Uwase", email="aline@kasha.rw")
     for person, position in ((eric, seller), (aline, driver)):

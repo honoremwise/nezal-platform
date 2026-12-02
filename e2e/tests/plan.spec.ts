@@ -857,3 +857,22 @@ test('the public page at the main domain leads to sign-in and access requests', 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('pay trends: charts of approved payrolls', async ({ browser }) => {
+  const h = await hrManager(browser);
+  const api = await call(h, 'GET', '/api/reports/pay-trends?months=12');
+  expect(api.status, JSON.stringify(api.body)).toBe(200);
+  expect(api.body.months.length).toBeGreaterThanOrEqual(1);
+  const m = api.body.months[api.body.months.length - 1];
+  const parts = Object.values(m.parts as Record<string, number>).reduce((a, b) => a + b, 0);
+  expect(parts).toBe(m.employer_cost);  // where the money goes adds up to the cost
+  await h.page.setViewportSize({ width: 1440, height: 1000 });
+  await h.page.goto(hr('/payroll/trends'));
+  await expect(h.page.locator('svg.chart').first()).toBeVisible();
+  expect(await h.page.locator('svg.chart').count()).toBeGreaterThanOrEqual(4);
+  await h.page.screenshot({ path: 'test-results/pay-trends.png', fullPage: true });
+  if (process.env.PRINT_TRENDS) {  // the rendered page in the log, to look at it outside CI
+    const html = Buffer.from(await h.page.content()).toString('base64');
+    for (let i = 0; i < html.length; i += 8000) console.log(`TRENDS-HTML ${i / 8000} ${html.slice(i, i + 8000)}`);
+  }
+});

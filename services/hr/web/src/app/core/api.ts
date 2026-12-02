@@ -47,9 +47,13 @@ export interface PayChange { id: string; employee_id: string; employee: string; 
   current_salary: number; new_salary: number; change_percent: number | null; current_title: string | null; new_title: string | null;
   note: string | null; steps: string[]; step: number; waiting_for: string | null; status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   requested_by: string; created_at: string; currency: string; decimals: number; can_decide: boolean;
+  /** The person's own index value (an exception to the company's), before and after; null: the company's. */
+  current_index_value?: number | null; new_index_value?: number | null;
   decisions: { step: string; decision: 'approved' | 'rejected'; note: string | null; user_name: string; created_at: string }[] }
-export interface PayChangeInput { employee_id: string; reason: PayReason; effective_date: string; new_salary: number; new_title: string | null;
-  new_position_id: string | null; note: string | null }
+export interface PayChangeInput { employee_id: string; reason: PayReason; effective_date: string; new_salary?: number; new_title: string | null;
+  new_position_id: string | null; note: string | null;
+  /** Instead of new_salary: the person's own index value; the server works out the index x value. */
+  new_index_value?: number | null }
 export interface PayHistory { employee: string; currency: string; decimals: number; pending: PayChange[];
   history: { contract_id: string; start_date: string; end_date: string | null; job_title: string | null; pay_basis: PayBasis; pay: number;
     change_percent: number | null; reason: PayReason | null; approved_by: string[]; current: boolean }[] }
@@ -91,6 +95,8 @@ export interface Contract {
   probation_end: string | null; position_id: string | null; position?: string | null; level?: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
   /** level_salary: the position's level salary; own_salary: this person has their own agreed salary instead. */
   level_salary?: number | null; own_salary?: boolean;
+  /** On a scale: the level's index, the company's index value, and this person's own index value (an exception). */
+  index?: number | null; company_index_value?: number | null; index_value?: number | null;
   note: string | null; user_name: string; current: boolean;
 }
 export type PayBasis = 'salary' | 'hourly';
@@ -98,6 +104,8 @@ export interface ContractInput {
   kind: ContractKind; job_title: string | null; start_date: string; end_date: string | null; probation_end: string | null;
   position_id: string | null; pay_basis: PayBasis; gross_salary: number; hourly_rate: number | null; hours_per_week: number;
   note: string | null;
+  /** This person's own index value (an exception), on a position on a scale; empty: the company's. */
+  index_value?: number | null;
 }
 
 export interface EmployeeRow {
@@ -278,6 +286,8 @@ export interface Payslip {
   taxes_ee: number; taxes_er: number; other_deductions: number; deductions_all: number; deduction_note: string | null; net: number; employer_cost: number;
   lines: PayLine[]; rates: Record<string, unknown>; withheld: number; partial_net: number;
   position: string | null; level: string | null; grade_index: number | null; unit: string | null;
+  /** The index value that paid this payslip: the person's own, else the company's (on a salary scale). */
+  index_value?: number | null;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
 export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'overtime_pay' | 'gross' | 'paye' | 'pension_ee' |
@@ -290,13 +300,33 @@ export interface PayGroup {
   weekly_hours: number; overtime_multiplier: string; is_active: boolean; employees?: number;
 }
 /** A salary scale kept by Nezal super admins: its levels, each with an index showing how senior it is. */
-/** salary: what the level pays a month in this company; null until the company sets it (then it cannot be picked). */
+/** salary: index x the company's index value, a month; null until the company sets its index value (then it cannot be picked). */
 export interface ScaleLevel { level: string; index: number; salary?: number | null }
 export interface SalaryScaleDef {
-  id: string; country: Country; name: string;
+  id: string; country: Country; name: string; index_value?: number | null;
   is_active: boolean; positions: number; levels: ScaleLevel[];
+  /** own: a scale this company keeps for itself (only it sees it); otherwise kept by Nezal. */
+  own?: boolean;
 }
-export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[] }
+export interface SalaryScales { country: Country; currency: string; decimals: number; scales: SalaryScaleDef[];
+  /** Nezal's scales could not be loaded; the company's own are still listed. */
+  platform_unavailable?: boolean }
+/** How the company's payslips look. color: #rrggbb. */
+export interface PayslipDesign {
+  color: string; address: string | null; tin: string | null; rssb: string | null; phone: string | null; email: string | null;
+  footer: string | null; signer_name: string | null; signer_title: string | null; hide_brand: boolean; has_logo: boolean;
+}
+/** One approved payroll month, for pay trends. parts add up to employer_cost. */
+export interface PayTrendMonth {
+  month: string; period_start: string; people: number; gross: number; net: number; basic: number; employer_cost: number;
+  average_gross: number; median_gross: number; parts: Record<string, number>;
+}
+export interface PayTrends {
+  pay_group: { id: string; name: string }; currency: string; decimals: number; months: PayTrendMonth[]; units: string[];
+  departments: { unit: string | null; people: number; gross: number; employer_cost: number; previous_cost: number | null }[];
+  bands: { from: number; to: number; people: number }[]; latest: string | null; as_of: string;
+}
+export interface CompanyScaleInput { name: string; country: Country; is_active: boolean; levels: { level: string; index: number }[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
 export interface PayItem {
@@ -308,7 +338,7 @@ export interface PositionItem { item_id: string; name?: string; kind?: ItemKind;
 export interface Position {
   id: string; name: string; pay_group_id: string; pay_group: string; currency: string; decimals: number;
   department_id: string | null; unit: string | null; scale_id: string | null; scale_name: string | null; level: string | null; index: number | null;
-  scale_salary: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
+  index_value?: number | null; scale_salary: number | null; base_salary: number; basic: number; is_active: boolean; items: PositionItem[];
 }
 export interface PositionInput {
   name: string; pay_group_id: string; department_id: string | null; scale_id: string | null; level: string | null; base_salary: number; is_active: boolean; items: PositionItem[];
@@ -623,6 +653,22 @@ export class Api {
   correctSlip(slipId: string, data: { kind: 'arrears' | 'recovery'; amount: number; month: string; note: string | null }): Observable<{ component: string; month: string }> {
     return this.http.post<{ component: string; month: string }>(`/api/payroll/slips/${slipId}/correction`, data);
   }
+  payslipDesign(): Observable<PayslipDesign> {
+    return this.http.get<PayslipDesign>('/api/settings/payslip');
+  }
+  savePayslipDesign(data: Omit<PayslipDesign, 'has_logo'>): Observable<PayslipDesign> {
+    return this.http.put<PayslipDesign>('/api/settings/payslip', data);
+  }
+  savePayslipLogo(jpegBase64: string): Observable<PayslipDesign> {
+    return this.http.put<PayslipDesign>('/api/settings/payslip/logo', { jpeg_base64: jpegBase64 });
+  }
+  deletePayslipLogo(): Observable<PayslipDesign> {
+    return this.http.delete<PayslipDesign>('/api/settings/payslip/logo');
+  }
+  /** Email one approved payslip again (someone asks for an old month); written in their history. */
+  emailPayslip(slipId: string): Observable<{ sent: boolean; to: string }> {
+    return this.http.post<{ sent: boolean; to: string }>(`/api/payslips/${slipId}/email`, {});
+  }
   paymentFileLayout(): Observable<PaymentFileLayout> {
     return this.http.get<PaymentFileLayout>('/api/settings/payment-file');
   }
@@ -708,6 +754,10 @@ export class Api {
   }
   department(id: string): Observable<DepartmentDetail> {
     return this.http.get<DepartmentDetail>(`/api/departments/${id}`);
+  }
+  /** Cost centres for departments without one (first two letters + next number, e.g. CC-IT-001). */
+  fillCostCentres(): Observable<{ filled: { name: string; cost_centre: string }[] }> {
+    return this.http.post<{ filled: { name: string; cost_centre: string }[] }>('/api/departments/cost-centres', {});
   }
   createDepartment(data: DepartmentInput): Observable<Department> {
     return this.http.post<Department>('/api/departments', data);
@@ -1055,6 +1105,12 @@ export class Api {
   startPayroll(payGroupId: string, periodStart: string): Observable<PayrollRun> {
     return this.http.post<PayrollRun>('/api/payroll/runs', { pay_group_id: payGroupId, period_start: periodStart });
   }
+  payTrends(q: { pay_group_id: string | null; months: number; unit: string | null }): Observable<PayTrends> {
+    const params: Record<string, string> = { months: String(q.months) };
+    if (q.pay_group_id) params['pay_group_id'] = q.pay_group_id;
+    if (q.unit) params['unit'] = q.unit;
+    return this.http.get<PayTrends>('/api/reports/pay-trends', { params });
+  }
   payGroups(): Observable<PayGroup[]> {
     return this.http.get<PayGroup[]>('/api/payroll/groups');
   }
@@ -1145,8 +1201,20 @@ export class Api {
   salaryScales(country: Country): Observable<SalaryScales> {
     return this.http.get<SalaryScales>('/api/salary-scales', { params: { country } });
   }
-  setScaleSalaries(scaleId: string, levelSalaries: Record<string, number | null>): Observable<SalaryScaleDef> {
-    return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { level_salaries: levelSalaries });
+  addCompanyScale(data: CompanyScaleInput): Observable<SalaryScaleDef> {
+    return this.http.post<SalaryScaleDef>('/api/company-scales', data);
+  }
+
+  updateCompanyScale(id: string, data: CompanyScaleInput): Observable<SalaryScaleDef> {
+    return this.http.put<SalaryScaleDef>(`/api/company-scales/${id}`, data);
+  }
+
+  deleteCompanyScale(id: string): Observable<void> {
+    return this.http.delete<void>(`/api/company-scales/${id}`);
+  }
+
+  setIndexValue(scaleId: string, indexValue: number | null): Observable<SalaryScaleDef> {
+    return this.http.put<SalaryScaleDef>(`/api/salary-scales/${scaleId}/value`, { index_value: indexValue });
   }
   positions(payGroupId?: string): Observable<Position[]> {
     return this.http.get<Position[]>('/api/positions', { params: payGroupId ? { pay_group_id: payGroupId } : {} });

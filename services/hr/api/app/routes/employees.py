@@ -49,8 +49,12 @@ def contract_out(c: Contract, on: date | None = None) -> dict:
             "end_date": c.end_date.isoformat() if c.end_date else None,
             "probation_end": c.probation_end.isoformat() if c.probation_end else None,
             "position_id": str(c.position_id) if c.position_id else None, "pay_basis": c.pay_basis, "gross_salary": monthly_salary(c, pos), "hourly_rate": c.hourly_rate,
-            # The position's level salary, and whether this person has their own agreed salary instead.
+            # The position's level salary, and whether this person has their own agreed salary instead, or their own
+            # index value (an exception to the company's index value).
             "level_salary": pos.basic if pos is not None and pos.scale_id else None, "own_salary": c.own_salary,
+            "index": pos.index if pos is not None and pos.scale_id else None,
+            "company_index_value": pos.index_value if pos is not None and pos.scale_id else None,
+            "index_value": c.index_value if not c.own_salary else None,
             "hours_per_week": c.hours_per_week, "note": c.note,
             "user_name": c.user_name, "current": c.start_date <= on and (c.end_date is None or c.end_date >= on)}
 
@@ -237,7 +241,8 @@ def get_employee_(employee_id: uuid.UUID, person: Person = Depends(manager), db:
     data = employee_out(db, e)
     data["checklists"] = checklists.progress(db, e.id)  # joining / leaving: how many tasks are done
     if not person.can("read_pay") and data.get("contract"):
-        data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None, "level_salary": None}  # HR officers do not see pay
+        data["contract"] = {**data["contract"], "gross_salary": None, "hourly_rate": None, "level_salary": None,
+                            "index_value": None, "company_index_value": None}  # HR officers do not see pay
     from ..audit import viewed
     viewed(db, person, e.id, "record")
     return data
@@ -375,6 +380,8 @@ class ContractIn(BaseModel):
     position_id: uuid.UUID | None = None
     pay_basis: Literal["salary", "hourly"] = "salary"
     gross_salary: int = Field(default=0, ge=0, le=2_000_000_000)  # salary per month, in the pay group's smallest unit
+    # This person's own index value (an exception to the company's), on a position on a scale: paid index x value.
+    index_value: int | None = Field(default=None, gt=0, le=100_000_000)
     hourly_rate: int | None = Field(default=None, gt=0, le=100_000_000)
     hours_per_week: int = Field(default=45, ge=1, le=84)
     note: str | None = Field(default=None, max_length=500)
@@ -410,12 +417,17 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
         if position is None:
             raise problem(404, "not_found", "position_id")
     gross_salary = data.gross_salary
+    if data.index_value is not None:
+        # An exception: index x this person's own index value. Only for a salary on a position on a scale.
+        if data.pay_basis != "salary" or position is None or not position.scale_id or not position.index:
+            raise problem(422, "index_value_needs_scale", "index_value")
+        gross_salary = position.index * data.index_value
     if position is not None and data.pay_basis == "salary" and not gross_salary:
         gross_salary = position.basic  # the position's salary (its level salary on a scale)
     # A salary agreed with this person that differs from the level salary is theirs: it is paid as it is and
     # does not follow later changes to the level. The same amount as the level follows the level.
-    own = bool(data.pay_basis == "salary" and position is not None and position.scale_id and position.basic
-               and gross_salary != position.basic)
+    own = bool(data.index_value is None and data.pay_basis == "salary" and position is not None and position.scale_id
+               and position.basic and gross_salary != position.basic)
     if data.pay_basis == "hourly" and not data.hourly_rate:
         raise problem(422, "hourly_rate_required", "hourly_rate")
     previous = db.scalars(select(Contract).where(Contract.employee_id == employee.id)).all()
@@ -428,6 +440,7 @@ def add_contract(employee_id: uuid.UUID, data: ContractIn, person: Person = Depe
                         start_date=data.start_date, end_date=data.end_date, probation_end=data.probation_end,
                         position_id=position.id if position else None,
                         pay_basis=data.pay_basis, gross_salary=gross_salary if data.pay_basis == "salary" else 0, own_salary=own,
+                        index_value=data.index_value,
                         hourly_rate=data.hourly_rate if data.pay_basis == "hourly" else None,
                         hours_per_week=data.hours_per_week, note=clean(data.note),
                         user_name=who(person))

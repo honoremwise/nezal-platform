@@ -68,7 +68,7 @@ def test_mission_money_is_approved_in_order_then_worked(kasha, outbox):
         {"email": HR_MANAGER, "name": "Grace Uwimana"}, {"email": CEO, "name": "Patrick Nkurunziza"}]})
     staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
     good = {"destination": "Musanze", "purpose_of_the_mission": "Train the new branch", "dates": {"from": "2026-12-07", "to": "2026-12-09"},
-            "days_of_allowance": 3, "amount_requested": 135000, "transport": "Bus", "hotel_needed": True,
+            "days_of_allowance": 3, "amount_requested": 45000, "transport": "Bus", "hotel_needed": True,
             "paid_to_momo_or_bank_account": "MoMo 0788 000 000"}
 
     missing = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"],
@@ -80,6 +80,9 @@ def test_mission_money_is_approved_in_order_then_worked(kasha, outbox):
     bad_choice = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"],
                                                   "answers": {**good, "transport": "Helicopter"}})
     assert bad_choice.json()["detail"]["field"] == "answers.transport"
+    too_many = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"],
+                                                "answers": {**good, "days_of_allowance": 5}})
+    assert too_many.json()["detail"] == {"code": "more_days_than_dates", "field": "answers.days_of_allowance"}
 
     made = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"], "subject": "Mission to Musanze",
                                             "answers": good})
@@ -87,7 +90,9 @@ def test_mission_money_is_approved_in_order_then_worked(kasha, outbox):
     t = made.json()
     assert t["status"] == "approval" and t["waiting_for"]["email"] == HR_MANAGER and t["clock"]["stopped"]
     amount = next(a for a in t["answers"] if a["key"] == "amount_requested")
-    assert amount == {"key": "amount_requested", "label": "Amount requested", "kind": "money", "value": 135000, "currency": "RWF"}
+    assert amount == {"key": "amount_requested", "label": "Daily allowance", "kind": "money", "value": 45000, "currency": "RWF"}
+    total = next(a for a in t["answers"] if a["key"] == "total_amount")
+    assert (total["label"], total["value"]) == ("Total amount", 135000)  # 3 days x 45,000, worked out by the server
     assert {m["To"] for m in outbox} == {STAFF, HR_MANAGER}  # the requester, and the first approver (not the desk yet)
 
     # Not by the desk, not by the CEO before the HR manager, not by the requester.
@@ -146,7 +151,9 @@ def test_nobody_approves_their_own_request(kasha):
     receipt = hr.post("/api/files", content=PNG, headers={"X-File-Name": "receipt.png", "Content-Type": "image/png"}).json()
     t = hr.post("/api/tickets", json={"desk_id": finance["id"], "type_id": refund["id"], "answers": {
         **answers, "receipt": [{"id": receipt["id"], "claim": receipt["claim"]}]}}).json()
-    assert hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "approve_other_person"
+    # Her own step is skipped; with no other approver the desk gets it straight away.
+    assert (t["status"], t["approvals"]) == ("new", [])
+    assert hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "not_waiting_for_approval"
 
 
 def test_get_help_from_hr_or_pos(kasha):
@@ -159,3 +166,23 @@ def test_get_help_from_hr_or_pos(kasha):
     assert [x["id"] for x in staff.get("/api/my/tickets").json()] == [t["id"]]
     care = desk(client_for(kasha), "Customer care")
     assert staff.post("/api/tickets", json={"desk_id": care["id"], "subject": "x", "body": "y"}).json()["detail"]["code"] == "agents_only"
+
+
+def test_days_come_from_the_dates_and_nobody_approves_their_own_request(kasha):
+    c = client_for(kasha)
+    finance = desk(c, "Finance and travel")
+    mission = rtype(finance, "Mission money")
+    days = next(f for f in mission["fields"] if f["key"] == "days_of_allowance")
+    assert days["days_of"] == "dates"
+    c.put(f"/api/types/{mission['id']}", json={**mission, "approvers": [
+        {"email": HR_MANAGER, "name": "Grace Uwimana"}, {"email": CEO, "name": "Patrick Nkurunziza"}]})
+    hr = client_for(kasha, role="member", email=HR_MANAGER, name="Grace Uwimana")
+    made = hr.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"], "subject": "Mission to Huye", "answers": {
+        "destination": "Huye", "purpose_of_the_mission": "Audit", "dates": {"from": "2026-12-02", "to": "2026-12-12"},
+        "amount_requested": 20000, "total_amount": 1, "transport": "Bus", "paid_to_momo_or_bank_account": "0788000000"}})
+    assert made.status_code == 201, made.text
+    t = made.json()
+    got = {a["key"]: a["value"] for a in t["answers"]}
+    assert (got["days_of_allowance"], got["total_amount"]) == (11, 220_000)  # 2 to 12 December; the typed total is ignored
+    # The HR manager asked: her own step is skipped, the CEO decides.
+    assert t["status"] == "approval" and t["waiting_for"]["email"] == CEO and [a["email"] for a in t["approvals"]] == [CEO]

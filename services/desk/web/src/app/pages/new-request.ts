@@ -80,16 +80,16 @@ type DeskWithTypes = Desk & { types: RequestType[] };
                     @for (o of f.options ?? []; track o) { <option [value]="o">{{ o }}</option> }</select></label>
               }
               @case ('checkbox') {
-                <label class="check boxed" [class.bad]="bad === f.key"><input type="checkbox" [(ngModel)]="values[f.key]">
+                <label class="check boxed" [class.bad]="bad === f.key" [class.on]="values[f.key]"><input type="checkbox" [(ngModel)]="values[f.key]">
                   <span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span></label>
               }
               @case ('daterange') {
                 <div class="range" [class.bad]="bad === f.key" role="group" [attr.aria-label]="f.label">
                   <span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <div class="pair">
-                    <input type="date" [(ngModel)]="ranges[f.key].from" [attr.aria-label]="f.label + ' – ' + i18n.t('new.from')" [title]="i18n.t('new.from')">
+                    <input type="date" [(ngModel)]="ranges[f.key].from" (ngModelChange)="datesChanged(f.key)" [attr.aria-label]="f.label + ' – ' + i18n.t('new.from')" [title]="i18n.t('new.from')">
                     <span class="muted">→</span>
-                    <input type="date" [(ngModel)]="ranges[f.key].to" [min]="ranges[f.key].from" [attr.aria-label]="f.label + ' – ' + i18n.t('new.to')" [title]="i18n.t('new.to')">
+                    <input type="date" [(ngModel)]="ranges[f.key].to" (ngModelChange)="datesChanged(f.key)" [min]="ranges[f.key].from" [attr.aria-label]="f.label + ' – ' + i18n.t('new.to')" [title]="i18n.t('new.to')">
                   </div></div>
               }
               @case ('file') {
@@ -97,8 +97,14 @@ type DeskWithTypes = Desk & { types: RequestType[] };
                   <desk-files (changed)="fileAnswers[f.key] = $event" /></div>
               }
               @case ('money') {
+                @if (f.total_of) {
+                <div class="total-field"><span class="label">{{ f.label }} ({{ f.currency || 'RWF' }}) @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <output [attr.aria-label]="f.label">@if (total(f); as t) { {{ t.toLocaleString('en-US') }} <small>{{ f.currency || 'RWF' }}</small> } @else { <span class="muted">–</span> }</output>
+                  @if (formula(f); as text) { <small class="muted">{{ text }}</small> }</div>
+                } @else {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }} ({{ f.currency || 'RWF' }})@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <input type="number" min="0" step="1" [(ngModel)]="values[f.key]"></label>
+                }
               }
               @default {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
@@ -182,6 +188,28 @@ export class NewRequest implements OnInit {
 
   approverNames(): string {
     return (this.type()?.approvers ?? []).map((a) => a.name).join(' → ');
+  }
+
+  /** A number field filled from a date range: the days from the first to the last day, both counted. */
+  datesChanged(rangeKey: string): void {
+    const r = this.ranges[rangeKey];
+    for (const f of this.type()?.fields ?? []) {
+      if (f.kind !== 'number' || f.days_of !== rangeKey) continue;
+      if (r?.from && r?.to && r.to >= r.from) {
+        this.values[f.key] = Math.round((Date.parse(r.to + 'T00:00:00Z') - Date.parse(r.from + 'T00:00:00Z')) / 86_400_000) + 1;
+      }
+    }
+  }
+
+  /** A worked-out total (e.g. days x daily allowance); the server works it out again. */
+  total(f: Field): number | null {
+    const [a, b] = (f.total_of ?? []).map((k) => Number(this.values[k]));
+    return f.total_of && Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 ? Math.round(a * b) : null;
+  }
+
+  formula(f: Field): string {
+    const label = (k: string) => this.type()?.fields.find((x) => x.key === k)?.label ?? k;
+    return (f.total_of ?? []).map(label).join(' × ');
   }
 
   inputType(f: Field): string {

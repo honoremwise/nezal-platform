@@ -198,7 +198,7 @@ def slip_out(s: Payslip) -> dict:
                  "deduction_note": s.deduction_note, "lines": s.lines, "rates": s.rates,
                  "deductions_all": sum(line["amount"] for line in s.lines or [] if line["kind"] == "deduction"),
                  "withheld": withheld(s), "partial_net": s.net + withheld(s),
-                 "position": s.position_name, "level": s.level, "grade_index": s.grade_index,
+                 "position": s.position_name, "level": s.level, "grade_index": s.grade_index, "index_value": s.index_value,
                  "unit": s.unit})
     return data
 
@@ -354,7 +354,9 @@ def fill(db: Session, run: PayrollRun) -> list[dict]:
         if pos is not None:
             follow_scale(pos, own_values)
         s.position_id, s.position_name = (pos.id, pos.name) if pos else (None, None)
-        s.level, s.grade_index, s.index_value = (pos.level, pos.index, None) if pos else (None, None, None)
+        on_scale = pos is not None and pos.scale_id and pos.index and not contract.own_salary
+        value = (contract.index_value or pos.index_value) if on_scale else None  # their own index value, else the company's
+        s.level, s.grade_index, s.index_value = (pos.level, pos.index, value) if pos else (None, None, None)
         unit = (pos.department if pos and pos.department else None) or e.department
         s.unit = unit.name if unit else None
         monthly = monthly_salary(contract, pos)  # own agreed salary, else the level salary as it is now
@@ -512,6 +514,7 @@ def _changed(run: PayrollRun, person: Person | None) -> None:
     """Anything changed: approvals start again, and whoever changed it may not approve it."""
     run.approvals = []
     run.prepared_by_id = str(person.user_id) if person else SYSTEM
+    run.user_name = who(person) if person else "Nezal HR (automatic)"  # shown as "made or last changed by"
 
 
 def _tell_approvers(db: Session, run: PayrollRun, step: str) -> None:

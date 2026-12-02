@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
+    LargeBinary,
     Boolean,
     Text,
     LargeBinary,
@@ -108,8 +109,10 @@ class Business(Base):
     payment_file: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # Account codes for the accountant's payroll journal, by line (e.g. {"salaries": "6411", "net_pay": "4210"}).
     journal_accounts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
-    # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
-    pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
+    # Who approves pay changes, in order: "department_head" (head of the new position's department, for moves), "hr",
+    # "owner" (the CEO). Only HR asks.
+    pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["department_head", "owner"],
+                                                   server_default='["department_head", "owner"]')
     # Who approves a payroll, in order: "hr" (an HR manager), "owner" (the CEO / business owner). Whoever made or
     # last changed the payroll never approves it, and each step is a different person.
     payroll_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["hr", "owner"], server_default='["hr", "owner"]')
@@ -122,6 +125,10 @@ class Business(Base):
     late_after_minutes: Mapped[int] = mapped_column(Integer, default=15, server_default="15")
     # Former staff: their identity is erased this many years after they left (empty: kept until erased by hand).
     retention_years: Mapped[int | None] = mapped_column(Integer)
+    # How the company's payslips look: {"color": "#0b7a5c", "address", "tin", "rssb", "phone", "email", "footer",
+    # "signer_name", "signer_title", "hide_brand": bool}; empty: Nezal's default look. The logo is a JPEG.
+    payslip_design: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    payslip_logo: Mapped[bytes | None] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -241,6 +248,7 @@ class Contract(Base):
         CheckConstraint("end_date IS NULL OR end_date >= start_date", name="dates_in_order"),
         CheckConstraint("gross_salary >= 0", name="salary_not_negative"),
         CheckConstraint("hours_per_week > 0 AND hours_per_week <= 84", name="hours_range"),
+        CheckConstraint("index_value IS NULL OR index_value > 0", name="index_value_positive"),
         CheckConstraint("pay_basis IN ('salary', 'hourly')", name="pay_basis_known"),
         CheckConstraint("pay_basis = 'salary' OR hourly_rate > 0", name="hourly_rate_set"),
     )
@@ -260,6 +268,9 @@ class Contract(Base):
     gross_salary: Mapped[int] = mapped_column(Integer)  # salary: per month
     # True: this person's own agreed salary, paid as it is. False: follows the position's level salary.
     own_salary: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # This person's own index value (an exception): paid the position's index x this value instead of the company's
+    # index value, and still follows when the index changes. Empty: the company's index value.
+    index_value: Mapped[int | None] = mapped_column(Integer)
     hourly_rate: Mapped[int | None] = mapped_column(Integer)  # hourly: per hour
     hours_per_week: Mapped[int] = mapped_column(Integer, default=45)
     note: Mapped[str | None] = mapped_column(String(500))
@@ -1063,8 +1074,8 @@ class PayItem(Base):
 
 class Position(Base):
     """A job position in a unit (department): its level and the salary components that go with it.
-    Basic pay = the level's index x the scale's index value, from a salary scale kept by Nezal super admins,
-    or a set amount for positions not on a scale."""
+    Basic pay = the level's index (from a salary scale kept by Nezal super admins) x the company's index value
+    for that scale, or a set amount for positions not on a scale."""
 
     __tablename__ = "positions"
     __table_args__ = (UniqueConstraint("org_id", "name", "department_id", name="uq_positions_org_name_department"),)
@@ -1081,7 +1092,7 @@ class Position(Base):
     level: Mapped[str | None] = mapped_column(String(20))
     index: Mapped[int | None] = mapped_column(Integer)
     index_value: Mapped[int | None] = mapped_column(Integer)
-    scale_salary: Mapped[int | None] = mapped_column(Integer)  # the company's planned salary for the level, if set
+    scale_salary: Mapped[int | None] = mapped_column(Integer)  # index x the company's index value (a copy, kept)
     base_salary: Mapped[int] = mapped_column(Integer, default=0)  # positions not on a scale
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -1093,7 +1104,7 @@ class Position(Base):
     @property
     def basic(self) -> int:
         if self.scale_id and self.scale_salary:
-            return self.scale_salary  # the company's salary for this level
+            return self.scale_salary  # index x the company's index value
         return self.base_salary
 
 
@@ -1101,21 +1112,48 @@ _ASK = object()
 
 
 def monthly_salary(contract: "Contract", position: "Position | None" = _ASK) -> int:  # type: ignore[assignment]
-    """What a salaried contract pays a month: the person's own agreed salary when it has one, otherwise the
-    position's level salary (so it follows when the company changes that level), otherwise the contract's.
-    Contracts are history and never edited: the level salary is read here, as it is now."""
+    """What a salaried contract pays a month: the person's own agreed salary when it has one; otherwise, on a
+    position on a scale, the index x the person's own index value (an exception) or the position's level salary
+    (index x the company's index value), so it follows when the index or the value changes; otherwise the
+    contract's. Contracts are history and never edited: the level salary is read here, as it is now."""
     if position is _ASK:
         from sqlalchemy.orm import object_session
         db = object_session(contract)
         position = db.get(Position, contract.position_id) if db is not None and contract.position_id else None
-    if not contract.own_salary and position is not None and position.scale_id and position.basic:
-        return position.basic
+    if not contract.own_salary and position is not None and position.scale_id:
+        if contract.index_value and position.index:
+            return position.index * contract.index_value
+        if position.basic:
+            return position.basic
     return contract.gross_salary
 
 
+class CompanyScale(Base):
+    """A salary scale a company keeps for itself, beside the scales kept by Nezal: its levels and their index.
+    Only this company sees it. It pays like the others: each level's index x the company's index value."""
+
+    __tablename__ = "company_scales"
+    __table_args__ = (UniqueConstraint("org_id", "country", "name", name="uq_company_scales_org_country_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    country: Mapped[str] = mapped_column(String(2))
+    name: Mapped[str] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    levels: Mapped[list] = mapped_column(JSONB, default=list)  # [{"level": "7", "index": 2100}, ...] in order
+    user_name: Mapped[str] = mapped_column(String(120))
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    def as_dict(self) -> dict:
+        """The same shape as a Nezal scale, marked as the company's own."""
+        return {"id": str(self.id), "country": self.country, "name": self.name, "is_active": self.is_active, "own": True,
+                "levels": [{"level": str(lv["level"]), "index": int(lv["index"])} for lv in self.levels or []]}
+
+
 class ScaleValue(Base):
-    """What this company pays on a platform salary scale: the salary it plans for each level and/or an index
-    value (pay of one index point) for the levels without one."""
+    """What this company pays on a platform salary scale: its index value, the pay of one index point. A level
+    pays its index x this value. (level_salaries: salaries typed per level before index values came back; read
+    only for positions of a scale that has no index value yet.)"""
 
     __tablename__ = "scale_values"
     __table_args__ = (
@@ -1127,7 +1165,7 @@ class ScaleValue(Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     scale_id: Mapped[str] = mapped_column(String(36))
     index_value: Mapped[int | None] = mapped_column(Integer)  # in the scale country's smallest currency unit
-    # The company's planned monthly salary for each level, e.g. {"3.VI": 1600000}; it wins over index x value.
+    # Earlier: a monthly salary typed for each level, e.g. {"3.VI": 1600000}; the index value wins when set.
     level_salaries: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     user_name: Mapped[str] = mapped_column(String(120))
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -1295,6 +1333,7 @@ class PayChange(Base):
         CheckConstraint("status IN ('pending', 'approved', 'rejected', 'cancelled')", name="status_known"),
         CheckConstraint("reason IN ('merit', 'promotion', 'cost_of_living', 'market', 'correction', 'other')", name="reason_known"),
         CheckConstraint("new_salary >= 0", name="new_salary_not_negative"),
+        CheckConstraint("new_index_value IS NULL OR new_index_value > 0", name="new_index_value_positive"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -1308,6 +1347,9 @@ class PayChange(Base):
     current_title: Mapped[str | None] = mapped_column(String(80))
     new_title: Mapped[str | None] = mapped_column(String(80))
     new_position_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("positions.id", ondelete="SET NULL"))
+    # The person's own index value (an exception to the company's); new_salary is then the index x this value.
+    current_index_value: Mapped[int | None] = mapped_column(Integer)
+    new_index_value: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(String(1000))
     steps: Mapped[list] = mapped_column(JSONB)  # the approval steps, fixed when asked
     step: Mapped[int] = mapped_column(Integer, default=0)  # the step waiting now
@@ -1330,7 +1372,7 @@ class PayChangeStep(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     change_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("pay_changes.id", ondelete="CASCADE"), index=True)
-    step: Mapped[str] = mapped_column(String(7))
+    step: Mapped[str] = mapped_column(String(16))  # department_head, hr, owner (manager: older changes)
     decision: Mapped[str] = mapped_column(String(8))
     note: Mapped[str | None] = mapped_column(String(500))
     user_name: Mapped[str] = mapped_column(String(120))

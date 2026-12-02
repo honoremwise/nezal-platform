@@ -63,7 +63,8 @@ test('an employee asks for mission money with the company form', async ({ page }
   await page.getByRole('button', { name: /^Finance and travel/ }).click();
   await page.getByRole('button', { name: /^Mission money/ }).click();
   await expect(page.getByText('Destination')).toBeVisible();
-  await expect(page.getByText('Amount requested (RWF)')).toBeVisible();
+  await expect(page.getByText('Daily allowance (RWF)')).toBeVisible();
+  await expect(page.getByText('Total amount (RWF)')).toBeVisible();
   // Sent through the API with the answers the form asks for.
   const catalog = (await api(page, 'GET', '/api/catalog')).body as any[];
   const finance = catalog.find((d) => d.name === 'Finance and travel');
@@ -78,6 +79,7 @@ test('an employee asks for mission money with the company form', async ({ page }
   await page.goto(desk(`/requests/${missionId}`));
   await expect(page.getByText('Waiting for approval').first()).toBeVisible();
   await expect(page.getByText('90,000 RWF').first()).toBeVisible();
+  await expect(page.getByText('180,000 RWF').first()).toBeVisible();  // 2 days x 90,000, worked out
 });
 
 test('the HR manager, then the owner approve it; Finance sees it in the queue', async ({ browser }) => {

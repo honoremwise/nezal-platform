@@ -92,7 +92,20 @@ def check_fields(fields: list[dict]) -> list[dict]:
             field["options"] = [o[:80] for o in options]
         if kind == "money":
             field["currency"] = (clean(str(f.get("currency") or "")) or "RWF")[:3].upper()
+        if kind == "number" and f.get("days_of"):
+            field["days_of"] = str(f["days_of"])  # filled with the number of days of that date range
+        if kind == "money" and f.get("total_of"):
+            refs = [str(x) for x in (f.get("total_of") or [])][:2]
+            if len(refs) != 2:
+                raise problem(422, "invalid", f"fields.{i}.total_of")
+            field["total_of"], field["required"] = refs, False  # worked out: never typed
         out.append(field)
+    kinds = {x["key"]: x["kind"] for x in out}
+    for i, x in enumerate(out):
+        if "days_of" in x and kinds.get(x["days_of"]) != "daterange":
+            raise problem(422, "invalid", f"fields.{i}.days_of")
+        if "total_of" in x and any(kinds.get(r) not in ("number", "money") or r == x["key"] for r in x["total_of"]):
+            raise problem(422, "invalid", f"fields.{i}.total_of")
     return out
 
 
@@ -169,8 +182,13 @@ def check_answers(rtype: RequestType, raw: dict, files: dict | None = None, html
     """The form filled in, checked against the request type's fields (required ones must be answered).
     A file field's answer is a list of uploads ({id, claim}); files holds those already checked (see files.claimable)."""
     out = []
+    given: dict = {}
     for f in rtype.fields or []:
         where = f"answers.{f['key']}"
+        if f.get("total_of"):
+            out.append({"key": f["key"], "label": f["label"], "kind": "money", "value": None,
+                        "currency": f.get("currency", "RWF"), "_total": f["total_of"]})
+            continue
         if f["kind"] == "file":
             given = raw.get(f["key"]) or []
             given = given if isinstance(given, list) else [given]
@@ -185,13 +203,27 @@ def check_answers(rtype: RequestType, raw: dict, files: dict | None = None, html
                             "value": [{"id": str(a.id), "name": a.filename, "size": a.size} for a in value]})
             continue
         value = _value(f, raw.get(f["key"]), where, html)
+        if f.get("days_of") and isinstance(given.get(f["days_of"]), dict):
+            r = given[f["days_of"]]
+            days = (date.fromisoformat(r["to"]) - date.fromisoformat(r["from"])).days + 1
+            if value is None:
+                value = days  # worked out from the dates (first and last day both count)
+            elif value > days:
+                raise problem(422, "more_days_than_dates", where)
+        given[f["key"]] = value
         if f.get("required") and (value is None or (f["kind"] == "checkbox" and value is not True)):
             raise problem(422, "answer_required", where)
         if value is not None:
             out.append({"key": f["key"], "label": f["label"], "kind": f["kind"], "value": value,
                         **({"currency": f.get("currency", "RWF")} if f["kind"] == "money" else {}),
                         **({"format": "html"} if f["kind"] == "textarea" and html else {})})
-    return out
+    # Totals: the product of their two fields (e.g. days x daily allowance), worked out here, never trusted.
+    for a in out:
+        refs = a.pop("_total", None)
+        if refs is not None:
+            x, y = (given.get(r) for r in refs)
+            a["value"] = round(x * y) if isinstance(x, (int, float)) and isinstance(y, (int, float)) else None
+    return [a for a in out if a["value"] is not None]
 
 
 def show_answer(a: dict) -> str:
@@ -260,9 +292,12 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
                requester_name=requester_name[:120], requester_user_id=requester_user_id,
                token=secrets.token_urlsafe(32), created_at=now, updated_at=now)
     set_deadlines(t, now)
-    if rtype is not None and rtype.approvers:
+    # Nobody approves their own request: their step is skipped and the next approver decides. If nobody else
+    # is left, the desk gets it (and sees that it had no approval).
+    others = [a for a in (rtype.approvers if rtype is not None else []) if a["email"] != requester_email.lower()]
+    if others:
         t.status = "approval"
-        t.approvals = [{**a, "decision": None, "at": None, "note": None} for a in rtype.approvers]
+        t.approvals = [{**a, "decision": None, "at": None, "note": None} for a in others]
         t.paused_at = now  # the clock starts once it is approved
     else:
         t.status = "new"
