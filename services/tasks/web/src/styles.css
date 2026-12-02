@@ -441,3 +441,5 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--accent); back
 .getapp-ok { padding: 10px 12px; border-radius: 10px; background: rgba(10,172,35,.15); color: #8be89a; }
 .getapp .small { font-size: 12.5px; margin: 14px 0 0; }
 @media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+/* Charts keep the size they are drawn at (the 16px icon rule above is for icons only). */
+svg.chart, svg.spark { max-width: none; flex: none; }

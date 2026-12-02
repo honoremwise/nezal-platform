@@ -78,7 +78,7 @@ const LEGEND = `
   selector: 'tk-line',
   template: `
     ${LEGEND}
-    <svg class="chart" [attr.width]="width()" [attr.height]="height" [attr.aria-label]="label" role="img">
+    <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
         <line class="grid" [attr.x1]="pad.left" [attr.x2]="width() - pad.right" [attr.y1]="g().y(t)" [attr.y2]="g().y(t)" />
         <text class="axis" [attr.x]="pad.left - 6" [attr.y]="g().y(t) + 4" text-anchor="end">{{ fmtTick(t) }}</text>
@@ -179,7 +179,7 @@ export class LineChart extends Chart {
   selector: 'tk-flow',
   template: `
     ${LEGEND}
-    <svg class="chart" [attr.width]="width()" [attr.height]="height" [attr.aria-label]="label" role="img">
+    <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
         <line class="grid" [attr.x1]="pad.left" [attr.x2]="width() - pad.right" [attr.y1]="g().y(t)" [attr.y2]="g().y(t)" />
         <text class="axis" [attr.x]="pad.left - 6" [attr.y]="g().y(t) + 4" text-anchor="end">{{ t }}</text>
@@ -241,7 +241,7 @@ export class FlowChart extends Chart {
 @Component({
   selector: 'tk-bars',
   template: `
-    <svg class="chart" [attr.width]="width()" [attr.height]="height" [attr.aria-label]="label" role="img">
+    <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
         <line class="grid" [attr.x1]="pad.left" [attr.x2]="width() - pad.right" [attr.y1]="g().y(t)" [attr.y2]="g().y(t)" />
         <text class="axis" [attr.x]="pad.left - 6" [attr.y]="g().y(t) + 4" text-anchor="end">{{ t }}</text>
@@ -297,7 +297,7 @@ export class BarChart extends Chart {
 @Component({
   selector: 'tk-scatter',
   template: `
-    <svg class="chart" [attr.width]="width()" [attr.height]="height" [attr.aria-label]="label" role="img">
+    <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
         <line class="grid" [attr.x1]="pad.left" [attr.x2]="width() - pad.right" [attr.y1]="g().y(t)" [attr.y2]="g().y(t)" />
         <text class="axis" [attr.x]="pad.left - 6" [attr.y]="g().y(t) + 4" text-anchor="end">{{ t }}</text>
@@ -349,7 +349,7 @@ export class ScatterChart extends Chart {
   selector: 'tk-donut',
   template: `
     <div class="donut-wrap">
-      <svg class="chart" [attr.width]="size" [attr.height]="size" [attr.aria-label]="label" role="img">
+      <svg class="chart" [attr.width]="size" [attr.height]="size" [style.width.px]="size" [style.height.px]="size" [attr.aria-label]="label" role="img">
         <circle class="donut-track" [attr.cx]="size / 2" [attr.cy]="size / 2" [attr.r]="r()" [attr.stroke-width]="thick" />
         @for (s of arcs(); track s.label) {
           <path class="slice" [class.dim]="hover() !== null && hover() !== s.label" [attr.d]="s.d" [attr.stroke]="s.color" [attr.stroke-width]="thick"
@@ -421,7 +421,7 @@ export class Donut extends Chart {
 @Component({
   selector: 'tk-spark',
   template: `
-    <svg class="spark" [attr.width]="w" [attr.height]="h" role="img" [attr.aria-label]="label">
+    <svg class="spark" [attr.width]="w" [attr.height]="h" [style.width.px]="w" [style.height.px]="h" role="img" [attr.aria-label]="label">
       <title>{{ label }}</title>
       @if (d()) { <path [attr.d]="d()" [attr.stroke]="color" /> <circle [attr.cx]="end().x" [attr.cy]="end().y" r="2.5" [attr.fill]="color" /> }
     </svg>`,

@@ -28,7 +28,7 @@ import { Session } from '../core/session';
           <button type="button" class="modal-x" (click)="closed.emit()" [attr.aria-label]="i18n.t('getapp.close')">×</button>
         </header>
         <div class="drawer-body">
-          <textarea class="title-input" rows="2" [(ngModel)]="f.title" (blur)="titleDone()" [readonly]="readOnly()" maxlength="200"
+          <textarea class="title-input" rows="2" [value]="f.title" (input)="f.title = $any($event.target).value" (blur)="titleDone()" [readonly]="readOnly()" maxlength="200"
                     [attr.aria-label]="i18n.t('card.title')"></textarea>
           @if (c.is_archived) { <p class="alert">{{ i18n.t('card.archived') }}</p> }
           @if (c.blocked_reason) {
