@@ -33,6 +33,7 @@ import { Session } from '../core/session';
       </section>
     }
 
+    @if (session.can('pay')) {
     <section class="panel">
       <h2>{{ i18n.t('comp.ask') }}</h2>
       <div class="grid">
@@ -87,6 +88,7 @@ import { Session } from '../core/session';
         </table></div>
       }
     </section>
+    }
 
     <section class="panel">
       <div class="toolbar"><h2 class="grow">{{ i18n.t('comp.all') }}</h2><div class="tabs">
@@ -134,7 +136,7 @@ export class CompensationPage implements OnInit {
   readonly notice = signal('');
   readonly show = showDate;
   readonly reasons: PayReason[] = ['merit', 'promotion', 'cost_of_living', 'market', 'correction', 'other'];
-  readonly allSteps = ['manager', 'hr', 'owner'];
+  readonly allSteps = ['department_head', 'hr', 'owner'];
   readonly filters = ['all', 'pending', 'approved', 'rejected'] as const;
   readonly today = isoToday();
   notes: Record<string, string> = {};

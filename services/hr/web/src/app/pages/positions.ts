@@ -24,7 +24,7 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
         <tbody>
           @for (p of rows(); track p.id) {
             <tr [class.muted]="!p.is_active"><td><strong>{{ p.name }}</strong><br><small class="muted">{{ p.pay_group }}</small></td>
-              <td>{{ p.unit || '–' }}</td><td>{{ p.level || '–' }}</td>
+              <td>@if (p.unit) { {{ p.unit }} } @else { <span class="tag warn">{{ i18n.t('positions.no_unit') }}</span> }</td><td>{{ p.level || '–' }}</td>
               <td class="num">{{ p.index ?? '–' }}@if (p.scale_name) { <br><small class="muted">{{ p.scale_name }}</small> }</td>
               <td class="num">{{ money(p.basic, p) }}</td>
               <td><small>@for (i of p.items; track i.item_id) { {{ i.name }}: {{ i.method === 'fixed' ? money(i.amount, p) : pct(i.rate) }}@if (!$last) { · } }</small></td>
@@ -41,8 +41,8 @@ interface Row { item: PayItem; on: boolean; method: PayItem['method']; amount: n
           <label>{{ i18n.t('positions.name') }}<input [(ngModel)]="f.name" maxlength="80" [placeholder]="i18n.t('positions.name_example')"></label>
           <label>{{ i18n.t('employee.pay_group') }}<select [(ngModel)]="f.pay_group_id" (ngModelChange)="groupChanged()">
             @for (g of groups(); track g.id) { <option [value]="g.id">{{ g.name }} ({{ g.currency }})</option> }</select></label>
-          <label>{{ i18n.t('positions.unit') }}<select [(ngModel)]="f.department_id">
-            <option [ngValue]="null">–</option>@for (d of units(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label>
+          <label>{{ i18n.t('positions.unit') }} *<select [(ngModel)]="f.department_id" required>
+            <option [ngValue]="null" disabled>{{ i18n.t('positions.pick_unit') }}</option>@for (d of units(); track d.id) { <option [ngValue]="d.id">{{ d.name }}</option> }</select></label>
         </div>
 
         <h3>{{ i18n.t('positions.pay') }}</h3>
@@ -210,6 +210,7 @@ export class Positions implements OnInit {
   save(): void {
     const g = this.group();
     if (!g) return;
+    if (!this.f.department_id) { this.error.set(this.i18n.t('error.department_required')); return; }
     const [scaleId, level] = this.pick ? this.pick.split('|') : [null, null];
     const data: PositionInput = { ...this.f, name: this.f.name.trim(), scale_id: scaleId, level,
       base_salary: Math.round((Number(this.base) || 0) * 10 ** g.decimals),

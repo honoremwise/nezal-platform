@@ -34,7 +34,7 @@ class PositionItemIn(BaseModel):
 class PositionIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     pay_group_id: uuid.UUID
-    department_id: uuid.UUID | None = None  # the unit
+    department_id: uuid.UUID | None = None  # the unit: required (its head agrees to moves into the position)
     # A level of a platform salary scale: its index x the company's index value for the scale is the basic pay.
     scale_id: str | None = Field(default=None, max_length=36)
     level: str | None = Field(default=None, max_length=20)
@@ -80,6 +80,8 @@ def _rate(method: str, text: str) -> str:
 
 def _apply(db: Session, person: Person, p: Position, data: PositionIn) -> None:
     g = get_group(db, person, data.pay_group_id)
+    if data.department_id is None:
+        raise problem(422, "department_required", "department_id")  # every position belongs to a department
     if data.department_id and db.scalar(select(Department.id).where(Department.id == data.department_id,
                                                                     Department.org_id == person.org_id)) is None:
         raise problem(404, "not_found", "department_id")

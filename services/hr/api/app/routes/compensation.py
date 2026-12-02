@@ -22,13 +22,24 @@ from sqlalchemy.orm import Session
 from .. import notify
 from ..audit import viewed
 from ..auth import Person, current_person, manager
-from ..models import Business, Contract, Employee, PayChange, PayChangeStep, Position, monthly_salary
+from ..models import Business, Contract, Department, Employee, PayChange, PayChangeStep, Position, monthly_salary
 from .api import clean, my_employee, problem, tenant_db, today, who
 from .employees import current_contract, get_employee, pay_group_of
 from .growth import reports_of
 
 router = APIRouter(prefix="/api")
-STEPS = ("manager", "hr", "owner")
+# Who approves, in this order: the head of the department of the new position (moves only), HR, the CEO. Pay is
+# never approved by a line manager: only HR (people who handle pay) asks, and money is decided by HR and the CEO.
+# ("manager" is kept only for changes asked before this rule.)
+STEPS = ("department_head", "hr", "owner")
+
+
+def target_department(db: Session, change: PayChange) -> Department | None:
+    """For a move: the department of the new position (if it is a move at all)."""
+    if not change.new_position_id:
+        return None
+    pos = db.get(Position, change.new_position_id)
+    return db.get(Department, pos.department_id) if pos is not None and pos.department_id else None
 
 
 def _relation(db: Session, person: Person, e: Employee) -> str | None:
@@ -47,16 +58,30 @@ def can_approve(db: Session, person: Person, change: PayChange, step: str) -> bo
     mine = my_employee(db, person)
     if mine is not None and mine.id == e.id:
         return False  # never your own pay
-    if step == "manager":
+    if step == "manager":  # changes asked before department heads replaced line managers
         return mine is not None and e.manager_id == mine.id
+    if step == "department_head":
+        d = target_department(db, change)
+        return mine is not None and d is not None and d.head_id == mine.id
     if step == "hr":
         return person.can("pay")
     return person.role == "owner"
 
 
+def _needless(change: PayChange, step: str) -> bool:
+    """A step nobody can take: no line manager (older changes); a raise without a move, or a new position whose
+    department has no head (or whose head is the person themselves), for the department head."""
+    from sqlalchemy.orm import object_session
+    if step == "manager":
+        return change.employee.manager_id is None
+    if step == "department_head":
+        d = target_department(object_session(change), change)
+        return d is None or d.head_id is None or d.head_id == change.employee_id
+    return False
+
+
 def _skip(change: PayChange) -> None:
-    """A manager step for someone without a line manager is not needed."""
-    while change.step < len(change.steps) and change.steps[change.step] == "manager" and change.employee.manager_id is None:
+    while change.step < len(change.steps) and _needless(change, change.steps[change.step]):
         change.step += 1
 
 
@@ -84,6 +109,13 @@ def _next_approvers(db: Session, c: PayChange) -> list[str]:
     if step == "manager":
         m = c.employee.manager
         return [m.email] if m is not None and m.email else []
+    if step == "department_head":
+        d = target_department(db, c)
+        head = db.get(Employee, d.head_id) if d is not None and d.head_id else None
+        return [head.email] if head is not None and head.email else []
+    if step == "owner":
+        from ..models import HrSession
+        return sorted(set(db.scalars(select(HrSession.email).where(HrSession.org_id == c.org_id, HrSession.role == "owner"))))
     hr = notify.to_hr(db, c.org_id)
     return [hr] if hr else []
 
@@ -131,10 +163,10 @@ def _apply(db: Session, c: PayChange) -> None:
 
 
 def _asked(db: Session, person: Person, c: PayChange) -> None:
-    """Whoever asks never approves their own request. Asking as the line manager or as the owner counts as that
+    """Whoever asks never approves their own request. Asking as the department head or as the owner counts as that
     step's say (it is their proposal); everything else needs other people, and at least one other person always."""
     _skip(c)
-    mine = [s for s in c.steps if s in ("manager", "owner") and can_approve(db, person, c, s)]
+    mine = [s for s in c.steps if s in ("department_head", "owner") and can_approve(db, person, c, s)]
     for s in mine:
         c.decisions.append(PayChangeStep(org_id=c.org_id, step=s, decision="approved", note="Asked by them",
                                          user_name=who(person), user_id=str(person.user_id)))
@@ -179,6 +211,8 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
         raise problem(404, "not_found", "employee_id")
     if (person.hr_role or person.base_role) == "auditor":
         raise problem(403, "read_only")
+    if _relation(db, person, e) != "hr" or not person.can("pay"):
+        raise problem(403, "pay_change_hr_only")  # raises and moves are started by HR, never by a line manager
     if e.status != "active":
         raise problem(409, "already_left")
     contract = current_contract(db, e.id, data.effective_date) or current_contract(db, e.id)
@@ -221,7 +255,13 @@ def ask_change(data: ChangeIn, person: Person = Depends(current_person), db: Ses
 
 
 def _visible(db: Session, person: Person, c: PayChange) -> bool:
-    return _relation(db, person, c.employee) in ("hr", "manager") or str(person.user_id) == c.requested_by_id
+    if _relation(db, person, c.employee) in ("hr", "manager") or str(person.user_id) == c.requested_by_id:
+        return True
+    if "department_head" in (c.steps or []):  # the head of the department the person moves into
+        mine = my_employee(db, person)
+        d = target_department(db, c)
+        return mine is not None and d is not None and d.head_id == mine.id
+    return False
 
 
 @router.get("/pay-changes")
@@ -305,7 +345,7 @@ def pay_history(employee_id: uuid.UUID, person: Person = Depends(current_person)
 
 
 class StepsIn(BaseModel):
-    steps: list[Literal["manager", "hr", "owner"]] = Field(min_length=1, max_length=3)
+    steps: list[Literal["department_head", "hr", "owner"]] = Field(min_length=1, max_length=3)
 
 
 @router.get("/settings/pay-change-steps")
@@ -315,7 +355,7 @@ def get_steps(person: Person = Depends(manager), db: Session = Depends(tenant_db
 
 @router.put("/settings/pay-change-steps")
 def set_steps(data: StepsIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
-    """In the order manager, HR, owner; changes the steps of pay changes asked from now on."""
+    """In the order department head, HR, owner; changes the steps of pay changes asked from now on."""
     chosen = [s for s in STEPS if s in data.steps]
     b = db.get(Business, person.org_id)
     b.pay_change_steps = chosen

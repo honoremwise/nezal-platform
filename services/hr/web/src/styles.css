@@ -753,3 +753,4 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .checklists-open h3 { margin: 0 0 4px; }
 .checklists-open ul { margin: 8px 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .checklists-open textarea { width: 100%; }
+.tag.warn { background: #FFFAEB; color: #93370D; }

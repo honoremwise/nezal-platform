@@ -109,8 +109,10 @@ class Business(Base):
     payment_file: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # Account codes for the accountant's payroll journal, by line (e.g. {"salaries": "6411", "net_pay": "4210"}).
     journal_accounts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
-    # Who approves pay changes, in order: "manager" (the person's line manager), "hr", "owner".
-    pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["manager", "hr"], server_default='["manager", "hr"]')
+    # Who approves pay changes, in order: "department_head" (head of the new position's department, for moves), "hr",
+    # "owner" (the CEO). Only HR asks.
+    pay_change_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["department_head", "owner"],
+                                                   server_default='["department_head", "owner"]')
     # Who approves a payroll, in order: "hr" (an HR manager), "owner" (the CEO / business owner). Whoever made or
     # last changed the payroll never approves it, and each step is a different person.
     payroll_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["hr", "owner"], server_default='["hr", "owner"]')
