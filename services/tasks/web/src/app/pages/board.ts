@@ -67,7 +67,7 @@ interface Drop { column: string; lane: string; index: number }
                 </div>
               }
               @for (col of leaves(); track col.id; let ci = $index) {
-                <div class="kcell" [attr.data-stage]="col.stage" [style.grid-row]="4 + li * 2" [style.grid-column]="ci + 1"
+                <div class="kcell" [attr.data-stage]="col.stage" [attr.data-column]="col.name" [attr.data-lane]="lane.name" [style.grid-row]="4 + li * 2" [style.grid-column]="ci + 1"
                      [class.target]="drop()?.column === col.id && drop()?.lane === lane.id"
                      (dragover)="over($event, col, lane)" (dragleave)="leave($event)" (drop)="dropped($event)">
                   @if (ci === 0 && canWork()) {
@@ -82,7 +82,7 @@ interface Drop { column: string; lane: string; index: number }
                   }
                   @for (c of cell(col.id, lane.id); track c.id; let i = $index) {
                     @if (drop()?.column === col.id && drop()?.lane === lane.id && drop()?.index === i) { <div class="drop-line"></div> }
-                    <article class="kcard" [class.blocked]="c.blocked_reason" [class.dragging]="dragId() === c.id" [style.--type]="typeColor(c.type_key)"
+                    <article class="kcard" [class.blocked]="c.blocked_reason" [class.dragging]="ghost() === c.id" [style.--type]="typeColor(c.type_key)"
                              [attr.draggable]="canWork()" (dragstart)="start($event, c)" (dragend)="end()" (click)="openCard(c.id)"
                              (keydown.enter)="openCard(c.id)" tabindex="0" [attr.data-card]="c.id">
                       <header>
@@ -143,6 +143,8 @@ export class BoardPage {
   readonly board = signal<Board | null>(null);
   readonly missing = signal(false);
   readonly dragId = signal<string | null>(null);
+  /** The card being dragged, shown faded (a moment after the drag starts, so the browser's drag image is not faded). */
+  readonly ghost = signal<string | null>(null);
   readonly drop = signal<Drop | null>(null);
   readonly adding = signal<string | null>(null);
   readonly toast = signal<{ text: string; bad: boolean } | null>(null);
@@ -274,11 +276,12 @@ export class BoardPage {
     if (!this.canWork()) { ev.preventDefault(); return; }
     ev.dataTransfer?.setData('text/plain', c.id);
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
-    setTimeout(() => this.dragId.set(c.id));
+    this.dragId.set(c.id);
+    setTimeout(() => this.ghost.set(c.id));
   }
 
   end(): void {
-    setTimeout(() => { this.dragId.set(null); this.drop.set(null); });
+    setTimeout(() => { this.dragId.set(null); this.ghost.set(null); this.drop.set(null); });
   }
 
   over(ev: DragEvent, col: ColumnNode, lane: Lane): void {
@@ -307,6 +310,7 @@ export class BoardPage {
     const id = this.dragId();
     const d = this.drop();
     this.dragId.set(null);
+    this.ghost.set(null);
     this.drop.set(null);
     const b = this.board();
     if (!id || !d || !b) return;

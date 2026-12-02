@@ -22,6 +22,15 @@ async function code(request: APIRequestContext, to: string, after: number): Prom
   throw new Error(`no sign-in code for ${to}`);
 }
 
+/** The page as a picture in the log (PRINT_SHOTS=1), to look at it outside CI. */
+async function shot(page: Page, name: string, fullPage = true): Promise<void> {
+  const png = await page.screenshot({ path: `test-results/${name}.png`, fullPage });
+  if (process.env['PRINT_SHOTS']) {
+    const b64 = png.toString('base64');
+    for (let i = 0; i < b64.length; i += 8000) console.log(`SHOT ${name} ${i / 8000} ${b64.slice(i, i + 8000)}`);
+  }
+}
+
 async function signIn(page: Page, email: string): Promise<void> {
   expect(PASSWORD, 'DEMO_PASSWORD must be set').not.toBe('');
   await page.goto(tasks('/')).catch(() => undefined);
@@ -42,49 +51,45 @@ test('the owner works on a board and reads its analytics, the portfolio and the 
   await signIn(page, who('owner'));
   await expect(page.locator('h1')).toContainText('Celestin');
   await expect(page.locator('.board-tile')).toHaveCount(3);
-  await page.screenshot({ path: 'test-results/tasks-home.png', fullPage: true });
+  await shot(page, 'tasks-home');
 
   await page.locator('.board-tile', { hasText: 'Marketing' }).click();
   await expect(page.locator('.khead', { hasText: 'Doing' })).toBeVisible();
   await expect(page.locator('.kcard').first()).toBeVisible();
-  await page.screenshot({ path: 'test-results/tasks-board.png', fullPage: true });
+  await shot(page, 'tasks-board');
 
   // A new card, then dragged from the backlog into Doing.
   await page.locator('.add-card').first().click();
-  await page.locator('.quick-add input').fill('Print the opening-day flyers');
+  const title = `Print the opening-day flyers ${Date.now() % 100000}`;
+  await page.locator('.quick-add input').fill(title);
   await page.locator('.quick-add input').press('Enter');
-  const card = page.locator('.kcard', { hasText: 'Print the opening-day flyers' });
+  const card = page.locator('.kcard', { hasText: title });
   await expect(card).toBeVisible();
-  const doingColumn = await page.evaluate(() => {
-    const heads = Array.from(document.querySelectorAll<HTMLElement>('.khead.sub'));
-    const doing = heads.find((h) => h.textContent?.includes('Doing'))!;
-    return doing.style.gridColumn.split(' ')[0];
-  });
-  const target = page.locator(`.kcell[style*="grid-column: ${doingColumn}"]`).first();
+  const target = page.locator('.kcell[data-column="Doing"][data-lane="Standard"]');
   await card.dragTo(target);
-  await expect(target.locator('.kcard', { hasText: 'Print the opening-day flyers' })).toBeVisible({ timeout: 10_000 });
+  await expect(target.locator('.kcard', { hasText: title })).toBeVisible({ timeout: 10_000 });
 
   // The card panel: a comment and a checklist item.
-  await target.locator('.kcard', { hasText: 'Print the opening-day flyers' }).click();
+  await target.locator('.kcard', { hasText: title }).click();
   await expect(page.locator('.drawer .stage-pill')).toContainText('Doing');
   await page.locator('.drawer input[name="item"]').fill('Get the proof from the printer');
   await page.locator('.drawer input[name="item"]').press('Enter');
   await expect(page.locator('.drawer .checklist li')).toHaveCount(1);
-  await page.screenshot({ path: 'test-results/tasks-card.png' });
+  await shot(page, 'tasks-card', false);
   await page.keyboard.press('Escape');
 
   await page.locator('.tabs button', { hasText: 'Analytics' }).click();
   await expect(page.locator('tk-flow svg path.band').first()).toBeVisible();
   await page.waitForTimeout(500);
-  await page.screenshot({ path: 'test-results/tasks-analytics.png', fullPage: true });
+  await shot(page, 'tasks-analytics');
 
   await page.locator('.nav a', { hasText: 'Portfolio' }).first().click();
   await expect(page.locator('table.data tbody tr')).toHaveCount(5);
   await page.waitForTimeout(500);
-  await page.screenshot({ path: 'test-results/tasks-portfolio.png', fullPage: true });
+  await shot(page, 'tasks-portfolio');
 
   await page.locator('.nav a', { hasText: 'OKRs' }).first().click();
   await expect(page.locator('article.objective')).toHaveCount(3);
   await page.waitForTimeout(500);
-  await page.screenshot({ path: 'test-results/tasks-okrs.png', fullPage: true });
+  await shot(page, 'tasks-okrs');
 });
