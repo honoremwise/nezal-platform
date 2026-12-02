@@ -22,8 +22,51 @@ const HIDE = 'nezal_hr_hide_pay';
       @empty { <section class="panel"><p class="muted">{{ i18n.t('mypay.nothing_in_progress') }}</p></section> }
     }
     @if (tab() === 'history') {
-      @for (s of history(); track s.id) { <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ s: s }" /> }
-      @empty { <section class="panel"><p class="muted">{{ i18n.t('mypay.no_history') }}</p></section> }
+      <section class="panel">
+        <div class="row wrap">
+          <span class="grow"></span>
+          <select [(ngModel)]="year" [attr.aria-label]="i18n.t('mypay.filter_year')">
+            <option value="">{{ i18n.t('mypay.filter_year') }}</option>
+            @for (y of years(); track y) { <option [value]="y">{{ y }}</option> }</select>
+          <select [(ngModel)]="month" [attr.aria-label]="i18n.t('mypay.filter_month')">
+            <option value="">{{ i18n.t('mypay.filter_month') }}</option>
+            @for (m of months; track m) { <option [value]="m">{{ monthName(m) }}</option> }</select>
+          <button type="button" class="btn ghost" [disabled]="!shown().length" (click)="download()">{{ i18n.t('mypay.download_report') }}</button>
+        </div>
+        <div class="table-wrap"><table class="data pay-history">
+          <thead><tr>
+            <th>{{ i18n.t('mypay.col.period') }}</th><th>{{ i18n.t('mypay.col.payroll') }}</th><th>{{ i18n.t('payslip.position') }}</th>
+            <th>{{ i18n.t('positions.level') }}</th><th class="num">{{ i18n.t('positions.index') }}</th><th class="num">{{ i18n.t('mypay.col.iv') }}</th>
+            <th class="num">{{ i18n.t('positions.basic') }}</th><th class="num">{{ i18n.t('mypay.col.housing') }}</th>
+            <th class="num">{{ i18n.t('mypay.col.transport') }}</th><th class="num">{{ i18n.t('mypay.col.other') }}</th>
+            <th class="num">{{ i18n.t('payroll.gross') }}</th><th class="num">{{ i18n.t('mypay.col.taxes') }}</th>
+            <th class="num">{{ i18n.t('mypay.col.partial_net') }}</th><th class="num">{{ i18n.t('payslip.withheld') }}</th>
+            <th class="num">{{ i18n.t('payslip.net_salary') }}</th><th></th></tr></thead>
+          <tbody>
+            @for (s of shown(); track s.id) {
+              <tr><td>{{ s.month }}</td><td>{{ s.pay_group }}</td><td>{{ s.position || s.job_title || '–' }}</td>
+                <td>{{ s.level || '–' }}</td><td class="num">{{ s.grade_index ?? '–' }}</td>
+                <td class="num">{{ s.index_value ? hide(s.index_value, s.decimals) : '–' }}</td>
+                <td class="num">{{ hide(s.basic, s.decimals) }}</td><td class="num">{{ hide(s.housing, s.decimals) }}</td>
+                <td class="num">{{ hide(s.transport, s.decimals) }}</td><td class="num">{{ hide(s.other_allowances + s.overtime_pay, s.decimals) }}</td>
+                <td class="num">{{ hide(s.gross, s.decimals) }}</td><td class="num">{{ hide(s.taxes_ee, s.decimals) }}</td>
+                <td class="num">{{ hide(s.partial_net, s.decimals) }}</td><td class="num">{{ hide(s.withheld, s.decimals) }}</td>
+                <td class="num"><strong>{{ hide(s.net, s.decimals) }}</strong> <small class="muted">{{ s.currency }}</small></td>
+                <td class="end"><a class="btn ghost small" [routerLink]="['/payslips', s.id]">{{ i18n.t('mypay.view_details') }}</a>
+                  <a class="btn ghost small" [href]="'/api/payslips/' + s.id + '/payslip.pdf'" target="_blank" rel="noopener">PDF</a></td></tr>
+            } @empty { <tr><td colspan="16" class="muted">{{ i18n.t('mypay.no_history') }}</td></tr> }
+          </tbody>
+          @if (totals(); as t) {
+            <tfoot><tr class="total"><td colspan="6"><strong>{{ i18n.t('mypay.total') }}</strong></td>
+              <td class="num">{{ hide(t.basic, t.decimals) }}</td><td class="num">{{ hide(t.housing, t.decimals) }}</td>
+              <td class="num">{{ hide(t.transport, t.decimals) }}</td><td class="num">{{ hide(t.other, t.decimals) }}</td>
+              <td class="num">{{ hide(t.gross, t.decimals) }}</td><td class="num">{{ hide(t.taxes, t.decimals) }}</td>
+              <td class="num">{{ hide(t.partial_net, t.decimals) }}</td><td class="num">{{ hide(t.withheld, t.decimals) }}</td>
+              <td class="num"><strong>{{ hide(t.net, t.decimals) }}</strong> <small class="muted">{{ t.currency }}</small></td><td></td></tr></tfoot>
+          }
+        </table></div>
+        <p class="muted small">{{ i18n.t('mypay.history_hint') }}</p>
+      </section>
     }
     @if (tab() === 'settings') {
       @if (pay(); as p) {
@@ -127,6 +170,52 @@ export class MyPayPage implements OnInit {
   readonly history = signal<Payslip[]>([]);
   readonly pay = signal<MyPay | null>(null);
   readonly hidden = signal(this.saved());
+  /** Pay history filters ('' = all). */
+  year = '';
+  month = '';
+  readonly months = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+
+  years(): string[] {
+    return [...new Set(this.history().map((s) => s.month.slice(0, 4)))].sort().reverse();
+  }
+
+  shown(): Payslip[] {
+    return this.history().filter((s) => (!this.year || s.month.startsWith(this.year)) && (!this.month || s.month.endsWith('-' + this.month)));
+  }
+
+  monthName(m: string): string {
+    return new Date(2026, Number(m) - 1, 1).toLocaleDateString(this.i18n.lang() === 'en' ? 'en-GB' : this.i18n.lang(), { month: 'long' });
+  }
+
+  /** Totals of the rows shown, when they are all in one currency. */
+  totals(): { basic: number; housing: number; transport: number; other: number; gross: number; taxes: number; partial_net: number;
+              withheld: number; net: number; currency: string; decimals: number } | null {
+    const rows = this.shown();
+    if (rows.length < 2 || new Set(rows.map((s) => s.currency)).size > 1) return null;
+    const sum = (f: (s: Payslip) => number) => rows.reduce((t, s) => t + f(s), 0);
+    return { basic: sum((s) => s.basic), housing: sum((s) => s.housing), transport: sum((s) => s.transport),
+      other: sum((s) => s.other_allowances + s.overtime_pay), gross: sum((s) => s.gross), taxes: sum((s) => s.taxes_ee),
+      partial_net: sum((s) => s.partial_net), withheld: sum((s) => s.withheld), net: sum((s) => s.net),
+      currency: rows[0].currency, decimals: rows[0].decimals };
+  }
+
+  /** The rows shown as a CSV file (opens in Excel). */
+  download(): void {
+    const head = ['Period', 'Payroll', 'Position', 'Level', 'Index', 'Index value', 'Basic', 'Housing', 'Transport', 'Other allowances',
+      'Gross', 'Taxes and contributions', 'Partial net', 'Withheld', 'Net', 'Currency'];
+    const n = (v: number, d: number) => (v / 10 ** d).toFixed(d);
+    const rows = this.shown().map((s) => [s.month, s.pay_group, s.position || s.job_title || '', s.level || '', s.grade_index ?? '',
+      s.index_value ? n(s.index_value, s.decimals) : '', n(s.basic, s.decimals), n(s.housing, s.decimals), n(s.transport, s.decimals),
+      n(s.other_allowances + s.overtime_pay, s.decimals), n(s.gross, s.decimals), n(s.taxes_ee, s.decimals), n(s.partial_net, s.decimals),
+      n(s.withheld, s.decimals), n(s.net, s.decimals), s.currency]);
+    const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pay-history${this.year ? '-' + this.year : ''}${this.month ? '-' + this.month : ''}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   ngOnInit(): void {
     this.api.myPayslipsInProgress().subscribe((r) => this.progress.set(r));

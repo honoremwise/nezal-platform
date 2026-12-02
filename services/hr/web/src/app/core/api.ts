@@ -286,6 +286,8 @@ export interface Payslip {
   taxes_ee: number; taxes_er: number; other_deductions: number; deductions_all: number; deduction_note: string | null; net: number; employer_cost: number;
   lines: PayLine[]; rates: Record<string, unknown>; withheld: number; partial_net: number;
   position: string | null; level: string | null; grade_index: number | null; unit: string | null;
+  /** The index value that paid this payslip: the person's own, else the company's (on a salary scale). */
+  index_value?: number | null;
   national_id?: string | null; rssb_number?: string | null; tin?: string | null; department?: string | null; paid_to?: string | null;
 }
 export type PayTotals = Record<'basic' | 'transport' | 'housing' | 'other_allowances' | 'overtime_pay' | 'gross' | 'paye' | 'pension_ee' |
