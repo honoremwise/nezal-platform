@@ -28,7 +28,7 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
     .tile .value small { font-size: 12px; font-weight: 500; color: var(--ink-2); margin-left: 4px; }
     .delta { font-size: 12px; color: var(--ink-2); }
     .delta.up { color: #006c10; } .delta.down { color: #b42318; }
-    .tile svg { display: block; width: 100%; height: 30px; margin-top: 6px; }
+    .tile svg { height: 30px !important; margin-top: 6px; }
     .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .charts .wide { grid-column: 1 / -1; }
     @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
@@ -38,19 +38,21 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
     .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--text); margin-bottom: 6px; }
     .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
     .legend i.line { height: 3px; border-radius: 2px; vertical-align: 3px; width: 14px; }
-    svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
-    svg text { font: 11px Inter, system-ui, sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+    /* The app styles every svg as a 16px stroked icon: charts opt out. */
+    svg.chart, .tile svg { width: 100%; height: auto; display: block; overflow: visible; fill: none; stroke: none; stroke-width: 1; }
+    svg.chart { aspect-ratio: 800 / 260; }
+    svg text { font: 11px Inter, system-ui, sans-serif; fill: var(--ink-2); stroke: none; font-variant-numeric: tabular-nums; }
     svg text.strong { fill: var(--ink); font-weight: 600; }
     .tip { position: absolute; pointer-events: none; background: #13203B; color: #fff; border-radius: 8px; padding: 8px 10px;
            font-size: 12px; line-height: 1.5; min-width: 170px; box-shadow: 0 6px 18px rgba(15, 23, 42, .18); z-index: 2; }
     .tip b { display: block; margin-bottom: 2px; }
     .tip .row { display: flex; justify-content: space-between; gap: 12px; }
     .tip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-    .bars { display: grid; gap: 10px; }
-    .bar-row { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
-    .bar-row .track { height: 14px; position: relative; }
-    .bar-row .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #257de0; border-radius: 0 4px 4px 0; }
-    .bar-row .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .unit-bars { display: grid; gap: 10px; }
+    .unit-row { display: grid; grid-template-columns: minmax(90px, 170px) minmax(0, 1fr) 110px; gap: 10px; align-items: center; font-size: 13px; }
+    .unit-row .u-track { display: block; height: 14px; position: relative; }
+    .unit-row .u-fill { display: block; position: absolute; left: 0; top: 0; bottom: 0; background: #257de0; border-radius: 0 4px 4px 0; min-width: 2px; }
+    .unit-row .u-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .empty { text-align: center; padding: 48px 16px; color: var(--ink-2); }
   `],
   template: `
@@ -80,10 +82,11 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
                    [class.down]="t.change !== null && t.change > 0 !== t.upIsGood && t.change !== 0">
                 @if (t.change === null) { {{ i18n.t('trends.no_previous') }} }
                 @else { {{ t.change > 0 ? '▲' : t.change < 0 ? '▼' : '■' }} {{ t.change > 0 ? '+' : '' }}{{ t.change }}% {{ i18n.t('trends.vs_previous') }} }</div>
+              @if (t.series.length > 1) {
               <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
                 <path [attr.d]="spark(t.series)" fill="none" stroke="#b8c2d3" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
                 <circle [attr.cx]="100" [attr.cy]="sparkY(t.series, t.series.length - 1)" r="2.5" fill="#257de0" />
-              </svg>
+              </svg> }
             </div>
           }
         </div>
@@ -102,7 +105,7 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
               }
               @for (m of d.months; track m.month; let i = $index) { @if (showX(i)) {
                 <text [attr.x]="x(i)" [attr.y]="H - 8" text-anchor="middle">{{ monthShort(m.month) }}</text> } }
-              <path [attr.d]="area(costSeries()[0].values, costMax())" fill="#257de0" fill-opacity="0.10" />
+              @if (d.months.length > 1) { <path [attr.d]="area(costSeries()[0].values, costMax())" fill="#257de0" fill-opacity="0.10" /> }
               @for (s of costSeries(); track s.key) {
                 <path [attr.d]="line(s.values, costMax())" fill="none" [attr.stroke]="s.color" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
                 <circle [attr.cx]="x(s.values.length - 1)" [attr.cy]="y(s.values[s.values.length - 1], costMax())" r="4" [attr.fill]="s.color" stroke="var(--surface)" stroke-width="2" />
@@ -199,12 +202,12 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
           <section class="card">
             <h2>{{ i18n.t('trends.units_title') }}</h2>
             <p class="sub">{{ i18n.t('trends.units_sub', { month: monthLabel(d.latest!) }) }}</p>
-            <div class="bars">
+            <div class="unit-bars">
               @for (u of d.departments; track u.unit) {
-                <div class="bar-row" [title]="full(u.employer_cost)">
+                <div class="unit-row" [title]="full(u.employer_cost)">
                   <span>{{ u.unit || i18n.t('trends.no_unit') }} <small class="muted">· {{ u.people }}</small></span>
-                  <span class="track"><span class="fill" [style.width.%]="100 * u.employer_cost / unitsMax()"></span></span>
-                  <span class="num">{{ compact(u.employer_cost) }}
+                  <span class="u-track"><span class="u-fill" [style.width.%]="100 * u.employer_cost / unitsMax()"></span></span>
+                  <span class="u-num">{{ compact(u.employer_cost) }}
                     @if (u.previous_cost) { <small class="delta" [class.up]="u.employer_cost < u.previous_cost" [class.down]="u.employer_cost > u.previous_cost">
                       {{ u.employer_cost > u.previous_cost ? '▲' : u.employer_cost < u.previous_cost ? '▼' : '■' }} {{ pct(u.employer_cost, u.previous_cost) }}%</small> }</span>
                 </div>
