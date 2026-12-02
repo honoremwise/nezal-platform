@@ -52,7 +52,7 @@ export interface Board {
   columns: ColumnNode[]; leaf_columns: string[]; lanes: Lane[]; members: Member[]; cards: CardRow[];
 }
 export interface CardEvent { kind: string; by: string; at: string; data: Record<string, unknown>; from: string | null; to: string | null }
-export interface CardDetail extends CardRow {
+export interface CardDetail extends Omit<CardRow, 'board'> {
   description: string | null; checklist: ChecklistItem[]; my_role: BoardRole;
   board: { id: string; name: string; kind: 'team' | 'initiatives'; workspace_id: string; card_types: CardType[] };
   children: { id: string; number: number; title: string; board: string | null; stage: Stage | null; assignees: string[] }[];

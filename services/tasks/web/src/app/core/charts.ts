@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnDestroy, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, Directive, ElementRef, Input, OnChanges, OnDestroy, computed, inject, signal } from '@angular/core';
 
 /** Small SVG charts for the dark Tasks screens: one axis, recessive grid, thin marks, a legend for two series or
  *  more, and a tooltip on hover (crosshair for lines and areas, per mark for bars, dots and donut slices). */
@@ -30,6 +30,7 @@ export function fmt(v: number | null | undefined, unit = ''): string {
 }
 
 /** Shared: measures its width and keeps a tooltip. */
+@Directive()
 abstract class Chart implements AfterViewInit, OnChanges, OnDestroy {
   protected el = inject(ElementRef<HTMLElement>);
   readonly width = signal(560);

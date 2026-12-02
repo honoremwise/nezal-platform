@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Iterator
-from datetime import date
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -158,7 +158,7 @@ def portfolio(workspace_id: uuid.UUID, person: Person = Depends(current_person),
     for _ in range(6):
         months.insert(0, (y, m))
         y, m = (y, m - 1) if m > 1 else (y - 1, 12)
-    first = date(months[0][0], months[0][1], 1)
+    first = datetime(months[0][0], months[0][1], 1, tzinfo=timezone.utc)
     done_rows = db.execute(select(Card.done_at).where(Card.board_id.in_([b.id for b in boards] or [uuid.uuid4()]),
                                                       Card.done_at.is_not(None), Card.done_at >= first)).scalars().all()
     per_month = {f"{yy}-{mm:02d}": 0 for yy, mm in months}
