@@ -30,6 +30,7 @@ jobs:
             echo "HR_SECRET_KEY=$(rnd)"; echo "HR_DB_PASSWORD=$(rnd)"
             echo "DESK_SECRET_KEY=$(rnd)"; echo "DESK_DB_PASSWORD=$(rnd)"
             echo "CAMPUS_SECRET_KEY=$(rnd)"; echo "CAMPUS_DB_PASSWORD=$(rnd)"
+            echo "TASKS_SECRET_KEY=$(rnd)"; echo "TASKS_DB_PASSWORD=$(rnd)"
             echo "NEZAL_INTERNAL_KEY=$(rnd)"
           } > .env
           echo "DEMO_PASSWORD=$(openssl rand -hex 12)" >> "$GITHUB_ENV"
@@ -41,7 +42,7 @@ jobs:
           SMTP_HOST=smtp.example SMTP_USER=u SMTP_PASSWORD=p NEZAL_ACME_EMAIL=ops@nezal.example \
             docker compose -f compose.yml -f compose.production.yml config --quiet
       - name: Start the platform
-        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web campus-api campus-web mailpit broker identity-events hr-events pos-events
+        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web campus-api campus-web tasks-api tasks-web mailpit broker identity-events hr-events pos-events
       - name: The events workers reach RabbitMQ
         run: |
           for w in identity-events hr-events pos-events; do
@@ -66,6 +67,7 @@ jobs:
           docker compose exec -T pos-api python -m app.cli seed-demo
           docker compose exec -T desk-api python -m app.cli seed-demo
           docker compose exec -T campus-api python -m app.cli seed-demo
+          docker compose exec -T tasks-api python -m app.cli seed-demo
 
       - name: Back up every database and restore each one into a scratch database
         run: docker compose run --rm --no-deps --entrypoint sh backup -c "/deploy/backup.sh && /deploy/restore-test.sh"
@@ -93,6 +95,7 @@ jobs:
           path: |
             e2e/results.json
             e2e/test-results/pay-trends.png
+            e2e/test-results/tasks-*.png
           retention-days: 14
 
       - name: Logs and report on failure

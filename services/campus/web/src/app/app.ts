@@ -259,7 +259,7 @@ export class App implements OnInit {
   }
 
   appName(code: string): string {
-    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus' } as Record<string, string>)[code] ?? code.toUpperCase();
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks' } as Record<string, string>)[code] ?? code.toUpperCase();
   }
 
   openApp(event: Event): void {

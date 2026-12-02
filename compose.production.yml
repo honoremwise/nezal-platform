@@ -103,6 +103,21 @@ services:
       CAMPUS_SMTP_STARTTLS: "true"
       CAMPUS_MAIL_FROM: ${CAMPUS_MAIL_FROM:-Nezal Campus <no-reply@${NEZAL_DOMAIN}>}
 
+  tasks-api:
+    environment: &tasks_prod
+      TASKS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      TASKS_PUBLIC_SCHEME: https
+      TASKS_COOKIE_SECURE: "true"
+      TASKS_ENVIRONMENT: production
+      TASKS_SMTP_HOST: ${SMTP_HOST}
+      TASKS_SMTP_PORT: ${SMTP_PORT:-587}
+      TASKS_SMTP_USER: ${SMTP_USER}
+      TASKS_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      TASKS_SMTP_STARTTLS: "true"
+      TASKS_MAIL_FROM: ${TASKS_MAIL_FROM:-Nezal Tasks <no-reply@${NEZAL_DOMAIN}>}
+  tasks-worker:
+    environment: *tasks_prod
+
 volumes:
   caddy-data:
   caddy-config:

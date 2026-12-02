@@ -339,7 +339,7 @@ def drop_app_item(request: Request, org: uuid.UUID, source: str, key: str, db: S
 
 # ---------- certificates (the gateway asks before getting one) ----------
 
-APP_PREFIXES = ("pos", "hr", "servicedesk", "campus")
+APP_PREFIXES = ("pos", "hr", "servicedesk", "campus", "tasks")
 
 
 @router.get("/internal/tls-allowed")
