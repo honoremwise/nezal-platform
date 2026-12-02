@@ -138,6 +138,7 @@ T = {
     "board.lane_wip": ["{n} of {max} in progress", "{n} kuri {max} birakorwa", "{n} sur {max} en cours", "{n} kati ya {max} zinaendelea"],
     "board.wip_over": ["Over the work-in-progress limit: {names}", "Byarenze umubare ntarengwa w'ibikorwa: {names}", "Limite de travail en cours dépassée : {names}", "Kikomo cha kazi inayoendelea kimezidi: {names}"],
     "board.wip_blocked": ["Not moved: the limit of {names} is reached. Finish something first.", "Ntibyimuwe: umubare ntarengwa wa {names} wagezweho. Banza urangize ikindi.", "Non déplacée : la limite de {names} est atteinte. Terminez d'abord autre chose.", "Haikuhamishwa: kikomo cha {names} kimefikiwa. Maliza kitu kwanza."],
+    "board.show_more": ["Show {n} more", "Erekana {n} zindi", "Afficher {n} de plus", "Onyesha {n} zaidi"],
     "board.age_help": ["Days in this column", "Iminsi muri iyi nkingi", "Jours dans cette colonne", "Siku katika safu hii"],
     "card.not_found": ["This card does not exist or you cannot see it.", "Iyi karita ntibaho cyangwa ntushobora kuyibona.", "Cette carte n'existe pas ou vous ne pouvez pas la voir.", "Kadi hii haipo au huwezi kuiona."],
     "card.title": ["Title", "Umutwe", "Titre", "Kichwa"],

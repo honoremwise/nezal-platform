@@ -69,7 +69,7 @@ interface Drop { column: string; lane: string; index: number }
               @for (col of leaves(); track col.id; let ci = $index) {
                 <div class="kcell" [attr.data-stage]="col.stage" [attr.data-column]="col.name" [attr.data-lane]="lane.name" [style.grid-row]="4 + li * 2" [style.grid-column]="ci + 1"
                      [class.target]="drop()?.column === col.id && drop()?.lane === lane.id"
-                     (dragover)="over($event, col, lane)" (dragleave)="leave($event)" (drop)="dropped($event)">
+                     (dragover)="over($event, col, lane)" (dragleave)="leave($event)" (drop)="dropped($event, col, lane)">
                   @if (ci === 0 && canWork()) {
                     @if (adding() === lane.id) {
                       <form class="quick-add" (ngSubmit)="add(col, lane)">
@@ -113,6 +113,9 @@ interface Drop { column: string; lane: string; index: number }
                     </article>
                   }
                   @if (drop()?.column === col.id && drop()?.lane === lane.id && drop()?.index === cell(col.id, lane.id).length) { <div class="drop-line"></div> }
+                  @if (hidden(col, lane.id); as n) {
+                    <button type="button" class="add-card" (click)="showAllDone.set(true)">{{ i18n.t('board.show_more', { n: n }) }}</button>
+                  }
                 </div>
               }
             }
@@ -222,8 +225,22 @@ export class BoardPage {
     this.filterVersion.update((n) => n + 1);
   }
 
-  cell(column: string, lane: string): CardRow[] {
+  /** Done columns show their latest cards only, until "show all". */
+  readonly showAllDone = signal(false);
+  private readonly doneLimit = 8;
+
+  private all(column: string, lane: string): CardRow[] {
     return this.cells().get(`${column}|${lane}`) ?? [];
+  }
+
+  cell(column: string, lane: string): CardRow[] {
+    const cards = this.all(column, lane);
+    const done = this.leaves().find((c) => c.id === column)?.stage === 'done';
+    return done && !this.showAllDone() ? cards.slice(0, this.doneLimit) : cards;
+  }
+
+  hidden(col: ColumnNode, lane: string): number {
+    return col.stage === 'done' && !this.showAllDone() ? Math.max(0, this.all(col.id, lane).length - this.doneLimit) : 0;
   }
 
   typeColor(key: string): string {
@@ -285,7 +302,7 @@ export class BoardPage {
   }
 
   over(ev: DragEvent, col: ColumnNode, lane: Lane): void {
-    if (!this.dragId()) return;
+    if (!this.dragId() && !ev.dataTransfer?.types.includes('text/plain')) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
     const cellEl = ev.currentTarget as HTMLElement;
@@ -300,14 +317,17 @@ export class BoardPage {
     if (!d || d.column !== col.id || d.lane !== lane.id || d.index !== shown) this.drop.set({ column: col.id, lane: lane.id, index: shown });
   }
 
+  /** Chrome gives dragleave no relatedTarget: the line goes only when the pointer is really outside the cell. */
   leave(ev: DragEvent): void {
-    const to = ev.relatedTarget as HTMLElement | null;
-    if (!to || !(ev.currentTarget as HTMLElement).contains(to)) this.drop.set(null);
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    const inside = ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom;
+    if (!inside) this.drop.set(null);
   }
 
-  dropped(ev: DragEvent): void {
+  dropped(ev: DragEvent, col: ColumnNode, lane: Lane): void {
     ev.preventDefault();
-    const id = this.dragId();
+    this.over(ev, col, lane);  // where it was dropped, from the drop itself
+    const id = this.dragId() ?? ev.dataTransfer?.getData('text/plain') ?? null;
     const d = this.drop();
     this.dragId.set(null);
     this.ghost.set(null);
