@@ -151,7 +151,9 @@ def test_nobody_approves_their_own_request(kasha):
     receipt = hr.post("/api/files", content=PNG, headers={"X-File-Name": "receipt.png", "Content-Type": "image/png"}).json()
     t = hr.post("/api/tickets", json={"desk_id": finance["id"], "type_id": refund["id"], "answers": {
         **answers, "receipt": [{"id": receipt["id"], "claim": receipt["claim"]}]}}).json()
-    assert hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "approve_other_person"
+    # Her own step is skipped; with no other approver the desk gets it straight away.
+    assert (t["status"], t["approvals"]) == ("new", [])
+    assert hr.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "not_waiting_for_approval"
 
 
 def test_get_help_from_hr_or_pos(kasha):

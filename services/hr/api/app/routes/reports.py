@@ -15,12 +15,13 @@ from .api import problem, tenant_db
 from .payroll import decimals, default_group
 
 router = APIRouter(prefix="/api")
+INCOME_TAX = ("paye", "federal_income_tax")  # the rest of "tax" lines are social security contributions
 
 
 def _parts(s) -> dict:
     """One payslip split into where its cost goes: net pay, income tax, employee contributions, other deductions
     (loans, advances...), employer contributions. The parts add up to the cost to the business."""
-    tax = sum(line["amount"] or 0 for line in s.lines or [] if line["kind"] == "tax")
+    tax = sum(line["amount"] or 0 for line in s.lines or [] if line["code"] in INCOME_TAX)
     employee = max(s.taxes_ee - tax, 0)
     other = max(s.gross - s.net - tax - employee, 0)
     employer = max(s.employer_cost - s.gross, 0)

@@ -108,5 +108,6 @@ def test_pay_trends(kasha):
     last = t["months"][-1]
     assert (last["people"], last["gross"], last["average_gross"], last["median_gross"]) == (2, 800_000, 400_000, 400_000)
     assert sum(last["parts"].values()) == last["employer_cost"]  # where the money goes adds up
+    assert last["parts"]["employee_contributions"] > 0 and last["parts"]["income_tax"] > 0
     assert sum(b["people"] for b in t["bands"]) == 2
     assert t["departments"][0]["previous_cost"] == t["departments"][0]["employer_cost"]

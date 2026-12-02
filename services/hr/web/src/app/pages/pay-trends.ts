@@ -43,6 +43,8 @@ const PARTS = ['net', 'income_tax', 'employee_contributions', 'other_deductions'
     svg.chart { aspect-ratio: 800 / 260; }
     svg text { font: 11px Inter, system-ui, sans-serif; fill: var(--ink-2); stroke: none; font-variant-numeric: tabular-nums; }
     svg text.strong { fill: var(--ink); font-weight: 600; }
+    /* Half-width charts are drawn smaller: their text is set larger so it reads at the same size. */
+    .charts > .card:not(.wide) svg text { font-size: 16px; }
     .tip { position: absolute; pointer-events: none; background: #13203B; color: #fff; border-radius: 8px; padding: 8px 10px;
            font-size: 12px; line-height: 1.5; min-width: 170px; box-shadow: 0 6px 18px rgba(15, 23, 42, .18); z-index: 2; }
     .tip b { display: block; margin-bottom: 2px; }
