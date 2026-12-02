@@ -145,3 +145,18 @@ def test_dashboard(kasha):
                                       "kind": "fixed_term"}]
     assert {x["department"]: x["employees"] for x in d["by_department"]} == {"Sales": 1, None: 1}
     assert client_for(kasha, role="member").get("/api/dashboard").status_code == 403
+
+
+def test_departments_get_cost_centres_automatically(kasha):
+    c = client_for(kasha)
+    it = c.post("/api/departments", json={"name": "IT"}).json()
+    management = c.post("/api/departments", json={"name": "Management"}).json()
+    own = c.post("/api/departments", json={"name": "Shop", "cost_centre": "6100"}).json()
+    team = c.post("/api/departments", json={"name": "Helpdesk", "parent_id": it["id"]}).json()  # uses IT's
+    assert (it["cost_centre"], management["cost_centre"], own["cost_centre"], team["cost_centre"]) == (
+        "CC-IT-001", "CC-MA-002", "6100", None)
+    # One cleared by hand gets the next number when the missing ones are filled.
+    c.patch(f"/api/departments/{it['id']}", json={"name": "IT", "cost_centre": None})
+    filled = c.post("/api/departments/cost-centres").json()["filled"]
+    assert filled == [{"name": "IT", "cost_centre": "CC-IT-003"}]
+    assert client_for(kasha, role="member", email="eric@kasha.rw").post("/api/departments/cost-centres").status_code == 403

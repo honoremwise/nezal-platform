@@ -745,6 +745,10 @@ export class Api {
   department(id: string): Observable<DepartmentDetail> {
     return this.http.get<DepartmentDetail>(`/api/departments/${id}`);
   }
+  /** Cost centres for departments without one (first two letters + next number, e.g. CC-IT-001). */
+  fillCostCentres(): Observable<{ filled: { name: string; cost_centre: string }[] }> {
+    return this.http.post<{ filled: { name: string; cost_centre: string }[] }>('/api/departments/cost-centres', {});
+  }
   createDepartment(data: DepartmentInput): Observable<Department> {
     return this.http.post<Department>('/api/departments', data);
   }
