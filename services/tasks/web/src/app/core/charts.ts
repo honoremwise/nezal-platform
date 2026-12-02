@@ -3,7 +3,7 @@ import { AfterViewInit, Component, Directive, ElementRef, Input, OnChanges, OnDe
 /** Small SVG charts for the dark Tasks screens: one axis, recessive grid, thin marks, a legend for two series or
  *  more, and a tooltip on hover (crosshair for lines and areas, per mark for bars, dots and donut slices). */
 
-export interface Series { name: string; color: string; values: (number | null)[] }
+export interface Series { name: string; color: string; values: (number | null)[]; dashed?: boolean }
 export interface Slice { label: string; value: number; color: string }
 export interface Dot { x: number; y: number; label: string; color: string }
 export interface RefLine { value: number; label: string }
@@ -89,7 +89,7 @@ const LEGEND = `
         <text class="ref-label" [attr.x]="width() - pad.right" [attr.y]="g().y(r.value) - 5" text-anchor="end">{{ r.label }}</text>
       }
       @if (area && series.length === 1) { <path class="area" [attr.d]="g().areas[0]" [attr.fill]="series[0].color" /> }
-      @for (p of g().paths; track $index) { <path class="line" [attr.d]="p" [attr.stroke]="series[$index].color" /> }
+      @for (p of g().paths; track $index) { <path class="line" [attr.d]="p" [attr.stroke]="series[$index].color" [attr.stroke-dasharray]="series[$index].dashed ? '6 5' : null" /> }
       @for (s of series; track s.name; let si = $index) {
         @if (g().last[si]; as d) { <circle class="end-dot" [attr.cx]="d.x" [attr.cy]="d.y" r="4" [attr.fill]="s.color" /> }
       }

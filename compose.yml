@@ -457,7 +457,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-    environment:
+    environment: &tasks-env
       TASKS_DATABASE_URL: postgresql+psycopg://tasks:${TASKS_DB_PASSWORD:-change-me}@tasks-db:5432/tasks
       TASKS_SECRET_KEY: ${TASKS_SECRET_KEY}
       TASKS_SENTRY_DSN: ${TASKS_SENTRY_DSN:-}
@@ -471,6 +471,16 @@ services:
         condition: service_healthy
       identity:
         condition: service_started
+
+  # Reminds the people on a card 2 days before its due date, and when it is late. Same image as tasks-api.
+  tasks-worker:
+    build: ./services/tasks/api
+    environment: *tasks-env
+    command: ["python", "-m", "app.cli", "worker"]
+    restart: unless-stopped
+    depends_on:
+      tasks-api:
+        condition: service_healthy
 
   tasks-web:
     build: ./services/tasks/web

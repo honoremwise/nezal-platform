@@ -3,6 +3,7 @@ members, the whole board as the screen draws it, and its analytics."""
 
 import re
 import uuid
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person
 from ..models import Board, BoardMember, Card, Column, Lane, Person as Member, Workspace, utcnow
-from ..service import analytics, card_out, children_progress, clean, column_tree, columns_of, get_board, leaves, new_board, problem
+from ..service import analytics, burn, card_out, children_progress, clean, column_tree, columns_of, get_board, leaves, new_board, problem
 from .api import tenant_db
 
 router = APIRouter(prefix="/api")
@@ -237,6 +238,17 @@ def set_members(board_id: uuid.UUID, data: MembersIn, person: Person = Depends(c
 def board_analytics(board_id: uuid.UUID, days: int = 30, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     board, _ = get_board(db, person, board_id)
     return analytics(db, board, min(max(days, 7), 365), utcnow())
+
+
+@router.get("/boards/{board_id}/burn")
+def board_burn(board_id: uuid.UUID, days: int = 30, target: date | None = None, measure: str = "cards",
+               person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Burndown and burn-up of the board: its cards over the last days, towards a target date."""
+    board, _ = get_board(db, person, board_id)
+    today = utcnow().date()
+    cards = list(db.scalars(select(Card).where(Card.board_id == board.id)))
+    start = today - timedelta(days=min(max(days, 7), 365) - 1)
+    return burn(db, cards, start, target, today, "size" if measure == "size" else "cards")
 
 
 @router.get("/boards/{board_id}/archive")

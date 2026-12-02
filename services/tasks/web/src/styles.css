@@ -443,3 +443,13 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--accent); back
 @media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
 /* Charts keep the size they are drawn at (the 16px icon rule above is for icons only). */
 svg.chart, svg.spark { max-width: none; flex: none; }
+.badge.soon { background: rgba(251,179,21,.22); color: #ffd36b; font-weight: 600; }
+.due.soon { color: #ffd36b; font-weight: 600; }
+.burn-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.burn-controls input[type=date] { width: auto; }
+.burn-controls select { width: auto; }
+.burn-facts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--text); }
+.burn-facts b { color: var(--ink); font-size: 15px; }
+.burn-facts .late { color: #ff8a8a; }
+.burn-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 1000px) { .burn-two { grid-template-columns: 1fr; } }

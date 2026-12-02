@@ -195,3 +195,51 @@ def test_one_business_never_sees_another(kasha, simba):
     assert s.get(f"/api/boards/{kb['Team board']['id']}").status_code == 404
     assert all(b["name"] != "Kasha secret" for b in s.get("/api/search", params={"q": "secret"}).json())
     assert s.post(f"/api/boards/{boards(s)[1]['Team board']['id']}/cards", json={"title": "Mine"}).json()["number"] == 1
+
+
+def test_burndown_of_a_board_and_of_an_initiative(kasha):
+    owner = client_for(kasha)
+    _, mine = boards(owner)
+    team = owner.get(f"/api/boards/{mine['Team board']['id']}").json()
+    initiative = owner.post(f"/api/boards/{mine['Initiatives']['id']}/cards", json={
+        "title": "New branch", "type_key": "initiative", "due_date": (date.today() + timedelta(days=10)).isoformat()}).json()
+    cards = [owner.post(f"/api/boards/{team['id']}/cards", json={"title": f"Step {i}", "size": 3, "parent_id": initiative["id"]}).json()
+             for i in range(3)]
+    owner.post(f"/api/cards/{cards[0]['id']}/move", json={"column_id": leaf(team, "Done")["id"], "lane_id": team["lanes"][0]["id"]})
+    target = (date.today() + timedelta(days=14)).isoformat()
+    b = owner.get(f"/api/boards/{team['id']}/burn", params={"days": 14, "target": target}).json()
+    assert b["summary"] == {"scope": 3, "done": 1, "left": 2}
+    assert len(b["days"]) == 14 + 14 and b["left"][-1] is None and b["ideal"][-1] == 0
+    sized = owner.get(f"/api/boards/{team['id']}/burn", params={"measure": "size"}).json()
+    assert sized["summary"] == {"scope": 9, "done": 3, "left": 6}
+    i = owner.get(f"/api/cards/{initiative['id']}/burn").json()
+    assert i["target"] == initiative["due_date"] and i["summary"]["done"] == 1 and i["summary"]["scope"] == 3
+
+
+def test_reminders_two_days_before_the_deadline_and_when_late(kasha, outbox):
+    from app import worker
+
+    owner = client_for(kasha)
+    _, mine = boards(owner)
+    team = mine["Team board"]["id"]
+    today = worker.today_here()
+    soon = owner.post(f"/api/boards/{team}/cards", json={"title": "Pay the rent", "assignees": [STAFF],
+                                                        "due_date": (today + timedelta(days=2)).isoformat()}).json()
+    owner.post(f"/api/boards/{team}/cards", json={"title": "Later", "assignees": [STAFF],
+                                                 "due_date": (today + timedelta(days=5)).isoformat()})
+    late = owner.post(f"/api/boards/{team}/cards", json={"title": "Order paper", "owner_email": OTHER,
+                                                        "due_date": (today - timedelta(days=1)).isoformat()}).json()
+    assert soon["due_soon"] and not late["due_soon"] and late["overdue"]
+    outbox.clear()
+    assert worker.run_for(str(kasha.id), today) == 2
+    got = sorted((m["To"], m["Subject"]) for m in outbox)
+    assert got == [(OTHER, f"[#{late['number']}] Late: Order paper"), (STAFF, f"[#{soon['number']}] Due in 2 days: Pay the rent")]
+    assert worker.run_for(str(kasha.id), today) == 0  # never twice
+    staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
+    notes = staff.get("/api/notifications").json()["items"]
+    assert any(n["kind"] == "due_soon" and n["link"] == f"/cards/{soon['id']}" for n in notes)
+    # A new due date warns again.
+    owner.put(f"/api/cards/{soon['id']}", json={**{k: soon[k] for k in ("title", "type_key", "priority", "assignees", "owner_email",
+              "tags", "size", "start_date", "parent_id", "health", "key_result_id")}, "description": None, "checklist": [],
+              "due_date": (today + timedelta(days=1)).isoformat()})
+    assert worker.run_for(str(kasha.id), today) == 1

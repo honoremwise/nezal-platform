@@ -4,7 +4,7 @@ their history, and "my cards" across boards."""
 import re
 import secrets
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -28,6 +28,7 @@ from ..models import (
     utcnow,
 )
 from ..service import (
+    burn,
     card_out,
     children_progress,
     clean,
@@ -344,6 +345,21 @@ def add_files(card_id: uuid.UUID, data: FilesIn, person: Person = Depends(curren
     _join_files(db, person, card, data.files)
     db.commit()
     return full(db, card, board, role)
+
+
+@router.get("/cards/{card_id}/burn")
+def initiative_burn(card_id: uuid.UUID, measure: str = "cards", person: Person = Depends(current_person),
+                    db: Session = Depends(tenant_db)):
+    """Burndown and burn-up of an initiative: the cards that belong to it, from its start (or its first card) to
+    its due date."""
+    card, _, _ = _card(db, person, card_id)
+    children = list(db.scalars(select(Card).where(Card.parent_id == card.id)))
+    today = utcnow().date()
+    first = min([c.created_at.date() for c in children] + [card.created_at.date()])
+    start = min(card.start_date or first, first, today)
+    if (today - start).days > 365:
+        start = today - timedelta(days=365)
+    return burn(db, children, start, card.due_date, today, "size" if measure == "size" else "cards")
 
 
 @router.get("/my/cards")

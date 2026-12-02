@@ -1,7 +1,9 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
-import { Api, Analytics, Board, STAGE_COLOR, Stage, showDay } from '../core/api';
+import { Api, Analytics, Board, Burn, STAGE_COLOR, Stage, showDay } from '../core/api';
 import { BarChart, Donut, Dot, FlowChart, ScatterChart, Series, Slice } from '../core/charts';
 import { I18n } from '../core/i18n';
+import { FormsModule } from '@angular/forms';
+import { BurnCharts } from './burn';
 
 /** A colour between the stage colour and the dark surface (sub-columns of one stage, told apart by shade). */
 function shade(hex: string, t: number): string {
@@ -14,7 +16,7 @@ function shade(hex: string, t: number): string {
  *  how much gets finished (throughput), and what has been waiting too long (aging work in progress). */
 @Component({
   selector: 'tk-analytics',
-  imports: [FlowChart, BarChart, ScatterChart, Donut],
+  imports: [FlowChart, BarChart, ScatterChart, Donut, BurnCharts, FormsModule],
   template: `
     <div class="filters">
       <span class="muted">{{ i18n.t('analytics.period') }}</span>
@@ -42,6 +44,19 @@ function shade(hex: string, t: number): string {
           <h2>{{ i18n.t('analytics.completion') }}</h2>
           <p class="muted small">{{ i18n.t('analytics.completion_help') }}</p>
           <tk-donut [slices]="stageSlices()" [center]="a.summary.completion + '%'" [caption]="i18n.t('stage.done')" [label]="i18n.t('analytics.completion')" />
+        </section>
+        <section class="panel span-3">
+          <h2>{{ i18n.t('burn.title') }}</h2>
+          <div class="burn-controls">
+            <p class="muted small grow">{{ i18n.t('burn.help') }}</p>
+            <label class="check inline">{{ i18n.t('burn.target') }}
+              <input type="date" [(ngModel)]="target" (change)="loadBurn()"></label>
+            <select [(ngModel)]="measure" (ngModelChange)="loadBurn()" [attr.aria-label]="i18n.t('burn.measure')">
+              <option value="cards">{{ i18n.t('burn.count_cards') }}</option>
+              <option value="size">{{ i18n.t('burn.count_size') }}</option>
+            </select>
+          </div>
+          @if (burn(); as bu) { <tk-burn [burn]="bu" /> }
         </section>
         <section class="panel span-2">
           <h2>{{ i18n.t('analytics.cycle') }}</h2>
@@ -89,6 +104,10 @@ export class BoardAnalytics implements OnChanges {
     if (this.board.id !== this.loadedFor) { this.loadedFor = this.board.id; this.load(); }
   }
 
+  readonly burn = signal<Burn | null>(null);
+  target = '';
+  measure = 'cards';
+
   setDays(d: number): void {
     this.days.set(d);
     this.load();
@@ -96,6 +115,11 @@ export class BoardAnalytics implements OnChanges {
 
   private load(): void {
     this.api.analytics(this.board.id, this.days()).subscribe((a) => this.a.set(a));
+    this.loadBurn();
+  }
+
+  loadBurn(): void {
+    this.api.burn(this.board.id, { days: this.days(), target: this.target || null, measure: this.measure }).subscribe((b) => this.burn.set(b));
   }
 
   readonly dayLabels = computed(() => (this.a()?.days ?? []).map((d) => showDay(d, this.i18n.lang())));

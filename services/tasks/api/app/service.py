@@ -226,6 +226,7 @@ def card_out(card: Card, now: datetime, children: tuple[int, int] | None = None,
         "size": card.size, "start_date": card.start_date.isoformat() if card.start_date else None,
         "due_date": card.due_date.isoformat() if card.due_date else None,
         "overdue": bool(card.due_date and card.done_at is None and card.due_date < now.date()),
+        "due_soon": due_soon(card, now.date()),
         "blocked_reason": card.blocked_reason, "checklist_done": done_items, "checklist_total": len(card.checklist or []),
         "parent_id": str(card.parent_id) if card.parent_id else None,
         "parent": {"id": str(parent.id), "number": parent.number, "title": parent.title} if parent else None,
@@ -375,3 +376,70 @@ def analytics(db: Session, board: Board, days: int, now: datetime) -> dict:
                     "overdue": sum(1 for c in open_cards if c.due_date and c.due_date < now.date()),
                     "completion": round(100 * len(done_cards) / total) if total else 0},
     }
+
+
+# ---------- burndown and burn-up ----------
+
+def burn(db: Session, cards: list[Card], start: date, target: date | None, today: date, measure: str = "cards") -> dict:
+    """Day by day from start: the scope (cards there at the end of the day, not archived), the work done (in a done
+    column) and what is left; the ideal line from what was left on the first day down to nothing on the target
+    date; and a forecast of the finishing day at the pace of the period. measure "size" counts each card's size
+    (a card without a size counts as 1)."""
+    ids = [c.id for c in cards]
+    weight = {c.id: (c.size or 1) if measure == "size" else 1 for c in cards}
+    boards = {c.board_id for c in cards}
+    stage: dict = {}
+    events = defaultdict(list)
+    if ids:
+        moved_to = set(db.scalars(select(CardEvent.board_id).where(CardEvent.card_id.in_(ids)).distinct()))
+        stage = dict(db.execute(select(Column.id, Column.stage).where(Column.board_id.in_(boards | moved_to))).all())
+        for e in db.scalars(select(CardEvent).where(CardEvent.card_id.in_(ids), CardEvent.kind.in_(
+                ("created", "moved", "archived", "restored"))).order_by(CardEvent.at)):
+            events[e.card_id].append(e)
+    end = max(today, target or today)
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)][:400]
+    past = [d for d in days if d <= today]
+    scope = [0.0] * len(past)
+    done = [0.0] * len(past)
+    for c in cards:
+        timeline = []  # (time, column, archived)
+        for e in events[c.id]:
+            if e.kind in ("created", "moved", "restored"):
+                timeline.append((e.at, e.to_column_id or c.column_id, False))
+            elif e.kind == "archived":
+                timeline.append((e.at, None, True))
+        if not timeline:
+            timeline = [(c.created_at, c.column_id, False)]
+        k, col, gone, born = 0, None, True, False
+        for i, d in enumerate(past):
+            edge = datetime.combine(d, datetime.max.time(), tzinfo=timezone.utc)
+            while k < len(timeline) and timeline[k][0] <= edge:
+                at, to, archived = timeline[k]
+                born, gone = True, archived
+                if not archived:
+                    col = to
+                k += 1
+            if born and not gone:
+                scope[i] += weight[c.id]
+                if stage.get(col) == "done":
+                    done[i] += weight[c.id]
+    left = [s - d for s, d in zip(scope, done)]
+    ideal: list[float | None] = []
+    if target and target >= start and left:
+        span = max(1, (target - start).days)
+        ideal = [round(max(0.0, left[0] * (1 - (d - start).days / span)), 2) if d <= target else None for d in days]
+    pace = (done[-1] - done[0]) / max(1, len(past) - 1) if len(past) > 1 else 0.0
+    forecast = None
+    if left and left[-1] <= 0:
+        forecast = today.isoformat()
+    elif pace > 0 and left:
+        forecast = (today + timedelta(days=int(-(-left[-1] // pace)))).isoformat()
+    pad = [None] * (len(days) - len(past))
+    return {"days": [d.isoformat() for d in days], "measure": measure, "target": target.isoformat() if target else None,
+            "scope": scope + pad, "done": done + pad, "left": left + pad, "ideal": ideal,
+            "pace_per_day": round(pace, 2), "forecast": forecast,
+            "summary": {"scope": scope[-1] if scope else 0, "done": done[-1] if done else 0, "left": left[-1] if left else 0}}
+
+
+def due_soon(card: Card, today: date, days: int = 2) -> bool:
+    return bool(card.due_date and card.done_at is None and 0 <= (card.due_date - today).days <= days)

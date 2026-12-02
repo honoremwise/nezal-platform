@@ -104,7 +104,7 @@ services:
       CAMPUS_MAIL_FROM: ${CAMPUS_MAIL_FROM:-Nezal Campus <no-reply@${NEZAL_DOMAIN}>}
 
   tasks-api:
-    environment:
+    environment: &tasks_prod
       TASKS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
       TASKS_PUBLIC_SCHEME: https
       TASKS_COOKIE_SECURE: "true"
@@ -115,6 +115,8 @@ services:
       TASKS_SMTP_PASSWORD: ${SMTP_PASSWORD}
       TASKS_SMTP_STARTTLS: "true"
       TASKS_MAIL_FROM: ${TASKS_MAIL_FROM:-Nezal Tasks <no-reply@${NEZAL_DOMAIN}>}
+  tasks-worker:
+    environment: *tasks_prod
 
 volumes:
   caddy-data:

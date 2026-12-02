@@ -2,17 +2,18 @@ import { Component, EventEmitter, Input, OnChanges, Output, ViewChild, computed,
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  Api, Board, CardDetail, CardInput, FileRef, HEALTHS, HEALTH_COLOR, PRIORITIES, Person, STAGE_COLOR, problemCode, showDay, showWhen,
+  Api, Board, Burn, CardDetail, CardInput, FileRef, HEALTHS, HEALTH_COLOR, PRIORITIES, Person, STAGE_COLOR, problemCode, showDay, showWhen,
 } from '../core/api';
 import { Editor } from '../core/editor';
 import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
+import { BurnCharts } from './burn';
 
 /** A card, opened beside the board: everything about it, changed in place (each change is saved at once). */
 @Component({
   selector: 'tk-card-panel',
-  imports: [FormsModule, RouterLink, Editor, Files, FileLinks],
+  imports: [FormsModule, RouterLink, Editor, Files, FileLinks, BurnCharts],
   host: { '(document:keydown.escape)': 'closed.emit()' },
   template: `
     <div class="drawer-backdrop" (click)="closed.emit()"></div>
@@ -137,6 +138,10 @@ import { Session } from '../core/session';
             <section>
               <h3>{{ i18n.t('card.children') }} <small class="muted">{{ c.children_done }}/{{ c.children_total }}</small></h3>
               @if (c.children_total) { <div class="kprogress big"><span [style.width.%]="(100 * c.children_done) / c.children_total"></span></div> }
+              @if (burn(); as bu) {
+                <h3>{{ i18n.t('burn.title') }}</h3>
+                <tk-burn [burn]="bu" [compact]="true" />
+              }
               <ul class="card-list">
                 @for (k of c.children; track k.id) {
                   <li><a [routerLink]="['/cards', k.id]"><span class="num">#{{ k.number }}</span>
@@ -208,6 +213,7 @@ export class CardPanel implements OnChanges {
   readonly parents = signal<{ id: string; number: number; title: string }[]>([]);
   readonly objectives = signal<{ id: string; title: string; key_results: { id: string; title: string }[] }[]>([]);
   readonly error = signal('');
+  readonly burn = signal<Burn | null>(null);
   readonly priorities = PRIORITIES;
   readonly healths = HEALTHS;
   readonly stageColor = STAGE_COLOR;
@@ -225,6 +231,7 @@ export class CardPanel implements OnChanges {
     if (this.cardId !== this.loadedFor) {
       this.loadedFor = this.cardId;
       this.c.set(null);
+      this.burn.set(null);
       this.api.card(this.cardId).subscribe({ next: (c) => this.show(c), error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
       this.api.boardPeople(this.board.id).subscribe((p) => this.people.set(p));
       if (this.board.kind === 'team') this.api.parents(this.board.id).subscribe((p) => this.parents.set(p));
@@ -238,6 +245,9 @@ export class CardPanel implements OnChanges {
   }
 
   private show(c: CardDetail): void {
+    if (c.board.kind === 'initiatives' && c.children_total && this.c()?.id !== c.id) {
+      this.api.initiativeBurn(c.id, 'cards').subscribe((b) => this.burn.set(b));
+    }
     this.c.set(c);
     this.error.set('');
     this.f = { title: c.title, description: c.description, type_key: c.type_key, priority: c.priority, assignees: [...c.assignees],

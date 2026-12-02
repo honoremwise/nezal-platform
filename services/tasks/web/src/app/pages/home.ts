@@ -57,7 +57,7 @@ import { Session } from '../core/session';
                 <span class="num">#{{ c.number }}</span>
                 <span class="grow"><strong>{{ c.title }}</strong><small class="muted">{{ c.board }} · {{ c.column }}</small></span>
                 @if (c.blocked_reason) { <span class="flag blocked" [title]="c.blocked_reason">⛔</span> }
-                @if (c.due_date) { <span class="due" [class.late]="c.overdue">{{ day(c.due_date) }}</span> }
+                @if (c.due_date) { <span class="due" [class.late]="c.overdue" [class.soon]="c.due_soon">{{ day(c.due_date) }}</span> }
               </a>
             </li>
           } @empty { <li class="muted">{{ i18n.t('home.nothing_mine') }}</li> }

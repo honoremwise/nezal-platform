@@ -93,11 +93,12 @@ export class Bell {
 
   /** act: something to do (approve, answer, a deadline); info: news about one's own request. */
   group(kind: string): string {
-    return /^(card_assigned|mentioned|card_blocked)$/.test(kind) ? 'act' : 'info';
+    return /^(card_assigned|mentioned|card_blocked|due_soon|overdue)$/.test(kind) ? 'act' : 'info';
   }
 
   icon(kind: string): string {
     if (kind === 'card_blocked') return '⛔';
+    if (kind === 'due_soon' || kind === 'overdue') return '⏰';
     if (kind === 'mentioned') return '@';
     return this.group(kind) === 'act' ? '✋' : '🔔';
   }

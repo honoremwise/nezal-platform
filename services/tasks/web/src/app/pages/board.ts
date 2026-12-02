@@ -43,6 +43,7 @@ interface Drop { column: string; lane: string; index: number }
             @for (t of b.card_types; track t.key) { <option [value]="t.key">{{ t.name }}</option> }
           </select>
           <label class="check inline"><input type="checkbox" [(ngModel)]="blockedOnly" (ngModelChange)="bump()"> {{ i18n.t('board.blocked_only') }}</label>
+          <label class="check inline"><input type="checkbox" [(ngModel)]="dueOnly" (ngModelChange)="bump()"> {{ i18n.t('board.due_only') }}</label>
           <span class="grow"></span>
           <span class="legend-inline">
             @for (s of stageList; track s) { <span><i [style.background]="stageColor[s]"></i>{{ i18n.t('stage.' + s) }}</span> }
@@ -107,7 +108,7 @@ interface Drop { column: string; lane: string; index: number }
                         <span class="grow"></span>
                         @if (c.checklist_total) { <span class="badge" [class.ok]="c.checklist_done === c.checklist_total">☑ {{ c.checklist_done }}/{{ c.checklist_total }}</span> }
                         @if (c.children_total) { <span class="badge">⧉ {{ c.children_done }}/{{ c.children_total }}</span> }
-                        @if (c.due_date) { <span class="badge" [class.late]="c.overdue">📅 {{ day(c.due_date) }}</span> }
+                        @if (c.due_date) { <span class="badge" [class.late]="c.overdue" [class.soon]="c.due_soon" [title]="dueText(c)">📅 {{ day(c.due_date) }}</span> }
                         @if (col.stage !== 'done') { <span class="badge age" [title]="i18n.t('board.age_help')">{{ age(c.age_days) }}</span> }
                       </footer>
                     </article>
@@ -159,6 +160,7 @@ export class BoardPage {
   person = '';
   type = '';
   blockedOnly = false;
+  dueOnly = false;
   newTitle = '';
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -199,6 +201,7 @@ export class BoardPage {
       if (this.person && !c.assignees.includes(this.person) && c.owner_email !== this.person) continue;
       if (this.type && c.type_key !== this.type) continue;
       if (this.blockedOnly && !c.blocked_reason) continue;
+      if (this.dueOnly && !c.due_soon && !c.overdue) continue;
       const key = `${c.column_id}|${c.lane_id}`;
       map.set(key, [...(map.get(key) ?? []), c]);
     }
@@ -254,6 +257,10 @@ export class BoardPage {
   ini(email: string): string {
     const name = this.session.name(email);
     return name.split(/[\s.]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+  }
+
+  dueText(c: CardRow): string {
+    return this.i18n.t(c.overdue ? 'card.late' : c.due_soon ? 'card.due_soon' : 'card.due');
   }
 
   age(days: number): string {

@@ -124,6 +124,10 @@ Kanban boards in the style of Kanbanize/Businessmap, at `tasks.<business>.<domai
   trend, and health worked out from progress against time (or set by hand).
 - **Analytics** per board: cumulative flow, cycle time (with the 50% and 85% lines), weekly throughput, aging work in
   progress.
+- **Deadlines**: a card's due date. Two days before it (and again when it is late) the people on the card (else the
+  board's managers) get a bell notice and an email, from the `tasks-worker` service. Cards due soon show amber.
+- **Burndown and burn-up** per board (Analytics, towards a target date) and per initiative (in its card), counting
+  cards or sizes, with the forecast finishing day.
 - Open boards are for every staff member; private boards only for their members. Board managers change the
   workflow and members; observers only look.
 

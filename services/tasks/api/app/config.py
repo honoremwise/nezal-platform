@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     mail_from: str = "Nezal Tasks <no-reply@nezal.localhost>"
 
+    # Deadline reminders (python -m app.cli worker): "today" is counted in this time zone; people on a card hear
+    # when this many days or fewer are left before its due date, and again once it is late.
+    timezone: str = "Africa/Kigali"
+    due_warning_days: int = 2
+    worker_every_seconds: int = 600
+
 
 @lru_cache
 def get_settings() -> Settings:

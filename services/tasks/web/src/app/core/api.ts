@@ -40,7 +40,7 @@ export interface ChecklistItem { id?: string; text: string; done: boolean }
 export interface CardRow {
   id: string; number: number; board_id: string; column_id: string; lane_id: string; position: number; title: string; type_key: string;
   priority: Priority; assignees: string[]; owner_email: string | null; tags: string[]; size: number | null;
-  start_date: string | null; due_date: string | null; overdue: boolean; blocked_reason: string | null;
+  start_date: string | null; due_date: string | null; overdue: boolean; due_soon: boolean; blocked_reason: string | null;
   checklist_done: number; checklist_total: number; parent_id: string | null; parent: { id: string; number: number; title: string } | null;
   children_done: number; children_total: number; health: Health | null; key_result_id: string | null; age_days: number;
   created_at: string; started_at: string | null; done_at: string | null; is_archived: boolean;
@@ -74,6 +74,11 @@ export interface Analytics {
   summary: { active: number; open: number; done: number; done_in_period: number; blocked: number; overdue: number; completion: number };
 }
 
+export interface Burn {
+  days: string[]; measure: 'cards' | 'size'; target: string | null;
+  scope: (number | null)[]; done: (number | null)[]; left: (number | null)[]; ideal: (number | null)[];
+  pace_per_day: number; forecast: string | null; summary: { scope: number; done: number; left: number };
+}
 export interface KeyResult {
   id: string; title: string; unit: string | null; start_value: number; target_value: number; current_value: number;
   owner_email: string | null; health: Health; health_set: boolean; progress: number; cards: number;
@@ -163,6 +168,10 @@ export class Api {
     return this.http.put<Board>(`/api/boards/${id}/members`, { members });
   }
   analytics(id: string, days: number): Observable<Analytics> { return this.http.get<Analytics>(`/api/boards/${id}/analytics`, { params: params({ days }) }); }
+  burn(id: string, q: { days: number; target: string | null; measure: string }): Observable<Burn> {
+    return this.http.get<Burn>(`/api/boards/${id}/burn`, { params: params(q) });
+  }
+  initiativeBurn(id: string, measure: string): Observable<Burn> { return this.http.get<Burn>(`/api/cards/${id}/burn`, { params: params({ measure }) }); }
   archived(id: string): Observable<CardRow[]> { return this.http.get<CardRow[]>(`/api/boards/${id}/archive`); }
   parents(id: string): Observable<{ id: string; number: number; title: string }[]> {
     return this.http.get<{ id: string; number: number; title: string }[]>(`/api/boards/${id}/parents`);
