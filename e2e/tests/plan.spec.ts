@@ -871,4 +871,8 @@ test('pay trends: charts of approved payrolls', async ({ browser }) => {
   await expect(h.page.locator('svg.chart').first()).toBeVisible();
   expect(await h.page.locator('svg.chart').count()).toBeGreaterThanOrEqual(4);
   await h.page.screenshot({ path: 'test-results/pay-trends.png', fullPage: true });
+  if (process.env.PRINT_TRENDS) {  // the rendered page in the log, to look at it outside CI
+    const html = Buffer.from(await h.page.content()).toString('base64');
+    for (let i = 0; i < html.length; i += 8000) console.log(`TRENDS-HTML ${i / 8000} ${html.slice(i, i + 8000)}`);
+  }
 });
