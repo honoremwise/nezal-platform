@@ -5,7 +5,7 @@
 set -eu
 export PGOPTIONS='-c client_min_messages=warning'
 
-DATABASES="${DATABASES:-identity pos hr desk campus}"
+DATABASES="${DATABASES:-identity pos hr desk campus tasks}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 here="$(cd "$(dirname "$0")" && pwd)"
 failed=0

@@ -1,86 +1,49 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { isPublicPath } from './core/api';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Api, CardRow, initials } from './core/api';
 import { Bell, BellService } from './core/bell';
-import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
 
 @Component({
-  selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders],
+  selector: 'tk-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell],
   template: `
-    @if (publicPage) {
-      <div class="public">
-        <header class="public-top">
-          <div class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>{{ i18n.t('public.help_centre') }}</span></div>
-          <label class="switch">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
-            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
-              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
-            </select>
-          </label>
-        </header>
-        <main class="public-main"><router-outlet /></main>
-        <footer class="public-foot muted small">{{ i18n.t('public.by_nezal') }}</footer>
-      </div>
-    } @else {
     <div class="shell">
-      <aside class="nav" aria-label="Nezal Service Desk">
-        <div class="brand">
-          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Nezal <em>Desk</em></span>
-        </div>
+      <aside class="nav" aria-label="Nezal Tasks">
+        <a class="brand" routerLink="/">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1b2a4e"/>
+            <rect x="9" y="10" width="6" height="20" rx="2" fill="#338ced"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
+            <rect x="25" y="10" width="6" height="9" rx="2" fill="#00a888"/></svg>
+          <span>Nezal <em>Tasks</em></span>
+        </a>
         @if (session.me(); as me) {
-          <div class="workspace">
+          <div class="workspace-chip">
             <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
-            <span class="who"><strong>{{ me.business.name }}</strong><small>servicedesk.{{ me.business.slug }}</small></span>
+            <span class="who"><strong>{{ me.business.name }}</strong><small>tasks.{{ me.business.slug }}</small></span>
           </div>
-          @if (me.is_agent) {
-            <p class="group">{{ i18n.t('nav.group.work') }}</p>
-            <a routerLink="/tickets" routerLinkActive="on">
-              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6Z"/><path d="M14 5v14"/></svg></span>{{ i18n.t('nav.tickets') }}
+          <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/></svg></span>{{ i18n.t('nav.home') }}
+          </a>
+          @for (ws of session.workspaces(); track ws.id) {
+            <p class="group">{{ ws.name }}</p>
+            <a [routerLink]="['/workspaces', ws.id, 'portfolio']" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3"/></svg></span>{{ i18n.t('nav.portfolio') }}
             </a>
-          }
-          <p class="group">{{ i18n.t('nav.group.help') }}</p>
-          <a routerLink="/new" routerLinkActive="on">
-            <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>{{ i18n.t('nav.new') }}
-          </a>
-          <a routerLink="/requests" routerLinkActive="on">
-            <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>{{ i18n.t('nav.requests') }}
-          </a>
-          <a routerLink="/approvals" routerLinkActive="on">
-            <span class="ico"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg></span>{{ i18n.t('nav.approvals') }}
-            @if (me.approvals_waiting) { <span class="count">{{ me.approvals_waiting }}</span> }
-          </a>
-          <a class="cal-nav" [href]="accountUrl('/calendar')">
-            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>{{ i18n.t('cal.title') }}
-            @if (calendar.unseen()) { <span class="count">{{ calendar.unseen() }}</span> }
-          </a>
-          <a routerLink="/kb" routerLinkActive="on">
-            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4Z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/></svg></span>{{ i18n.t('nav.articles') }}
-          </a>
-          @if (me.leads.length) {
-            <p class="group">{{ i18n.t('nav.group.manage') }}</p>
-            <a routerLink="/reports" routerLinkActive="on">
-              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>{{ i18n.t('nav.reports') }}
+            <a [routerLink]="['/workspaces', ws.id, 'okrs']" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>{{ i18n.t('nav.okrs') }}
             </a>
-          }
-          @if (me.is_admin) {
-            <a routerLink="/settings" routerLinkActive="on">
-              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>{{ i18n.t('nav.settings') }}
-            </a>
-            @if (me.business.portal_enabled) {
-              <a href="/help" target="_blank" rel="noopener">
-                <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/></svg></span>{{ i18n.t('nav.help_centre') }}
+            @for (b of ws.boards; track b.id) {
+              <a class="board-link" [routerLink]="['/boards', b.id]" routerLinkActive="on">
+                <span class="dot" [class.initiatives]="b.kind === 'initiatives'"></span>{{ b.name }}
+                <small>{{ b.counts.in_progress }}</small>
               </a>
             }
           }
           <div class="me">
-            <span class="avatar">{{ initials(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : me.is_agent ? 'role.agent' : 'role.member') }}</small></span>
+            <span class="avatar">{{ ini(me.user.name) }}</span>
+            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : 'role.member') }}</small></span>
             <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
@@ -89,24 +52,42 @@ import { Session } from './core/session';
       </aside>
       <div class="content">
         <header class="top">
+          <div class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" [placeholder]="i18n.t('nav.search')" [attr.aria-label]="i18n.t('nav.search')" [value]="q()"
+                   (input)="find($any($event.target).value)" (keydown.escape)="q.set(''); found.set([])">
+            @if (found().length) {
+              <ul class="search-results">
+                @for (c of found(); track c.id) {
+                  <li><button type="button" (click)="open(c)"><b>#{{ c.number }}</b> {{ c.title }} <small>{{ c.board }}</small></button></li>
+                }
+              </ul>
+            }
+          </div>
+          <span class="grow"></span>
           @if (session.me(); as me) {
-            <nz-calendar /><nz-reminders /><nz-install /><nz-get-app />
-            <desk-bell />
+            @if ((me.applications ?? []).length > 1) {
+              <label class="switch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                <select [attr.aria-label]="i18n.t('nav.apps')" (change)="openApp($event)">
+                  @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+                </select>
+              </label>
+            }
+            <nz-install /><nz-get-app />
+            <tk-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
                       [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
-                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ initials(me.user.name) }}</span> }
+                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ ini(me.user.name) }}</span> }
               </button>
               @if (profileOpen()) {
                 <div class="profile-panel" role="menu">
                   <div class="profile-head">
-                    <span class="avatar big">@if (photo() && !photoFailed()) { <img [src]="photo()" alt=""> } @else { {{ initials(me.user.name) }} }</span>
-                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small>
-                      <small class="muted">{{ i18n.t(me.is_admin ? 'role.admin' : me.is_agent ? 'role.agent' : 'role.member') }} · {{ me.business.name }}</small></span>
+                    <span class="avatar big">{{ ini(me.user.name) }}</span>
+                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small></span>
                   </div>
                   <ul>
-                    <li><a class="profile-item" routerLink="/requests" (click)="profileOpen.set(false)">{{ i18n.t('nav.requests') }}</a></li>
-                    @if (me.approvals_waiting) { <li><a class="profile-item" routerLink="/approvals" (click)="profileOpen.set(false)">{{ i18n.t('nav.approvals') }} ({{ me.approvals_waiting }})</a></li> }
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
                     <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
@@ -114,19 +95,6 @@ import { Session } from './core/session';
                 </div>
               }
             </div>
-            <a class="help-btn" routerLink="/new" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
-            </a>
-          }
-          @if (session.me()?.applications; as apps) {
-            @if (apps.length > 1) {
-              <label class="switch">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-                <select [attr.aria-label]="i18n.t('nav.switch_app')" (change)="openApp($event)">
-                  @for (a of apps; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
-                </select>
-              </label>
-            }
           }
           <label class="switch">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
@@ -140,18 +108,20 @@ import { Session } from './core/session';
         </main>
       </div>
     </div>
-    }
   `,
 })
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
-  readonly publicPage = isPublicPath();
-  private bell = inject(BellService);
-  readonly calendar = inject(CalendarService);
-  readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
+  private bell = inject(BellService);
+  private api = inject(Api);
+  private router = inject(Router);
+  readonly profileOpen = signal(false);
   readonly photoFailed = signal(false);
+  readonly q = signal('');
+  readonly found = signal<CardRow[]>([]);
+  private timer: ReturnType<typeof setTimeout> | undefined;
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {
     const hr = this.session.me()?.applications?.find((a) => a.code === 'hr');
@@ -159,28 +129,38 @@ export class App implements OnInit {
   });
 
   constructor() {
-    effect(() => { if (this.session.me()) { this.bell.start(); this.calendar.start(); } });
+    effect(() => { if (this.session.me()) this.bell.start(); });
   }
 
   ngOnInit(): void {
-    if (!this.publicPage) this.session.load();
+    this.session.load();
   }
 
   @HostListener('document:click', ['$event'])
-  closeProfile(ev: MouseEvent): void {
-    if (this.profileOpen() && !(ev.target as HTMLElement).closest('.profile')) this.profileOpen.set(false);
+  closeMenus(ev: MouseEvent): void {
+    const target = ev.target as HTMLElement;
+    if (this.profileOpen() && !target.closest('.profile')) this.profileOpen.set(false);
+    if (this.found().length && !target.closest('.search')) this.found.set([]);
   }
 
-  @HostListener('document:keydown.escape')
-  escape(): void {
-    this.profileOpen.set(false);
+  find(q: string): void {
+    this.q.set(q);
+    clearTimeout(this.timer);
+    if (!q.trim()) { this.found.set([]); return; }
+    this.timer = setTimeout(() => this.api.search(q).subscribe((r) => this.found.set(r)), 250);
   }
 
-  initials(name: string): string {
-    return name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || 'N';
+  open(c: CardRow): void {
+    this.found.set([]);
+    this.q.set('');
+    this.router.navigate(['/boards', c.board_id], { queryParams: { card: c.id } });
   }
 
-  /** servicedesk.kasha.localhost -> http://account.localhost/home */
+  ini(name: string): string {
+    return initials(name);
+  }
+
+  /** tasks.kasha.localhost -> http://account.localhost/home */
   accountUrl(page = '/home?stay=1'): string {
     const parts = window.location.hostname.split('.');
     return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
@@ -195,7 +175,7 @@ export class App implements OnInit {
   }
 
   appName(code: string): string {
-    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus' } as Record<string, string>)[code] ?? code.toUpperCase();
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks' } as Record<string, string>)[code] ?? code.toUpperCase();
   }
 
   openApp(event: Event): void {

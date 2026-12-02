@@ -1,13 +1,13 @@
 {
   "name": "Nezal Tasks",
-  "short_name": "Service Desk",
-  "description": "Nezal Tasks for your company",
+  "short_name": "Tasks",
+  "description": "Boards, OKRs and projects for your company",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F5F6F8",
-  "theme_color": "#13203B",
+  "background_color": "#0b1326",
+  "theme_color": "#0b1326",
   "icons": [
     {
       "src": "/icons/icon-192.png",

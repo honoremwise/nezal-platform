@@ -10,7 +10,7 @@
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
-      "prefix": "desk",
+      "prefix": "tk",
       "architect": {
         "build": {
           "builder": "@angular/build:application",

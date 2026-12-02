@@ -1,12 +1,11 @@
 import { Component, HostListener, Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { CalItem, CalendarService } from './calendar';
 import { I18n } from './i18n';
 
 export interface BellItem { id: string; kind: string; title: string; body: string; link: string; created_at: string; read: boolean }
 
-/** The bell's notices (replies, assignments, approvals, deadlines), checked every minute while the page is open. */
+/** The bell's notices (cards given to me, mentions, comments, blocked cards), checked every minute while the page is open. */
 @Injectable({ providedIn: 'root' })
 export class BellService {
   private http = inject(HttpClient);
@@ -41,7 +40,7 @@ export class BellService {
 }
 
 @Component({
-  selector: 'desk-bell',
+  selector: 'tk-bell',
   template: `
     <div class="bell">
       <button type="button" class="bell-btn" (click)="open.set(!open())" [attr.aria-expanded]="open()"
@@ -54,16 +53,6 @@ export class BellService {
           <div class="bell-head"><strong>{{ i18n.t('bell.title') }}</strong>
             @if (bell.unread()) { <button type="button" class="btn ghost small" (click)="bell.readAll()">{{ i18n.t('bell.read_all') }}</button> }</div>
           <ul>
-            @for (e of cal.data()?.due ?? []; track e.id) {
-              <li [class.unread]="!e.seen">
-                <button type="button" (click)="openEvent(e)">
-                  <span class="bell-kind" data-kind="act">⏰</span>
-                  <span class="bell-text"><strong>{{ e.title }}</strong><small>{{ e.when }}@if (e.meeting) { · {{ e.meeting }} }</small>
-                    <small class="muted">{{ e.started ? i18n.t('cal.started') : i18n.t('cal.starts_in', { n: e.minutes_to_start }) }}</small></span>
-                  @if (!e.seen) { <span class="bell-dot" aria-hidden="true"></span> }
-                </button>
-              </li>
-            }
             @for (n of bell.items(); track n.id) {
               <li [class.unread]="!n.read">
                 <button type="button" (click)="go(n)">
@@ -82,9 +71,7 @@ export class BellService {
 export class Bell {
   readonly i18n = inject(I18n);
   readonly bell = inject(BellService);
-  readonly cal = inject(CalendarService);
-  /** Unread notices plus calendar reminders not yet closed. */
-  readonly count = computed(() => this.bell.unread() + this.cal.unseen());
+  readonly count = computed(() => this.bell.unread());
   private router = inject(Router);
   readonly open = signal(false);
 
@@ -98,13 +85,6 @@ export class Bell {
     this.open.set(false);
   }
 
-  /** A calendar reminder: open the meeting (or the event) and stop reminding. */
-  openEvent(e: CalItem): void {
-    this.cal.dismiss(e);
-    this.open.set(false);
-    window.open(e.join_url || e.url, '_blank', 'noopener');
-  }
-
   go(n: BellItem): void {
     this.bell.read(n);
     this.open.set(false);
@@ -113,11 +93,12 @@ export class Bell {
 
   /** act: something to do (approve, answer, a deadline); info: news about one's own request. */
   group(kind: string): string {
-    return /^(ticket_new|ticket_assigned|approval_asked|approval_reminder|reply_to_agent|deadline_near|deadline_missed)$/.test(kind) ? 'act' : 'info';
+    return /^(card_assigned|mentioned|card_blocked)$/.test(kind) ? 'act' : 'info';
   }
 
   icon(kind: string): string {
-    if (kind.startsWith('deadline')) return '⏰';
+    if (kind === 'card_blocked') return '⛔';
+    if (kind === 'mentioned') return '@';
     return this.group(kind) === 'act' ? '✋' : '🔔';
   }
 

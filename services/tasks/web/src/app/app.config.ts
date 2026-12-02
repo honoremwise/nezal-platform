@@ -10,8 +10,8 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(
       withInterceptors([signedOutInterceptor]),
-      // The API refuses changes unless this header matches the desk_csrf cookie.
-      withXsrfConfiguration({ cookieName: 'desk_csrf', headerName: 'X-CSRF-Token' }),
+      // The API refuses changes unless this header matches the tasks_csrf cookie.
+      withXsrfConfiguration({ cookieName: 'tasks_csrf', headerName: 'X-CSRF-Token' }),
     ),
   ],
 };

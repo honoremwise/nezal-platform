@@ -22,6 +22,8 @@ services:
       - desk-web
       - campus-api
       - campus-web
+      - tasks-api
+      - tasks-web
 
   # Nezal's own sign-in service (FastAPI): account.<domain>
   identity:
@@ -446,6 +448,63 @@ services:
       campus-db:
         condition: service_healthy
 
+  # Nezal Tasks: tasks.<business>.<domain>. Kanban boards, projects and OKRs; same sign-in through identity.
+  tasks-api:
+    build: ./services/tasks/api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    environment:
+      TASKS_DATABASE_URL: postgresql+psycopg://tasks:${TASKS_DB_PASSWORD:-change-me}@tasks-db:5432/tasks
+      TASKS_SECRET_KEY: ${TASKS_SECRET_KEY}
+      TASKS_SENTRY_DSN: ${TASKS_SENTRY_DSN:-}
+      TASKS_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      TASKS_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      TASKS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      TASKS_IDENTITY_INTERNAL_URL: http://identity:8000
+      TASKS_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+    depends_on:
+      tasks-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  tasks-web:
+    build: ./services/tasks/web
+
+  tasks-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: tasks
+      POSTGRES_USER: tasks
+      POSTGRES_PASSWORD: ${TASKS_DB_PASSWORD:-change-me}
+    volumes:
+      - tasks-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasks -d tasks"]
+      interval: 5s
+      retries: 10
+
+  # Runs the Tasks API tests against PostgreSQL, in a separate tasks_test database:
+  #   docker compose run --rm tasks-tests
+  tasks-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/tasks/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      TASKS_TEST_DATABASE_URL: postgresql+psycopg://tasks:${TASKS_DB_PASSWORD:-change-me}@tasks-db:5432/tasks_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      tasks-db:
+        condition: service_healthy
+
   # Backups of the databases, once a day, each one test-restored right after (deploy/backup.sh and
   # deploy/restore-test.sh). Dumps go to ./backups (BACKUP_DIR); copy that folder to another machine too.
   backup:
@@ -456,6 +515,7 @@ services:
       HR_DB_PASSWORD: ${HR_DB_PASSWORD:-change-me}
       DESK_DB_PASSWORD: ${DESK_DB_PASSWORD:-change-me}
       CAMPUS_DB_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
+      TASKS_DB_PASSWORD: ${TASKS_DB_PASSWORD:-change-me}
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
@@ -472,6 +532,8 @@ services:
       desk-db:
         condition: service_healthy
       campus-db:
+        condition: service_healthy
+      tasks-db:
         condition: service_healthy
 
   # Catches every email locally (codes, reset links): mail.<domain>
@@ -500,5 +562,6 @@ volumes:
   hr-db:
   desk-db:
   campus-db:
+  tasks-db:
   broker:
   pip-cache:

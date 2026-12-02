@@ -26,6 +26,7 @@ Then open:
 | http://pos.&lt;business&gt;.localhost | Nezal POS |
 | http://hr.&lt;business&gt;.localhost | Nezal HR |
 | http://servicedesk.&lt;business&gt;.localhost | Nezal Service Desk; `/help` is the public help centre |
+| http://tasks.&lt;business&gt;.localhost | Nezal Tasks: Kanban boards, projects (portfolio) and OKRs |
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
@@ -107,4 +108,31 @@ docker compose exec desk-api python -m app.cli seed-demo
 ```
 
 Tests: `docker compose run --rm desk-tests`.
+
+## Nezal Tasks
+
+Kanban boards in the style of Kanbanize/Businessmap, at `tasks.<business>.<domain>`:
+
+- **Workspaces** hold boards. A **team board** has columns in three stages (to do, in progress, done), sub-columns,
+  swimlanes (Standard, Expedite) and **WIP limits** per column, sub-column and lane: over a limit the column turns
+  red, or the move is refused when the board is set to block. Cards are dragged from cell to cell.
+- **Cards**: type (colour), priority, people, owner, dates, size, tags, checklist, files, comments with @mentions,
+  blocked with a reason, history of every move, archive.
+- **Initiatives boards** hold projects and goals; team cards link to them ("Part of"), and an initiative's progress
+  comes from its cards. The **portfolio** shows every initiative's health, progress, owner and deadline.
+- **OKRs & KPIs**: objectives per period, key results with start, target and current value, check-ins that draw the
+  trend, and health worked out from progress against time (or set by hand).
+- **Analytics** per board: cumulative flow, cycle time (with the 50% and 85% lines), weekly throughput, aging work in
+  progress.
+- Open boards are for every staff member; private boards only for their members. Board managers change the
+  workflow and members; observers only look.
+
+Set `TASKS_SECRET_KEY` in `.env` (32 random characters or more). The business owner adds Nezal Tasks from the account
+page. Demo boards, cards and OKRs for Sawa City and Imena Telecom, after the account service's `seed-demo`:
+
+```bash
+docker compose exec tasks-api python -m app.cli seed-demo
+```
+
+Tests: `docker compose run --rm tasks-tests`.
 
