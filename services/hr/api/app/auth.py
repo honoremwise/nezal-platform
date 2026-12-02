@@ -37,7 +37,7 @@ PERMISSIONS = {
 }
 # Paths about pay: only roles with "pay" change them, only roles with "read_pay" see them.
 PAY_PATHS = ("/api/payroll", "/api/positions", "/api/charges", "/api/salary-scales", "/api/pay-changes", "/api/benefits",
-             "/api/overtime", "/api/payslips", "/api/settings/pay-change-steps")
+             "/api/overtime", "/api/payslips", "/api/settings/pay-change-steps", "/api/company-scales", "/api/reports")
 SETTINGS_PATHS = ("/api/settings", "/api/custom-fields", "/api/hr-roles", "/api/leave/types", "/api/holidays")
 
 

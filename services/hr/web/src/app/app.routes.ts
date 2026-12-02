@@ -3,6 +3,7 @@ import { GateScreen } from './pages/gate-screen';
 import { GatesPage } from './pages/gates';
 import { Routes } from '@angular/router';
 import { managersOnly } from './core/guards';
+import { PayTrendsPage } from './pages/pay-trends';
 import { Home } from './pages/home';
 import { Employees } from './pages/employees';
 import { EmployeePage } from './pages/employee';
@@ -100,6 +101,7 @@ export const routes: Routes = [
   { path: 'payroll/consultants', component: ConsultantsPage, canActivate: [managersOnly] },
   { path: 'my-timesheet', component: MyTimesheet },
   { path: 'timesheets', component: TeamTimesheets },
+  { path: 'payroll/trends', component: PayTrendsPage, canActivate: [managersOnly] },
   { path: 'payroll/:id', component: PayrollRunPage, canActivate: [managersOnly] },
   { path: 'overtime', component: OvertimePage, canActivate: [managersOnly] },
   { path: 'positions', component: Positions, canActivate: [managersOnly] },

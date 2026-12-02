@@ -93,3 +93,20 @@ def test_journal_balances_on_its_own():
 
     rows = journal(R())
     assert sum(r[1] for r in rows) == sum(r[2] for r in rows) == 1060
+
+
+def test_pay_trends(kasha):
+    c = client_for(kasha)
+    setup(c)
+    for month in ("2026-08", "2026-09"):
+        run = c.post("/api/payroll/runs", json={"month": month}).json()
+        approve_payroll(kasha, run["id"])
+    c.post("/api/payroll/runs", json={"month": "2026-10"})  # a draft: not in the trends
+    assert client_for(kasha, role="member", email="eric@kasha.rw").get("/api/reports/pay-trends").status_code == 403
+    t = c.get("/api/reports/pay-trends").json()
+    assert [m["month"] for m in t["months"]] == ["2026-08", "2026-09"] and t["latest"] == "2026-09"
+    last = t["months"][-1]
+    assert (last["people"], last["gross"], last["average_gross"], last["median_gross"]) == (2, 800_000, 400_000, 400_000)
+    assert sum(last["parts"].values()) == last["employer_cost"]  # where the money goes adds up
+    assert sum(b["people"] for b in t["bands"]) == 2
+    assert t["departments"][0]["previous_cost"] == t["departments"][0]["employer_cost"]

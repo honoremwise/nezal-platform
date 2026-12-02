@@ -316,6 +316,16 @@ export interface PayslipDesign {
   color: string; address: string | null; tin: string | null; rssb: string | null; phone: string | null; email: string | null;
   footer: string | null; signer_name: string | null; signer_title: string | null; hide_brand: boolean; has_logo: boolean;
 }
+/** One approved payroll month, for pay trends. parts add up to employer_cost. */
+export interface PayTrendMonth {
+  month: string; period_start: string; people: number; gross: number; net: number; basic: number; employer_cost: number;
+  average_gross: number; median_gross: number; parts: Record<string, number>;
+}
+export interface PayTrends {
+  pay_group: { id: string; name: string }; currency: string; decimals: number; months: PayTrendMonth[]; units: string[];
+  departments: { unit: string | null; people: number; gross: number; employer_cost: number; previous_cost: number | null }[];
+  bands: { from: number; to: number; people: number }[]; latest: string | null; as_of: string;
+}
 export interface CompanyScaleInput { name: string; country: Country; is_active: boolean; levels: { level: string; index: number }[] }
 export type ItemKind = 'earning' | 'deduction' | 'employer';
 export type ItemMethod = 'fixed' | 'percent_basic' | 'percent_gross';
@@ -1094,6 +1104,12 @@ export class Api {
   }
   startPayroll(payGroupId: string, periodStart: string): Observable<PayrollRun> {
     return this.http.post<PayrollRun>('/api/payroll/runs', { pay_group_id: payGroupId, period_start: periodStart });
+  }
+  payTrends(q: { pay_group_id: string | null; months: number; unit: string | null }): Observable<PayTrends> {
+    const params: Record<string, string> = { months: String(q.months) };
+    if (q.pay_group_id) params['pay_group_id'] = q.pay_group_id;
+    if (q.unit) params['unit'] = q.unit;
+    return this.http.get<PayTrends>('/api/reports/pay-trends', { params });
   }
   payGroups(): Observable<PayGroup[]> {
     return this.http.get<PayGroup[]>('/api/payroll/groups');
