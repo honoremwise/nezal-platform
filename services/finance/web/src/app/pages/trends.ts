@@ -21,7 +21,7 @@ export interface Series { name: string; values: (number | null)[]; kind: string;
         <text class="axis" [attr.x]="c.mid" [attr.y]="H - 6" text-anchor="middle">{{ c.show ? labels()[c.i] : '' }}</text>
       }
       @if (hover() !== null) { <line class="cross" [attr.x1]="columns()[hover()!].mid" [attr.x2]="columns()[hover()!].mid" y1="8" [attr.y2]="base" /> }
-      @for (b of bars(); track b.key) { <rect [attr.class]="'bar ' + b.cls" [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h" rx="3" /> }
+      @for (b of bars(); track b.key) { <rect [attr.class]="'tbar ' + b.cls" [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h" rx="3" /> }
       @for (l of lines(); track l.name) {
         <path [attr.class]="'line ' + l.cls" [attr.d]="l.d" />
         @for (p of l.points; track p.i) { <circle [attr.class]="'dot ' + l.cls" [attr.cx]="p.x" [attr.cy]="p.y" [attr.r]="hover() === p.i ? 5 : 3" /> }
@@ -44,8 +44,10 @@ export class TrendChart {
   readonly percent = input(false);
   readonly label = input('');
   readonly hint = input('');
+  /** Half-width charts draw on a narrower canvas, so their labels keep their size. */
+  readonly compact = input(false);
   readonly hover = signal<number | null>(null);
-  readonly W = 760;
+  get W(): number { return this.compact() ? 460 : 760; }
   readonly H = 240;
   readonly L = 56;
   readonly base = this.H - 24;
@@ -76,7 +78,7 @@ export class TrendChart {
   readonly columns = computed(() => {
     const n = this.labels().length;
     const w = (this.W - this.L) / Math.max(n, 1);
-    const every = Math.ceil(n / 12);
+    const every = Math.ceil(n / (this.compact() ? 6 : 12));
     return this.labels().map((_, i) => ({ i, x: this.L + i * w, w, mid: this.L + i * w + w / 2, show: i % every === 0 || i === n - 1 }));
   });
 
@@ -182,14 +184,14 @@ const GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'other_ex
         <section class="panel" data-test="trend-margins">
           <h2>{{ i18n.t('trend.margins') }}</h2>
           <p class="muted small">{{ i18n.t('trend.margins_hint') }}</p>
-          <fin-trend-chart [labels]="labels()" [percent]="true" [label]="i18n.t('trend.margins')" [hint]="i18n.t('trend.hover')" [series]="[
+          <fin-trend-chart [compact]="true" [labels]="labels()" [percent]="true" [label]="i18n.t('trend.margins')" [hint]="i18n.t('trend.hover')" [series]="[
             { name: i18n.t('trend.gross_margin'), values: t.margins.gross, kind: 'line', cls: 's1' },
             { name: i18n.t('trend.net_margin'), values: t.margins.net, kind: 'line', cls: 's2' }]" />
         </section>
         <section class="panel" data-test="trend-cash">
           <h2>{{ i18n.t('trend.cash') }}</h2>
           <p class="muted small">{{ i18n.t('trend.cash_hint') }}</p>
-          <fin-trend-chart [labels]="labels()" [label]="i18n.t('trend.cash')" [hint]="i18n.t('trend.hover')" [series]="[
+          <fin-trend-chart [compact]="true" [labels]="labels()" [label]="i18n.t('trend.cash')" [hint]="i18n.t('trend.hover')" [series]="[
             { name: i18n.t('trend.cash_change'), values: t.cash.change, kind: 'bar', cls: 's1' },
             { name: i18n.t('trend.cash_balance'), values: t.cash.balance, kind: 'line', cls: 's3' }]" />
         </section>
@@ -249,7 +251,7 @@ const GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'other_ex
             } @else { <p class="muted">{{ i18n.t('trend.nothing') }}</p> }
             @if (side === 'customers') {
               <h3 class="small-head">{{ i18n.t('trend.days_to_pay') }}</h3>
-              <fin-trend-chart [labels]="labels()" [label]="i18n.t('trend.days_to_pay')" [hint]="i18n.t('trend.days_hint')"
+              <fin-trend-chart [compact]="true" [labels]="labels()" [label]="i18n.t('trend.days_to_pay')" [hint]="i18n.t('trend.days_hint')"
                 [series]="[{ name: i18n.t('trend.days'), values: t.days_to_get_paid, kind: 'line', cls: 's1' }]" />
             }
           </section>

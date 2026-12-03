@@ -730,8 +730,8 @@ svg.trend-chart .gridline { stroke: var(--line); stroke-width: 1; }
 svg.trend-chart .gridline.zero { stroke: var(--muted); }
 svg.trend-chart .axis { fill: var(--muted); font-size: 11px; }
 svg.trend-chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-svg.trend-chart .bar.s1 { fill: var(--link); } svg.trend-chart .bar.s2 { fill: var(--coral); }
-svg.trend-chart .bar.last { fill: var(--muted); opacity: .6; } svg.trend-chart .bar.s3 { fill: var(--ink); }
+svg.trend-chart .tbar.s1 { fill: var(--link); } svg.trend-chart .tbar.s2 { fill: var(--coral); }
+svg.trend-chart .tbar.last { fill: var(--muted); opacity: .6; } svg.trend-chart .tbar.s3 { fill: var(--ink); }
 svg.trend-chart path.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 svg.trend-chart path.line.s1 { stroke: var(--link); } svg.trend-chart path.line.s2 { stroke: var(--coral); } svg.trend-chart path.line.s3 { stroke: var(--ink); }
 svg.trend-chart .dot { stroke: var(--card); stroke-width: 2; }

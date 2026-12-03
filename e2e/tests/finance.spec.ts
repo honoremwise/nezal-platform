@@ -166,7 +166,7 @@ test('trends: profit, margins, cash, last year, where money comes from, customer
   for (const part of ['trend-pnl', 'trend-margins', 'trend-cash', 'trend-yoy', 'trend-customers']) {
     await expect(page.locator(`[data-test=${part}] svg.trend-chart`).first()).toBeVisible();
   }
-  const bars = await page.locator('[data-test=trend-pnl] svg.trend-chart rect.bar.s1').evaluateAll((rs) => rs.filter((r) => Number(r.getAttribute('height')) > 0).length);
+  const bars = await page.locator('[data-test=trend-pnl] svg.trend-chart rect.tbar.s1').evaluateAll((rs) => rs.filter((r) => Number(r.getAttribute('height')) > 0).length);
   expect(bars).toBeGreaterThan(3);  // six months of demo books
   await expect(page.locator('[data-test=trend-sources-income] tbody tr').first()).toBeVisible();
   await page.locator('[data-test=trend-pnl] svg.trend-chart rect.hit').nth(11).hover();
