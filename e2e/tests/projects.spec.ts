@@ -122,12 +122,16 @@ test('without internet: changes wait on the device, and a clash asks which versi
   const taskId = project.tasks.find((t) => t.name === 'Design the flyer')!.id;
   await page.waitForTimeout(1500);  // the answers are written to the device
 
+  const day = 10 + (Date.now() % 9);
+  const mine = `2027-02-${day}`;
+  const theirs = `2027-02-${day + 5}`;
+  const said = `Printer booked by phone ${Date.now() % 100000}`;
   await page.context().setOffline(true);
   await expect(page.locator('[data-test=sync-pill]')).toContainText('Offline');
-  await page.locator('[data-test=due-input]').fill('2027-01-20');
-  await page.locator('.comment-box [contenteditable]').fill('Printer booked by phone');
+  await page.locator('[data-test=due-input]').fill(mine);
+  await page.locator('.comment-box [contenteditable]').fill(said);
   await page.locator('.comment-box .btn').click();
-  await expect(page.locator('.pane .comment', { hasText: 'Printer booked by phone' })).toBeVisible();
+  await expect(page.locator('.pane .comment', { hasText: said })).toBeVisible();
   await expect(page.locator('[data-test=sync-pill]')).toContainText('2 waiting');
 
   // The page opens again without internet, from what the device kept, with the changes in it.
@@ -139,19 +143,20 @@ test('without internet: changes wait on the device, and a clash asks which versi
   // Meanwhile someone else (online) sets another due date.
   const other = await browser.newContext({ storageState: await page.context().storageState() });
   const csrf = (await other.cookies()).find((c) => c.name === 'projects_csrf')?.value ?? '';
-  const changed = await other.request.patch(app(`/api/tasks/${taskId}`), { data: { due_date: '2027-01-25' }, headers: { 'X-CSRF-Token': csrf } });
+  const changed = await other.request.patch(app(`/api/tasks/${taskId}`), { data: { due_date: theirs }, headers: { 'X-CSRF-Token': csrf } });
   expect(changed.ok()).toBeTruthy();
   await other.close();
 
   // Back online: the comment goes; the due date clashes and both versions are shown.
   await page.context().setOffline(false);
   await expect(page.locator('[data-test=sync-conflict]')).toBeVisible({ timeout: 40_000 });
-  await expect(page.locator('[data-test=sync-conflict]')).toContainText('2027-01-20');
-  await expect(page.locator('[data-test=sync-conflict]')).toContainText('2027-01-25');
+  await expect(page.locator('[data-test=sync-conflict]')).toContainText(mine);
+  await expect(page.locator('[data-test=sync-conflict]')).toContainText(theirs);
   await shot(page, 'projects-conflict', false);
   await page.locator('[data-test=keep-mine]').click();
   await expect(page.locator('[data-test=sync-conflict]')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('[data-test=sync-pill]')).toHaveCount(0, { timeout: 30_000 });  // everything sent
   const task = await (await page.request.get(app(`/api/tasks/${taskId}`))).json() as { due_date: string; stories: { text: string }[] };
-  expect(task.due_date).toBe('2027-01-20');
-  expect(task.stories.filter((s) => s.text.includes('Printer booked by phone'))).toHaveLength(1);
+  expect(task.due_date).toBe(mine);
+  expect(task.stories.filter((s) => s.text.includes(said))).toHaveLength(1);
 });

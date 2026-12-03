@@ -91,6 +91,8 @@ export class Sync {
   private db: Promise<IDBDatabase> | null = null;
   private conn: IDBDatabase | null = null;
   private sending = false;
+  /** Asked to send while sending: once more after. */
+  private again = false;
   private owner = '';
   /** The waiting changes read from this device (kept answers show them only after). */
   private ready: Promise<void> = Promise.resolve();
@@ -293,7 +295,11 @@ export class Sync {
 
   /** Sends waiting changes, oldest first. Stops at the first connection problem. */
   async flush(): Promise<void> {
-    if (this.sending || !this.owner || !this.available) return;
+    if (!this.owner || !this.available) return;
+    if (this.sending) {
+      this.again = true;
+      return;
+    }
     this.sending = true;
     let sent = 0;
     try {
@@ -325,6 +331,10 @@ export class Sync {
       this.sending = false;
       await this.refresh();
       if (sent) this.sent.update((n) => n + 1);
+      if (this.again) {
+        this.again = false;
+        void this.flush();
+      }
     }
   }
 
