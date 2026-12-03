@@ -541,3 +541,10 @@ svg.chart, svg.spark { max-width: none; flex: none; }
 
 /* Charts keep the size they are drawn at (the icon rule above is for icons only). */
 svg.chart, svg.spark { max-width: none; flex: none; }
+
+/* Buttons and pills keep their own width inside cards and lists. */
+.card > .btn, .updates .status-pill, .card > .status-pill { align-self: flex-start; }
+.head-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.page-head select { width: auto; max-width: 260px; }
+.big-progress .bar-track { flex: 1; width: auto; }
+.big-progress b { white-space: nowrap; }

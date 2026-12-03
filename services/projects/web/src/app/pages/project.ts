@@ -22,7 +22,7 @@ const VIEWS: View[] = ['overview', 'list', 'board', 'timeline', 'calendar'];
       <header class="project-head">
         <span class="tile-icon" [style.background]="p.color"><svg viewBox="0 0 24 24"><path d="M7 8h10M7 12h10M7 16h6"/></svg></span>
         <div class="grow">
-          <div class="row">
+          <div class="head-row">
             @if (canManage()) {
               <input class="project-name" [value]="p.name" (change)="rename($any($event.target).value)" [attr.aria-label]="i18n.t('project.name')" maxlength="160">
             } @else { <h1>{{ p.name }}</h1> }

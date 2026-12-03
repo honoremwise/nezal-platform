@@ -202,7 +202,7 @@ export class ProjectTimeline implements OnChanges {
 
   scrollToToday(): void {
     const el = document.querySelector('.tl-right') as HTMLElement | null;
-    if (el) { el.scrollLeft = Math.max(0, this.x(this.todayIso) - 120); this.scrolled = true; }
+    if (el) { el.scrollLeft = Math.max(0, this.x(this.todayIso) - 7 * this.dayW()); this.scrolled = true; }
   }
 
   grab(ev: MouseEvent, t: Task, mode: Drag['mode']): void {
