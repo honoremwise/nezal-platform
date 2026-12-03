@@ -765,7 +765,7 @@ T = {
     "bank.memo": ["Note", "Icyitonderwa", "Note", "Kumbuka"],
     "bank.move": ["Move it", "Imura", "Virer", "Hamisha"],
     "bank.in_books": ["In the books", "Mu bitabo", "En comptabilité", "Kwenye vitabu"],
-    "bank.statement": ["Bank statement", "Inyandiko ya banki", "Relevé bancaire", "Taarifa ya benki"],
+    "bank.statement": ["Statement lines uploaded", "Imirongo ya banki yoherejwe", "Lignes de relevé importées", "Mistari ya taarifa iliyopakiwa"],
     "bank.to_review": ["{n} to review", "{n} byo kugenzura", "{n} à traiter", "{n} za kukagua"],
     "bank.reconciled": ["Reconciled", "Byahujwe", "Rapproché", "Imelinganishwa"],
     "bank.ledger": ["Its ledger", "Igitabo cyayo", "Son grand livre", "Leja yake"],

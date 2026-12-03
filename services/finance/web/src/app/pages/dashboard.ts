@@ -36,9 +36,9 @@ import { Session } from '../core/session';
         <section class="panel">
           <div class="row"><h2 class="grow">{{ i18n.t('dash.months') }}</h2>
             <span class="legend"><span class="key in"></span>{{ i18n.t('dash.income') }} <span class="key out"></span>{{ i18n.t('dash.expenses') }}</span></div>
-          <svg class="month-chart" [attr.viewBox]="'0 0 ' + W + ' ' + H" role="img" [attr.aria-label]="i18n.t('dash.months')" preserveAspectRatio="none">
+          <svg class="month-chart" [attr.viewBox]="'0 0 ' + W + ' ' + H" role="img" [attr.aria-label]="i18n.t('dash.months')">
             @for (t of ticks(); track t.v) {
-              <line class="grid" [attr.x1]="40" [attr.x2]="W" [attr.y1]="t.y" [attr.y2]="t.y" />
+              <line class="gridline" [attr.x1]="40" [attr.x2]="W" [attr.y1]="t.y" [attr.y2]="t.y" />
               <text class="axis" x="36" [attr.y]="t.y + 4" text-anchor="end">{{ short(t.v) }}</text>
             }
             @for (b of bars(); track b.month) {
