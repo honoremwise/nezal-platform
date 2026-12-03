@@ -62,9 +62,19 @@ async function as(browser: Browser, key: string, email: string, start: string, b
 }
 
 async function call(w: Who, method: string, path: string, data?: unknown) {
-  const cookies = await w.context.cookies(w.base);
-  const csrf = cookies.find((c) => c.name.endsWith('_csrf'))?.value ?? '';
-  const res = await w.page.request.fetch(w.base.replace(/\/$/, '') + path, { method, data, headers: { 'X-CSRF-Token': csrf } });
+  const send = async () => {
+    const cookies = await w.context.cookies(w.base);
+    const csrf = cookies.find((c) => c.name.endsWith('_csrf'))?.value ?? '';
+    return w.page.request.fetch(w.base.replace(/\/$/, '') + path, { method, data, headers: { 'X-CSRF-Token': csrf } });
+  };
+  let res = await send();
+  if (res.status() === 401) {
+    // The application's 15-minute session ended while the suite ran: opening the app signs in again through
+    // Nezal (still signed in there), as it does for a person.
+    await w.page.goto(w.base).catch(() => undefined);
+    await w.page.waitForLoadState('networkidle').catch(() => undefined);
+    res = await send();
+  }
   let body: any = null;
   try { body = await res.json(); } catch { /* not JSON */ }
   return { status: res.status(), body, res };
