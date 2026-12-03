@@ -47,7 +47,7 @@ def _plain(value):
     return value
 
 
-def record(db: Session, kind: str, org_id, **data) -> None:
+def record(db: Session, kind: str, org_id, /, **data) -> None:
     """Saves an event with the change being made (sent when the transaction is committed)."""
     db.add(OutboxEvent(kind=kind, org_id=org_id, payload=_plain(data)))
 

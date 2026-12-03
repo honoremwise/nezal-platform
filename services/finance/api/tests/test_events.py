@@ -12,7 +12,7 @@ TODAY = date.today()
 D = (TODAY - timedelta(days=5)).isoformat()
 
 
-def send(business, kind: str, **data) -> bool:
+def send(business, kind: str, /, **data) -> bool:
     return events.handle({"id": str(uuid.uuid4()), "kind": kind, "org_id": str(business.id), "at": f"{D}T10:00:00+00:00",
                           "data": {k: str(v) if isinstance(v, uuid.UUID) else v for k, v in data.items()}})
 

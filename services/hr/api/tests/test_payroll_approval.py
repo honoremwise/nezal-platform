@@ -115,6 +115,6 @@ def test_payroll_approvers_by_name_initiators_then_second_approver_then_ceo(kash
 
         from app.models import OutboxEvent
 
-        sent = db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "hr.payroll.approved")).all()
+        sent = [e for e in db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "hr.payroll.approved")) if e.payload["run_id"] == run["id"]]
         assert len(sent) == 1 and sent[0].payload["gross"] + sent[0].payload["employer"] == \
             sent[0].payload["tax"] + sent[0].payload["social"] + sent[0].payload["other"] + sent[0].payload["net"]
