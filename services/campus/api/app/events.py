@@ -210,3 +210,17 @@ def watch() -> None:
 
 
 watch()
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: the school's name on letters and statements, and its time zone."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = (d.get("name") or b.name)[:160]
+    if d.get("timezone"):
+        b.timezone = str(d["timezone"])[:40]

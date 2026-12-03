@@ -161,6 +161,21 @@ def _next_number(db: Session, now: datetime) -> str:
     return f"{prefix}{count + 1:05d}"
 
 
+def to_books(db: Session, invoice: Invoice, kind: str) -> None:
+    """For Nezal's own books (its company's Nezal Finance): a subscription invoice issued, paid or voided."""
+    from . import events
+
+    platform = db.scalar(select(Organization).where(Organization.slug == get_settings().platform_slug))
+    org = invoice.organization or db.get(Organization, invoice.organization_id)
+    if platform is None or org is None or platform.id == org.id:
+        return
+    events.record(db, f"identity.invoice.{kind}", platform.id, invoice_id=invoice.id, number=invoice.number, client=org.name,
+                  client_slug=org.slug, client_tin=org.tin, client_email=org.email, client_address=org.billing_address,
+                  currency=invoice.currency, total=invoice.total, issued_at=invoice.issued_at, due_at=invoice.due_at,
+                  paid_at=invoice.paid_at, reference=invoice.paid_reference,
+                  lines=[{"description": x.description, "amount": x.amount} for x in invoice.lines])
+
+
 def issue_invoices(db: Session, org: Organization, now: datetime | None = None) -> list[Invoice]:
     """Invoice the company for the month starting at its due date (one invoice per currency)."""
     now = now or utcnow()
@@ -191,6 +206,7 @@ def issue_invoices(db: Session, org: Organization, now: datetime | None = None) 
         db.flush()
         audit(db, None, "invoice.issue", org.slug, number=invoice.number, total=invoice.total, currency=currency)
         _tell(db, org, "invoice", **_invoice_values(invoice))
+        to_books(db, invoice, "issued")
         invoices.append(invoice)
     return invoices
 
@@ -256,6 +272,7 @@ def mark_paid(db: Session, invoice: Invoice, by: User | None, reference: str, pa
             if sub.status in ("trial", "past_due"):
                 sub.status = "active"
     audit(db, by, "invoice.paid", org.slug, number=invoice.number, reference=invoice.paid_reference)
+    to_books(db, invoice, "paid")
     _tell(db, org, "paid", next=show_date(org.billing_due_at), **_invoice_values(invoice))
 
 
@@ -272,3 +289,4 @@ def void_invoice(db: Session, invoice: Invoice, by: User | None) -> None:
     if not still_late:
         org.locked_at = None
     audit(db, by, "invoice.void", org.slug, number=invoice.number)
+    to_books(db, invoice, "voided")

@@ -392,5 +392,17 @@
   "access.owner_only.text": "Seul un propriétaire de {org} peut ajouter des applications.",
   "home.get_apps": "Installez l'application sur votre téléphone ou ordinateur :",
   "common.light": "Mode clair",
-  "common.dark": "Mode sombre"
+  "common.dark": "Mode sombre",
+  "team.company": "Informations de l'entreprise",
+  "team.company_hint": "Saisies ici une seule fois et utilisées par toutes les applications Nezal : factures, bulletins, reçus.",
+  "team.company_name": "Nom de l'entreprise",
+  "team.company_tin": "NIF",
+  "team.company_phone": "Téléphone",
+  "team.company_email": "E-mail",
+  "team.company_address": "Adresse",
+  "team.company_payment": "Comment payer l'entreprise (compte bancaire, MoMo)",
+  "team.company_save": "Enregistrer",
+  "team.notice.company": "Informations enregistrées ; toutes les applications les affichent.",
+  "team.error.company_name": "Indiquez le nom de l'entreprise.",
+  "team.error.company_email": "Adresse e-mail invalide."
 }

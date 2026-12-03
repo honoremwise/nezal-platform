@@ -118,6 +118,10 @@ class Organization(Base):
     # Printed on its invoices ("Bill to"); set by a super admin.
     tin: Mapped[str | None] = mapped_column(String(20))
     billing_address: Mapped[str | None] = mapped_column(String(300))
+    # The company profile, shared with every application (invoices, payslips, receipts): edited here only.
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
+    payment_details: Mapped[str | None] = mapped_column(String(500))  # how to pay the company: bank account, MoMo code
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")

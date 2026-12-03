@@ -73,3 +73,43 @@ def test_a_business_without_finance_is_left_alone(kasha, simba):
     client_for(kasha)
     assert send(simba, "desk.payment.paid", ticket_id=uuid.uuid4(), number=1, subject="x", payee="y", account=None, total=10,
                 currency="RWF", paid_on=D, method="bank", reference=None, lines=[])
+
+
+def test_the_company_profile_comes_from_the_nezal_account(kasha):
+    c = client_for(kasha)
+    send(kasha, "identity.company.changed", slug=kasha.slug, name="Kasha Ltd", tin="109876543", address="KN 3 Rd, Kigali",
+         phone="+250 788 111 222", email="hello@kasha.rw", payment_details="BK 00040-555 · MoMo 123456", apps=["finance"])
+    company = c.get("/api/me").json()["company"]
+    assert company["name"] == "Kasha Ltd" and company["tin"] == "109876543" and company["invoice_note"].startswith("BK 00040")
+
+
+def test_nezal_books_its_subscriptions(kasha):  # kasha plays Nezal's own company here
+    c = client_for(kasha)
+    sub = uuid.uuid4()
+    bill = dict(invoice_id=sub, number="NZ-2026-0042", client="Umucyo Pharmacy", client_slug="umucyo", client_tin="100200300",
+                client_email="info@umucyo.rw", client_address="Kigali", currency="RWF", total=50_000,
+                issued_at=f"{D}T08:00:00+00:00", due_at=f"{TODAY}T21:59:59+00:00", paid_at=None, reference=None,
+                lines=[{"description": "Nezal POS, November", "amount": 50_000}])
+    send(kasha, "identity.invoice.issued", **bill)
+    send(kasha, "identity.invoice.issued", **bill)  # told twice: one invoice
+    invoices = c.get("/api/invoices").json()["documents"]
+    mine = [i for i in invoices if i["reference"] == "NZ-2026-0042"]
+    assert len(mine) == 1 and mine[0]["status"] == "open" and mine[0]["total"] == 50_000
+    assert bal(c, "subscriptions") == 50_000 and bal(c, "receivable") == 50_000
+    send(kasha, "identity.invoice.paid", **{**bill, "paid_at": f"{TODAY}T09:00:00+00:00", "reference": "BK-77"})
+    assert bal(c, "receivable") == 0 and bal(c, "bank") == 50_000
+    paid = next(i for i in c.get("/api/invoices").json()["documents"] if i["reference"] == "NZ-2026-0042")
+    assert paid["status"] == "paid"
+    tb = c.get("/api/reports/trial-balance").json()
+    assert tb["debit"] == tb["credit"]
+
+
+def test_a_cancelled_subscription_invoice_is_voided(kasha):
+    c = client_for(kasha)
+    sub = uuid.uuid4()
+    bill = dict(invoice_id=sub, number="NZ-2026-0043", client="Simba Stores", currency="RWF", total=20_000,
+                issued_at=f"{D}T08:00:00+00:00", due_at=None, lines=[{"description": "Nezal HR", "amount": 20_000}])
+    send(kasha, "identity.invoice.issued", **bill)
+    send(kasha, "identity.invoice.voided", **bill)
+    assert bal(c, "subscriptions") == 0 and bal(c, "receivable") == 0
+    assert next(i for i in c.get("/api/invoices").json()["documents"] if i["reference"] == "NZ-2026-0043")["status"] == "void"

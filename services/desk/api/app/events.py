@@ -153,3 +153,16 @@ def session_for_event(org_id: str | None) -> Session:
     from .db import tenant_session
 
     return tenant_session(org_id or "")
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: its name, and its email as the support address if none is set."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = (d.get("name") or b.name)[:160]
+    b.support_email = b.support_email or d.get("email")

@@ -391,3 +391,119 @@ def _fee_adjusted(event: dict, db: Session) -> None:
         lines = [{"account": _account(db, b.id, "scholarships", "Scholarships and discounts", "expense", "expense"), "debit": d["amount"],
                   "description": d.get("reason")}, {"account": receivable, "credit": d["amount"], "description": who}]
     _book(db, b, f"campus.fee.adjusted:{d['adjustment_id']}", event.get("at"), f"Fees {d.get('kind')} · {who}", lines, "campus")
+
+
+# ---------- shared data ----------
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: shown on invoices. A company that has Nezal Finance gets its
+    books ready (chart of accounts, VAT rates) even before its first visit."""
+    from .models import Business
+    from .service import starter
+
+    d = event["data"]
+    org_id = uuid.UUID(event["org_id"])
+    b = db.get(Business, org_id)
+    if b is None:
+        if "finance" not in (d.get("apps") or []):
+            return
+        b = Business(id=org_id, slug=d["slug"][:32], name=d["name"][:160])
+        db.add(b)
+        db.flush()
+    starter(db, org_id)
+    b.slug, b.name = (d.get("slug") or b.slug)[:32], (d.get("name") or b.name)[:160]
+    b.tin, b.address = (d.get("tin") or "")[:30] or None, (d.get("address") or "")[:300] or None
+    b.phone, b.email = (d.get("phone") or "")[:30] or None, d.get("email")
+    if d.get("payment_details"):
+        b.invoice_note = d["payment_details"][:500]
+
+
+# ---------- Nezal's own books ----------
+# The subscriptions Nezal bills its client companies, in the Nezal Finance of Nezal's own company: an invoice to the
+# client (a customer) when issued, its payment when confirmed, voided when cancelled.
+
+def _platform_invoice(db: Session, b, invoice_id: str):
+    from .models import Invoice, Journal
+
+    j = db.scalar(select(Journal).where(Journal.org_id == b.id, Journal.external_key == f"identity.invoice.issued:{invoice_id}"))
+    return db.get(Invoice, j.source_id) if j is not None and j.source_id else None
+
+
+@handles("identity.invoice.issued")
+def _subscription_invoiced(event: dict, db: Session) -> None:
+    from decimal import Decimal
+
+    from .models import Invoice, InvoiceLine, Journal
+    from .service import due_after, post_invoice, totals
+
+    b, d = _business(db, event), event["data"]
+    if b is None or d.get("currency", b.currency) != b.currency or not d.get("total"):
+        return
+    if db.scalar(select(Journal.id).where(Journal.org_id == b.id, Journal.external_key == f"identity.invoice.issued:{d['invoice_id']}")):
+        return
+    client = _contact(db, b.id, d.get("client"), "customer")
+    client.tin = client.tin or d.get("client_tin")
+    client.email = client.email or d.get("client_email")
+    client.address = client.address or d.get("client_address")
+    income = _account(db, b.id, "subscriptions", "Subscriptions", "income", "income")
+    day, _ = _day(d.get("issued_at"), b)
+    due = date.fromisoformat(str(d.get("due_at"))[:10]) if d.get("due_at") else due_after(day, 7)
+    b2 = db.scalar(select(type(b)).where(type(b).id == b.id).with_for_update())
+    b2.invoice_seq += 1
+    inv = Invoice(org_id=b.id, number=b2.invoice_seq, contact_id=client.id, contact=client, date=day, due_date=max(due, day),
+                  status="open", paid=0, reference=d.get("number"), created_by="Nezal (automatic)")
+    for i, x in enumerate(d.get("lines") or [{"description": "Nezal subscription", "amount": d["total"]}]):
+        inv.lines.append(InvoiceLine(org_id=b.id, position=i, description=str(x["description"])[:300], quantity=Decimal(1),
+                                     unit_price=int(x["amount"]), account_id=income.id, amount=int(x["amount"]), tax=0))
+    totals(inv)
+    db.add(inv)
+    db.flush()
+    j = post_invoice(db, inv, "Nezal (automatic)")
+    j.external_key = f"identity.invoice.issued:{d['invoice_id']}"
+
+
+@handles("identity.invoice.paid")
+def _subscription_paid(event: dict, db: Session) -> None:
+    from .models import Payment
+    from .service import post, settle
+
+    b, d = _business(db, event), event["data"]
+    if b is None:
+        return
+    inv = _platform_invoice(db, b, d["invoice_id"])
+    if inv is None or inv.status != "open" or inv.total - inv.paid <= 0:
+        return
+    day, _ = _day(d.get("paid_at"), b)
+    bank = _money(db, b.id, "bank")
+    amount = inv.total - inv.paid
+    p = Payment(org_id=b.id, kind="received", date=max(day, inv.date), contact_id=inv.contact_id, invoice_id=inv.id, account_id=bank.id,
+                amount=amount, method="bank", reference=(d.get("reference") or None) and d["reference"][:80], created_by="Nezal (automatic)")
+    db.add(p)
+    db.flush()
+    p.journal_id = post(db, b.id, p.date, f"Payment for invoice {inv.number} · {inv.contact.name}",
+                        [{"account": bank, "debit": amount}, {"account": _account(db, b.id, "receivable", "Accounts receivable", "asset", "receivable"),
+                                                               "credit": amount}], "Nezal (automatic)", "payment", p.id, inv.contact_id,
+                        external_key=f"identity.invoice.paid:{d['invoice_id']}").id
+    inv.paid += amount
+    settle(inv)
+
+
+@handles("identity.invoice.voided")
+def _subscription_voided(event: dict, db: Session) -> None:
+    from .models import Journal, Payment
+    from .service import reverse
+
+    b, d = _business(db, event), event["data"]
+    if b is None:
+        return
+    inv = _platform_invoice(db, b, d["invoice_id"])
+    if inv is None or inv.status == "void":
+        return
+    day, _ = _day(None, b)
+    for p in db.scalars(select(Payment).where(Payment.invoice_id == inv.id)):
+        if p.journal_id:
+            reverse(db, db.get(Journal, p.journal_id), day, "Nezal (automatic)", f"Void payment of invoice {inv.number}")
+    if inv.journal_id:
+        reverse(db, db.get(Journal, inv.journal_id), day, "Nezal (automatic)", f"Void invoice {inv.number} (cancelled in Nezal billing)")
+    inv.status, inv.paid = "void", 0

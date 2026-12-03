@@ -392,5 +392,17 @@
   "access.owner_only.text": "Only an owner of {org} can add applications.",
   "home.get_apps": "Get the app on your phone or computer:",
   "common.light": "Light mode",
-  "common.dark": "Dark mode"
+  "common.dark": "Dark mode",
+  "team.company": "Company details",
+  "team.company_hint": "Kept here once and used by every Nezal application: invoices, payslips, receipts and fee statements.",
+  "team.company_name": "Company name",
+  "team.company_tin": "TIN",
+  "team.company_phone": "Phone",
+  "team.company_email": "Email",
+  "team.company_address": "Address",
+  "team.company_payment": "How to pay the company (bank account, MoMo code)",
+  "team.company_save": "Save company details",
+  "team.notice.company": "Company details saved; every application now shows them.",
+  "team.error.company_name": "Give the company's name.",
+  "team.error.company_email": "That email address is not valid."
 }

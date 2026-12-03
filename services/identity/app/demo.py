@@ -66,6 +66,9 @@ DEMO = [
      [("owner", "Vestine Uwimana"), ("registrar", "Olivier Habimana"), ("lecturer", "Didier Nshimiyimana"),
       ("student", "Belyse Ingabire"), ("head", "Jeanne Mukamana"), ("dean", "Emmanuel Gasana"),
       ("admissions", "Chantal Uwamariya"), ("finance", "Jean de Dieu Nkusi"), ("hr-manager", "Ange Mutoni"), ("sysadmin", "Grace Umutesi")]),
+    # Nezal's own company: its accountants keep Nezal's books (the subscriptions it bills) in Nezal Finance.
+    ("nezal", "Nezal", "other", ("finance", "servicedesk", "hr"),
+     [("owner", "Nadine Uwera"), ("hr-manager", "Eric Mugisha")]),
     ("ubumwe-shop", "Ubumwe Shop", "supermarket", ("pos",),
      [("owner", "Jeanne Mukandayisenga"), ("shop-manager", "Pacifique Mugabo"), ("sysadmin", "Samuel Rukundo")]),
 ]
@@ -127,6 +130,22 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
             member.role = role
             member.applications = ",".join(apps) if opens == "*" else opens
             rows.append((name, label, user.email, ", ".join(apps)))
+    # The super admin also keeps Nezal's own books, and every company's profile is shared with its applications.
+    platform = db.get(Organization, org_id("nezal"))
+    if platform is not None and not db.scalar(select(Membership).where(Membership.user_id == admin.id,
+                                                                     Membership.organization_id == platform.id)):
+        db.add(Membership(user_id=admin.id, organization_id=platform.id, role="owner", applications=""))
+    from .events import tell_company
+
+    for slug, name, *_rest in DEMO:
+        org = db.get(Organization, org_id(slug))
+        org.tin = org.tin or str(100000000 + sum(map(ord, slug)) * 997 % 99999999)
+        org.billing_address = org.billing_address or "Kigali, Rwanda"
+        org.phone = org.phone or "+250 788 000 000"
+        org.email = org.email or f"info@{slug}.{EMAIL_DOMAIN}"
+        org.payment_details = org.payment_details or f"Bank of Kigali 00040-00{sum(map(ord, slug)) % 99999:05d} · MoMo Pay {sum(map(ord, slug)) % 900000 + 100000}"
+        db.flush()
+        tell_company(db, org)
     _demo_scale(db)
     db.commit()
     return password, rows

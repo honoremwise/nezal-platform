@@ -202,3 +202,18 @@ def _access_changed(event: dict, db: Session) -> None:
     from .auth import forget_revoked
 
     forget_revoked(org_id, user_id)
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: the name, TIN, address and phone on receipts."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = (d.get("name") or b.name)[:160]
+    for key, most in (("tin", 20), ("address", 200), ("phone", 32)):
+        if d.get(key):
+            setattr(b, key, str(d[key])[:most])

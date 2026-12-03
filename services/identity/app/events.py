@@ -163,6 +163,14 @@ def tell_access(db: Session, membership, removed: bool = False) -> None:
     record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps)
 
 
+def tell_company(db: Session, org) -> None:
+    """The company profile changed (or is shared for the first time): every application shows the same name, TIN,
+    address, phone, email and how to pay, on its invoices, payslips and receipts. apps: those the company uses."""
+    record(db, "identity.company.changed", org.id, slug=org.slug, name=org.name, tin=org.tin, address=org.billing_address,
+           phone=org.phone, email=org.email, payment_details=org.payment_details, country=org.country, timezone=org.timezone,
+           apps=org.current_applications())
+
+
 @handles("hr.employee.left")
 def _employee_left(event: dict, db: Session) -> None:
     """Someone left the business (Nezal HR): their access to its POS tills is taken away. Owners and

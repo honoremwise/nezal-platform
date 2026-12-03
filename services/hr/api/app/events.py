@@ -222,3 +222,20 @@ def _shift_closed(event: dict, db: Session) -> None:
         day.check_in = check_in
     if check_out is not None and (day.check_out is None or check_out > day.check_out):
         day.check_out = check_out
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: the name, and the address, TIN, phone and email on payslips."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = d.get("name") or b.name
+    design = dict(b.payslip_design or {})
+    for key, most in (("address", 160), ("tin", 20), ("phone", 40), ("email", 120)):  # the payslip design's limits
+        if d.get(key):
+            design[key] = str(d[key])[:most]
+    b.payslip_design = design

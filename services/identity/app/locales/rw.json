@@ -392,5 +392,17 @@
   "access.owner_only.text": "Nyir'ikigo {org} wenyine ni we ushobora kongeraho porogaramu.",
   "home.get_apps": "Shyira porogaramu kuri telefoni cyangwa mudasobwa yawe:",
   "common.light": "Urumuri",
-  "common.dark": "Umwijima"
+  "common.dark": "Umwijima",
+  "team.company": "Amakuru y'ikigo",
+  "team.company_hint": "Abikwa hano rimwe kandi akoreshwa na porogaramu zose za Nezal: fagitire, impapuro z'umushahara, inyemezabwishyu.",
+  "team.company_name": "Izina ry'ikigo",
+  "team.company_tin": "TIN",
+  "team.company_phone": "Telefoni",
+  "team.company_email": "Imeli",
+  "team.company_address": "Aderesi",
+  "team.company_payment": "Uko ikigo cyishyurwa (konti ya banki, MoMo)",
+  "team.company_save": "Bika amakuru y'ikigo",
+  "team.notice.company": "Amakuru y'ikigo yabitswe; porogaramu zose zirayerekana.",
+  "team.error.company_name": "Andika izina ry'ikigo.",
+  "team.error.company_email": "Iyo imeli ntiyemewe."
 }

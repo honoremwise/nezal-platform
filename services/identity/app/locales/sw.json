@@ -392,5 +392,17 @@
   "access.owner_only.text": "Mmiliki wa {org} pekee anaweza kuongeza programu.",
   "home.get_apps": "Pata programu kwenye simu au kompyuta yako:",
   "common.light": "Mwanga",
-  "common.dark": "Giza"
+  "common.dark": "Giza",
+  "team.company": "Taarifa za kampuni",
+  "team.company_hint": "Huhifadhiwa hapa mara moja na kutumiwa na programu zote za Nezal: ankara, hati za mishahara, risiti.",
+  "team.company_name": "Jina la kampuni",
+  "team.company_tin": "TIN",
+  "team.company_phone": "Simu",
+  "team.company_email": "Barua pepe",
+  "team.company_address": "Anwani",
+  "team.company_payment": "Jinsi ya kulipa kampuni (akaunti ya benki, MoMo)",
+  "team.company_save": "Hifadhi taarifa za kampuni",
+  "team.notice.company": "Taarifa zimehifadhiwa; programu zote zinazionyesha sasa.",
+  "team.error.company_name": "Andika jina la kampuni.",
+  "team.error.company_email": "Barua pepe si sahihi."
 }

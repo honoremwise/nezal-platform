@@ -28,7 +28,7 @@ from ..services import audit, invite
 from ..web import check_csrf, current_session, redirect, render
 
 router = APIRouter(prefix="/team")
-NOTICES = {"invited", "role", "removed", "revoked", "applications", "timezone"}
+NOTICES = {"company", "invited", "role", "removed", "revoked", "applications", "timezone"}
 
 
 def _applications(org) -> list[dict]:
@@ -94,6 +94,36 @@ def team_timezone(request: Request, db: Session = Depends(get_db), timezone: str
     audit(db, session.user, "team.timezone", me.organization.slug, timezone=timezone)
     db.commit()
     return redirect("/team?notice=timezone")
+
+
+@router.post("/company")
+def team_company(request: Request, db: Session = Depends(get_db), name: str = Form(""), tin: str = Form(""),
+                 address: str = Form(""), phone: str = Form(""), email: str = Form(""), payment_details: str = Form(""),
+                 csrf: str = Form("")):
+    """The company profile, kept here once and shared with every Nezal application. Owners only."""
+    from ..events import tell_company
+
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    if me.role != "owner":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    org = me.organization
+    name = " ".join(name.split())[:160]
+    if len(name) < 2:
+        return _page(request, db, me, 422, "team.error.company_name")
+    address_email = email.strip().lower()[:254] or None
+    if address_email:
+        try:
+            address_email = validate_email(address_email, check_deliverability=False).normalized.lower()
+        except EmailNotValidError:
+            return _page(request, db, me, 422, "team.error.company_email")
+    org.name, org.tin = name, tin.strip()[:20] or None
+    org.billing_address, org.phone = address.strip()[:300] or None, phone.strip()[:30] or None
+    org.email, org.payment_details = address_email, payment_details.strip()[:500] or None
+    tell_company(db, org)
+    audit(db, session.user, "team.company", org.slug, name=org.name)
+    db.commit()
+    return redirect("/team?notice=company")
 
 
 @router.get("")

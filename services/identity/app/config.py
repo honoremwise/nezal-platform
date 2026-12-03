@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     sales_email: str = "sales@nezal.localhost"
     # Time zone for greetings, "today" and due dates (a due date ends at midnight here).
     admin_timezone: str = "Africa/Kigali"
+    # Nezal's own company on the platform: its Nezal Finance keeps the books of the subscriptions it bills.
+    platform_slug: str = "nezal"
 
     # Billing: the invoice is emailed this many days before payment is due; after the due date
     # the company keeps access for the grace period, then it is locked until payment is confirmed.
