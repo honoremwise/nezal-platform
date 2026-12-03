@@ -177,3 +177,78 @@ test('the owner sets a request type’s approval workflow, step by step', async 
   await expect(page.locator('ol.flow li')).toHaveCount(before + 2);  // the steps, then the desk
   await shot(page, 'desk-workflow', true);
 });
+
+let paymentId = '';
+
+test('an employee asks for a payment: source of funds, a supplier from the list, lines with their total', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 1100 });
+  await signIn(page, who('employee'));
+  await page.goto(desk('/new'));
+  await page.getByRole('button', { name: /^Finance and travel/ }).click();
+  await page.getByRole('button', { name: /^Payment request/ }).click();
+  await page.locator('label', { hasText: 'Kind of payment' }).locator('select').selectOption('Paying someone');
+  await page.locator('select[data-field=source_of_funds]').selectOption({ index: 1 });
+  await page.getByRole('textbox', { name: 'Motif' }).fill('Paper and ink for the quarter (test)');
+  await page.locator('input[data-field=payee]').fill('Kigali Office Supplies Ltd');
+  // Picked from the company's list: where they are paid is filled in.
+  await expect(page.locator('label', { hasText: 'Destination' }).locator('input')).toHaveValue('Bank of Kigali 000400012345');
+  const rows = page.locator('table.lines tbody tr');
+  await rows.nth(0).locator('input').nth(0).fill('Paper, 40 reams');
+  await rows.nth(0).locator('input').nth(1).fill('220000');
+  await page.getByRole('button', { name: /Add a line/ }).click();
+  await rows.nth(1).locator('input').nth(0).fill('Printer ink');
+  await rows.nth(1).locator('input').nth(1).fill('95000');
+  await expect(page.locator('[data-test=lines-total]')).toContainText('315,000');
+  await shot(page, 'desk-payment-form', true);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
+  paymentId = page.url().split('/').pop()!;
+  await expect(page.locator('[data-test=answer-total]')).toContainText('315,000 RWF');
+  await expect(page.getByText('Waiting for approval').first()).toBeVisible();
+});
+
+test('the HR manager asks for a change; the employee changes the lines and sends it again', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const hr = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(hr, who('hr-manager'));
+  await hr.goto(desk(`/approvals/${paymentId}`));
+  await hr.locator('desk-editor [contenteditable]').first().fill('Please add the VAT line.');
+  await hr.getByRole('button', { name: 'Ask for changes' }).click();
+  await expect(hr.getByText('Changes asked').first()).toBeVisible();
+
+  const me = await (await browser.newContext({ viewport: { width: 1400, height: 1100 } })).newPage();
+  await signIn(me, who('employee'));
+  await me.goto(desk(`/requests/${paymentId}`));
+  await expect(me.locator('[data-test=change-request]')).toContainText('Please add the VAT line.');
+  await shot(me, 'desk-payment-changes-asked', false);
+  await me.getByRole('link', { name: 'Change and send again' }).click();
+  await me.waitForURL(/\/amend$/);
+  await expect(me.locator('[data-test=changes-asked]')).toBeVisible();
+  const rows = me.locator('table.lines tbody tr');
+  await expect(rows).toHaveCount(2);
+  await me.getByRole('button', { name: /Add a line/ }).click();
+  await rows.nth(2).locator('input').nth(0).fill('VAT');
+  await rows.nth(2).locator('input').nth(1).fill('56700');
+  await expect(me.locator('[data-test=lines-total]')).toContainText('371,700');
+  await shot(me, 'desk-payment-amend', true);
+  await me.getByRole('button', { name: 'Send again for approval' }).click();
+  await me.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
+  await expect(me.locator('[data-test=answer-total]')).toContainText('371,700 RWF');
+  await expect(me.getByText('Waiting for approval').first()).toBeVisible();
+  await expect(me.getByText(/Changed by/).first()).toBeVisible();
+});
+
+test('finance uploads its list of suppliers', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('hr-manager'));
+  await page.goto(desk('/suppliers'));
+  await expect(page.getByText('Kigali Office Supplies Ltd').first()).toBeVisible();
+  await page.locator('[data-test=supplier-upload]').setInputFiles({
+    name: 'suppliers.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,kind,bank_name,account_number,momo_number\nNyabugogo Hardware (test),supplier,BPR,4001234,\n,supplier,,,\n'),
+  });
+  await expect(page.locator('[data-test=import-result]')).toContainText('1 added');
+  await expect(page.getByText('Nyabugogo Hardware (test)').first()).toBeVisible();
+  await shot(page, 'desk-suppliers', true);
+});

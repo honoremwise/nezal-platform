@@ -557,3 +557,31 @@ main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; m
 .step { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
 .step .condition { padding-left: 34px; flex-wrap: wrap; }
 .step .condition select { width: auto; }
+
+/* Payment requests: lines of amounts with their total, an approver asking for changes, suppliers. */
+.alert.warn { background: var(--amber-soft); color: var(--text); border: 1px solid var(--amber-line); }
+.alert.warn strong { color: var(--amber); }
+.alert .rich { margin-top: 6px; }
+.lines-field { display: flex; flex-direction: column; gap: 6px; }
+.lines-field.bad table { outline: 1px solid var(--danger-line); border-radius: 10px; }
+table.lines { width: 100%; border-collapse: collapse; }
+table.lines th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 6px 6px; }
+table.lines td { padding: 3px 6px 3px 0; vertical-align: middle; }
+table.lines td:first-child { width: 100%; }
+table.lines .num { text-align: right; white-space: nowrap; }
+table.lines td.num input { width: 160px; text-align: right; }
+table.lines tfoot td { padding-top: 10px; border-top: 1px solid var(--line); }
+table.lines output { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+table.lines output small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.answers dd table.lines td { padding: 2px 12px 2px 0; }
+.answers dd table.lines tfoot td { font-weight: 700; }
+.answers .detail { display: block; font-weight: 400; }
+.file-chips.kept { margin-bottom: 6px; }
+.steps li[data-decision="changes"] strong::after { content: " ↺"; color: var(--amber); }
+.changes-asked { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.supplier-table td small { display: block; }
+.import-result ul { margin: 6px 0 0; padding-left: 18px; }
+.accounts-table td input:not([type="checkbox"]) { width: 100%; min-width: 120px; }
+.accounts-table td input.currency { width: 70px; min-width: 0; }
+label.btn input[type="file"] { display: none; }
+label.btn.disabled { opacity: .6; pointer-events: none; }

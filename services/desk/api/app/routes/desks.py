@@ -40,7 +40,7 @@ def desk_out(db: Session, d: Desk, full: bool = False) -> dict:
                    types=[type_out(t) for t in db.scalars(select(RequestType).where(RequestType.desk_id == d.id)
                                                            .order_by(RequestType.position, RequestType.name))],
                    open_tickets=db.scalar(select(func.count()).select_from(Ticket).where(
-                       Ticket.desk_id == d.id, Ticket.status.in_(("approval", "new", "open", "waiting")))) or 0)
+                       Ticket.desk_id == d.id, Ticket.status.in_(("approval", "changes", "new", "open", "waiting")))) or 0)
     return out
 
 

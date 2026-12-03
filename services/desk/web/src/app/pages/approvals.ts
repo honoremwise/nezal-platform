@@ -17,7 +17,7 @@ import { I18n } from '../core/i18n';
             <div class="grow"><a [routerLink]="['/approvals', t.id]"><strong>#{{ t.number }} {{ t.subject }}</strong></a>
               <br><small class="muted">{{ t.requester_name }} · {{ t.type || t.desk }} · {{ when(t.created_at) }}</small>
               @if (t.answers?.length) {
-                <br><small>@for (a of t.answers!.slice(0, 4); track a.key) { {{ a.label }}: <strong>{{ show(a) }}</strong>@if (!$last) { · } }</small>
+                <br><small>@for (a of brief(t); track a.key) { {{ a.label }}: <strong>{{ show(a) }}</strong>@if (!$last) { · } }</small>
               }
             </div>
             <a class="btn small" [routerLink]="['/approvals', t.id]">{{ i18n.t('approvals.decide') }}</a>
@@ -46,6 +46,12 @@ export class Approvals implements OnInit {
 
   ngOnInit(): void {
     this.api.approvals().subscribe((r) => { this.waiting.set(r.waiting); this.decided.set(r.decided); });
+  }
+
+  /** The answers worth seeing in the list: totals first, then short answers (no long texts or files). */
+  brief(t: TicketRow): NonNullable<TicketRow['answers']> {
+    const all = (t.answers ?? []).filter((a) => a.kind !== 'textarea' && a.kind !== 'file');
+    return [...all.filter((a) => a.kind === 'items'), ...all.filter((a) => a.kind !== 'items')].slice(0, 4);
   }
 
   show(a: NonNullable<TicketRow['answers']>[number]): string {

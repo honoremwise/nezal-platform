@@ -42,12 +42,18 @@ NAMING = {
     "pk": "pk_%(table_name)s",
 }
 
-TENANT_TABLES = ("desks", "categories", "agents", "request_types", "tickets", "messages", "articles", "email_log", "attachments")
+TENANT_TABLES = ("desks", "categories", "agents", "request_types", "tickets", "messages", "articles", "email_log", "attachments",
+                 "suppliers", "funding_accounts")
 DESK_KINDS = ("staff", "customers")
-# approval: waiting for the request type's approvers before the desk works on it; declined: an approver said no.
-STATUSES = ("approval", "new", "open", "waiting", "resolved", "closed", "declined")
-OPEN_STATUSES = ("approval", "new", "open", "waiting")
-FIELD_KINDS = ("text", "textarea", "number", "money", "date", "daterange", "select", "checkbox", "email", "phone", "file")
+# approval: waiting for the request type's approvers before the desk works on it; declined: an approver said no;
+# changes: an approver asked the requester to change the request, which then goes through the approvals again.
+STATUSES = ("approval", "changes", "new", "open", "waiting", "resolved", "closed", "declined")
+OPEN_STATUSES = ("approval", "changes", "new", "open", "waiting")
+# account: one of the company's funding accounts; supplier: one of its suppliers or beneficiaries (or a name typed);
+# items: lines of a description and an amount, with their total worked out.
+FIELD_KINDS = ("text", "textarea", "number", "money", "date", "daterange", "select", "checkbox", "email", "phone", "file",
+               "account", "supplier", "items")
+PAYEE_KINDS = ("supplier", "beneficiary")
 PRIORITIES = ("low", "normal", "high", "urgent")
 SOURCES = ("portal", "web", "email", "agent", "hr", "pos")
 AUDIENCES = ("staff", "customers", "all")
@@ -183,7 +189,7 @@ class Ticket(Base):
     __tablename__ = "tickets"
     __table_args__ = (
         UniqueConstraint("org_id", "number", name="uq_tickets_org_number"),
-        CheckConstraint("status IN ('approval', 'new', 'open', 'waiting', 'resolved', 'closed', 'declined')",
+        CheckConstraint("status IN ('approval', 'changes', 'new', 'open', 'waiting', 'resolved', 'closed', 'declined')",
                         name="status_known"),
         CheckConstraint("priority IN ('low', 'normal', 'high', 'urgent')", name="priority_known"),
         CheckConstraint("rating IS NULL OR rating BETWEEN 1 AND 5", name="rating_range"),
@@ -198,7 +204,7 @@ class Ticket(Base):
     type_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("request_types.id", ondelete="SET NULL"))
     # The form as it was filled in: [{"key", "label", "kind", "value"}] (labels kept, as the form may change later).
     answers: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
-    # [{"email", "name", "decision": "approved"|"declined"|None, "at", "note"}], in order.
+    # [{"email", "name", "decision": "approved"|"declined"|"changes"|None, "at", "note"}], in order.
     approvals: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     subject: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(9), default="new")
@@ -335,3 +341,44 @@ class Notice(Base):
     body: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class Supplier(Base):
+    """Someone the company pays: a supplier (a business) or a beneficiary (a person), with where they are paid.
+    Chosen on payment requests; added one by one or uploaded from a spreadsheet."""
+
+    __tablename__ = "suppliers"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_suppliers_org_name"),
+        CheckConstraint("kind IN ('supplier', 'beneficiary')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(11), default="supplier")
+    bank_name: Mapped[str | None] = mapped_column(String(120))
+    account_number: Mapped[str | None] = mapped_column(String(60))
+    momo_number: Mapped[str | None] = mapped_column(String(20))
+    tin: Mapped[str | None] = mapped_column(String(30))  # tax number
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
+    notes: Mapped[str | None] = mapped_column(String(300))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class FundingAccount(Base):
+    """An account money is paid from (a bank account, petty cash, a project's budget line): the source of funds."""
+
+    __tablename__ = "funding_accounts"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_funding_accounts_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    number: Mapped[str | None] = mapped_column(String(60))
+    currency: Mapped[str] = mapped_column(String(3), default="RWF")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

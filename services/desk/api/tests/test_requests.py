@@ -23,7 +23,7 @@ def test_a_new_business_starts_with_three_desks(kasha):
     assert set(desks) == {"IT support", "Finance and travel", "Customer care"}
     assert desks["Customer care"]["kind"] == "customers"
     finance = desks["Finance and travel"]
-    assert [t["name"] for t in finance["types"]] == ["Mission money", "Transport booking", "Hotel booking", "Refund of expenses"]
+    assert [t["name"] for t in finance["types"]] == ["Mission money", "Transport booking", "Hotel booking", "Refund of expenses", "Payment request"]
     mission = rtype(finance, "Mission money")
     assert [(f["key"], f["kind"], f["required"]) for f in mission["fields"]][:5] == [
         ("destination", "text", True), ("purpose_of_the_mission", "textarea", True), ("dates", "daterange", True),

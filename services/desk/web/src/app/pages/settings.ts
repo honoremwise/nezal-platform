@@ -161,14 +161,16 @@ interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; des
                 @if (x.kind === 'select') {
                   <textarea class="wide-in" rows="2" [(ngModel)]="x.options" [placeholder]="i18n.t('settings.field_options')"></textarea>
                 }
-                @if (x.kind === 'money') {
+                @if (x.kind === 'money' || x.kind === 'items') {
                   <input class="currency" [(ngModel)]="x.currency" maxlength="3" [attr.aria-label]="i18n.t('settings.currency')" placeholder="RWF">
+                  @if (x.kind === 'money') {
                   <label class="inline">{{ i18n.t('settings.total_of') }}
                     <select [(ngModel)]="x.total_a" [attr.aria-label]="i18n.t('settings.total_of')"><option value="">–</option>
                       @for (y of f.fields; track $index) { @if (y !== x && y.key && (y.kind === 'number' || y.kind === 'money')) { <option [value]="y.key">{{ y.label }}</option> } }</select>
                     ×
                     <select [(ngModel)]="x.total_b" [attr.aria-label]="i18n.t('settings.total_of')"><option value="">–</option>
                       @for (y of f.fields; track $index) { @if (y !== x && y.key && (y.kind === 'number' || y.kind === 'money')) { <option [value]="y.key">{{ y.label }}</option> } }</select></label>
+                  }
                 }
                 @if (x.kind === 'number') {
                   <label class="inline">{{ i18n.t('settings.days_of') }}
@@ -357,7 +359,7 @@ export class SettingsPage implements OnInit {
     const fields: Field[] = f.fields.map((x) => ({
       key: x.key, label: x.label.trim(), kind: x.kind, required: x.required, help: x.help.trim() || null,
       ...(x.kind === 'select' ? { options: x.options.split(/\n|,/).map((o) => o.trim()).filter(Boolean) } : {}),
-      ...(x.kind === 'money' ? { currency: (x.currency || 'RWF').trim().toUpperCase() } : {}),
+      ...(x.kind === 'money' || x.kind === 'items' ? { currency: (x.currency || 'RWF').trim().toUpperCase() } : {}),
       ...(x.kind === 'money' && x.total_a && x.total_b ? { total_of: [x.total_a, x.total_b] } : {}),
       ...(x.kind === 'number' && x.days_of ? { days_of: x.days_of } : {}),
     }));

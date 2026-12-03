@@ -1,7 +1,7 @@
-import { Component, OnInit, ViewChildren, QueryList, computed, inject, signal } from '@angular/core';
+import { Component, Input, OnInit, ViewChildren, QueryList, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Api, Desk, Field, FileRef, PRIORITIES, Priority, RequestType, problemCode } from '../core/api';
+import { Answer, Api, Desk, Field, FileMeta, FileRef, FundingAccount, Lines, PRIORITIES, Priority, RequestType, Supplier, Ticket, problemCode, showSize } from '../core/api';
 import { Editor } from '../core/editor';
 import { Files } from '../core/files';
 import { I18n } from '../core/i18n';
@@ -9,11 +9,24 @@ import { Session } from '../core/session';
 
 type DeskWithTypes = Desk & { types: RequestType[] };
 
-/** Ask for something: pick a desk, then what you need; the request type decides the form shown. */
+type Line = { description: string; amount: number | null };
+
+/** Ask for something: pick a desk, then what you need; the request type decides the form shown.
+ *  With an id (requests/:id/amend): the request an approver asked to change, its form filled in as sent, to send again. */
 @Component({
   selector: 'desk-new-request',
   imports: [FormsModule, RouterLink, Files, Editor],
   template: `
+    @if (amending(); as t) {
+      <div class="page-head">
+        <div><p class="muted small"><a [routerLink]="['/requests', t.id]">← #{{ t.number }} {{ t.subject }}</a></p>
+          <h1>{{ i18n.t('amend.title') }}</h1><p class="muted">{{ i18n.t('amend.lead') }}</p></div>
+      </div>
+      @if (asked(); as a) {
+        <div class="alert warn" role="status" data-test="changes-asked"><strong>{{ i18n.t('amend.asked_by', { name: a.name }) }}</strong>
+          @if (a.note) { <div class="rich" [innerHTML]="a.note"></div> }</div>
+      }
+    } @else {
     <div class="page-head">
       <div><h1>{{ i18n.t('new.title') }}</h1><p class="muted">{{ i18n.t('new.lead') }}</p></div>
     </div>
@@ -51,28 +64,32 @@ type DeskWithTypes = Desk & { types: RequestType[] };
       </section>
     }
 
-    @if (desk() && (type() || other())) {
+    }
+
+    @if (amending() || (desk() && (type() || other()))) {
       <section class="panel">
-        <h2>{{ type()?.name || i18n.t('new.something_else') }}</h2>
+        <h2>{{ amending()?.type || type()?.name || i18n.t('new.something_else') }}</h2>
         @if (type()?.approvers?.length) {
           <p class="muted small">{{ i18n.t('new.approved_by', { names: approverNames() }) }}</p>
         }
         <div class="grid">
-          @if (session.isAgent() && agentHere()) {
+          @if (!amending() && session.isAgent() && agentHere()) {
             <label>{{ i18n.t('new.for_email') }}<input type="email" [(ngModel)]="forEmail" maxlength="254" [placeholder]="i18n.t('new.for_me')"></label>
             <label>{{ i18n.t('new.for_name') }}<input [(ngModel)]="forName" maxlength="120"></label>
             <label>{{ i18n.t('tickets.priority') }}<select [(ngModel)]="priority">
               <option value="">{{ i18n.t('new.priority_default') }}</option>
               @for (p of priorities; track p) { <option [value]="p">{{ i18n.t('priority.' + p) }}</option> }</select></label>
           }
+          @if (!amending()) {
           <label class="wide">{{ i18n.t('new.subject') }}@if (other()) { * }
             <input [(ngModel)]="subject" maxlength="200" [placeholder]="type()?.name || ''"></label>
+          }
 
-          @for (f of type()?.fields ?? []; track f.key) {
+          @for (f of fields(); track f.key) {
             @switch (f.kind) {
               @case ('textarea') {
                 <div class="wide field-rich" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
-                  <desk-editor [label]="f.label" [rows]="3" (valueChange)="values[f.key] = $event" (pictures)="inline[f.key] = $event" /></div>
+                  <desk-editor [label]="f.label" [rows]="3" [value]="start[f.key]" (valueChange)="values[f.key] = $event" (pictures)="inline[f.key] = $event" /></div>
               }
               @case ('select') {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
@@ -94,6 +111,14 @@ type DeskWithTypes = Desk & { types: RequestType[] };
               }
               @case ('file') {
                 <div class="wide field-file" [class.bad]="bad === f.key"><span class="label">{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  @if (kept[f.key]?.length) {
+                    <ul class="file-chips kept">
+                      @for (k of kept[f.key]; track k.id) {
+                        <li><span>{{ k.name }}</span> <small class="muted">{{ size(k.size) }}</small>
+                          <button type="button" class="link" (click)="dropKept(f.key, k.id)" [attr.aria-label]="i18n.t('common.remove')">×</button></li>
+                      }
+                    </ul>
+                  }
                   <desk-files (changed)="fileAnswers[f.key] = $event" /></div>
               }
               @case ('money') {
@@ -106,25 +131,67 @@ type DeskWithTypes = Desk & { types: RequestType[] };
                   <input type="number" min="0" step="1" [(ngModel)]="values[f.key]"></label>
                 }
               }
+              @case ('account') {
+                <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <select [(ngModel)]="values[f.key]" [attr.data-field]="f.key"><option [ngValue]="null">–</option>
+                    @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}@if (a.number) { · {{ a.number }} }</option> }</select>
+                  @if (!accounts().length) { <small class="muted">{{ i18n.t('pay.no_accounts') }}</small> }</label>
+              }
+              @case ('supplier') {
+                <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <input [(ngModel)]="values[f.key]" (ngModelChange)="payeeChanged(f.key)" [attr.list]="'payees-' + f.key" maxlength="160"
+                    [placeholder]="i18n.t('pay.payee_placeholder')" autocomplete="off" [attr.data-field]="f.key">
+                  <datalist [id]="'payees-' + f.key">
+                    @for (p of suppliers(); track p.id) { <option [value]="p.name">{{ i18n.t('suppliers.kind.' + p.kind) }}@if (p.pay_to) { · {{ p.pay_to }} }</option> }
+                  </datalist>
+                  @if (payee(f.key); as p) { <small class="muted">✓ {{ i18n.t('suppliers.kind.' + p.kind) }}@if (p.pay_to) { · {{ p.pay_to }} }@if (p.tin) { · TIN {{ p.tin }} }</small> }
+                  @else if (values[f.key]) { <small class="muted">{{ i18n.t('pay.typed_payee') }}</small> }</label>
+              }
+              @case ('items') {
+                <div class="wide lines-field" [class.bad]="bad === f.key" role="group" [attr.aria-label]="f.label">
+                  <span class="label">{{ f.label }} ({{ f.currency || 'RWF' }})@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
+                  <table class="lines">
+                    <thead><tr><th>{{ i18n.t('pay.line_description') }}</th><th class="num">{{ i18n.t('pay.line_amount') }}</th><th></th></tr></thead>
+                    <tbody>
+                      @for (l of lines[f.key]; track $index; let i = $index) {
+                        <tr><td><input [(ngModel)]="l.description" maxlength="200" [attr.aria-label]="i18n.t('pay.line_description') + ' ' + (i + 1)"></td>
+                          <td class="num"><input type="number" min="0" step="1" [(ngModel)]="l.amount" [attr.aria-label]="i18n.t('pay.line_amount') + ' ' + (i + 1)"></td>
+                          <td><button type="button" class="link" (click)="dropLine(f.key, i)" [disabled]="lines[f.key].length === 1" [attr.aria-label]="i18n.t('common.remove')">×</button></td></tr>
+                      }
+                    </tbody>
+                    <tfoot><tr><td><button type="button" class="btn ghost small" (click)="addLine(f.key)">+ {{ i18n.t('pay.add_line') }}</button></td>
+                      <td class="num"><span class="muted small">{{ i18n.t('pay.total') }}</span> <output [attr.aria-label]="i18n.t('pay.total')" data-test="lines-total">{{ lineTotal(f.key).toLocaleString('en-US') }} <small>{{ f.currency || 'RWF' }}</small></output></td><td></td></tr></tfoot>
+                  </table>
+                </div>
+              }
               @default {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <input [type]="inputType(f)" [(ngModel)]="values[f.key]" [attr.maxlength]="f.kind === 'text' ? 300 : null"></label>
               }
             }
           }
+          @if (!amending()) {
           <div class="wide field-rich"><span class="label">{{ i18n.t(type()?.fields?.length ? 'new.details_optional' : 'new.details') }}@if (other()) { * }</span>
             <desk-editor [label]="i18n.t('new.details')" [rows]="5" (valueChange)="body = $event" (pictures)="inline['_body'] = $event" /></div>
           <div class="wide"><desk-files [paste]="true" (changed)="attachments = $event" /></div>
+          }
         </div>
         <div class="actions">
+          @if (amending(); as t) {
+            <button type="button" class="btn" [disabled]="saving()" (click)="send()">{{ i18n.t('amend.send') }}</button>
+            <a class="btn ghost" [routerLink]="['/requests', t.id]">{{ i18n.t('common.cancel') }}</a>
+          } @else {
           <button type="button" class="btn" [disabled]="saving()" (click)="send()">{{ i18n.t('new.send') }}</button>
           <a class="btn ghost" routerLink="/requests">{{ i18n.t('common.cancel') }}</a>
+          }
         </div>
       </section>
     }
   `,
 })
 export class NewRequest implements OnInit {
+  /** requests/:id/amend: the request to change and send again. */
+  @Input() id = '';
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   private api = inject(Api);
@@ -137,11 +204,24 @@ export class NewRequest implements OnInit {
   readonly error = signal('');
   readonly saving = signal(false);
   readonly priorities = PRIORITIES;
+  readonly amending = signal<Ticket | null>(null);
+  readonly fields = computed<Field[]>(() => this.amending()?.form ?? this.type()?.fields ?? []);
+  readonly asked = computed(() => [...(this.amending()?.approvals ?? [])].reverse().find((a) => a.decision === 'changes') ?? null);
+  readonly suppliers = signal<Supplier[]>([]);
+  readonly accounts = signal<FundingAccount[]>([]);
+  readonly size = showSize;
   readonly agentHere = computed(() => !!this.desk() && (this.session.me()?.desks ?? []).includes(this.desk()!.id));
   context: Record<string, string> = {};
   values: Record<string, unknown> = {};
   ranges: Record<string, { from: string; to: string }> = {};
   fileAnswers: Record<string, FileRef[]> = {};
+  /** Files already sent with the request being changed: kept unless taken off. */
+  kept: Record<string, FileMeta[]> = {};
+  lines: Record<string, Line[]> = {};
+  /** The long texts as they were sent (the request being changed). */
+  start: Record<string, string> = {};
+  /** What the destination was filled with from the chosen supplier (changed by hand: left alone). */
+  private filled = '';
   attachments: FileRef[] = [];
   @ViewChildren(Files) private boxes!: QueryList<Files>;
   @ViewChildren(Editor) private editors!: QueryList<Editor>;
@@ -154,6 +234,17 @@ export class NewRequest implements OnInit {
   bad = '';
 
   ngOnInit(): void {
+    if (this.id) {
+      this.api.ticket(this.id).subscribe({
+        next: (t) => {
+          if (!t.form) { this.router.navigate(['/requests', t.id]); return; }
+          this.amending.set(t);
+          this.prepare(t.form, t.answers);
+        },
+        error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+      });
+      return;
+    }
     const q = this.route.snapshot.queryParamMap;
     for (const key of ['app', 'page', 'record']) if (q.get(key)) this.context[key] = q.get(key)!.slice(0, 300);
     if (this.session.isAgent()) {
@@ -180,10 +271,64 @@ export class NewRequest implements OnInit {
     this.fileAnswers = {};
     this.inline = { _body: this.inline['_body'] ?? [] };  // the details box stays as written
     this.bad = '';
-    for (const f of t?.fields ?? []) {
-      if (f.kind === 'daterange') this.ranges[f.key] = { from: '', to: '' };
-      if (f.kind === 'checkbox') this.values[f.key] = false;
+    this.prepare(t?.fields ?? [], []);
+  }
+
+  /** Each field ready to fill in: empty, or with the answers already sent (a request being changed). */
+  private prepare(fields: Field[], answers: Answer[]): void {
+    const given = new Map(answers.map((a) => [a.key, a]));
+    this.lines = {};
+    this.kept = {};
+    this.start = {};
+    for (const f of fields) {
+      const a = given.get(f.key);
+      if (f.kind === 'daterange') this.ranges[f.key] = a ? { ...(a.value as { from: string; to: string }) } : { from: '', to: '' };
+      else if (f.kind === 'checkbox') this.values[f.key] = a ? a.value === true : false;
+      else if (f.kind === 'items') this.lines[f.key] = a ? (a.value as Lines).lines.map((l) => ({ ...l })) : [{ description: '', amount: null }];
+      else if (f.kind === 'file') this.kept[f.key] = a ? [...(a.value as FileMeta[])] : [];
+      else if (f.kind === 'account') this.values[f.key] = a?.ref ?? null;
+      else if (a && !f.total_of) {
+        this.values[f.key] = a.value;
+        if (f.kind === 'textarea') this.start[f.key] = String(a.value);
+      }
     }
+    if (fields.some((f) => f.kind === 'supplier')) this.api.suppliers().subscribe((x) => this.suppliers.set(x));
+    if (fields.some((f) => f.kind === 'account')) this.api.accounts().subscribe((x) => this.accounts.set(x));
+  }
+
+  /** The supplier or beneficiary of the company's list with the name typed or picked, if any. */
+  payee(key: string): Supplier | null {
+    const name = String(this.values[key] ?? '').trim().toLowerCase();
+    return name ? this.suppliers().find((s) => s.name.toLowerCase() === name) ?? null : null;
+  }
+
+  /** Picking a supplier fills the destination (where they are paid), unless it was written by hand. */
+  payeeChanged(key: string): void {
+    const p = this.payee(key);
+    const dest = this.fields().find((f) => f.key === 'destination' && f.kind === 'text');
+    if (!dest || !p?.pay_to) return;
+    const now = String(this.values[dest.key] ?? '');
+    if (!now || now === this.filled) {
+      this.values[dest.key] = p.pay_to;
+      this.filled = p.pay_to;
+    }
+  }
+
+  addLine(key: string): void {
+    this.lines[key] = [...this.lines[key], { description: '', amount: null }];
+  }
+
+  dropLine(key: string, i: number): void {
+    this.lines[key] = this.lines[key].filter((_, j) => j !== i);
+  }
+
+  /** The lines' total as typed (the server works it out again). */
+  lineTotal(key: string): number {
+    return (this.lines[key] ?? []).reduce((n, l) => n + (Number(l.amount) > 0 ? Math.round(Number(l.amount)) : 0), 0);
+  }
+
+  dropKept(key: string, id: string): void {
+    this.kept[key] = this.kept[key].filter((f) => f.id !== id);
   }
 
   approverNames(): string {
@@ -208,7 +353,7 @@ export class NewRequest implements OnInit {
   }
 
   formula(f: Field): string {
-    const label = (k: string) => this.type()?.fields.find((x) => x.key === k)?.label ?? k;
+    const label = (k: string) => this.fields().find((x) => x.key === k)?.label ?? k;
     return (f.total_of ?? []).map(label).join(' × ');
   }
 
@@ -216,13 +361,35 @@ export class NewRequest implements OnInit {
     return ({ number: 'number', date: 'date', email: 'email', phone: 'tel' } as Record<string, string>)[f.kind] ?? 'text';
   }
 
-  send(): void {
-    const d = this.desk();
-    if (!d) return;
+  private answers(): Record<string, unknown> {
     const answers: Record<string, unknown> = { ...this.values };
     for (const [key, r] of Object.entries(this.ranges)) answers[key] = r.from || r.to ? { from: r.from, to: r.to } : null;
-    for (const [key, refs] of Object.entries(this.fileAnswers)) answers[key] = refs;
+    for (const f of this.fields()) {
+      if (f.kind === 'file') answers[f.key] = [...(this.kept[f.key] ?? []).map((k) => ({ id: k.id })), ...(this.fileAnswers[f.key] ?? [])];
+      if (f.kind === 'items') answers[f.key] = this.lines[f.key].map((l) => ({ description: l.description.trim(), amount: l.amount }));
+      if (f.kind === 'supplier') {
+        const p = this.payee(f.key);
+        const typed = String(this.values[f.key] ?? '').trim();
+        answers[f.key] = p ? { id: p.id } : typed ? { name: typed } : null;
+      }
+    }
+    return answers;
+  }
+
+  send(): void {
     if (this.boxes?.some((b) => b.busy()) || this.editors?.some((e) => e.busy())) { this.error.set(this.i18n.t('files.wait')); return; }
+    const answers = this.answers();
+    const t = this.amending();
+    if (t) {
+      this.saving.set(true);
+      this.api.amend(t.id, answers).subscribe({
+        next: (x) => this.router.navigate(['/requests', x.id]),
+        error: (e) => this.failed(e),
+      });
+      return;
+    }
+    const d = this.desk();
+    if (!d) return;
     const pictures = Object.values(this.inline).flat();
     this.saving.set(true);
     this.api.raise({
@@ -231,13 +398,15 @@ export class NewRequest implements OnInit {
       context: this.context, attachments: [...this.attachments, ...pictures], format: 'html',
     }).subscribe({
       next: (t) => this.router.navigate([t.is_agent ? '/tickets' : '/requests', t.id]),
-      error: (e) => {
-        this.saving.set(false);
-        const p = problemCode(e);
-        this.bad = p.field?.startsWith('answers.') ? p.field.slice(8) : '';
-        const label = this.type()?.fields.find((f) => f.key === this.bad)?.label;
-        this.error.set(this.i18n.t('error.' + p.code) + (label ? ` (${label})` : ''));
-      },
+      error: (e) => this.failed(e),
     });
+  }
+
+  private failed(e: unknown): void {
+    this.saving.set(false);
+    const p = problemCode(e);
+    this.bad = p.field?.startsWith('answers.') ? p.field.slice(8) : '';
+    const label = this.fields().find((f) => f.key === this.bad)?.label;
+    this.error.set(this.i18n.t('error.' + p.code) + (label ? ` (${label})` : ''));
   }
 }

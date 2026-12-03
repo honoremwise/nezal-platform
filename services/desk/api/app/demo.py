@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 
 from . import service
 from .db import owner_engine, tenant_session
-from .models import Agent, Article, Business, Desk, RequestType, Ticket, utcnow
+from .models import Agent, Article, Business, Desk, FundingAccount, RequestType, Supplier, Ticket, utcnow
 from .setup import add_missing_types, starter_desks
 
 DEMO_NAMESPACE = uuid.UUID("6f1c2b0e-3d55-4c7a-9a43-2f7d1e9b8c11")
@@ -94,6 +94,7 @@ def seed() -> list[tuple[str, int]]:
                 db.flush()
                 starter_desks(db, oid)
             add_missing_types(db, oid)
+            _payees(db, oid)
             if db.scalar(select(Ticket.id).limit(1)) is not None:
                 results.append((name, 0))
                 db.commit()
@@ -121,6 +122,29 @@ def seed() -> list[tuple[str, int]]:
             _move_messages(oid)
             results.append((name, count))
     return results
+
+
+SUPPLIERS = [
+    ("Kigali Office Supplies Ltd", "supplier", "Bank of Kigali", "000400012345", None, "101234567"),
+    ("Akagera Fuel Station", "supplier", "Equity Bank", "4002100567", None, "102345678"),
+    ("Inyange Catering", "supplier", "I&M Bank", "2003000456", "0788300400", "103456789"),
+    ("Musanze Car Hire", "supplier", None, None, "0788555123", "104567890"),
+    ("Jean Uwimana", "beneficiary", None, None, "0788123456", None),
+    ("Aline Mukamana", "beneficiary", "Bank of Kigali", "000400098765", "0788654321", None),
+]
+ACCOUNTS = [("Main account", "000400011111", "RWF"), ("Petty cash", None, "RWF"), ("Projects budget", "000400022222", "RWF")]
+
+
+def _payees(db, oid: uuid.UUID) -> None:
+    """Suppliers, beneficiaries and funding accounts to pick from on payment requests (added once)."""
+    if db.scalar(select(Supplier.id).limit(1)) is None:
+        for name, kind, bank, account, momo, tin in SUPPLIERS:
+            db.add(Supplier(org_id=oid, name=name, kind=kind, bank_name=bank, account_number=account, momo_number=momo,
+                            tin=tin, is_active=True))
+    if db.scalar(select(FundingAccount.id).limit(1)) is None:
+        for name, number, currency in ACCOUNTS:
+            db.add(FundingAccount(org_id=oid, name=name, number=number, currency=currency, is_active=True))
+    db.flush()
 
 
 SHIFTS: dict[uuid.UUID, timedelta] = {}  # ticket -> how far back its messages go (done as the owner, see _move_messages)
@@ -200,6 +224,44 @@ def _tickets(db, rnd: random.Random, slug: str, people: dict, it: Desk, finance:
                 _at(t, when)
             made += 1
         db.flush()
+    return made + _payments(db, slug, people, finance, staff[0])
+
+
+def _payments(db, slug: str, people: dict, finance: Desk, requester: tuple[str, str]) -> int:
+    """Payment requests: one paid, one waiting for the owner, one sent back for a change."""
+    payment = db.scalar(select(RequestType).where(RequestType.desk_id == finance.id, RequestType.name == "Payment request"))
+    if payment is None:
+        return 0
+    payment.approvers = [{"email": email("hr-manager", slug), "name": people["hr-manager"]},
+                         {"email": email("owner", slug), "name": people["owner"],
+                          "when": {"field": "amounts", "op": "gt", "value": "200000"}}]
+    main = db.scalar(select(FundingAccount).where(FundingAccount.name == "Main account"))
+    sname, smail = requester
+    made = 0
+    for days_ago, supplier, motif, lines, outcome in (
+        (6, "Kigali Office Supplies Ltd", "Paper and ink for the quarter", [("Paper, 40 reams", 220000), ("Printer ink", 95000)], "paid"),
+        (1, "Inyange Catering", "Lunch for the staff training", [("Lunch, 35 people", 210000), ("Drinks", 52500)], "waiting"),
+        (0, "Musanze Car Hire", "Car for the Musanze field visit", [("Car, 3 days", 150000), ("Driver allowance", 30000)], "changes"),
+    ):
+        s = db.scalar(select(Supplier).where(Supplier.name == supplier))
+        answers = service.check_answers(payment, {
+            "payment_kind": "Paying someone", "source_of_funds": str(main.id), "motif": motif, "payee": {"id": str(s.id)},
+            "destination": service.payee_detail(s), "amounts": [{"description": d, "amount": a} for d, a in lines]}, db=db)
+        t = service.new_ticket(db, finance, subject=f"Pay {supplier}", body=None, requester_email=smail, requester_name=sname,
+                               requester_user_id=uuid.uuid5(DEMO_NAMESPACE, smail), source="portal", rtype=payment, answers=answers)
+        first = t.approvals[0]
+        if outcome == "changes":
+            service.decide(db, t, first["email"], first["name"], False, "Please add the fuel; the hire price is without it.",
+                           changes=True)
+        else:
+            service.decide(db, t, first["email"], first["name"], True, None)
+            if outcome == "paid":
+                service.decide(db, t, t.approvals[1]["email"], t.approvals[1]["name"], True, "Approved.")
+                _work(db, random.Random(supplier), t, finance.agents[0], days_ago, utcnow() - timedelta(days=days_ago), money=True)
+        if t.id not in SHIFTS:
+            _at(t, utcnow() - timedelta(days=days_ago, hours=2))
+        made += 1
+    db.flush()
     return made
 
 
