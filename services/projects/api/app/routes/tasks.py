@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import files, notify, richtext
 from ..auth import Person, current_person
-from ..models import Attachment, Notice, Person as Member, Project, Section, Story, Task, TaskDependency, utcnow
+from ..models import Attachment, Notice, Person as Member, Project, ProjectMember, Section, Story, Task, TaskDependency, utcnow
 from ..service import (
     activity,
     counts_of,
@@ -269,7 +269,12 @@ def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(curre
         assignee = _email(data.assignee_email)
         if assignee != t.assignee_email:
             before = t.assignee_email
-            name_of = lambda e: (db.scalar(select(Member.name).where(Member.email == e)) or e) if e else "nobody"  # noqa: E731
+            def name_of(e: str | None) -> str:  # a person's name: as Nezal knows them, else as the project lists them
+                if not e:
+                    return "nobody"
+                return (db.scalar(select(Member.name).where(Member.email == e))
+                        or db.scalar(select(ProjectMember.name).where(ProjectMember.project_id == t.project_id,
+                                                                      ProjectMember.email == e)) or e)
             changes.append(f"Assignee: {name_of(before)} → {name_of(assignee)}")
             if before and before != me(person):  # the one it was taken from hears too
                 notify.tell(db, t.org_id, before, f"{who(person)} gave {t.name} to {name_of(assignee)}",
