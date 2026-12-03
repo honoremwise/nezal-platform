@@ -3,6 +3,8 @@ export type Lang = 'en' | 'rw' | 'fr' | 'sw';
 export const LANGUAGES: { code: Lang; name: string }[] = [{"code": "en", "name": "English"}, {"code": "rw", "name": "Kinyarwanda"}, {"code": "fr", "name": "Français"}, {"code": "sw", "name": "Kiswahili"}];
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "theme.dark": "Dark mode",
+    "theme.light": "Light mode",
     "getapp.menu": "Get the app",
     "getapp.title": "Get {app}",
     "getapp.why_phone": "Its own icon on your home screen; it opens full screen like any app.",
@@ -903,6 +905,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "A resit sheet comes from this sheet: it cannot be reopened.",
   },
   rw: {
+    "theme.dark": "Umwijima",
+    "theme.light": "Urumuri",
     "getapp.menu": "Shyira porogaramu ku gikoresho",
     "getapp.title": "Shyiraho {app}",
     "getapp.why_phone": "Igishushanyo cyayo kuri ekarani y'ibanze; ifunguka yuzuye nk'izindi porogaramu.",
@@ -1803,6 +1807,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "Urupapuro rwo gusubiramo rukomoka kuri uru: ntirwongera gufungurwa.",
   },
   fr: {
+    "theme.dark": "Mode sombre",
+    "theme.light": "Mode clair",
     "getapp.menu": "Obtenir l'application",
     "getapp.title": "Installer {app}",
     "getapp.why_phone": "Sa propre icône sur l'écran d'accueil ; elle s'ouvre en plein écran comme une application.",
@@ -2703,6 +2709,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "Une feuille de rattrapage en dépend : elle ne peut pas être rouverte.",
   },
   sw: {
+    "theme.dark": "Giza",
+    "theme.light": "Mwanga",
     "getapp.menu": "Pata programu",
     "getapp.title": "Pata {app}",
     "getapp.why_phone": "Ikoni yake kwenye skrini ya mwanzo; inafunguka skrini nzima kama programu yoyote.",

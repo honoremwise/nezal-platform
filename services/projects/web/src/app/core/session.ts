@@ -50,29 +50,7 @@ export class Session {
   }
 }
 
-/** Light or dark, kept in this browser. */
-@Injectable({ providedIn: 'root' })
-export class Theme {
-  readonly dark = signal(false);
-
-  constructor() {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem('nezal_projects_theme'); } catch { /* storage off */ }
-    const dark = saved ? saved === 'dark' : false;
-    this.apply(dark);
-  }
-
-  toggle(): void {
-    this.apply(!this.dark());
-    try { localStorage.setItem('nezal_projects_theme', this.dark() ? 'dark' : 'light'); } catch { /* storage off */ }
-  }
-
-  private apply(dark: boolean): void {
-    this.dark.set(dark);
-    document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1e1f21' : '#ffffff');
-  }
-}
+export { Theme } from './theme';  // light or dark, the same in every Nezal application
 
 /** The task pane on the right: which task is open, and who wants to hear when it changes. */
 @Injectable({ providedIn: 'root' })

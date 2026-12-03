@@ -389,5 +389,7 @@
   "home.open_app": "Open {app}",
   "access.owner_only.title": "Only an owner can do this",
   "access.owner_only.text": "Only an owner of {org} can add applications.",
-  "home.get_apps": "Get the app on your phone or computer:"
+  "home.get_apps": "Get the app on your phone or computer:",
+  "common.light": "Light mode",
+  "common.dark": "Dark mode"
 }

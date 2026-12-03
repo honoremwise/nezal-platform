@@ -105,3 +105,21 @@ document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
 
 // The account site works as an app: reminders, and the list of applications opening without internet.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+
+// Light or dark: the person's choice for every Nezal application (kept on their account; see /theme).
+(function () {
+  var root = document.documentElement;
+  var btn = document.querySelector("[data-theme-toggle]");
+  function show(theme) {
+    root.setAttribute("data-theme", theme);
+    if (btn) btn.textContent = theme === "dark" ? btn.dataset.light : btn.dataset.dark;
+  }
+  fetch("/theme", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { if (d && d.theme) show(d.theme); }).catch(function () {});
+  if (btn) btn.addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    show(next);
+    fetch("/theme", { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme: next }) }).catch(function () {});
+  });
+})();

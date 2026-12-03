@@ -389,5 +389,7 @@
   "home.open_app": "Fungua {app}",
   "access.owner_only.title": "Mmiliki pekee anaweza kufanya hivi",
   "access.owner_only.text": "Mmiliki wa {org} pekee anaweza kuongeza programu.",
-  "home.get_apps": "Pata programu kwenye simu au kompyuta yako:"
+  "home.get_apps": "Pata programu kwenye simu au kompyuta yako:",
+  "common.light": "Mwanga",
+  "common.dark": "Giza"
 }

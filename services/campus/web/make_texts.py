@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 
 T = {
+    "theme.dark": ["Dark mode", "Umwijima", "Mode sombre", "Giza"],
+    "theme.light": ["Light mode", "Urumuri", "Mode clair", "Mwanga"],
     # installing the app
     "getapp.menu": ["Get the app", "Shyira porogaramu ku gikoresho", "Obtenir l'application", "Pata programu"],
     "getapp.title": ["Get {app}", "Shyiraho {app}", "Installer {app}", "Pata {app}"],

@@ -389,5 +389,7 @@
   "home.open_app": "Fungura {app}",
   "access.owner_only.title": "Nyir'ikigo wenyine ni we ushobora kubikora",
   "access.owner_only.text": "Nyir'ikigo {org} wenyine ni we ushobora kongeraho porogaramu.",
-  "home.get_apps": "Shyira porogaramu kuri telefoni cyangwa mudasobwa yawe:"
+  "home.get_apps": "Shyira porogaramu kuri telefoni cyangwa mudasobwa yawe:",
+  "common.light": "Urumuri",
+  "common.dark": "Umwijima"
 }

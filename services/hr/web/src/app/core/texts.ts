@@ -11,6 +11,8 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "theme.dark": "Dark mode",
+    "theme.light": "Light mode",
     "sync.offline": "Offline",
     "sync.offline_long": "No internet: you can keep working. Changes wait on this device and are sent when the connection is back.",
     "sync.online": "Online: changes are sent as you make them.",
@@ -2012,6 +2014,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "theme.dark": "Umwijima",
+    "theme.light": "Urumuri",
     "sync.offline": "Nta murandasi",
     "sync.offline_long": "Nta murandasi: ushobora gukomeza gukora. Impinduka zibikwa kuri iki gikoresho zikoherezwa iyo murandasi igarutse.",
     "sync.online": "Murandasi irahari: impinduka zoherezwa uko uzikora.",
@@ -4013,6 +4017,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "theme.dark": "Mode sombre",
+    "theme.light": "Mode clair",
     "sync.offline": "Hors ligne",
     "sync.offline_long": "Pas d'internet : vous pouvez continuer. Les changements attendent sur cet appareil et partent au retour de la connexion.",
     "sync.online": "En ligne : les changements partent dès que vous les faites.",
@@ -6014,6 +6020,8 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "theme.dark": "Giza",
+    "theme.light": "Mwanga",
     "sync.offline": "Nje ya mtandao",
     "sync.offline_long": "Hakuna mtandao: unaweza kuendelea kufanya kazi. Mabadiliko yanasubiri kwenye kifaa hiki na yatatumwa mtandao ukirudi.",
     "sync.online": "Mtandaoni: mabadiliko yanatumwa unapoyafanya.",

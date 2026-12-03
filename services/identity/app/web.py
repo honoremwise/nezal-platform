@@ -45,6 +45,7 @@ def render(request: Request, name: str, status_code: int = 200, **context) -> HT
         csrf=request.state.csrf,
         path=request.url.path,
         v=ASSET_VERSION,
+        theme=request.cookies.get("nezal_theme") if request.cookies.get("nezal_theme") in ("light", "dark") else "light",
     )
     return templates.TemplateResponse(request, name, context, status_code=status_code)
 

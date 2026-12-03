@@ -5,6 +5,7 @@ import { Bell, BellService } from './core/bell';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Theme } from './core/theme';
 import { Sync } from './core/sync';
 import { SyncStatus } from './core/sync-panel';
 
@@ -91,6 +92,7 @@ import { SyncStatus } from './core/sync-panel';
                   </div>
                   <ul>
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
+                    <li><button type="button" class="profile-item" (click)="theme.toggle()" data-test="theme-toggle">{{ theme.dark() ? '☀ ' + i18n.t('theme.light') : '☾ ' + i18n.t('theme.dark') }}</button></li>
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
                     <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
@@ -116,6 +118,7 @@ export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   readonly installer = inject(Installer);
+  readonly theme = inject(Theme);
   readonly sync = inject(Sync);
   private bell = inject(BellService);
   private api = inject(Api);
