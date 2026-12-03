@@ -110,7 +110,30 @@ async def import_statement(account_id: uuid.UUID, request: Request, person: Pers
     data = await request.body()
     if len(data) > MAX_BYTES:
         raise problem(413, "file_too_big")
-    rows = [r for r in _rows(unquote(request.headers.get("x-file-name") or ""), data) if any(str(c).strip() for c in r)]
+    added, skipped, bad = add_rows(db, a, _rows(unquote(request.headers.get("x-file-name") or ""), data))
+    auto = auto_match(db, a)
+    audit(db, person.org_id, person.email, who(person), "statement.imported", a.name, added=added, matched=auto, skipped=skipped)
+    db.commit()
+    return {"added": added, "skipped": skipped, "unreadable_rows": bad[:50], "matched": auto}
+
+
+def add_line(db: Session, a: Account, day: date, amount: int, text: str, ref: str | None) -> bool:
+    """One statement line (+ in, - out), kept once however often it arrives. True when it is new."""
+    text = (text or ref or "—")[:300]
+    ref = (ref or "")[:80] or None
+    fingerprint = hashlib.sha256(f"{day}|{amount}|{text}|{ref}".encode()).hexdigest()
+    if db.scalar(select(BankLine.id).where(BankLine.account_id == a.id, BankLine.fingerprint == fingerprint)):
+        return False
+    db.add(BankLine(org_id=a.org_id, account_id=a.id, date=day, description=text, reference=ref, amount=amount,
+                    fingerprint=fingerprint, status="new"))
+    db.flush()
+    return True
+
+
+def add_rows(db: Session, a: Account, rows: list[list[str]]) -> tuple[int, int, list[int]]:
+    """A statement's rows (the first names the columns: a date, a description, and an amount (+ in, - out) or money in
+    and money out): (added, already there, unreadable row numbers)."""
+    rows = [r for r in rows if any(str(c).strip() for c in r)]
     if len(rows) < 2:
         raise problem(422, "empty_file")
     heads = ["".join(ch for ch in str(h).lower() if ch.isalnum()) for h in rows[0]]
@@ -128,20 +151,11 @@ async def import_statement(account_id: uuid.UUID, request: Request, person: Pers
             continue
         if not amount:
             continue
-        text = (cell("description") or cell("reference") or "—")[:300]
-        ref = cell("reference")[:80] or None
-        fingerprint = hashlib.sha256(f"{day}|{amount}|{text}|{ref}".encode()).hexdigest()
-        if db.scalar(select(BankLine.id).where(BankLine.account_id == a.id, BankLine.fingerprint == fingerprint)):
+        if add_line(db, a, day, amount, cell("description") or cell("reference"), cell("reference")):
+            added += 1
+        else:
             skipped += 1
-            continue
-        db.add(BankLine(org_id=person.org_id, account_id=a.id, date=day, description=text, reference=ref, amount=amount,
-                        fingerprint=fingerprint, status="new"))
-        db.flush()
-        added += 1
-    auto = auto_match(db, a)
-    audit(db, person.org_id, person.email, who(person), "statement.imported", a.name, added=added, matched=auto, skipped=skipped)
-    db.commit()
-    return {"added": added, "skipped": skipped, "unreadable_rows": bad[:50], "matched": auto}
+    return added, skipped, bad
 
 
 def candidates(db: Session, line: BankLine) -> list[JournalLine]:

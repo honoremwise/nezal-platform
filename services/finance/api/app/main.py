@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import api, approvals, assets, banking, currencies, group, imports, documents, journals, lists, orders, reports, signin, theme, trends
+from .routes import api, approvals, assets, banking, currencies, feeds, group, imports, documents, journals, lists, orders, reports, signin, theme, trends
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("finance-api", "FINANCE_")
@@ -24,7 +24,8 @@ async def csrf(request: Request, call_next):
     """Changes need the X-CSRF-Token header to match the finance_csrf cookie (Angular sends it)."""
     path = request.url.path
     api_key = (request.headers.get("authorization") or "").startswith("Bearer nzf_") and not request.cookies.get(auth.SESSION_COOKIE)
-    if request.method in UNSAFE and path.startswith("/api/") and not api_key:  # a key is not sent by browsers by itself
+    feed = path.startswith("/api/feeds/")  # a bank, MoMo or mail provider: its secret address is the key
+    if request.method in UNSAFE and path.startswith("/api/") and not api_key and not feed:  # a key is not sent by browsers by itself
         cookie = request.cookies.get(auth.CSRF_COOKIE, "")
         header = request.headers.get(auth.CSRF_HEADER, "")
         if not cookie or cookie != header:
@@ -46,5 +47,6 @@ app.include_router(approvals.router)
 app.include_router(assets.router)
 app.include_router(currencies.router)
 app.include_router(imports.router)
+app.include_router(feeds.router)
 # Last: its paths start with /api/{invoices|bills}, which would hide the routes above.
 app.include_router(documents.router)

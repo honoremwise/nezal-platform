@@ -597,6 +597,28 @@ class ApiKey(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class BankFeed(Base):
+    """A way for statement lines to arrive by themselves on a bank or mobile money account: pushed by the bank, an
+    aggregator or MTN MoMo's callbacks (JSON), or statement emails passed on by the mail provider. Its secret address is
+    shown once; only a hash is kept."""
+
+    __tablename__ = "bank_feeds"
+    __table_args__ = (UniqueConstraint("prefix", name="uq_bank_feeds_prefix"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(8), default="push")  # push (JSON lines, MoMo callbacks) or email
+    prefix: Mapped[str] = mapped_column(String(12))
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    received: Mapped[int] = mapped_column(Integer, default=0)
+    last_received_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class FundBudget(Base):
     """A source of funds of Nezal Service Desk (a bank account, petty cash) with its spending budget for a year: shared
     from Service Desk (what was paid from it and what approved requests still commit), changed from either side.
