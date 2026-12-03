@@ -27,6 +27,7 @@ Then open:
 | http://hr.&lt;business&gt;.localhost | Nezal HR |
 | http://servicedesk.&lt;business&gt;.localhost | Nezal Service Desk; `/help` is the public help centre |
 | http://tasks.&lt;business&gt;.localhost | Nezal Tasks: Kanban boards, projects (portfolio) and OKRs |
+| http://projects.&lt;business&gt;.localhost | Nezal Projects: tasks the Asana way, portfolios and goals |
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
@@ -142,4 +143,33 @@ docker compose exec tasks-api python -m app.cli seed-demo
 ```
 
 Tests: `docker compose run --rm tasks-tests`.
+
+## Nezal Projects
+
+Task management in the style of Asana, at `projects.<business>.<domain>` (a separate app from Nezal Tasks):
+
+- **Home**: a greeting, my upcoming, overdue and completed tasks, my projects.
+- **My Tasks**: everything given to me in Recently assigned, Today, Upcoming and Later (tasks due today or late
+  move to Today on their own), as a list or a board, in my own order; private tasks without a project.
+- **Inbox**: what happened on the tasks I follow (assigned, comments, mentions, completions, likes, status
+  updates, deadlines); archive what is handled.
+- **Projects** of teams, public or private, with owners, editors and commenters, and five views: **Overview**
+  (description, roles, key dates, milestones, status updates), **List** (sections, subtasks), **Board**,
+  **Timeline** (bars dragged and stretched, dependencies drawn as arrows) and **Calendar** (tasks dragged to
+  another day).
+- **Tasks**: assignee, start and due dates, priority, milestone, dependencies (no circles), description,
+  subtasks, attachments, comments with @mentions, likes, collaborators (followers), and the full activity.
+- **Portfolios** of projects with status, progress, owner, dates and the latest update; **Goals** for the company
+  or a team, with sub-goals, measured by a number or by their projects' tasks, and progress updates.
+- Light by default; dark mode in the profile menu. The `projects-worker` service reminds assignees two days
+  before a task is due and when it is late.
+
+Set `PROJECTS_SECRET_KEY` in `.env`. Demo data for Sawa City and Imena Telecom, after the account service's
+`seed-demo`:
+
+```bash
+docker compose exec projects-api python -m app.cli seed-demo
+```
+
+Tests: `docker compose run --rm projects-tests`.
 

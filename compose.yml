@@ -24,6 +24,8 @@ services:
       - campus-web
       - tasks-api
       - tasks-web
+      - projects-api
+      - projects-web
 
   # Nezal's own sign-in service (FastAPI): account.<domain>
   identity:
@@ -515,6 +517,73 @@ services:
       tasks-db:
         condition: service_healthy
 
+
+  # Nezal Projects: projects.<business>.<domain>. Tasks the Asana way; same sign-in through identity.
+  projects-api:
+    build: ./services/projects/api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    environment: &projects-env
+      PROJECTS_DATABASE_URL: postgresql+psycopg://projects:${PROJECTS_DB_PASSWORD:-change-me}@projects-db:5432/projects
+      PROJECTS_SECRET_KEY: ${PROJECTS_SECRET_KEY}
+      PROJECTS_SENTRY_DSN: ${PROJECTS_SENTRY_DSN:-}
+      PROJECTS_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      PROJECTS_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      PROJECTS_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      PROJECTS_IDENTITY_INTERNAL_URL: http://identity:8000
+      PROJECTS_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+    depends_on:
+      projects-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  # Reminds an assignee 2 days before a task is due, and when it is late. Same image as projects-api.
+  projects-worker:
+    build: ./services/projects/api
+    environment: *projects-env
+    command: ["python", "-m", "app.cli", "worker"]
+    restart: unless-stopped
+    depends_on:
+      projects-api:
+        condition: service_healthy
+
+  projects-web:
+    build: ./services/projects/web
+
+  projects-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: projects
+      POSTGRES_USER: projects
+      POSTGRES_PASSWORD: ${PROJECTS_DB_PASSWORD:-change-me}
+    volumes:
+      - projects-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U projects -d projects"]
+      interval: 5s
+      retries: 10
+
+  # Runs the Projects API tests against PostgreSQL, in a separate projects_test database:
+  #   docker compose run --rm projects-tests
+  projects-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/projects/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      PROJECTS_TEST_DATABASE_URL: postgresql+psycopg://projects:${PROJECTS_DB_PASSWORD:-change-me}@projects-db:5432/projects_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      projects-db:
+        condition: service_healthy
   # Backups of the databases, once a day, each one test-restored right after (deploy/backup.sh and
   # deploy/restore-test.sh). Dumps go to ./backups (BACKUP_DIR); copy that folder to another machine too.
   backup:
@@ -526,6 +595,7 @@ services:
       DESK_DB_PASSWORD: ${DESK_DB_PASSWORD:-change-me}
       CAMPUS_DB_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
       TASKS_DB_PASSWORD: ${TASKS_DB_PASSWORD:-change-me}
+      PROJECTS_DB_PASSWORD: ${PROJECTS_DB_PASSWORD:-change-me}
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
@@ -544,6 +614,8 @@ services:
       campus-db:
         condition: service_healthy
       tasks-db:
+        condition: service_healthy
+      projects-db:
         condition: service_healthy
 
   # Catches every email locally (codes, reset links): mail.<domain>
@@ -573,5 +645,6 @@ volumes:
   desk-db:
   campus-db:
   tasks-db:
+  projects-db:
   broker:
   pip-cache:

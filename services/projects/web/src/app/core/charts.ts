@@ -75,7 +75,7 @@ const LEGEND = `
 
 /** Lines over time (or any labelled steps); area: a soft fill under a single series. */
 @Component({
-  selector: 'tk-line',
+  selector: 'np-line',
   template: `
     ${LEGEND}
     <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
@@ -176,7 +176,7 @@ export class LineChart extends Chart {
 
 /** Stacked bands (cumulative flow): the first series at the bottom. */
 @Component({
-  selector: 'tk-flow',
+  selector: 'np-flow',
   template: `
     ${LEGEND}
     <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
@@ -239,7 +239,7 @@ export class FlowChart extends Chart {
 
 /** Bars, one per label, rounded at the top. */
 @Component({
-  selector: 'tk-bars',
+  selector: 'np-bars',
   template: `
     <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
@@ -295,7 +295,7 @@ export class BarChart extends Chart {
 
 /** Dots on a time line (cycle time of each finished card), with reference lines (percentiles). */
 @Component({
-  selector: 'tk-scatter',
+  selector: 'np-scatter',
   template: `
     <svg class="chart" [attr.width]="width()" [attr.height]="height" [style.width.px]="width()" [style.height.px]="height" [attr.aria-label]="label" role="img">
       @for (t of g().ticks; track t) {
@@ -346,7 +346,7 @@ export class ScatterChart extends Chart {
 
 /** A ring of slices with a figure in the middle and a legend with values. */
 @Component({
-  selector: 'tk-donut',
+  selector: 'np-donut',
   template: `
     <div class="donut-wrap">
       <svg class="chart" [attr.width]="size" [attr.height]="size" [style.width.px]="size" [style.height.px]="size" [attr.aria-label]="label" role="img">
@@ -419,7 +419,7 @@ export class Donut extends Chart {
 
 /** A tiny trend line without axes (inside lists); its last value is marked. */
 @Component({
-  selector: 'tk-spark',
+  selector: 'np-spark',
   template: `
     <svg class="spark" [attr.width]="w" [attr.height]="h" [style.width.px]="w" [style.height.px]="h" role="img" [attr.aria-label]="label">
       <title>{{ label }}</title>

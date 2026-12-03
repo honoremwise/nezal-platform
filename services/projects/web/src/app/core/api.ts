@@ -2,17 +2,18 @@ import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@a
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 
-export type Stage = 'requested' | 'in_progress' | 'done';
-export type Health = 'on_track' | 'at_risk' | 'off_track' | 'on_hold';
-export type Priority = 'low' | 'normal' | 'high' | 'critical';
-export type BoardRole = 'admin' | 'manager' | 'member' | 'observer';
-export const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'critical'];
-export const HEALTHS: Health[] = ['on_track', 'at_risk', 'off_track', 'on_hold'];
-export const STAGES: Stage[] = ['requested', 'in_progress', 'done'];
+export type Status = 'on_track' | 'at_risk' | 'off_track' | 'on_hold' | 'complete';
+export type Priority = 'low' | 'medium' | 'high';
+export type Bucket = 'recent' | 'today' | 'upcoming' | 'later';
+export type View = 'overview' | 'list' | 'board' | 'timeline' | 'calendar';
+export type Role = 'admin' | 'owner' | 'editor' | 'commenter';
+export const STATUSES: Status[] = ['on_track', 'at_risk', 'off_track', 'on_hold', 'complete'];
+export const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
+export const BUCKETS: Bucket[] = ['recent', 'today', 'upcoming', 'later'];
+export const COLORS = ['#f06a6a', '#ec8d71', '#f1bd6c', '#f8df72', '#aecf55', '#5da283', '#4ecbc4', '#9ee7e3', '#4573d2', '#8d84e8',
+  '#b36bd4', '#f9aaef', '#f26fb2', '#fc979a', '#6d6e6f'];
 
-/** A file on a card. */
 export interface FileMeta { id: string; name: string; size: number; type?: string }
-/** Uploaded, not joined to a card yet: the claim proves it is mine. */
 export interface Upload extends FileMeta { claim: string }
 export interface FileRef { id: string; claim: string }
 export const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.odt,.ods,.txt,.csv';
@@ -20,107 +21,92 @@ export const ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.pp
 export interface Me {
   user: { id: string; name: string; email: string; locale: string };
   business: { id: string; name: string; slug: string };
-  role: 'owner' | 'admin' | 'member';
-  is_admin: boolean; unread: number;
+  role: string; is_admin: boolean; unread: number;
   applications?: { code: string; url: string; current: boolean }[];
 }
-export interface Person { email: string; name: string; member?: boolean }
+export interface Person { email: string; name: string }
+export interface ProjectRef { id: string; name: string; color: string; status?: Status | null }
+export interface Team { id: string | null; name: string; description: string | null; color: string; projects: ProjectRef[] }
 
-export interface BoardSummary { id: string; name: string; kind: 'team' | 'initiatives'; description: string | null; counts: Record<Stage, number> }
-export interface Workspace { id: string; name: string; description: string | null; boards: BoardSummary[] }
-export interface CardType { key: string; name: string; color: string }
-export interface ColumnNode {
-  id: string; name: string; stage: Stage; wip_limit: number | null; description: string | null; count: number; over_limit: boolean;
-  children: ColumnNode[];
+export interface Task {
+  id: string; name: string; completed: boolean; completed_at: string | null; assignee_email: string | null;
+  start_date: string | null; due_date: string | null; priority: Priority | null; is_milestone: boolean;
+  project_id: string | null; section_id: string | null; parent_id: string | null; position: number;
+  project: { id: string; name: string; color: string } | null; tags: string[]; likes: number; liked: boolean; followers: string[];
+  my_bucket: Bucket; overdue: boolean; due_soon: boolean; subtask_count: number; subtasks_done: number; comments: number;
+  blocked: boolean; created_at: string;
 }
-export interface Lane { id: string; name: string; color: string; wip_limit: number | null; in_progress: number }
-export interface Member { email: string; name: string; role: 'manager' | 'member' | 'observer' }
-export interface ChecklistItem { id?: string; text: string; done: boolean }
+export interface StoryItem { id: string; kind: 'comment' | 'activity'; text: string; by: string; by_email: string; at: string; likes: number; liked: boolean }
+export interface TaskDetail extends Task {
+  description: string | null; my_role: Role; created_by_name: string; parents: { id: string; name: string }[];
+  sections: { id: string; name: string }[]; subtasks: Task[];
+  blocked_by: { id: string; name: string; completed: boolean }[]; blocking: { id: string; name: string; completed: boolean }[];
+  liked_by: string[]; followers_named: Person[]; stories: StoryItem[]; files: FileMeta[];
+}
+export interface TaskInput {
+  name: string; project_id?: string | null; section_id?: string | null; parent_id?: string | null; assignee_email?: string | null;
+  start_date?: string | null; due_date?: string | null; priority?: Priority | null; description?: string | null;
+  is_milestone?: boolean; index?: number | null; my_bucket?: Bucket | null; files?: FileRef[];
+}
+export type TaskEdit = Partial<{
+  name: string; description: string | null; assignee_email: string | null; start_date: string | null; due_date: string | null;
+  priority: Priority | null; is_milestone: boolean; tags: string[]; project_id: string | null; section_id: string | null;
+}>;
 
-export interface CardRow {
-  id: string; number: number; board_id: string; column_id: string; lane_id: string; position: number; title: string; type_key: string;
-  priority: Priority; assignees: string[]; owner_email: string | null; tags: string[]; size: number | null;
-  start_date: string | null; due_date: string | null; overdue: boolean; due_soon: boolean; blocked_reason: string | null;
-  checklist_done: number; checklist_total: number; parent_id: string | null; parent: { id: string; number: number; title: string } | null;
-  children_done: number; children_total: number; health: Health | null; key_result_id: string | null; age_days: number;
-  created_at: string; started_at: string | null; done_at: string | null; is_archived: boolean;
-  board?: string; column?: string;
+export interface ProjectSummary {
+  id: string; name: string; color: string; icon: string; team_id: string | null; owner_email: string | null;
+  start_date: string | null; due_date: string | null; status: Status | null; is_private: boolean; is_archived: boolean;
+  default_view: View; tasks: number; tasks_done: number; progress: number;
+  latest_update: { status: Status; title: string; by: string; at: string } | null;
 }
-export interface Board {
-  id: string; workspace_id: string; name: string; description: string | null; kind: 'team' | 'initiatives';
-  wip_policy: 'warn' | 'block'; is_private: boolean; card_types: CardType[]; is_archived: boolean; my_role: BoardRole;
-  columns: ColumnNode[]; leaf_columns: string[]; lanes: Lane[]; members: Member[]; cards: CardRow[];
+export interface StatusUpdate { id: string; status: Status; title: string; body: string | null; by: string; at: string }
+export interface Project extends ProjectSummary {
+  description: string | null; my_role: Role; team: { id: string; name: string } | null;
+  members: { email: string; name: string; role: 'owner' | 'editor' | 'commenter' }[];
+  sections: { id: string; name: string }[]; tasks: Task[];
+  dependencies: { task_id: string; blocked_by_id: string }[]; updates: StatusUpdate[];
 }
-export interface CardEvent { kind: string; by: string; at: string; data: Record<string, unknown>; from: string | null; to: string | null }
-export interface CardDetail extends Omit<CardRow, 'board'> {
-  description: string | null; checklist: ChecklistItem[]; my_role: BoardRole;
-  board: { id: string; name: string; kind: 'team' | 'initiatives'; workspace_id: string; card_types: CardType[] };
-  children: { id: string; number: number; title: string; board: string | null; stage: Stage | null; assignees: string[] }[];
-  events: CardEvent[]; comments: { id: string; author: string; author_email: string; body: string; at: string }[]; files: FileMeta[];
+export interface ProjectInput {
+  name: string; description?: string | null; team_id?: string | null; color?: string | null; owner_email?: string | null;
+  start_date?: string | null; due_date?: string | null; is_private?: boolean; default_view?: View; sections?: string[];
 }
-export interface CardInput {
-  title: string; description: string | null; type_key: string | null; priority: Priority; assignees: string[]; owner_email: string | null;
-  tags: string[]; size: number | null; start_date: string | null; due_date: string | null; checklist: ChecklistItem[];
-  parent_id: string | null; health: Health | null; key_result_id: string | null;
+export interface InboxItem {
+  id: string; kind: string; title: string; body: string; by: string | null; link: string; created_at: string; read: boolean;
+  task: { id: string; name: string; completed: boolean } | null; project: { id: string; name: string; color: string } | null;
 }
-
-export interface Analytics {
-  days: string[]; columns: { id: string; name: string; stage: Stage; parent: string | null }[];
-  flow: Record<string, number[]>;
-  cycle: { id: string; number: number; title: string; type_key: string; done: string; days: number; lead_days: number }[];
-  cycle_p50: number | null; cycle_p85: number | null;
-  throughput: { week: string; cards: number }[];
-  aging: { id: string; number: number; title: string; column_id: string; type_key: string; blocked: boolean; age_days: number }[];
-  summary: { active: number; open: number; done: number; done_in_period: number; blocked: number; overdue: number; completion: number };
-}
-
-export interface Burn {
-  days: string[]; measure: 'cards' | 'size'; target: string | null;
-  scope: (number | null)[]; done: (number | null)[]; left: (number | null)[]; ideal: (number | null)[];
-  pace_per_day: number; forecast: string | null; summary: { scope: number; done: number; left: number };
-}
-export interface KeyResult {
-  id: string; title: string; unit: string | null; start_value: number; target_value: number; current_value: number;
-  owner_email: string | null; health: Health; health_set: boolean; progress: number; cards: number;
-  checkins: { value: number; note: string | null; by: string; at: string }[];
-}
-export interface Objective {
-  id: string; workspace_id: string; title: string; description: string | null; owner_email: string | null; period: string;
-  start_date: string; end_date: string; progress: number; health: Health; key_results: KeyResult[];
-}
-export interface ObjectiveInput {
-  title: string; description: string | null; owner_email: string | null; period: string; start_date: string; end_date: string;
-  key_results: { id?: string; title: string; unit: string | null; start_value: number; target_value: number; current_value?: number | null;
-                 owner_email: string | null; health: Health | null }[];
-}
-export interface Initiative {
-  id: string; number: number; title: string; board_id: string; type_key: string; owner_email: string | null; start_date: string | null;
-  due_date: string | null; health: Health; stage: Stage | null; progress: number; children_done: number; children_total: number;
+export interface Home {
+  upcoming: Task[]; overdue: Task[]; completed: Task[]; projects: ProjectSummary[];
+  stats: { done_this_week: number; open: number; overdue: number };
 }
 export interface Portfolio {
-  workspace: { id: string; name: string }; initiatives: Initiative[];
-  summary: { total: number; on_track: number; at_risk: number; off_track: number; on_hold: number; done: number; progress: number };
-  finished_per_month: { month: string; cards: number }[]; objectives: Objective[];
+  id: string; name: string; color: string; owner_email: string | null; count: number; progress: number;
+  status_counts: Record<Status | 'no_update', number>; projects?: ProjectSummary[];
 }
-export interface WorkflowInput {
-  columns: { id?: string; name: string; stage: Stage; wip_limit: number | null; description: string | null;
-             children: { id?: string; name: string; stage: Stage; wip_limit: number | null; description: string | null }[] }[];
-  lanes: { id?: string; name: string; color: string; wip_limit: number | null }[];
+export type Metric = 'none' | 'number' | 'percent' | 'currency' | 'projects';
+export interface Goal {
+  id: string; title: string; description: string | null; owner_email: string | null; period: string; due_date: string | null;
+  metric: Metric; unit: string | null; start_value: number; target_value: number; current_value: number; team_id: string | null;
+  parent_id: string | null; progress: number | null; status: Status; status_set: boolean;
+  projects: { id: string; name: string; color: string; progress: number }[];
+  updates?: { value: number | null; status: Status | null; note: string | null; by: string; at: string }[];
+  children?: Goal[]; parent?: { id: string; title: string } | null;
+}
+export interface GoalInput {
+  title: string; description: string | null; owner_email: string | null; team_id: string | null; parent_id: string | null;
+  period: string; due_date: string | null; metric: Metric; unit: string | null; start_value: number; target_value: number;
+  current_value: number | null; status: Status | null; project_ids: string[];
 }
 
-export function problemCode(err: unknown): { code: string; field?: string; over?: string[] } {
+export function problemCode(err: unknown): { code: string; field?: string } {
   if (err instanceof HttpErrorResponse) {
     const detail = err.error?.detail;
-    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') {
-      return { code: detail.code, field: detail.field, over: detail.over };
-    }
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') return { code: detail.code, field: detail.field };
     if (err.status === 422) return { code: 'invalid' };
     if (err.status === 429) return { code: 'too_many_requests' };
   }
   return { code: 'unknown' };
 }
 
-/** Kept for the shared components; Tasks has no public pages. */
 export function isPublicPath(): boolean {
   return false;
 }
@@ -129,8 +115,7 @@ export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
   next(req).pipe(
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 401) {
-        const here = window.location.pathname + window.location.search;
-        window.location.href = '/auth/login?next=' + encodeURIComponent(here);
+        window.location.href = '/auth/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
       }
       return throwError(() => err);
     }),
@@ -148,65 +133,85 @@ export class Api {
 
   me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
   people(): Observable<Person[]> { return this.http.get<Person[]>('/api/people'); }
-  workspaces(): Observable<Workspace[]> { return this.http.get<Workspace[]>('/api/workspaces'); }
-  addWorkspace(w: { name: string; description: string | null }): Observable<Workspace> { return this.http.post<Workspace>('/api/workspaces', w); }
-  editWorkspace(id: string, w: { name: string; description: string | null }): Observable<Workspace> {
-    return this.http.patch<Workspace>(`/api/workspaces/${id}`, w);
+  teams(): Observable<Team[]> { return this.http.get<Team[]>('/api/teams'); }
+  addTeam(t: { name: string; description: string | null }): Observable<Team> { return this.http.post<Team>('/api/teams', t); }
+  search(q: string): Observable<{ projects: ProjectRef[]; tasks: Task[] }> {
+    return this.http.get<{ projects: ProjectRef[]; tasks: Task[] }>('/api/search', { params: params({ q }) });
   }
-  deleteWorkspace(id: string): Observable<void> { return this.http.delete<void>(`/api/workspaces/${id}`); }
-  portfolio(id: string): Observable<Portfolio> { return this.http.get<Portfolio>(`/api/workspaces/${id}/portfolio`); }
+  home(): Observable<Home> { return this.http.get<Home>('/api/home'); }
 
-  addBoard(workspaceId: string, b: { name: string; description: string | null; kind: string; is_private: boolean }): Observable<Board> {
-    return this.http.post<Board>(`/api/workspaces/${workspaceId}/boards`, b);
+  projects(archived = false): Observable<ProjectSummary[]> { return this.http.get<ProjectSummary[]>('/api/projects', { params: params({ archived }) }); }
+  project(id: string): Observable<Project> { return this.http.get<Project>(`/api/projects/${id}`); }
+  addProject(p: ProjectInput): Observable<Project> { return this.http.post<Project>('/api/projects', p); }
+  editProject(id: string, p: ProjectInput): Observable<Project> { return this.http.put<Project>(`/api/projects/${id}`, p); }
+  archiveProject(id: string, archived: boolean): Observable<Project> {
+    return this.http.post<Project>(`/api/projects/${id}/archive`, {}, { params: params({ archived }) });
   }
-  board(id: string): Observable<Board> { return this.http.get<Board>(`/api/boards/${id}`); }
-  editBoard(id: string, b: { name: string; description: string | null; wip_policy: string; is_private: boolean; card_types: CardType[]; is_archived: boolean }): Observable<Board> {
-    return this.http.patch<Board>(`/api/boards/${id}`, b);
+  deleteProject(id: string): Observable<void> { return this.http.delete<void>(`/api/projects/${id}`); }
+  setMembers(id: string, members: { email: string; name: string | null; role: string }[]): Observable<Project> {
+    return this.http.put<Project>(`/api/projects/${id}/members`, { members });
   }
-  setWorkflow(id: string, w: WorkflowInput): Observable<Board> { return this.http.put<Board>(`/api/boards/${id}/workflow`, w); }
-  setMembers(id: string, members: { email: string; name: string | null; role: string }[]): Observable<Board> {
-    return this.http.put<Board>(`/api/boards/${id}/members`, { members });
+  addSection(projectId: string, name: string, index: number | null = null): Observable<Project> {
+    return this.http.post<Project>(`/api/projects/${projectId}/sections`, { name, index });
   }
-  analytics(id: string, days: number): Observable<Analytics> { return this.http.get<Analytics>(`/api/boards/${id}/analytics`, { params: params({ days }) }); }
-  burn(id: string, q: { days: number; target: string | null; measure: string }): Observable<Burn> {
-    return this.http.get<Burn>(`/api/boards/${id}/burn`, { params: params(q) });
+  editSection(id: string, name: string, index: number | null = null): Observable<Project> {
+    return this.http.patch<Project>(`/api/sections/${id}`, { name, index });
   }
-  initiativeBurn(id: string, measure: string): Observable<Burn> { return this.http.get<Burn>(`/api/cards/${id}/burn`, { params: params({ measure }) }); }
-  archived(id: string): Observable<CardRow[]> { return this.http.get<CardRow[]>(`/api/boards/${id}/archive`); }
-  parents(id: string): Observable<{ id: string; number: number; title: string }[]> {
-    return this.http.get<{ id: string; number: number; title: string }[]>(`/api/boards/${id}/parents`);
-  }
-  boardPeople(id: string): Observable<Person[]> { return this.http.get<Person[]>(`/api/boards/${id}/people`); }
-
-  card(id: string): Observable<CardDetail> { return this.http.get<CardDetail>(`/api/cards/${id}`); }
-  addCard(boardId: string, c: Partial<CardInput> & { title: string; column_id?: string; lane_id?: string; files?: FileRef[] }): Observable<CardDetail & { wip_over: string[] }> {
-    return this.http.post<CardDetail & { wip_over: string[] }>(`/api/boards/${boardId}/cards`, c);
-  }
-  editCard(id: string, c: CardInput): Observable<CardDetail> { return this.http.put<CardDetail>(`/api/cards/${id}`, c); }
-  move(id: string, m: { column_id: string; lane_id: string; index?: number | null; board_id?: string }): Observable<{ card: CardDetail; wip_over: string[] }> {
-    return this.http.post<{ card: CardDetail; wip_over: string[] }>(`/api/cards/${id}/move`, m);
-  }
-  block(id: string, reason: string | null): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/block`, { reason }); }
-  archive(id: string): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/archive`, {}); }
-  restore(id: string): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/restore`, {}); }
-  comment(id: string, body: string, files: FileRef[] = []): Observable<CardDetail> {
-    return this.http.post<CardDetail>(`/api/cards/${id}/comments`, { body, files });
-  }
-  addFiles(id: string, files: FileRef[]): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/files`, { files }); }
-  myCards(): Observable<CardRow[]> { return this.http.get<CardRow[]>('/api/my/cards'); }
-  search(q: string): Observable<CardRow[]> { return this.http.get<CardRow[]>('/api/search', { params: params({ q }) }); }
-
-  objectives(workspaceId: string): Observable<Objective[]> { return this.http.get<Objective[]>(`/api/workspaces/${workspaceId}/objectives`); }
-  addObjective(workspaceId: string, o: ObjectiveInput): Observable<Objective> {
-    return this.http.post<Objective>(`/api/workspaces/${workspaceId}/objectives`, o);
-  }
-  editObjective(id: string, o: ObjectiveInput): Observable<Objective> { return this.http.put<Objective>(`/api/objectives/${id}`, o); }
-  deleteObjective(id: string): Observable<void> { return this.http.delete<void>(`/api/objectives/${id}`); }
-  checkIn(krId: string, c: { value: number; note: string | null; health: Health | null }): Observable<Objective> {
-    return this.http.post<Objective>(`/api/key-results/${krId}/checkins`, c);
+  deleteSection(id: string): Observable<Project> { return this.http.delete<Project>(`/api/sections/${id}`); }
+  postStatus(projectId: string, s: { status: Status; title: string; body: string | null }): Observable<Project> {
+    return this.http.post<Project>(`/api/projects/${projectId}/status`, s);
   }
 
-  /** The file as it is, its name in a header. */
+  task(id: string): Observable<TaskDetail> { return this.http.get<TaskDetail>(`/api/tasks/${id}`); }
+  addTask(t: TaskInput): Observable<TaskDetail> { return this.http.post<TaskDetail>('/api/tasks', t); }
+  editTask(id: string, t: TaskEdit): Observable<TaskDetail> { return this.http.patch<TaskDetail>(`/api/tasks/${id}`, t); }
+  complete(id: string, completed: boolean): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/complete`, { completed }); }
+  move(id: string, section_id: string | null, index: number | null): Observable<TaskDetail> {
+    return this.http.post<TaskDetail>(`/api/tasks/${id}/move`, { section_id, index });
+  }
+  myMove(id: string, bucket: Bucket, index: number | null): Observable<TaskDetail> {
+    return this.http.post<TaskDetail>(`/api/tasks/${id}/my-move`, { bucket, index });
+  }
+  like(id: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/like`, {}); }
+  likeStory(id: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/stories/${id}/like`, {}); }
+  follow(id: string, follow: boolean): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/follow`, { follow }); }
+  addFollower(id: string, email: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/followers`, { email }); }
+  comment(id: string, text: string, files: FileRef[] = []): Observable<TaskDetail> {
+    return this.http.post<TaskDetail>(`/api/tasks/${id}/comments`, { text, files });
+  }
+  addDependency(id: string, blocked_by_id: string): Observable<TaskDetail> {
+    return this.http.post<TaskDetail>(`/api/tasks/${id}/dependencies`, { blocked_by_id });
+  }
+  removeDependency(id: string, other: string): Observable<TaskDetail> { return this.http.delete<TaskDetail>(`/api/tasks/${id}/dependencies/${other}`); }
+  addFiles(id: string, files: FileRef[]): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/files`, { files }); }
+  deleteTask(id: string): Observable<void> { return this.http.delete<void>(`/api/tasks/${id}`); }
+  myTasks(completed = false): Observable<Task[]> { return this.http.get<Task[]>('/api/my-tasks', { params: params({ completed }) }); }
+
+  inbox(archived = false): Observable<{ unread: number; items: InboxItem[] }> {
+    return this.http.get<{ unread: number; items: InboxItem[] }>('/api/inbox', { params: params({ archived }) });
+  }
+  readItem(id: string): Observable<unknown> { return this.http.post(`/api/inbox/${id}/read`, {}); }
+  archiveItem(id: string, archived = true): Observable<unknown> { return this.http.post(`/api/inbox/${id}/archive`, {}, { params: params({ archived }) }); }
+  readAll(): Observable<unknown> { return this.http.post('/api/inbox/read-all', {}); }
+  archiveAll(): Observable<unknown> { return this.http.post('/api/inbox/archive-all', {}); }
+
+  portfolios(): Observable<Portfolio[]> { return this.http.get<Portfolio[]>('/api/portfolios'); }
+  portfolio(id: string): Observable<Portfolio> { return this.http.get<Portfolio>(`/api/portfolios/${id}`); }
+  addPortfolio(p: { name: string; color?: string | null }): Observable<Portfolio> { return this.http.post<Portfolio>('/api/portfolios', p); }
+  editPortfolio(id: string, p: { name: string; color?: string | null }): Observable<Portfolio> { return this.http.put<Portfolio>(`/api/portfolios/${id}`, p); }
+  deletePortfolio(id: string): Observable<void> { return this.http.delete<void>(`/api/portfolios/${id}`); }
+  addToPortfolio(id: string, project_id: string): Observable<Portfolio> { return this.http.post<Portfolio>(`/api/portfolios/${id}/projects`, { project_id }); }
+  removeFromPortfolio(id: string, projectId: string): Observable<Portfolio> { return this.http.delete<Portfolio>(`/api/portfolios/${id}/projects/${projectId}`); }
+
+  goals(): Observable<Goal[]> { return this.http.get<Goal[]>('/api/goals'); }
+  goal(id: string): Observable<Goal> { return this.http.get<Goal>(`/api/goals/${id}`); }
+  addGoal(g: GoalInput): Observable<Goal> { return this.http.post<Goal>('/api/goals', g); }
+  editGoal(id: string, g: GoalInput): Observable<Goal> { return this.http.put<Goal>(`/api/goals/${id}`, g); }
+  deleteGoal(id: string): Observable<void> { return this.http.delete<void>(`/api/goals/${id}`); }
+  updateGoal(id: string, u: { value: number | null; status: Status | null; note: string | null }): Observable<Goal> {
+    return this.http.post<Goal>(`/api/goals/${id}/updates`, u);
+  }
+
   upload(file: File, _isPublic = false): Observable<Upload> {
     return this.http.post<Upload>('/api/files', file, {
       headers: { 'X-File-Name': encodeURIComponent(file.name || 'pasted.png'), 'Content-Type': 'application/octet-stream' },
@@ -220,20 +225,61 @@ export function showSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export function showWhen(iso: string, lang: string): string {
-  return new Date(iso).toLocaleString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function locale(lang: string): string {
+  return lang === 'en' ? 'en-GB' : lang;
+}
+
+/** "Today", "Tomorrow", "Yesterday", a weekday within a week, else "12 Dec". */
+export function showDue(iso: string | null, lang: string, words: { today: string; tomorrow: string; yesterday: string }): string {
+  if (!iso) return '';
+  const d = new Date(iso + 'T12:00:00');
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+  if (days === 0) return words.today;
+  if (days === 1) return words.tomorrow;
+  if (days === -1) return words.yesterday;
+  if (days > 1 && days < 7) return d.toLocaleDateString(locale(lang), { weekday: 'long' });
+  return d.toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
 export function showDay(iso: string | null, lang: string): string {
   if (!iso) return '';
-  return new Date(iso.length === 10 ? iso + 'T12:00:00' : iso).toLocaleDateString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short' });
+  return new Date(iso.length === 10 ? iso + 'T12:00:00' : iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short' });
+}
+
+export function showWhen(iso: string, lang: string): string {
+  const d = new Date(iso);
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return lang === 'en' ? 'just now' : d.toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+  if (mins < 60 * 20 && d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(locale(lang), { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+}
+
+export function iso(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function addDays(isoDay: string, n: number): string {
+  const d = new Date(isoDay + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return iso(d);
 }
 
 export function initials(name: string): string {
   return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
 }
 
-/** Colours that carry meaning across Tasks (validated on the dark surface #0f1a33). */
-export const STAGE_COLOR: Record<Stage, string> = { requested: '#338ced', in_progress: '#e76624', done: '#00a888' };
-export const HEALTH_COLOR: Record<Health, string> = { on_track: '#0aac23', at_risk: '#fbb315', off_track: '#dc3c3d', on_hold: '#a8b3c7' };
-export const HEALTH_ICON: Record<Health, string> = { on_track: '●', at_risk: '▲', off_track: '■', on_hold: '❚❚' };
+/** A steady colour for a person's avatar, from their e-mail address. */
+export function avatarColor(email: string): string {
+  let h = 0;
+  for (const ch of email) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COLORS[h % (COLORS.length - 1)];
+}
+
+/** Status colours (validated on both surfaces); the status always shows with its label and icon. */
+export const STATUS_COLOR: Record<Status, string> = { on_track: '#2a9a5d', at_risk: '#c88a04', off_track: '#e5484d', on_hold: '#a3a8b0', complete: '#4573d2' };
+/** Order of statuses in rings: green sits between blue and grey, so it never touches amber or red. */
+export const STATUS_RING: Status[] = ['complete', 'on_track', 'on_hold', 'at_risk', 'off_track'];
+export const STATUS_ICON: Record<Status, string> = { on_track: '●', at_risk: '▲', off_track: '■', on_hold: '❚❚', complete: '✓' };
+export const PRIORITY_COLOR: Record<Priority, string> = { low: '#4ecbc4', medium: '#f1bd6c', high: '#f06a6a' };

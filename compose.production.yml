@@ -118,6 +118,21 @@ services:
   tasks-worker:
     environment: *tasks_prod
 
+  projects-api:
+    environment: &projects_prod
+      PROJECTS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      PROJECTS_PUBLIC_SCHEME: https
+      PROJECTS_COOKIE_SECURE: "true"
+      PROJECTS_ENVIRONMENT: production
+      PROJECTS_SMTP_HOST: ${SMTP_HOST}
+      PROJECTS_SMTP_PORT: ${SMTP_PORT:-587}
+      PROJECTS_SMTP_USER: ${SMTP_USER}
+      PROJECTS_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      PROJECTS_SMTP_STARTTLS: "true"
+      PROJECTS_MAIL_FROM: ${PROJECTS_MAIL_FROM:-Nezal Projects <no-reply@${NEZAL_DOMAIN}>}
+  projects-worker:
+    environment: *projects_prod
+
 volumes:
   caddy-data:
   caddy-config:

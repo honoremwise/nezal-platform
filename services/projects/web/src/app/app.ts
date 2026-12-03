@@ -1,136 +1,136 @@
-import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { Api, CardRow, initials } from './core/api';
-import { Bell, BellService } from './core/bell';
+import { Api, ProjectRef, Task } from './core/api';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
-import { Session } from './core/session';
+import { Creator, Pane, Session, Theme } from './core/session';
+import { CreateMenu } from './pages/create';
+import { TaskPane } from './pages/task-pane';
 
 @Component({
-  selector: 'tk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell],
+  selector: 'np-root',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CreateMenu, TaskPane],
   template: `
-    <div class="shell">
-      <aside class="nav" aria-label="Nezal Tasks">
-        <a class="brand" routerLink="/">
-          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1b2a4e"/>
-            <rect x="9" y="10" width="6" height="20" rx="2" fill="#338ced"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
-            <rect x="25" y="10" width="6" height="9" rx="2" fill="#00a888"/></svg>
-          <span>Nezal <em>Tasks</em></span>
-        </a>
-        @if (session.me(); as me) {
-          <div class="workspace-chip">
-            <span class="initials">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
-            <span class="who"><strong>{{ me.business.name }}</strong><small>tasks.{{ me.business.slug }}</small></span>
-          </div>
-          <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">
-            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/></svg></span>{{ i18n.t('nav.home') }}
+    <div class="shell" [class.collapsed]="collapsed()">
+      <aside class="side" aria-label="Nezal Projects">
+        <div class="side-top">
+          <button type="button" class="icon-btn" (click)="collapsed.set(!collapsed())" [attr.aria-label]="i18n.t('nav.menu')">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <a class="brand" routerLink="/home">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9.5" r="5.5" fill="#f06a6a"/><circle cx="8.5" cy="21.5" r="5.5" fill="#f06a6a"/><circle cx="23.5" cy="21.5" r="5.5" fill="#f06a6a"/></svg>
+            <span>Nezal <b>Projects</b></span>
           </a>
-          @for (ws of session.workspaces(); track ws.id) {
-            <p class="group">{{ ws.name }}</p>
-            <a [routerLink]="['/workspaces', ws.id, 'portfolio']" routerLinkActive="on">
-              <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM8 7V4h8v3"/></svg></span>{{ i18n.t('nav.portfolio') }}
-            </a>
-            <a [routerLink]="['/workspaces', ws.id, 'okrs']" routerLinkActive="on">
-              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg></span>{{ i18n.t('nav.okrs') }}
-            </a>
-            @for (b of ws.boards; track b.id) {
-              <a class="board-link" [routerLink]="['/boards', b.id]" routerLinkActive="on">
-                <span class="dot" [class.initiatives]="b.kind === 'initiatives'"></span>{{ b.name }}
-                <small>{{ b.counts.in_progress }}</small>
-              </a>
+        </div>
+        <nav>
+          <a routerLink="/home" routerLinkActive="on"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>{{ i18n.t('nav.home') }}</a>
+          <a routerLink="/my-tasks" routerLinkActive="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.8-5"/></svg>{{ i18n.t('nav.my_tasks') }}</a>
+          <a routerLink="/inbox" routerLinkActive="on"><svg viewBox="0 0 24 24"><path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1 2h4l1-2h5"/></svg>{{ i18n.t('nav.inbox') }}
+            @if (session.unread()) { <span class="count">{{ session.unread() }}</span> }</a>
+        </nav>
+        <p class="side-group">{{ i18n.t('nav.insights') }}</p>
+        <nav>
+          <a routerLink="/portfolios" routerLinkActive="on"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM9 8V5h6v3"/></svg>{{ i18n.t('nav.portfolios') }}</a>
+          <a routerLink="/goals" routerLinkActive="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>{{ i18n.t('nav.goals') }}</a>
+        </nav>
+        <p class="side-group">{{ i18n.t('nav.projects') }}
+          <button type="button" class="icon-btn sm" (click)="creator.ask('project')" [attr.aria-label]="i18n.t('create.project')">+</button></p>
+        <nav class="projects-nav">
+          @for (team of session.teams(); track team.id) {
+            @if (team.name && session.teams().length > 1) { <p class="team-name">{{ team.name }}</p> }
+            @for (p of team.projects; track p.id) {
+              <a [routerLink]="['/projects', p.id]" routerLinkActive="on"><span class="swatch" [style.background]="p.color"></span><span class="ellipsis">{{ p.name }}</span></a>
             }
           }
-          <div class="me">
-            <span class="avatar">{{ ini(me.user.name) }}</span>
-            <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : 'role.member') }}</small></span>
-            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
-              <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
-            </a>
+          @if (!session.projects().length) { <p class="side-empty">{{ i18n.t('nav.no_projects') }}</p> }
+        </nav>
+        @if (session.me(); as me) {
+          <div class="side-foot">
+            <span class="org-chip">{{ me.business.name.slice(0, 2).toUpperCase() }}</span>
+            <span class="who"><strong>{{ me.business.name }}</strong><small>projects.{{ me.business.slug }}</small></span>
           </div>
         }
       </aside>
-      <div class="content">
+
+      <div class="main">
         <header class="top">
-          <div class="search">
+          @if (collapsed()) {
+            <button type="button" class="icon-btn" (click)="collapsed.set(false)" [attr.aria-label]="i18n.t('nav.menu')">
+              <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
+          }
+          <np-create />
+          <div class="search" [class.open]="results()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input type="search" [placeholder]="i18n.t('nav.search')" [attr.aria-label]="i18n.t('nav.search')" [value]="q()"
-                   (input)="find($any($event.target).value)" (keydown.escape)="q.set(''); found.set([])">
-            @if (found().length) {
-              <ul class="search-results">
-                @for (c of found(); track c.id) {
-                  <li><button type="button" (click)="open(c)"><b>#{{ c.number }}</b> {{ c.title }} <small>{{ c.board }}</small></button></li>
+                   (input)="find($any($event.target).value)" (keydown.escape)="clearSearch()">
+            @if (results(); as r) {
+              <div class="search-results">
+                @if (r.projects.length) {
+                  <p class="sr-head">{{ i18n.t('nav.projects') }}</p>
+                  @for (p of r.projects; track p.id) {
+                    <button type="button" (click)="goProject(p)"><span class="swatch" [style.background]="p.color"></span>{{ p.name }}</button>
+                  }
                 }
-              </ul>
+                <p class="sr-head">{{ i18n.t('nav.tasks') }}</p>
+                @for (t of r.tasks; track t.id) {
+                  <button type="button" (click)="goTask(t)"><span class="check-dot" [class.done]="t.completed">✓</span>{{ t.name }}
+                    @if (t.project) { <small><span class="swatch" [style.background]="t.project.color"></span>{{ t.project.name }}</small> }</button>
+                } @empty { <p class="muted sr-empty">{{ i18n.t('nav.no_results') }}</p> }
+              </div>
             }
           </div>
           <span class="grow"></span>
           @if (session.me(); as me) {
             @if ((me.applications ?? []).length > 1) {
-              <label class="switch">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-                <select [attr.aria-label]="i18n.t('nav.apps')" (change)="openApp($event)">
-                  @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
-                </select>
-              </label>
+              <select class="app-switch" [attr.aria-label]="i18n.t('nav.apps')" (change)="openApp($event)">
+                @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+              </select>
             }
             <nz-install /><nz-get-app />
-            <tk-bell />
             <div class="profile">
-              <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
-                      [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
-                @if (photo() && !photoFailed()) { <img [src]="photo()" alt="" (error)="photoFailed.set(true)"> } @else { <span>{{ ini(me.user.name) }}</span> }
-              </button>
+              <button type="button" class="avatar-btn" [style.background]="session.color(me.user.email.toLowerCase())" (click)="profileOpen.set(!profileOpen())"
+                      [attr.aria-expanded]="profileOpen()" [attr.aria-label]="i18n.t('profile.menu')">{{ session.initials(me.user.email.toLowerCase()) || '?' }}</button>
               @if (profileOpen()) {
-                <div class="profile-panel" role="menu">
-                  <div class="profile-head">
-                    <span class="avatar big">{{ ini(me.user.name) }}</span>
-                    <span class="who"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small></span>
-                  </div>
-                  <ul>
-                    @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
-                    <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
-                  </ul>
+                <div class="menu" role="menu">
+                  <div class="menu-head"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small></div>
+                  <button type="button" role="menuitem" (click)="theme.toggle()">
+                    {{ theme.dark() ? '☀ ' + i18n.t('profile.light') : '☾ ' + i18n.t('profile.dark') }}</button>
+                  <label class="menu-row">{{ i18n.t('nav.language') }}
+                    <select (change)="useLanguage($event)">
+                      @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+                    </select></label>
+                  @if (installer.offered()) { <button type="button" role="menuitem" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button> }
+                  <a role="menuitem" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
+                  <a role="menuitem" class="danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a>
                 </div>
               }
             </div>
           }
-          <label class="switch">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
-            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
-              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
-            </select>
-          </label>
         </header>
         <main>
-          @if (session.me()) { <router-outlet /> } @else { <p class="muted">{{ i18n.t('common.loading') }}</p> }
+          @if (session.me()) { <router-outlet /> } @else { <p class="muted pad">{{ i18n.t('common.loading') }}</p> }
         </main>
       </div>
+      @if (pane.id(); as id) { <np-task-pane [taskId]="id" /> }
     </div>
   `,
 })
 export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  readonly theme = inject(Theme);
+  readonly pane = inject(Pane);
+  readonly creator = inject(Creator);
   readonly installer = inject(Installer);
-  private bell = inject(BellService);
   private api = inject(Api);
   private router = inject(Router);
+  readonly collapsed = signal(window.innerWidth < 900);
   readonly profileOpen = signal(false);
-  readonly photoFailed = signal(false);
   readonly q = signal('');
-  readonly found = signal<CardRow[]>([]);
+  readonly results = signal<{ projects: ProjectRef[]; tasks: Task[] } | null>(null);
+  readonly anyOpen = computed(() => this.profileOpen() || !!this.results());
   private timer: ReturnType<typeof setTimeout> | undefined;
-  /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
-  readonly photo = computed(() => {
-    const hr = this.session.me()?.applications?.find((a) => a.code === 'hr');
-    return hr ? hr.url.replace(/\/+$/, '') + '/api/me/photo' : null;
-  });
-
-  constructor() {
-    effect(() => { if (this.session.me()) this.bell.start(); });
-  }
 
   ngOnInit(): void {
     this.session.load();
@@ -138,32 +138,37 @@ export class App implements OnInit {
 
   @HostListener('document:click', ['$event'])
   closeMenus(ev: MouseEvent): void {
+    if (!this.anyOpen()) return;
     const target = ev.target as HTMLElement;
-    if (this.profileOpen() && !target.closest('.profile')) this.profileOpen.set(false);
-    if (this.found().length && !target.closest('.search')) this.found.set([]);
+    if (!target.closest('.profile')) this.profileOpen.set(false);
+    if (!target.closest('.search')) this.results.set(null);
   }
 
   find(q: string): void {
     this.q.set(q);
     clearTimeout(this.timer);
-    if (!q.trim()) { this.found.set([]); return; }
-    this.timer = setTimeout(() => this.api.search(q).subscribe((r) => this.found.set(r)), 250);
+    if (!q.trim()) { this.results.set(null); return; }
+    this.timer = setTimeout(() => this.api.search(q).subscribe((r) => this.results.set(r)), 250);
   }
 
-  open(c: CardRow): void {
-    this.found.set([]);
+  clearSearch(): void {
     this.q.set('');
-    this.router.navigate(['/boards', c.board_id], { queryParams: { card: c.id } });
+    this.results.set(null);
   }
 
-  ini(name: string): string {
-    return initials(name);
+  goProject(p: ProjectRef): void {
+    this.clearSearch();
+    this.router.navigate(['/projects', p.id]);
   }
 
-  /** tasks.kasha.localhost -> http://account.localhost/home */
-  accountUrl(page = '/home?stay=1'): string {
+  goTask(t: Task): void {
+    this.clearSearch();
+    this.pane.open(t.id);
+  }
+
+  accountUrl(): string {
     const parts = window.location.hostname.split('.');
-    return `${window.location.protocol}//account.${parts.slice(2).join('.')}${page}`;
+    return `${window.location.protocol}//account.${parts.slice(2).join('.')}/home?stay=1`;
   }
 
   languageName(code: string): string {
@@ -175,7 +180,8 @@ export class App implements OnInit {
   }
 
   appName(code: string): string {
-    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks' } as Record<string, string>)[code] ?? code.toUpperCase();
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks',
+              projects: 'Nezal Projects' } as Record<string, string>)[code] ?? code.toUpperCase();
   }
 
   openApp(event: Event): void {

@@ -1,15 +1,23 @@
 import { Routes } from '@angular/router';
-import { BoardPage } from './pages/board';
-import { CardLink } from './pages/card-link';
-import { Home } from './pages/home';
-import { Okrs } from './pages/okrs';
-import { PortfolioPage } from './pages/portfolio';
+import { GoalPage, Goals } from './pages/goals';
+import { HomePage } from './pages/home';
+import { InboxPage } from './pages/inbox';
+import { MyTasks } from './pages/my-tasks';
+import { PortfolioPage, Portfolios } from './pages/portfolios';
+import { ProjectPage } from './pages/project';
+import { TaskLink } from './pages/task-link';
 
 export const routes: Routes = [
-  { path: '', component: Home },
-  { path: 'boards/:id', component: BoardPage },
-  { path: 'cards/:id', component: CardLink },
-  { path: 'workspaces/:id/portfolio', component: PortfolioPage },
-  { path: 'workspaces/:id/okrs', component: Okrs },
-  { path: '**', redirectTo: '' },
+  { path: '', pathMatch: 'full', redirectTo: 'home' },
+  { path: 'home', component: HomePage },
+  { path: 'my-tasks', component: MyTasks },
+  { path: 'inbox', component: InboxPage },
+  { path: 'projects/:id', component: ProjectPage },
+  { path: 'projects/:id/:view', component: ProjectPage },
+  { path: 'tasks/:id', component: TaskLink },
+  { path: 'portfolios', component: Portfolios },
+  { path: 'portfolios/:id', component: PortfolioPage },
+  { path: 'goals', component: Goals },
+  { path: 'goals/:id', component: GoalPage },
+  { path: '**', redirectTo: 'home' },
 ];
