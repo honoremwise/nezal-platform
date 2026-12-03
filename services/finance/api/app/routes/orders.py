@@ -7,6 +7,7 @@ order's price), then billed. Nothing reaches the books until goods are received 
 
 import uuid
 from datetime import date
+from datetime import date as Day  # for fields named "date" that may be empty
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -273,7 +274,7 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
     if o.kind != "purchase_order" or o.status not in ("open", "partial", "received"):
         raise problem(409, "not_open")
     lines = {x.id: x for x in o.lines}
-    me, posting = who(person), []
+    me, posting, moved = who(person), [], []
     for i, r in enumerate(data.lines):
         x = lines.get(r.line_id)
         if x is None:
@@ -286,7 +287,7 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
         item = stock.tracked(db, x.item_id)
         if item is not None:
             value = stock.money(qty * Decimal(x.unit_price))
-            stock.move(db, item, data.date, "receipt", qty, value, me, o.id, data.note or f"Purchase order {o.number}")
+            moved.append(stock.move(db, item, data.date, "receipt", qty, value, me, o.id, data.note or f"Purchase order {o.number}"))
             posting.append((x.description, value))
     if posting:
         total = sum(v for _, v in posting)
@@ -294,9 +295,8 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
         lines_out.append({"account": stock.grni_account(db, o.org_id), "credit": total, "description": f"Purchase order {o.number}"})
         j = post(db, o.org_id, data.date, f"Goods received · purchase order {o.number} · {o.contact.name}", lines_out, me, "stock",
                  o.id, o.contact_id)
-        for m in db.new:
-            if isinstance(m, StockMove) and m.source_id == o.id and m.journal_id is None:
-                m.journal_id = j.id
+        for m in moved:
+            m.journal_id = j.id
     stock.order_status(o)
     audit(db, person.org_id, person.email, who(person), "purchase_order.received", f"{NAME[o.kind]} {o.number} · {o.contact.name}",
           lines=len(data.lines))
@@ -308,7 +308,7 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
 
 class ConvertIn(BaseModel):
     to: Literal["sales_order", "invoice", "bill"]
-    date: date | None = None
+    date: Day | None = None
 
 
 @router.post("/orders/{order_id}/convert")
@@ -425,9 +425,10 @@ def adjust(data: AdjustIn, person: Person = Depends(bookkeeper), db: Session = D
         if unit <= 0 and data.unit_cost is None:
             unit = Decimal(i.purchase_price or 0)
         value = stock.money(unit * diff)
-        stock.move(db, i, data.date, "opening" if data.opening else "adjust", diff, value, me, None, data.reason)
+        moved = stock.move(db, i, data.date, "opening" if data.opening else "adjust", diff, value, me, None, data.reason)
     else:
         value = -stock.take_out(db, i, -diff, data.date, "adjust", me, None, data.reason)
+        moved = db.info.get("last_stock_move")
     other = (db.scalar(select(stock.Account).where(stock.Account.org_id == person.org_id, stock.Account.key == "opening"))
              if data.opening else None) or stock.adjust_account(db, person.org_id)
     s_acc = stock.stock_account(db, person.org_id)
@@ -435,9 +436,8 @@ def adjust(data: AdjustIn, person: Person = Depends(bookkeeper), db: Session = D
         lines = ([{"account": s_acc, "debit": value}, {"account": other, "credit": value}] if value > 0
                  else [{"account": other, "debit": -value}, {"account": s_acc, "credit": -value}])
         j = post(db, person.org_id, data.date, f"Stock count · {i.name}: {data.reason}"[:300], lines, me, "stock", i.id)
-        for mv in db.new:
-            if isinstance(mv, StockMove) and mv.item_id == i.id and mv.journal_id is None:
-                mv.journal_id = j.id
+        if moved is not None:
+            moved.journal_id = j.id
     audit(db, person.org_id, person.email, me, "stock.adjusted", i.name, counted=float(counted), value=value, reason=data.reason)
     db.commit()
     return stock_row(i)

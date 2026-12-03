@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Account, Api, AuditEntry, Company, Item, ItemInput, Tax, money, problemCode } from '../core/api';
+import { Account, Api, ApprovalRule, AuditEntry, Company, Item, ItemInput, Tax, money, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -49,6 +49,32 @@ import { Session } from '../core/session';
       </table></div>
     </section>
 
+    <section class="panel" id="approval-rules" data-test="approval-rules">
+      <h2>{{ i18n.t('appr.rules') }}</h2>
+      <p class="muted small">{{ i18n.t('appr.rules_hint') }}</p>
+      @if (rules().length) {
+        <ul class="plain-list">@for (r of rules(); track r.id) {
+          <li><span><strong>{{ i18n.t('appr.kind_' + r.kind) }}</strong> · {{ i18n.t('appr.from', { amount: m(r.min_amount) }) }} · {{ r.names.join(' → ') }}</span>
+            @if (canRule()) { <button type="button" class="link small danger" (click)="removeRule(r.id)">{{ i18n.t('common.remove') }}</button> }</li> }</ul>
+      } @else { <p class="muted">{{ i18n.t('appr.no_rules') }}</p> }
+      @if (canRule()) {
+        <div class="grid">
+          <label>{{ i18n.t('appr.kind') }}<select [(ngModel)]="nr.kind" data-field="rule-kind">
+            @for (k of ruleKinds; track k) { <option [value]="k">{{ i18n.t('appr.kind_' + k) }}</option> }</select></label>
+          <label>{{ i18n.t('appr.min_amount') }}<input type="number" min="0" [(ngModel)]="nr.min_amount" data-field="rule-min"></label>
+        </div>
+        @for (st of nr.steps; track $index; let i = $index) {
+          <div class="row rule-step"><span class="muted small">{{ i + 1 }}.</span>
+            <select [(ngModel)]="st.mode"><option value="role">{{ i18n.t('appr.by_role') }}</option><option value="email">{{ i18n.t('appr.by_name') }}</option></select>
+            @if (st.mode === 'role') { <select [(ngModel)]="st.role">@for (r of ['owner', 'admin', 'manager']; track r) { <option [value]="r">{{ i18n.t('appr.role_' + r) }}</option> }</select> }
+            @else { <input type="email" [(ngModel)]="st.email" maxlength="254" placeholder="name@company.rw"><input [(ngModel)]="st.name" maxlength="120" [placeholder]="i18n.t('appr.step_name')"> }
+            <button type="button" class="link" [disabled]="nr.steps.length === 1" (click)="nr.steps.splice(i, 1)">×</button></div>
+        }
+        <div class="actions"><button type="button" class="btn ghost small" (click)="nr.steps.push({ mode: 'role', role: 'admin', email: '', name: '' })">+ {{ i18n.t('appr.add_step') }}</button>
+          <button type="button" class="btn small" (click)="addRule()" data-test="save-rule">{{ i18n.t('appr.save_rule') }}</button></div>
+      }
+    </section>
+
     <section class="panel">
       <div class="row"><h2 class="grow">{{ i18n.t('set.items') }}</h2><button type="button" class="btn ghost small" (click)="editItem(null)">+ {{ i18n.t('set.add_item') }}</button></div>
       @if (itemForm(); as f) {
@@ -64,8 +90,16 @@ import { Session } from '../core/session';
           <label>{{ i18n.t('doc.vat') }}<select [(ngModel)]="f.data.tax_rate_id"><option [ngValue]="null">{{ i18n.t('doc.no_vat') }}</option>
             @for (t of taxes(); track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></label>
           <label class="wide">{{ i18n.t('doc.description') }}<input [(ngModel)]="f.data.description" maxlength="300"></label>
+          @if (f.data.kind === 'product') {
+            <label class="check"><input type="checkbox" [(ngModel)]="f.data.track_stock" data-field="track-stock"> {{ i18n.t('set.track_stock') }}</label>
+            @if (f.data.track_stock) {
+              <label>SKU<input [(ngModel)]="f.data.sku" maxlength="40"></label>
+              <label>{{ i18n.t('set.reorder_level') }}<input type="number" min="0" [(ngModel)]="f.data.reorder_level"></label>
+            }
+          }
           <label class="check"><input type="checkbox" [(ngModel)]="f.data.is_active"> {{ i18n.t('common.active') }}</label>
         </div>
+        @if (f.data.kind === 'product') { <p class="muted small">{{ i18n.t('set.track_stock_hint') }}</p> }
         <div class="actions"><button type="button" class="btn" [disabled]="!f.data.name.trim()" (click)="saveItem()">{{ i18n.t('common.save') }}</button>
           <button type="button" class="btn ghost" (click)="itemForm.set(null)">{{ i18n.t('common.cancel') }}</button></div>
       }
@@ -97,6 +131,11 @@ export class SettingsPage implements OnInit {
   readonly accounts = signal<Account[]>([]);
   readonly history = signal<AuditEntry[]>([]);
   readonly itemForm = signal<{ id: string; data: ItemInput } | null>(null);
+  readonly rules = signal<ApprovalRule[]>([]);
+  readonly canRule = computed(() => ['owner', 'admin'].includes(this.session.me()?.role ?? ''));
+  readonly ruleKinds = ['bill', 'purchase_order', 'bill_payment', 'expense'] as const;
+  nr: { kind: ApprovalRule['kind']; min_amount: number; steps: { mode: 'role' | 'email'; role: 'owner' | 'admin' | 'manager'; email: string; name: string }[] } =
+    { kind: 'bill', min_amount: 0, steps: [{ mode: 'role', role: 'admin', email: '', name: '' }] };
   readonly incomeAccounts = computed(() => this.accounts().filter((a) => a.is_active && a.type === 'income'));
   readonly expenseAccounts = computed(() => this.accounts().filter((a) => a.is_active && (a.type === 'expense' || a.detail === 'current_asset')));
   readonly error = signal('');
@@ -112,6 +151,7 @@ export class SettingsPage implements OnInit {
     this.api.me().subscribe((me) => { if (me.company) { const { name: _n, currency: _c, ...rest } = me.company; this.c = rest; } });
     this.api.taxes().subscribe((t) => this.taxes.set(t));
     this.api.items().subscribe((i) => this.items.set(i));
+    this.loadRules();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.audit(80).subscribe((h) => this.history.set(h));
   }
@@ -130,6 +170,21 @@ export class SettingsPage implements OnInit {
       next: (t) => { this.taxes.update((l) => [...l, t]); this.nt = { name: '', rate: 18 }; }, error: (e) => this.fail(e) });
   }
 
+  loadRules(): void {
+    this.api.approvalRules().subscribe((r) => this.rules.set(r));
+  }
+
+  addRule(): void {
+    const steps = this.nr.steps.map((x) => (x.mode === 'role' ? { role: x.role } : { email: x.email.trim(), name: x.name.trim() || null }));
+    this.api.addApprovalRule({ kind: this.nr.kind, min_amount: Math.max(0, Math.round(Number(this.nr.min_amount) || 0)), steps, is_active: true }).subscribe({
+      next: () => { this.loadRules(); this.nr = { kind: 'bill', min_amount: 0, steps: [{ mode: 'role', role: 'admin', email: '', name: '' }] }; },
+      error: (e) => this.fail(e) });
+  }
+
+  removeRule(id: string): void {
+    this.api.removeApprovalRule(id).subscribe({ next: () => this.loadRules(), error: (e) => this.fail(e) });
+  }
+
   editItem(i: Item | null): void {
     const vat = this.taxes().find((t) => t.rate === 18)?.id ?? null;
     this.itemForm.set(i ? { id: i.id, data: { ...i } } : { id: '', data: { name: '', kind: 'service', description: null, sale_price: null, purchase_price: null,
@@ -140,8 +195,10 @@ export class SettingsPage implements OnInit {
     const f = this.itemForm();
     if (!f) return;
     const num = (v: unknown) => (v === null || v === '' || v === undefined ? null : Math.round(Number(v)));
-    const data = { ...f.data, name: f.data.name.trim(), sale_price: num(f.data.sale_price), purchase_price: num(f.data.purchase_price) };
-    delete (data as Partial<Item>).id;
+    const data = { ...f.data, name: f.data.name.trim(), sale_price: num(f.data.sale_price), purchase_price: num(f.data.purchase_price),
+                   track_stock: !!f.data.track_stock && f.data.kind === 'product', sku: (f.data.sku ?? '').trim() || null,
+                   reorder_level: f.data.reorder_level === null || f.data.reorder_level === undefined || (f.data.reorder_level as unknown) === '' ? null : Number(f.data.reorder_level) };
+    for (const k of ['id', 'on_hand', 'stock_value', 'linked'] as const) delete (data as Partial<Item>)[k];
     (f.id ? this.api.editItem(f.id, data) : this.api.addItem(data)).subscribe({
       next: () => { this.itemForm.set(null); this.api.items().subscribe((i) => this.items.set(i)); }, error: (e) => this.fail(e) });
   }

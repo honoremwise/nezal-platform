@@ -82,12 +82,12 @@ def move(db: Session, item: Item, day: date, kind: str, quantity: Decimal, value
 
 
 def take_out(db: Session, item: Item, quantity: Decimal, day: date, kind: str, who: str, source_id=None, note=None) -> int:
-    """Goods out at average cost (all that is left: all its value). Returns the cost."""
+    """Goods out at average cost (all that is left: all its value). Returns the cost (the movement: db.info["last_stock_move"])."""
     quantity = Decimal(quantity).quantize(Q)
     if quantity > Decimal(item.on_hand):
         raise problem(409, "not_enough_stock", item=item.name, on_hand=float(item.on_hand))
     cost = item.stock_value if quantity == Decimal(item.on_hand) else money(avg_cost(item) * quantity)
-    move(db, item, day, kind, -quantity, -cost, who, source_id, note)
+    db.info["last_stock_move"] = move(db, item, day, kind, -quantity, -cost, who, source_id, note)
     return cost
 
 

@@ -11,6 +11,9 @@ import { ExpensesPage } from './pages/expenses';
 import { JournalPage, JournalsPage } from './pages/journals';
 import { ReportPage, ReportsPage } from './pages/reports';
 import { TrendsPage } from './pages/trends';
+import { OrderPage, OrdersPage } from './pages/orders';
+import { StockPage } from './pages/stock';
+import { ApprovalsPage } from './pages/approvals';
 import { SettingsPage } from './pages/settings';
 
 export const routes: Routes = [
@@ -21,6 +24,17 @@ export const routes: Routes = [
   { path: 'bills', component: DocumentsPage, data: { kind: 'bills' } },
   { path: 'bills/new', component: DocumentPage, data: { kind: 'bills' } },
   { path: 'bills/:id', component: DocumentPage, data: { kind: 'bills' } },
+  { path: 'quotes', component: OrdersPage, data: { kind: 'quote' } },
+  { path: 'quotes/new', component: OrderPage, data: { kind: 'quote' } },
+  { path: 'quotes/:id', component: OrderPage, data: { kind: 'quote' } },
+  { path: 'sales-orders', component: OrdersPage, data: { kind: 'sales_order' } },
+  { path: 'sales-orders/new', component: OrderPage, data: { kind: 'sales_order' } },
+  { path: 'sales-orders/:id', component: OrderPage, data: { kind: 'sales_order' } },
+  { path: 'purchase-orders', component: OrdersPage, data: { kind: 'purchase_order' } },
+  { path: 'purchase-orders/new', component: OrderPage, data: { kind: 'purchase_order' } },
+  { path: 'purchase-orders/:id', component: OrderPage, data: { kind: 'purchase_order' } },
+  { path: 'stock', component: StockPage },
+  { path: 'approvals', component: ApprovalsPage },
   { path: 'customers', component: ContactsPage, data: { kind: 'customers' } },
   { path: 'vendors', component: ContactsPage, data: { kind: 'vendors' } },
   { path: 'contacts/:id', component: ContactPage },

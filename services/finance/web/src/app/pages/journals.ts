@@ -61,7 +61,7 @@ export class JournalsPage implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   private api = inject(Api);
-  readonly sources = ['all', 'manual', 'invoice', 'bill', 'payment', 'expense', 'payroll', 'pos', 'desk', 'campus', 'opening', 'void'];
+  readonly sources = ['all', 'manual', 'invoice', 'bill', 'payment', 'expense', 'payroll', 'pos', 'desk', 'campus', 'stock', 'opening', 'void'];
   readonly source = signal('all');
   readonly list = signal<Journal[]>([]);
   readonly accounts = signal<Account[]>([]);

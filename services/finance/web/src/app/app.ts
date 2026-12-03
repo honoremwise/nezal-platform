@@ -29,6 +29,12 @@ import { SyncStatus } from './core/sync-panel';
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12 12 4l9 8"/><path d="M5 10v10h14V10"/></svg></span>{{ i18n.t('nav.dashboard') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.sales') }}</p>
+          <a routerLink="/quotes" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5Z"/><path d="M9 12h6M9 16h4"/></svg></span>{{ i18n.t('nav.quotes') }}
+          </a>
+          <a routerLink="/sales-orders" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h3l2 11h9l2-8H8"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg></span>{{ i18n.t('nav.sales_orders') }}
+          </a>
           <a routerLink="/invoices" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg></span>{{ i18n.t('nav.invoices') }}
           </a>
@@ -36,6 +42,9 @@ import { SyncStatus } from './core/sync-panel';
             <span class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg></span>{{ i18n.t('nav.customers') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.purchases') }}</p>
+          <a routerLink="/purchase-orders" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16l-1.5 12h-13Z"/><path d="M8 7a4 4 0 0 1 8 0"/></svg></span>{{ i18n.t('nav.purchase_orders') }}
+          </a>
           <a routerLink="/bills" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>{{ i18n.t('nav.bills') }}
           </a>
@@ -46,6 +55,12 @@ import { SyncStatus } from './core/sync-panel';
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.vendors') }}
           </a>
           <p class="group">{{ i18n.t('nav.group.books') }}</p>
+          <a routerLink="/stock" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span>{{ i18n.t('nav.stock') }}
+          </a>
+          <a routerLink="/approvals" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></span>{{ i18n.t('nav.approvals') }}
+          </a>
           <a routerLink="/banking" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9 12 4l9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>{{ i18n.t('nav.banking') }}
           </a>
@@ -152,7 +167,7 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     // Keep the main pages on this device, so they open without internet.
-    setTimeout(() => void this.sync.warm([this.api.me(), this.api.dashboard(), this.api.docs('invoices'), this.api.docs('bills')]), 3000);
+    setTimeout(() => void this.sync.warm([this.api.me(), this.api.dashboard(), this.api.docs('invoices'), this.api.docs('bills'), this.api.stock(), this.api.approvals(), this.api.orders('purchase_order', 'active'), this.api.orders('quote', 'active')]), 3000);
     this.session.load();
   }
 
