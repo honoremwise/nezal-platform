@@ -427,6 +427,7 @@ export const offlineInterceptor: HttpInterceptorFn = (req, next) => {
       sync.online.set(false);
       return from(sync.kept(url).then((k) => {
         if (!k) throw err;
+        if (url === '/api/me') void sync.signedIn((k.data as { user?: { name?: string; email?: string } } | null)?.user);
         const since = sync.keptSince();
         if (!since || k.at < since) sync.keptSince.set(k.at);
         return new HttpResponse({ status: 200, statusText: 'Kept on this device', url, body: k.data });

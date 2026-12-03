@@ -221,7 +221,7 @@ export class TicketPage implements OnChanges {
     if (this.box?.busy() || this.editor?.busy()) { this.error.set(this.i18n.t('files.wait')); return; }
     this.api.write(t.id, this.reply.trim(), this.internal, [...this.attachments, ...this.pictures]).subscribe({
       next: (x) => { this.use(x); this.reply = ''; this.attachments = []; this.pictures = []; this.box?.reset(); this.editor?.reset();
-                     this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
+                     if (!this.waiting(x)) this.say(this.internal ? 'ticket.note_added' : 'ticket.sent'); },
       error: (e) => this.fail(e),
     });
   }

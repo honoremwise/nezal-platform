@@ -38,7 +38,7 @@ import { Change, Sync } from './sync';
           <span class="dot" aria-hidden="true"></span>
           {{ sync.online() ? i18n.t('sync.online') : i18n.t('sync.offline_long') }}
         </p>
-        @if (sync.keptSince(); as since) {
+        @if (!sync.online() && sync.keptSince(); as since) {
           <p class="muted">{{ i18n.t('sync.kept_since', { time: when(since) }) }}</p>
         }
 
