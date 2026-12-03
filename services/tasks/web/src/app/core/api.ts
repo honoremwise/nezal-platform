@@ -277,7 +277,7 @@ export function initials(name: string): string {
   return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
 }
 
-/** Colours that carry meaning across Tasks (validated on the dark surface #0f1a33). */
-export const STAGE_COLOR: Record<Stage, string> = { requested: '#338ced', in_progress: '#e76624', done: '#00a888' };
+/** Colours that carry meaning across Tasks (validated on both surfaces). */
+export const STAGE_COLOR: Record<Stage, string> = { requested: '#0063cf', in_progress: '#e76624', done: '#00a888' };
 export const HEALTH_COLOR: Record<Health, string> = { on_track: '#0aac23', at_risk: '#fbb315', off_track: '#dc3c3d', on_hold: '#a8b3c7' };
 export const HEALTH_ICON: Record<Health, string> = { on_track: '●', at_risk: '▲', off_track: '■', on_hold: '❚❚' };

@@ -149,7 +149,7 @@ export class BoardAnalytics implements OnChanges {
     const at = new Map(a.days.map((d, i) => [d, i]));
     return a.cycle.filter((c) => at.has(c.done)).map((c) => ({
       x: at.get(c.done)!, y: c.days, label: `#${c.number} ${c.title}`,
-      color: this.b()?.card_types.find((t) => t.key === c.type_key)?.color ?? '#338ced' }));
+      color: this.b()?.card_types.find((t) => t.key === c.type_key)?.color ?? '#0063cf' }));
   });
 
   readonly refs = computed(() => {

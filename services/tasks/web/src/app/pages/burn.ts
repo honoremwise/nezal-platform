@@ -47,7 +47,7 @@ export class BurnCharts implements OnChanges {
   readonly down = computed<Series[]>(() => {
     const b = this.b();
     if (!b) return [];
-    const out: Series[] = [{ name: this.i18n.t('burn.left'), color: '#338ced', values: b.left }];
+    const out: Series[] = [{ name: this.i18n.t('burn.left'), color: '#0063cf', values: b.left }];
     if (b.ideal.length) out.push({ name: this.i18n.t('burn.ideal'), color: '#a8b3c7', values: b.ideal, dashed: true });
     return out;
   });

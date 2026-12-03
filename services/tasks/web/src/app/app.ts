@@ -17,7 +17,7 @@ import { SyncStatus } from './core/sync-panel';
       <aside class="nav" aria-label="Nezal Tasks">
         <a class="brand" routerLink="/">
           <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1b2a4e"/>
-            <rect x="9" y="10" width="6" height="20" rx="2" fill="#338ced"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
+            <rect x="9" y="10" width="6" height="20" rx="2" fill="#0063cf"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
             <rect x="25" y="10" width="6" height="9" rx="2" fill="#00a888"/></svg>
           <span>Nezal <em>Tasks</em></span>
         </a>
