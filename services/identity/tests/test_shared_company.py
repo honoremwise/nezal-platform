@@ -59,3 +59,23 @@ def test_the_admin_dashboard_shows_what_companies_owe(client, db):
     admin_signed_in(client, db)
     page = client.get("/admin").text
     assert "9,999 RWF" in page and "unpaid in 1 subscription invoice" in page
+
+
+def test_a_change_made_in_an_application_comes_back_and_goes_everywhere(client, db):
+    import uuid
+
+    from app import events
+
+    make_user(db, apps=("pos", "finance"))  # aline@umucyo.rw, owner
+    org = db.scalar(select(Organization))
+    change = {"id": str(uuid.uuid4()), "kind": "finance.company.changed", "org_id": str(org.id),
+              "data": {"by": "Aline@Umucyo.rw", "tin": "109999999", "payment_details": "MoMo Pay 555555"}}
+    assert events.handle(change)
+    db.expire_all()
+    assert org.tin == "109999999" and org.payment_details == "MoMo Pay 555555"
+    shared = kinds(db, org.id, "identity.company.changed")[-1]
+    assert shared["tin"] == "109999999"  # on to HR, POS, Desk, Campus (and back to Finance, which already has it)
+    stranger = {**change, "id": str(uuid.uuid4()), "data": {"by": "nobody@else.rw", "tin": "100000001"}}
+    events.handle(stranger)
+    db.expire_all()
+    assert org.tin == "109999999"  # only the company's owners and administrators

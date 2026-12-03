@@ -93,6 +93,18 @@ def save_company(data: CompanyIn, person: Person = Depends(bookkeeper), db: Sess
     if email and not EMAIL.match(email):
         raise problem(422, "invalid", "email")
     before = b.closed_until
+    # The company details are shared by every Nezal application: changed here by an owner or administrator only,
+    # and sent to the Nezal account, which passes them on to the others.
+    shared = {"tin": clean(data.tin), "address": clean(data.address), "phone": clean(data.phone), "email": email,
+              "payment_details": clean(data.invoice_note)}
+    now = {"tin": b.tin, "address": b.address, "phone": b.phone, "email": b.email, "payment_details": b.invoice_note}
+    changed = {k: v for k, v in shared.items() if v != now[k]}
+    if changed:
+        if person.role not in ("owner", "admin"):
+            raise problem(403, "company_owners_only")
+        from ..events import record
+
+        record(db, "finance.company.changed", b.id, by=person.email, **changed)
     b.fiscal_start_month, b.vat_registered = data.fiscal_start_month, data.vat_registered
     b.tin, b.address, b.phone, b.email = clean(data.tin), clean(data.address), clean(data.phone), email
     b.invoice_note, b.closed_until, b.emails_enabled = clean(data.invoice_note), data.closed_until, data.emails_enabled

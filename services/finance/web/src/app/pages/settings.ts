@@ -16,13 +16,13 @@ import { Session } from '../core/session';
     @if (c) {
       <section class="panel">
         <h2>{{ i18n.t('set.company') }}</h2>
-        <p class="muted" data-test="company-shared">{{ i18n.t('set.company_shared') }}</p>
+        <p class="muted" data-test="company-shared">{{ i18n.t(sharer() ? 'set.company_shared' : 'set.company_shared_ro') }}</p>
         <div class="grid">
-          <label>TIN<input [(ngModel)]="c.tin" maxlength="30"></label>
-          <label>{{ i18n.t('contacts.phone') }}<input [(ngModel)]="c.phone" maxlength="30"></label>
-          <label>{{ i18n.t('contacts.email') }}<input type="email" [(ngModel)]="c.email" maxlength="254"></label>
-          <label class="wide">{{ i18n.t('contacts.address') }}<input [(ngModel)]="c.address" maxlength="300"></label>
-          <label class="wide">{{ i18n.t('set.invoice_note') }}<textarea rows="2" [(ngModel)]="c.invoice_note" maxlength="500" [placeholder]="i18n.t('set.invoice_note_hint')"></textarea></label>
+          <label>TIN<input [(ngModel)]="c.tin" maxlength="30" [readonly]="!sharer()"></label>
+          <label>{{ i18n.t('contacts.phone') }}<input [(ngModel)]="c.phone" maxlength="30" [readonly]="!sharer()"></label>
+          <label>{{ i18n.t('contacts.email') }}<input type="email" [(ngModel)]="c.email" maxlength="254" [readonly]="!sharer()"></label>
+          <label class="wide">{{ i18n.t('contacts.address') }}<input [(ngModel)]="c.address" maxlength="300" [readonly]="!sharer()"></label>
+          <label class="wide">{{ i18n.t('set.invoice_note') }}<textarea rows="2" [(ngModel)]="c.invoice_note" maxlength="500" [readonly]="!sharer()" [placeholder]="i18n.t('set.invoice_note_hint')"></textarea></label>
           <label>{{ i18n.t('set.fiscal_start') }}<select [(ngModel)]="c.fiscal_start_month">@for (mo of months; track mo) { <option [ngValue]="mo">{{ monthName(mo) }}</option> }</select></label>
           <label>{{ i18n.t('set.closed_until') }}<input type="date" [(ngModel)]="c.closed_until"><small class="muted">{{ i18n.t('set.closed_hint') }}</small></label>
           <label class="check"><input type="checkbox" [(ngModel)]="c.vat_registered"> {{ i18n.t('set.vat_registered') }}</label>
@@ -103,6 +103,8 @@ export class SettingsPage implements OnInit {
   readonly notice = signal('');
   readonly months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   readonly m = money;
+  /** Owners and administrators change the company details shared by every Nezal application. */
+  readonly sharer = computed(() => ['owner', 'admin'].includes(this.session.me()?.role ?? ''));
   c: Omit<Company, 'name' | 'currency'> | null = null;
   nt = { name: '', rate: 18 };
 

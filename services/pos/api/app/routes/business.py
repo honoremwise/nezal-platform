@@ -55,6 +55,16 @@ def update_business(data: BusinessIn, person: Person = Depends(manager), db: Ses
     tin = "".join(ch for ch in (data.tin or "") if ch.isdigit()) or None
     if tin is not None and len(tin) != 9:
         raise problem(422, "tin_format", "tin")  # Rwanda TINs have 9 digits
+    # The TIN, address and phone are shared by every Nezal application: changed here by an owner or administrator
+    # only, and sent to the Nezal account, which passes them on.
+    shared = {"tin": tin, "address": _clean(data.address), "phone": _clean(data.phone)}
+    changed = {k: v for k, v in shared.items() if getattr(business, k) != v}
+    if changed:
+        if person.role not in ("owner", "admin"):
+            raise problem(403, "company_owners_only")
+        from ..events import record
+
+        record(db, "pos.company.changed", business.id, by=person.email, **changed)
     business.tin, business.vat_registered = tin, data.vat_registered
     business.address, business.phone = _clean(data.address), _clean(data.phone)
     business.receipt_header, business.receipt_footer = _clean(data.receipt_header), _clean(data.receipt_footer)

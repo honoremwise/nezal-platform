@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "error.company_owners_only": "Only an owner or administrator can change the company details (they are shared by every Nezal application).",
     "search.none": "Nothing found",
     "search.people": "Search people (name, job or department)",
     "search.products": "Search products (name, SKU or barcode)",
@@ -898,6 +899,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "error.company_owners_only": "Nyirayo cyangwa umuyobozi ni bo bahindura amakuru y'ikigo (asangiwe na porogaramu zose za Nezal).",
     "search.none": "Nta cyabonetse",
     "search.people": "Shakisha abantu (izina, akazi cyangwa ishami)",
     "search.products": "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)",
@@ -1785,6 +1787,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "error.company_owners_only": "Seul un propriétaire ou un administrateur peut modifier les informations de l'entreprise (partagées par toutes les applications Nezal).",
     "search.none": "Aucun résultat",
     "search.people": "Rechercher des personnes (nom, poste ou service)",
     "search.products": "Rechercher des produits (nom, SKU ou code-barres)",
@@ -2672,6 +2675,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "error.company_owners_only": "Mmiliki au msimamizi tu ndiye anaweza kubadilisha taarifa za kampuni (zinashirikiwa na programu zote za Nezal).",
     "search.none": "Hakuna kilichopatikana",
     "search.people": "Tafuta watu (jina, kazi au idara)",
     "search.products": "Tafuta bidhaa (jina, SKU au barcode)",

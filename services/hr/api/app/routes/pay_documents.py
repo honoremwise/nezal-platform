@@ -258,7 +258,18 @@ def set_payslip_design(data: PayslipDesignIn, person: Person = Depends(manager),
     if not person.can("settings"):
         raise problem(403, "forbidden")
     b = db.get(Business, person.org_id)
-    b.payslip_design = {k: (clean(v) if isinstance(v, str) and k != "color" else v) for k, v in data.model_dump().items()}
+    design = {k: (clean(v) if isinstance(v, str) and k != "color" else v) for k, v in data.model_dump().items()}
+    # The company's address, TIN, phone and email are shared by every Nezal application: changed here by an owner
+    # or administrator only, and sent to the Nezal account, which passes them on.
+    old = b.payslip_design or {}
+    changed = {k: design.get(k) for k in ("address", "tin", "phone", "email") if design.get(k) != old.get(k)}
+    if changed:
+        if person.role not in ("owner", "admin"):
+            raise problem(403, "company_owners_only")
+        from ..events import record
+
+        record(db, "hr.company.changed", b.id, by=person.email, **changed)
+    b.payslip_design = design
     db.commit()
     return design_out(b)
 

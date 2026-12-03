@@ -11,6 +11,7 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "error.company_owners_only": "Only an owner or administrator can change the company details (they are shared by every Nezal application).",
     "approval.who": "Who approves payrolls",
     "approval.by_role": "By role",
     "approval.by_name": "By name",
@@ -2039,6 +2040,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "error.company_owners_only": "Nyirayo cyangwa umuyobozi ni bo bahindura amakuru y'ikigo (asangiwe na porogaramu zose za Nezal).",
     "approval.who": "Abemeza imishahara",
     "approval.by_role": "Hakurikijwe inshingano",
     "approval.by_name": "Hakurikijwe amazina",
@@ -4067,6 +4069,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "error.company_owners_only": "Seul un propriétaire ou un administrateur peut modifier les informations de l'entreprise (partagées par toutes les applications Nezal).",
     "approval.who": "Qui approuve les paies",
     "approval.by_role": "Par rôle",
     "approval.by_name": "Par nom",
@@ -6095,6 +6098,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "error.company_owners_only": "Mmiliki au msimamizi tu ndiye anaweza kubadilisha taarifa za kampuni (zinashirikiwa na programu zote za Nezal).",
     "approval.who": "Nani anaidhinisha mishahara",
     "approval.by_role": "Kwa nafasi",
     "approval.by_name": "Kwa majina",

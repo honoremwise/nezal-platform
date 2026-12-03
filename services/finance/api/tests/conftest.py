@@ -93,9 +93,10 @@ def person(business: Business, role: str = "owner", email: str = "aline@example.
     )
 
 
-def client_for(business: Business, role: str = "owner", email: str = "aline@example.rw", name: str = "Aline Uwase") -> TestClient:
+def client_for(business: Business, role: str = "owner", email: str = "aline@example.rw", name: str = "Aline Uwase",
+               **extra) -> TestClient:
     """A browser already signed in to this business's Finance address (owner: a Finance administrator)."""
-    who = person(business, role, email, name)
+    who = person(business, role, email, name, **extra)
     remember_business(who)
     client = TestClient(app, base_url=f"http://finance.{business.slug}.localhost")
     client.cookies.set(auth.SESSION_COOKIE, auth.pack_session(who))

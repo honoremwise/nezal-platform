@@ -194,3 +194,41 @@ def _employee_left(event: dict, db: Session) -> None:
         audit(db, None, "team.applications", membership.organization.slug, email=email,
               applications=membership.applications, reason="left the business (Nezal HR)")
     tell_access(db, membership)
+
+
+# ---------- company details changed inside an application ----------
+# An owner or administrator may also change the company details where they work (Finance settings, the payslip design
+# in HR, the receipt settings in POS). The change comes here, to the Nezal account, and goes on to every application.
+
+SHARED_COMPANY = {"tin": ("tin", 20), "address": ("billing_address", 300), "phone": ("phone", 30), "email": ("email", 254),
+                  "payment_details": ("payment_details", 500)}
+
+
+def _company_from_app(event: dict, db: Session) -> None:
+    from .models import Membership, Organization, User
+    from .services import audit
+
+    d = event["data"]
+    org = db.get(Organization, uuid.UUID(event["org_id"]))
+    user = db.scalar(select(User).where(func.lower(User.email) == (d.get("by") or "").strip().lower()))
+    if org is None or user is None:
+        return
+    member = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.organization_id == org.id))
+    if member is None or member.role not in ("owner", "admin"):
+        return  # only those who may change the company here
+    changed = {}
+    for key, (attr, most) in SHARED_COMPANY.items():
+        if key in d:
+            value = (str(d[key]).strip()[:most] or None) if d[key] is not None else None
+            if key == "email" and value:
+                value = value.lower()
+            if getattr(org, attr) != value:
+                setattr(org, attr, value)
+                changed[key] = value
+    if changed:
+        audit(db, user, "team.company", org.slug, name=org.name, source=event["kind"].split(".")[0])
+        tell_company(db, org)
+
+
+for _kind in ("finance.company.changed", "hr.company.changed", "pos.company.changed"):
+    handles(_kind)(_company_from_app)

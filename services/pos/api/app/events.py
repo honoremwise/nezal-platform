@@ -215,8 +215,8 @@ def _company(event: dict, db: Session) -> None:
     d = event["data"]
     b.name = (d.get("name") or b.name)[:160]
     for key, most in (("tin", 20), ("address", 200), ("phone", 32)):
-        if d.get(key):
-            setattr(b, key, str(d[key])[:most])
+        if key in d:
+            setattr(b, key, str(d[key])[:most] if d[key] else None)
 
 
 # ---------- shared data: customers and products ----------

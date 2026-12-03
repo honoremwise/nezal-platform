@@ -236,8 +236,8 @@ def _company(event: dict, db: Session) -> None:
     b.name = d.get("name") or b.name
     design = dict(b.payslip_design or {})
     for key, most in (("address", 160), ("tin", 20), ("phone", 40), ("email", 120)):  # the payslip design's limits
-        if d.get(key):
-            design[key] = str(d[key])[:most]
+        if key in d:
+            design[key] = str(d[key])[:most] if d[key] else None
     b.payslip_design = design
 
 

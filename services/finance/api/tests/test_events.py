@@ -133,3 +133,20 @@ def test_vendors_customers_and_items_come_from_the_other_applications(kasha):
          active=True)
     tea = [x for x in c.get("/api/items").json() if x["name"] == "Rwanda tea 500 g"]
     assert len(tea) == 1 and tea[0]["sale_price"] == 2100 and tea[0]["tax_rate_id"]
+
+
+def test_company_details_changed_here_go_to_the_nezal_account(kasha):
+    from sqlalchemy import select
+
+    from app.db import tenant_session
+    from app.models import OutboxEvent
+
+    owner = client_for(kasha)
+    saved = owner.put("/api/company", json={"tin": "107777777", "phone": "+250 788 7", "vat_registered": True})
+    assert saved.status_code == 200, saved.text
+    with tenant_session(kasha.id) as db:
+        sent = [e.payload for e in db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "finance.company.changed"))]
+    assert sent[-1]["tin"] == "107777777" and sent[-1]["by"] and "fiscal_start_month" not in sent[-1]
+    manager = client_for(kasha, role="member", app_role="manager", email="books@kasha.rw")
+    refused = manager.put("/api/company", json={"tin": "100000000", "phone": "+250 788 7", "vat_registered": True})
+    assert refused.json()["detail"]["code"] == "company_owners_only"
