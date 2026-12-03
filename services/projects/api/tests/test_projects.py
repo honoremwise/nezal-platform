@@ -80,7 +80,7 @@ def test_tasks_in_sections_move_complete_and_have_subtasks(kasha, outbox):
     assert [m["To"] for m in outbox] == ["aline@example.rw"]  # the follower hears, not who completed it
     owner.post(f"/api/tasks/{c['id']}/move", json={"section_id": done})
     listed = owner.get("/api/projects").json()[0]
-    assert listed["tasks"] == 3 and listed["tasks_done"] == 1 and listed["progress"] == 33
+    assert listed["task_count"] == 3 and listed["tasks_done"] == 1 and listed["progress"] == 33
 
 
 def test_dependencies_refuse_circles(kasha):

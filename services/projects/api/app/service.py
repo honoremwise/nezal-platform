@@ -232,7 +232,7 @@ def project_out(db: Session, p: Project, progress: dict | None = None, today: da
     return {"id": str(p.id), "name": p.name, "color": p.color, "icon": p.icon, "team_id": str(p.team_id) if p.team_id else None,
             "owner_email": p.owner_email, "start_date": p.start_date.isoformat() if p.start_date else None,
             "due_date": p.due_date.isoformat() if p.due_date else None, "status": p.status, "is_private": p.is_private,
-            "is_archived": p.is_archived, "default_view": p.default_view, "tasks": pr["total"], "tasks_done": pr["done"],
+            "is_archived": p.is_archived, "default_view": p.default_view, "task_count": pr["total"], "tasks_done": pr["done"],
             "progress": round(100 * pr["done"] / pr["total"]) if pr["total"] else 0,
             "latest_update": {"status": latest.status, "title": latest.title, "by": latest.by_name,
                               "at": latest.created_at.isoformat()} if latest else None}

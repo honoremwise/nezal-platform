@@ -56,7 +56,7 @@ export type TaskEdit = Partial<{
 export interface ProjectSummary {
   id: string; name: string; color: string; icon: string; team_id: string | null; owner_email: string | null;
   start_date: string | null; due_date: string | null; status: Status | null; is_private: boolean; is_archived: boolean;
-  default_view: View; tasks: number; tasks_done: number; progress: number;
+  default_view: View; task_count: number; tasks_done: number; progress: number;
   latest_update: { status: Status; title: string; by: string; at: string } | null;
 }
 export interface StatusUpdate { id: string; status: Status; title: string; body: string | null; by: string; at: string }

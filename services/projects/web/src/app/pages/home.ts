@@ -58,7 +58,7 @@ import { Creator, Pane, Session } from '../core/session';
                   <span class="tile-icon" [style.background]="p.color"><svg viewBox="0 0 24 24"><path d="M7 8h10M7 12h10M7 16h6"/></svg></span>
                   <span class="tile-text"><strong class="ellipsis">{{ p.name }}</strong>
                     <small class="muted">@if (p.status) { <span [style.color]="statusColor[p.status]">{{ statusIcon[p.status] }} {{ i18n.t('status.' + p.status) }}</span> · }
-                      {{ i18n.t('home.tasks_done', { done: p.tasks_done, total: p.tasks }) }}</small></span>
+                      {{ i18n.t('home.tasks_done', { done: p.tasks_done, total: p.task_count }) }}</small></span>
                 </a>
               }
             </div>

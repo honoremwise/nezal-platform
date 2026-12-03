@@ -85,7 +85,7 @@ const VIEWS: View[] = ['overview', 'list', 'board', 'timeline', 'calendar'];
               <section class="card">
                 <h2>{{ i18n.t('project.progress') }}</h2>
                 <div class="big-progress"><span class="bar-track big"><span [style.width.%]="p.progress"></span></span><b>{{ p.progress }}%</b></div>
-                <p class="muted small">{{ i18n.t('home.tasks_done', { done: p.tasks_done, total: p.tasks }) }}</p>
+                <p class="muted small">{{ i18n.t('home.tasks_done', { done: p.tasks_done, total: p.task_count }) }}</p>
               </section>
               <section class="card">
                 <h2>{{ i18n.t('project.key_dates') }}</h2>
