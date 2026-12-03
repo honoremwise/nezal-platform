@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Account, Api, Contact, Journal, Tax, money, problemCode, showDate, todayIso } from '../core/api';
+import { Account, Api, Contact, Journal, Tax, isWaiting, money, problemCode, showDate, todayIso } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -118,12 +118,12 @@ export class ExpensesPage implements OnInit {
                           reference: this.reference.trim() || null,
                           lines: this.lines.map((l) => ({ account_id: l.account_id, description: l.description.trim(), amount: Math.round(Number(l.amount)), tax_rate_id: l.tax_rate_id })) })
       .subscribe({
-        next: () => {
+        next: (x) => {
           this.lines = [];
           this.addLine();
           this.payee = this.reference = '';
           this.error.set('');
-          this.notice.set(this.i18n.t('exp.saved'));
+          this.notice.set(isWaiting(x) ? this.i18n.t('appr.asked', { who: x.approval.waiting_for ?? '' }) : this.i18n.t('exp.saved'));
           setTimeout(() => this.notice.set(''), 3000);
           this.loadRecent();
           this.api.accounts().subscribe((a) => this.accounts.set(a));

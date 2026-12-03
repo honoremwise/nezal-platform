@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Tax, money, problemCode, showDate, todayIso } from '../core/api';
+import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Tax, isWaiting, money, problemCode, showDate, todayIso } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -35,6 +35,17 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
+    @if (doc()?.approval; as a) {
+      @if (a.status !== 'approved') {
+        <div class="alert warn approval-box" data-test="approval-box">
+          @if (a.status === 'waiting') { <strong>{{ i18n.t('appr.waiting_for', { who: a.waiting_for ?? '' }) }}</strong> }
+          @else { <strong>{{ i18n.t('appr.sent_back') }}</strong> }
+          <span class="muted small">{{ i18n.t('appr.steps', { steps: a.steps.join(' → ') }) }}</span>
+          @for (h of a.history; track $index) { <span class="small">{{ h.by }}: {{ i18n.t('appr.' + h.action) }}@if (h.reason) { — {{ h.reason }} }</span> }
+          <a routerLink="/approvals" class="small">{{ i18n.t('appr.open') }}</a>
+        </div>
+      }
+    }
 
     @if (voiding() && doc(); as d) {
       <section class="panel">
@@ -290,17 +301,28 @@ export class DocumentPage implements OnChanges {
     const body = { contact_id: this.f.contact_id, date: this.f.date, due_date: this.f.due_date || null, reference: this.f.reference.trim() || null,
                    notes: this.f.notes.trim() || null, lines: this.f.lines.map((l) => ({ item_id: l.item_id || null, description: l.description,
                    quantity: Number(l.quantity) || 1, unit_price: Math.round(Number(l.unit_price) || 0), account_id: l.account_id || null,
-                   tax_rate_id: l.tax_rate_id || null })) };
+                   tax_rate_id: l.tax_rate_id || null, order_line_id: l.order_line_id || null })) };
     if (!body.contact_id) { this.error.set(this.i18n.t('error.contact_required')); return; }
     this.busy.set(true);
     const d = this.doc();
     const done = (x: Doc) => {
       this.busy.set(false);
       if (approve && x.status === 'draft') {
-        this.api.approveDoc(this.kind, x.id).subscribe({ next: (y) => this.saved(y, true), error: (e) => this.fail(e) });
+        this.api.approveDoc(this.kind, x.id).subscribe({ next: (y) => (isWaiting(y) ? this.waiting(x.id, y.approval.waiting_for) : this.saved(y, true)),
+                                                         error: (e) => this.fail(e) });
       } else this.saved(x, approve);
     };
     (d ? this.api.editDoc(this.kind, d.id, body) : this.api.addDoc(this.kind, body, approve)).subscribe({ next: done, error: (e) => this.fail(e) });
+  }
+
+  /** Asked for approval: the document reloaded (still a draft), and who it waits for. */
+  private waiting(id: string, who: string | null): void {
+    this.busy.set(false);
+    this.api.doc(this.kind, id).subscribe((d) => {
+      this.use(d);
+      if (!this.id) this.router.navigate(['/' + this.kind, d.id], { replaceUrl: true });
+      this.say('appr.asked', { who: who ?? '' });
+    });
   }
 
   private saved(x: Doc, approved: boolean): void {
@@ -319,7 +341,11 @@ export class DocumentPage implements OnChanges {
     this.busy.set(true);
     this.api.pay(this.kind, d.id, { date: this.pay.date, amount: Math.round(Number(this.pay.amount)), account_id: this.pay.account_id,
                                      method: this.pay.method, reference: this.pay.reference.trim() || null }).subscribe({
-      next: (x) => { this.busy.set(false); this.use(x); this.pay.reference = ''; this.say('doc.payment_recorded'); },
+      next: (x) => {
+        this.busy.set(false);
+        if (isWaiting(x)) { this.paying.set(false); this.say('appr.asked', { who: x.approval.waiting_for ?? '' }); return; }
+        this.use(x); this.pay.reference = ''; this.say('doc.payment_recorded');
+      },
       error: (e) => this.fail(e) });
   }
 

@@ -408,8 +408,9 @@ class Order(Base):
     kind: Mapped[str] = mapped_column(String(14))
     number: Mapped[int] = mapped_column(Integer)
     contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
-    date: Mapped[date] = mapped_column(Date)
+    # Before "date": below it, "date" names the column, not the type.
     due_date: Mapped[date | None] = mapped_column(Date)  # quote: valid until; orders: expected
+    date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(10), default="draft")
     reference: Mapped[str | None] = mapped_column(String(80))
     notes: Mapped[str | None] = mapped_column(String(1000))

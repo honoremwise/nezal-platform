@@ -38,21 +38,55 @@ export type ContactInput = Omit<Contact, 'id' | 'receivable' | 'payable' | 'over
 export interface Item {
   id: string; name: string; kind: 'service' | 'product'; description: string | null; sale_price: number | null; purchase_price: number | null;
   income_account_id: string | null; expense_account_id: string | null; tax_rate_id: string | null; is_active: boolean;
+  track_stock?: boolean; sku?: string | null; reorder_level?: number | null; on_hand?: number; stock_value?: number; linked?: string | null;
 }
-export type ItemInput = Omit<Item, 'id'>;
+export type ItemInput = Omit<Item, 'id' | 'on_hand' | 'stock_value' | 'linked'>;
 export interface DocRow {
   id: string; number: number; date: string; due_date: string; status: DocStatus; contact_id: string; contact: string; reference: string | null;
   subtotal: number; tax: number; total: number; paid: number; due: number; overdue: boolean; days_late: number; sent_at: string | null;
 }
 export interface DocLine {
   id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
-  tax_rate_id: string | null; amount?: number; tax?: number;
+  tax_rate_id: string | null; amount?: number; tax?: number; order_line_id?: string | null;
 }
 export interface PaymentRow { id: string; kind: 'received' | 'made'; date: string; amount: number; method: string; reference: string | null; account_id: string; journal_id: string | null }
 export interface Doc extends DocRow {
   kind: 'invoice' | 'bill'; notes: string | null; created_by: string; contact_email: string | null; contact_tin: string | null;
-  contact_address: string | null; lines: DocLine[]; payments: PaymentRow[];
+  contact_address: string | null; lines: DocLine[]; payments: PaymentRow[]; approval?: Approval | null;
 }
+
+export interface Approval {
+  id: string; kind: 'bill' | 'purchase_order' | 'bill_payment' | 'expense'; doc_id: string | null; label: string; amount: number;
+  status: 'waiting' | 'approved' | 'sent_back'; step: number; steps: string[]; waiting_for: string | null; requested_by: string;
+  history: { step: number; by: string; at: string; action: string; reason?: string }[]; can_approve: boolean; created_at: string | null;
+}
+export interface ApprovalStep { role?: 'owner' | 'admin' | 'manager' | null; email?: string | null; name?: string | null }
+export interface ApprovalRule { id: string; kind: Approval['kind']; min_amount: number; steps: ApprovalStep[]; is_active: boolean; names: string[] }
+/** A 202 answer: it waits for its approvers. */
+export interface Waiting { approval: Approval }
+export function isWaiting(x: unknown): x is Waiting {
+  return !!x && typeof x === 'object' && 'approval' in x && !('id' in x);
+}
+
+export type OrderKind = 'quote' | 'sales_order' | 'purchase_order';
+export interface OrderLine {
+  id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
+  tax_rate_id: string | null; amount?: number; tax?: number; received?: number; invoiced?: number; tracked?: boolean;
+}
+export interface OrderRow {
+  id: string; kind: OrderKind; number: number; date: string; due_date: string | null; status: string; contact_id: string; contact: string;
+  reference: string | null; subtotal: number; tax: number; total: number;
+}
+export interface Order extends OrderRow {
+  notes: string | null; created_by: string; source_id: string | null; contact_email: string | null; lines: OrderLine[];
+  made: { kind: string; id: string; number: number; status: string; total: number }[]; approval?: Approval | null;
+}
+export interface OrderInput { kind: OrderKind; contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: OrderLine[] }
+export interface StockRow {
+  id: string; name: string; sku: string | null; on_hand: number; value: number; avg_cost: number; reorder_level: number | null; low: boolean;
+  sale_price: number | null; purchase_price: number | null; on_order?: number;
+}
+export interface StockMove { id: string; date: string; kind: string; quantity: number; value: number; note: string | null; who: string }
 export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[] }
 export interface DocList { documents: DocRow[]; summary: { draft: number; open: number; overdue: number; paid: number } }
 export interface JournalLine { account_id: string; account?: string; debit: number; credit: number; description: string | null }
@@ -203,10 +237,10 @@ export class Api {
   }
   editDoc(kind: DocKind, id: string, d: DocInput): Observable<Doc> { return this.http.put<Doc>(`/api/${kind}/${id}`, d); }
   deleteDoc(kind: DocKind, id: string): Observable<void> { return this.http.delete<void>(`/api/${kind}/${id}`); }
-  approveDoc(kind: DocKind, id: string): Observable<Doc> { return this.http.post<Doc>(`/api/${kind}/${id}/approve`, {}); }
+  approveDoc(kind: DocKind, id: string): Observable<Doc | Waiting> { return this.http.post<Doc | Waiting>(`/api/${kind}/${id}/approve`, {}); }
   voidDoc(kind: DocKind, id: string, reason: string): Observable<Doc> { return this.http.post<Doc>(`/api/${kind}/${id}/void`, { reason }); }
-  pay(kind: DocKind, id: string, p: { date: string; amount: number; account_id: string; method: string; reference: string | null }): Observable<Doc> {
-    return this.http.post<Doc>(`/api/${kind}/${id}/payments`, p);
+  pay(kind: DocKind, id: string, p: { date: string; amount: number; account_id: string; method: string; reference: string | null }): Observable<Doc | Waiting> {
+    return this.http.post<Doc | Waiting>(`/api/${kind}/${id}/payments`, p);
   }
   undoPayment(kind: DocKind, id: string, paymentId: string): Observable<Doc> { return this.http.delete<Doc>(`/api/${kind}/${id}/payments/${paymentId}`); }
   sendInvoice(id: string): Observable<Doc> { return this.http.post<Doc>(`/api/invoices/${id}/send`, {}); }
@@ -216,8 +250,8 @@ export class Api {
   addJournal(j: { date: string; memo: string; lines: JournalLine[]; opening: boolean }): Observable<Journal> { return this.http.post<Journal>('/api/journals', j); }
   reverseJournal(id: string, reason: string): Observable<Journal> { return this.http.post<Journal>(`/api/journals/${id}/reverse`, { reason }); }
   addExpense(e: { date: string; paid_from: string; contact_id: string | null; payee: string | null; reference: string | null;
-                  lines: { account_id: string; description: string; amount: number; tax_rate_id: string | null }[] }): Observable<Journal> {
-    return this.http.post<Journal>('/api/expenses', e);
+                  lines: { account_id: string; description: string; amount: number; tax_rate_id: string | null }[] }): Observable<Journal | Waiting> {
+    return this.http.post<Journal | Waiting>('/api/expenses', e);
   }
   transfer(t: { date: string; from_account: string; to_account: string; amount: number; memo: string | null }): Observable<Journal> {
     return this.http.post<Journal>('/api/transfers', t);
@@ -251,6 +285,31 @@ export class Api {
   budgets(year?: number): Observable<Budgets> { return this.http.get<Budgets>('/api/reports/budgets', { params: params({ year }) }); }
   saveBudget(b: { year: number; account_id: string; amounts: number[] }): Observable<Budgets> { return this.http.put<Budgets>('/api/reports/budgets', b); }
   trends(months: number, by: string): Observable<Trends> { return this.http.get<Trends>('/api/reports/trends', { params: params({ months, by }) }); }
+  orders(kind: OrderKind, status = 'all', q = ''): Observable<{ orders: OrderRow[]; summary: Record<string, number> }> {
+    return this.http.get<{ orders: OrderRow[]; summary: Record<string, number> }>('/api/orders', { params: params({ kind, status, q }) });
+  }
+  order(id: string): Observable<Order> { return this.http.get<Order>(`/api/orders/${id}`); }
+  addOrder(o: OrderInput): Observable<Order> { return this.http.post<Order>('/api/orders', o); }
+  editOrder(id: string, o: OrderInput): Observable<Order> { return this.http.put<Order>(`/api/orders/${id}`, o); }
+  deleteOrder(id: string): Observable<void> { return this.http.delete<void>(`/api/orders/${id}`); }
+  orderStatus(id: string, status: string): Observable<Order> { return this.http.post<Order>(`/api/orders/${id}/status`, { status }); }
+  receive(id: string, body: { date: string; lines: { line_id: string; quantity: number }[]; note: string | null }): Observable<Order> {
+    return this.http.post<Order>(`/api/orders/${id}/receive`, body);
+  }
+  convert(id: string, to: string): Observable<{ kind: string; id: string; number: number }> {
+    return this.http.post<{ kind: string; id: string; number: number }>(`/api/orders/${id}/convert`, { to });
+  }
+  stock(): Observable<{ items: StockRow[]; total: number; books: number }> { return this.http.get<{ items: StockRow[]; total: number; books: number }>('/api/stock'); }
+  stockMoves(itemId: string): Observable<{ item: StockRow; moves: StockMove[] }> { return this.http.get<{ item: StockRow; moves: StockMove[] }>(`/api/stock/${itemId}/moves`); }
+  adjustStock(body: { item_id: string; date: string; counted: number; unit_cost: number | null; opening: boolean; reason: string }): Observable<StockRow> {
+    return this.http.post<StockRow>('/api/stock/adjust', body);
+  }
+  approvals(show: 'mine' | 'waiting' | 'all' = 'mine'): Observable<Approval[]> { return this.http.get<Approval[]>('/api/approvals', { params: params({ show }) }); }
+  approveStep(id: string): Observable<{ approval: Approval; result?: unknown }> { return this.http.post<{ approval: Approval; result?: unknown }>(`/api/approvals/${id}/approve`, {}); }
+  sendBack(id: string, reason: string): Observable<Approval> { return this.http.post<Approval>(`/api/approvals/${id}/send-back`, { reason }); }
+  approvalRules(): Observable<ApprovalRule[]> { return this.http.get<ApprovalRule[]>('/api/approval-rules'); }
+  addApprovalRule(r: Omit<ApprovalRule, 'id' | 'names'>): Observable<ApprovalRule> { return this.http.post<ApprovalRule>('/api/approval-rules', r); }
+  removeApprovalRule(id: string): Observable<void> { return this.http.delete<void>(`/api/approval-rules/${id}`); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }

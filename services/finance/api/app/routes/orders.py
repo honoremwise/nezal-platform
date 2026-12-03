@@ -62,7 +62,16 @@ def order_out(db: Session, o: Order) -> dict:
                        "received": _q(x.received), "invoiced": _q(x.invoiced),
                        "tracked": bool(x.item_id and (i := db.get(Item, x.item_id)) is not None and i.track_stock)}
                       for x in o.lines],
-            "made": made}
+            "made": made, "approval": _approval_of(db, o)}
+
+
+def _approval_of(db: Session, o: Order) -> dict | None:
+    if o.kind != "purchase_order":
+        return None
+    from .approvals import approval_out, current
+
+    a = current(db, o.org_id, "purchase_order", o.id)
+    return approval_out(a) if a is not None else None
 
 
 def _order(db: Session, person: Person, order_id: uuid.UUID, lock: bool = False) -> Order:
