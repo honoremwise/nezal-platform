@@ -697,6 +697,7 @@ table.accounts td.code { width: 70px; color: var(--muted); font-variant-numeric:
 .budget-table td, .budget-table th { padding: 6px 8px; font-size: 13px; }
 .budget-table tr.actual td { border-bottom: 1px solid var(--line); }
 .month-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.fund-account { min-width: 220px; height: 34px; }
 .fund-input { width: 130px; height: 34px; text-align: right; flex: none; }
 .month-inputs label { display: flex; flex-direction: column; gap: 4px; }
 .month-inputs input { width: 100%; text-align: right; }

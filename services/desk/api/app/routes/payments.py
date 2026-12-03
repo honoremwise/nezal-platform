@@ -116,7 +116,7 @@ def mark_paid(ticket_id: uuid.UUID, data: PaidIn, person: Person = Depends(curre
 
     items = answer(t, "items")
     record(db, "desk.payment.paid", t.org_id, ticket_id=t.id, number=t.number, subject=t.subject, payee=row["payee"],
-           pay_to=row["pay_to"], account=row["account"], total=row["total"], currency=row["currency"], paid_on=data.paid_on,
+           pay_to=row["pay_to"], account=row["account"], fund_id=row["account_id"], total=row["total"], currency=row["currency"], paid_on=data.paid_on,
            method=data.method, reference=reference, kind=next((a["value"] for a in t.answers if a["key"] == "payment_kind"), None),
            lines=(items or {}).get("value", {}).get("lines", []))  # for Nezal Finance: the expense, out of that account
     audit(db, person.org_id, me, who(person), "payment.paid", f"#{t.number} {t.subject}", amount=row["total"],

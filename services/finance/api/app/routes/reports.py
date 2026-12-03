@@ -284,7 +284,9 @@ def fund_out(db: Session, f) -> dict:
         v = balances(db, f.org_id, until=today(), accounts=[a.id]).get(a.id, (0, 0))
         balance = natural(a, *v)
     left = f.budget - f.spent - f.committed if f.budget is not None else None
-    return {"id": str(f.id), "name": f.name, "currency": f.currency, "year": f.year, "budget": f.budget, "spent": f.spent,
+    account = db.get(Account, f.account_id) if f.account_id else None
+    return {"id": str(f.id), "name": f.name, "account": f"{account.code} {account.name}" if account else None,
+            "currency": f.currency, "year": f.year, "budget": f.budget, "spent": f.spent,
             "committed": f.committed, "left": left, "balance": balance, "is_active": f.is_active,
             "account_id": str(f.account_id) if f.account_id else None}
 
@@ -301,6 +303,35 @@ def fund_budgets(person: Person = Depends(current_person), db: Session = Depends
 class FundBudgetIn(BaseModel):
     budget: int | None = Field(default=None, ge=0)
     year: int | None = Field(default=None, ge=2000, le=2100)
+    account_id: uuid.UUID | None = None  # its bank or cash account in the books; empty: unchanged
+
+
+def move_fund_payments(db: Session, b: Business, f, old_id: uuid.UUID | None, new: Account) -> tuple[int, int]:
+    """The money lines of this source's Service Desk payments, moved from the account they were booked on to the one
+    now chosen. Older payments (before journals remembered their source) are moved when they were booked on an
+    account made for this source alone (named after it). Payments in closed books stay. Returns (moved, kept)."""
+    if old_id is None or old_id == new.id:
+        return 0, 0
+    old = db.get(Account, old_id)
+    own = old is not None and old.key is None and old.name.strip().lower() == f.name.strip().lower()
+    mine = Journal.fund == f.linked
+    if own:
+        mine = mine | Journal.fund.is_(None)
+    moved = kept = 0
+    for j in db.scalars(select(Journal).where(Journal.org_id == b.id, Journal.source == "desk", mine)):
+        lines = db.scalars(select(JournalLine).where(JournalLine.journal_id == j.id, JournalLine.account_id == old_id)).all()
+        if not lines:
+            continue
+        if b.closed_until and j.date <= b.closed_until:
+            kept += 1
+            continue
+        for x in lines:
+            x.account_id = new.id
+        moved += 1
+    db.flush()
+    if own and not db.scalar(select(JournalLine.id).where(JournalLine.account_id == old_id).limit(1)):
+        old.is_active = False  # made for this source only, now empty: no longer offered
+    return moved, kept
 
 
 @router.put("/fund-budgets/{fund_id}")
@@ -313,10 +344,18 @@ def save_fund_budget(fund_id: uuid.UUID, data: FundBudgetIn, person: Person = De
     f = db.get(FundBudget, fund_id)
     if f is None or f.org_id != person.org_id:
         raise problem(404, "not_found")
-    f.budget = data.budget
-    f.year = (data.year or today().year) if data.budget is not None else None
-    record(db, "finance.fund_budget.changed", person.org_id, fund_id=f.linked.split(":", 1)[1], budget=f.budget, year=f.year,
-           by=person.email)
-    audit(db, person.org_id, person.email, who(person), "fund_budget.saved", f.name, budget=f.budget, year=f.year)
+    moved = kept = 0
+    if data.account_id and data.account_id != f.account_id:
+        new = account_of(db, person.org_id, data.account_id, "account_id", details=("bank", "cash"))
+        moved, kept = move_fund_payments(db, db.get(Business, person.org_id), f, f.account_id, new)
+        audit(db, person.org_id, person.email, who(person), "fund_budget.account", f.name, account=f"{new.code} {new.name}",
+              moved=moved, kept=kept)
+        f.account_id = new.id
+    if (f.budget, f.year) != (data.budget, (data.year or today().year) if data.budget is not None else None):
+        f.budget = data.budget
+        f.year = (data.year or today().year) if data.budget is not None else None
+        record(db, "finance.fund_budget.changed", person.org_id, fund_id=f.linked.split(":", 1)[1], budget=f.budget, year=f.year,
+               by=person.email)
+        audit(db, person.org_id, person.email, who(person), "fund_budget.saved", f.name, budget=f.budget, year=f.year)
     db.commit()
-    return fund_out(db, f)
+    return {**fund_out(db, f), "moved": moved, "kept": kept}

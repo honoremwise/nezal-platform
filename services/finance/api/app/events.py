@@ -234,15 +234,16 @@ def _contact(db: Session, org_id, name: str | None, kind: str):
     return c
 
 
-def _book(db: Session, b, key: str, day, memo: str, lines: list[dict], source: str, contact=None) -> None:
+def _book(db: Session, b, key: str, day, memo: str, lines: list[dict], source: str, contact=None, fund: str | None = None) -> None:
     from .models import Journal
     from .service import post
 
     if db.scalar(select(Journal.id).where(Journal.org_id == b.id, Journal.external_key == key)):
         return
     when, note = _day(day, b)
-    post(db, b.id, when, (memo + note)[:300], lines, "Nezal (automatic)", source, contact_id=contact.id if contact else None,
-         external_key=key)
+    j = post(db, b.id, when, (memo + note)[:300], lines, "Nezal (automatic)", source, contact_id=contact.id if contact else None,
+             external_key=key)
+    j.fund = fund
 
 
 @handles("hr.payroll.approved")
@@ -291,11 +292,12 @@ def _desk_paid(event: dict, db: Session) -> None:
              for x in d.get("lines") or [] if int(x.get("amount") or 0) > 0]
     if sum(x["debit"] for x in lines) != d["total"]:
         lines = [{"account": expense, "debit": d["total"], "description": d.get("subject")}]
-    lines.append({"account": _money(db, b.id, d.get("method"), d.get("account")), "credit": d["total"],
+    link = f"desk:{d['fund_id']}" if d.get("fund_id") else None
+    lines.append({"account": _fund_money(db, b.id, link, d.get("account"), d.get("method")), "credit": d["total"],
                   "description": d.get("reference")})
     _book(db, b, f"desk.payment.paid:{d['ticket_id']}", d.get("paid_on"),
           f"Payment request #{d.get('number')} · {d.get('payee') or ''}: {d.get('subject') or ''} ({d.get('reference') or ''})",
-          lines, "desk", vendor)
+          lines, "desk", vendor, fund=link)
 
 
 @handles("pos.shift.closed")
@@ -606,4 +608,40 @@ def _desk_fund(event: dict, db: Session) -> None:
     f.name, f.currency = d["name"][:120], (d.get("currency") or b.currency)[:3]
     f.year, f.budget = d.get("year"), d.get("budget")
     f.spent, f.committed, f.is_active = int(d.get("spent") or 0), int(d.get("committed") or 0), bool(d.get("active", True))
-    f.account_id = _money(db, b.id, None, f.name).id  # the same account its paid requests are booked from
+    if f.account_id is None:  # the bookkeeper's choice is kept; until then, the best guess
+        guess = _guess_money(db, b.id, f.name, d.get("number"))
+        f.account_id = guess.id if guess is not None else None
+
+
+def _guess_money(db: Session, org_id, name: str | None, number: str | None = None):
+    """The bank or cash account of the books that is this source of funds: the same name, else the same bank account
+    number. None when nothing matches (the bookkeeper chooses)."""
+    from sqlalchemy import func
+
+    from .models import Account
+
+    money = select(Account).where(Account.org_id == org_id, Account.detail.in_(("bank", "cash")), Account.is_active.is_(True))
+    if name:
+        a = db.scalar(money.where(func.lower(Account.name) == name.strip().lower()))
+        if a is not None:
+            return a
+    digits = "".join(ch for ch in (number or "") if ch.isdigit())
+    if digits:
+        for a in db.scalars(money.where(Account.bank_number.is_not(None))):
+            if "".join(ch for ch in a.bank_number if ch.isdigit()) == digits:
+                return a
+    return None
+
+
+def _fund_money(db: Session, org_id, link: str | None, name: str | None, method: str | None):
+    """The account a Service Desk payment is paid from: the one chosen for its source of funds, else the one of the same
+    name or number, else the usual account for how it was paid (no new account is made for it)."""
+    from .models import Account, FundBudget
+
+    if link:
+        f = db.scalar(select(FundBudget).where(FundBudget.org_id == org_id, FundBudget.linked == link))
+        if f is not None and f.account_id:
+            a = db.get(Account, f.account_id)
+            if a is not None and a.is_active:
+                return a
+    return _guess_money(db, org_id, name) or _money(db, org_id, method)

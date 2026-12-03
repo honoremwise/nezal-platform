@@ -172,3 +172,36 @@ def test_spending_budgets_come_from_service_desk_and_go_back(kasha):
     assert back[-1]["fund_id"] == str(fund) and back[-1]["budget"] == 800_000
     send(kasha, "desk.fund.changed", fund_id=fund, name="Petty cash", removed=True)
     assert all(r["name"] != "Petty cash" for r in c.get("/api/reports/fund-budgets").json())
+
+
+def test_the_bookkeeper_chooses_the_account_of_a_source_of_funds(kasha):
+    c = client_for(kasha)
+    fund = uuid.uuid4()
+    # An older payment, booked before journals remembered their source, on an account made by name for it.
+    from app.db import tenant_session
+    from app.models import Account
+
+    with tenant_session(kasha.id) as db:
+        db.add(Account(org_id=kasha.id, code="1090", name="Main account", type="asset", detail="bank", is_active=True))
+        db.commit()
+    send(kasha, "desk.payment.paid", ticket_id=uuid.uuid4(), number=1, subject="Paper", payee="Kigali Office Supplies",
+         pay_to=None, account="Main account", total=30_000, currency="RWF", paid_on=D, method="bank", reference="R-1", lines=[])
+    send(kasha, "desk.fund.changed", fund_id=fund, name="Main account", number=None, currency="RWF", budget=None, year=None,
+         spent=30_000, committed=0, active=True)
+    send(kasha, "desk.payment.paid", ticket_id=uuid.uuid4(), number=2, subject="Toner", payee="Kigali Office Supplies",
+         pay_to=None, account="Main account", fund_id=fund, total=20_000, currency="RWF", paid_on=D, method="bank",
+         reference="R-2", lines=[])
+    assert bal(c, name="Main account") == -50_000
+    row = next(r for r in c.get("/api/reports/fund-budgets").json() if r["name"] == "Main account")
+    assert row["account"] == "1090 Main account"  # guessed by its name
+    bank = next(a for a in c.get("/api/accounts").json() if a["key"] == "bank")
+    saved = c.put(f"/api/reports/fund-budgets/{row['id']}", json={"budget": None, "year": None, "account_id": bank["id"]}).json()
+    assert saved["moved"] == 2 and saved["kept"] == 0 and saved["account"].endswith(bank["name"])
+    assert bal(c, "bank") == -50_000
+    assert not next(a for a in c.get("/api/accounts").json() if a["name"] == "Main account")["is_active"]  # empty now
+    send(kasha, "desk.payment.paid", ticket_id=uuid.uuid4(), number=3, subject="Ink", payee="Kigali Office Supplies",
+         pay_to=None, account="Main account", fund_id=fund, total=5_000, currency="RWF", paid_on=D, method="bank",
+         reference="R-3", lines=[])
+    assert bal(c, "bank") == -55_000  # new payments go to the chosen account
+    tb = c.get("/api/reports/trial-balance").json()
+    assert tb["debit"] == tb["credit"]

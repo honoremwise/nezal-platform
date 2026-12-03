@@ -52,13 +52,20 @@ import { Session } from '../core/session';
       <section class="panel" data-test="fund-budgets">
         <h2>{{ i18n.t('budget.funds') }}</h2>
         <p class="muted">{{ i18n.t('budget.funds_lead') }}</p>
+        @if (fundNotice()) { <div class="alert ok" role="status" data-test="fund-notice">{{ fundNotice() }}</div> }
         <div class="table-wrap"><table class="data">
-          <thead><tr><th>{{ i18n.t('budget.fund') }}</th><th class="num">{{ i18n.t('budget.year') }}</th><th class="num">{{ i18n.t('budget.budget') }}</th>
+          <thead><tr><th>{{ i18n.t('budget.fund') }}</th><th>{{ i18n.t('budget.paid_from') }}</th><th class="num">{{ i18n.t('budget.year') }}</th><th class="num">{{ i18n.t('budget.budget') }}</th>
             <th class="num">{{ i18n.t('budget.spent') }}</th><th class="num">{{ i18n.t('budget.committed') }}</th><th class="num">{{ i18n.t('budget.left') }}</th>
             <th class="num">{{ i18n.t('budget.balance') }}</th></tr></thead>
           <tbody>
             @for (f of funds(); track f.id) {
               <tr [attr.data-fund]="f.name"><td><strong>{{ f.name }}</strong></td>
+                <td>@if (session.isAdmin()) {
+                    <select class="fund-account" [ngModel]="f.account_id ?? ''" (ngModelChange)="chooseAccount(f, $event)" data-field="fund-account">
+                      @if (!f.account_id) { <option value="">{{ i18n.t('budget.choose') }}</option> }
+                      @for (a of moneyAccounts(); track a.id) { <option [value]="a.id">{{ a.code }} {{ a.name }}</option> }
+                    </select>
+                  } @else { {{ f.account ?? '–' }} }</td>
                 <td class="num">{{ f.year ?? '–' }}</td>
                 <td class="num">@if (session.isAdmin()) {
                     <input type="number" min="0" class="fund-input" [value]="f.budget ?? ''" (change)="saveFund(f, $any($event.target).value)" data-field="fund-budget">
@@ -79,6 +86,8 @@ export class BudgetsPage implements OnInit {
   private api = inject(Api);
   readonly data = signal<Budgets | null>(null);
   readonly funds = signal<FundBudget[]>([]);
+  readonly fundNotice = signal('');
+  readonly moneyAccounts = computed(() => this.accounts().filter((a) => a.is_active && (a.detail === 'bank' || a.detail === 'cash')));
   readonly accounts = signal<Account[]>([]);
   readonly budgetable = computed(() => this.accounts().filter((a) => a.is_active && (a.type === 'income' || a.type === 'expense')));
   readonly error = signal('');
@@ -93,6 +102,21 @@ export class BudgetsPage implements OnInit {
     this.load();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.fundBudgets().subscribe((f) => this.funds.set(f));
+  }
+
+  /** The bank or cash account this source of funds is in the books: its past Service Desk payments move there too. */
+  chooseAccount(f: FundBudget, accountId: string): void {
+    if (!accountId || accountId === f.account_id) return;
+    this.api.saveFundBudget(f.id, { budget: f.budget, year: f.year, account_id: accountId }).subscribe({
+      next: (saved) => {
+        this.funds.update((all) => all.map((x) => (x.id === saved.id ? saved : x)));
+        this.error.set('');
+        this.fundNotice.set(this.i18n.t('budget.moved', { name: saved.name, account: saved.account ?? '', moved: saved.moved ?? 0 })
+          + (saved.kept ? ' ' + this.i18n.t('budget.kept', { kept: saved.kept }) : ''));
+        this.api.accounts().subscribe((a) => this.accounts.set(a));
+      },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
   }
 
   /** A source of funds' budget (empty: none); Service Desk gets it too. */

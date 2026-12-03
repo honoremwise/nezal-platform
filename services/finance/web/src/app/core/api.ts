@@ -94,7 +94,7 @@ export interface Dashboard {
   drafts: { invoices: number; bills: number };
 }
 export interface FundBudget {
-  id: string; name: string; currency: string; year: number | null; budget: number | null; spent: number; committed: number;
+  id: string; name: string; account: string | null; currency: string; year: number | null; budget: number | null; spent: number; committed: number;
   left: number | null; balance: number | null; is_active: boolean; account_id: string | null;
 }
 
@@ -235,6 +235,6 @@ export class Api {
   budgets(year?: number): Observable<Budgets> { return this.http.get<Budgets>('/api/reports/budgets', { params: params({ year }) }); }
   saveBudget(b: { year: number; account_id: string; amounts: number[] }): Observable<Budgets> { return this.http.put<Budgets>('/api/reports/budgets', b); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
-  saveFundBudget(id: string, b: { budget: number | null; year: number | null }): Observable<FundBudget> { return this.http.put<FundBudget>(`/api/reports/fund-budgets/${id}`, b); }
+  saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
 }

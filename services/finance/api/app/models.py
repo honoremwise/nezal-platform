@@ -206,6 +206,7 @@ class Journal(Base):
     # Payments and expenses: who was paid or paid us (for the reports); external: the event that made it (once).
     contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"))
     external_key: Mapped[str | None] = mapped_column(String(120))
+    fund: Mapped[str | None] = mapped_column(String(60))  # a Service Desk payment: its source of funds ("desk:<id>")
     reversed_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
