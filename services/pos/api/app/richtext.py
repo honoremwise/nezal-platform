@@ -45,7 +45,7 @@ def is_html(text: str) -> bool:
 
 def from_text(text: str) -> str:
     """Plain text as formatted text: one paragraph per line."""
-    return "".join(f"<p>{html.escape(line.strip())}</p>" for line in (text or "").split("\n") if line.strip())
+    return "".join(f"<p>{html.escape(html.unescape(line.strip()))}</p>" for line in (text or "").split("\n") if line.strip())
 
 
 def show(stored: str | None) -> str | None:

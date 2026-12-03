@@ -526,3 +526,6 @@ input.bad { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(1
 .search-results small { color: var(--muted); margin-left: 6px; }
 .search-results .none { padding: 8px 10px; color: var(--muted); }
 @media (max-width: 860px) { .top > .top-search { flex-basis: 100%; } }
+
+/* A page's sections (alerts, cards, KPI rows, panels) keep the same space between them as the page itself. */
+main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
