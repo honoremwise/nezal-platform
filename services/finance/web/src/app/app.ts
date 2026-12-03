@@ -64,6 +64,12 @@ import { SyncStatus } from './core/sync-panel';
           <a routerLink="/banking" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9 12 4l9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>{{ i18n.t('nav.banking') }}
           </a>
+          <a routerLink="/assets" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V5h8v2M3 12h18"/></svg></span>{{ i18n.t('nav.assets') }}
+          </a>
+          <a routerLink="/month-end" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></span>{{ i18n.t('nav.month_end') }}
+          </a>
           <a routerLink="/accounts" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/></svg></span>{{ i18n.t('nav.accounts') }}
           </a>

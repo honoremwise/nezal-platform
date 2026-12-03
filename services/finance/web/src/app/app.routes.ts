@@ -14,6 +14,7 @@ import { TrendsPage } from './pages/trends';
 import { OrderPage, OrdersPage } from './pages/orders';
 import { StockPage } from './pages/stock';
 import { ApprovalsPage } from './pages/approvals';
+import { AssetsPage, ClosePage } from './pages/assets';
 import { SettingsPage } from './pages/settings';
 
 export const routes: Routes = [
@@ -35,6 +36,8 @@ export const routes: Routes = [
   { path: 'purchase-orders/:id', component: OrderPage, data: { kind: 'purchase_order' } },
   { path: 'stock', component: StockPage },
   { path: 'approvals', component: ApprovalsPage },
+  { path: 'assets', component: AssetsPage },
+  { path: 'month-end', component: ClosePage },
   { path: 'customers', component: ContactsPage, data: { kind: 'customers' } },
   { path: 'vendors', component: ContactsPage, data: { kind: 'vendors' } },
   { path: 'contacts/:id', component: ContactPage },

@@ -21,6 +21,7 @@ interface JLine { account_id: string; debit: number | null; credit: number | nul
           <label>{{ i18n.t('doc.date') }}<input type="date" [(ngModel)]="date"></label>
           <label class="wide-2">{{ i18n.t('journals.memo') }} *<input [(ngModel)]="memo" maxlength="300" data-field="memo"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="opening"> {{ i18n.t('journals.opening') }}</label>
+          @if (!opening) { <label>{{ i18n.t('journals.reverse_on') }}<input type="date" [(ngModel)]="reverseOn" [min]="date" data-field="reverse-on"><small class="muted">{{ i18n.t('journals.reverse_hint') }}</small></label> }
         </div>
         <div class="table-wrap"><table class="doc-lines">
           <thead><tr><th>{{ i18n.t('doc.account') }}</th><th>{{ i18n.t('doc.description') }}</th><th class="num">{{ i18n.t('journals.debit') }}</th><th class="num">{{ i18n.t('journals.credit') }}</th><th></th></tr></thead>
@@ -61,7 +62,7 @@ export class JournalsPage implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   private api = inject(Api);
-  readonly sources = ['all', 'manual', 'invoice', 'bill', 'payment', 'expense', 'payroll', 'pos', 'desk', 'campus', 'stock', 'opening', 'void'];
+  readonly sources = ['all', 'manual', 'invoice', 'bill', 'payment', 'expense', 'payroll', 'pos', 'desk', 'campus', 'stock', 'asset', 'opening', 'void'];
   readonly source = signal('all');
   readonly list = signal<Journal[]>([]);
   readonly accounts = signal<Account[]>([]);
@@ -72,6 +73,7 @@ export class JournalsPage implements OnInit {
   date = todayIso();
   memo = '';
   opening = false;
+  reverseOn = '';
   lines: JLine[] = [];
 
   ngOnInit(): void {
@@ -109,7 +111,7 @@ export class JournalsPage implements OnInit {
   save(): void {
     const lines = this.lines.filter((l) => l.account_id && (Number(l.debit) || Number(l.credit)))
       .map((l) => ({ account_id: l.account_id, debit: Math.round(Number(l.debit) || 0), credit: Math.round(Number(l.credit) || 0), description: l.description.trim() || null }));
-    this.api.addJournal({ date: this.date, memo: this.memo.trim(), lines, opening: this.opening }).subscribe({
+    this.api.addJournal({ date: this.date, memo: this.memo.trim(), lines, opening: this.opening, reverse_on: !this.opening && this.reverseOn ? this.reverseOn : null }).subscribe({
       next: () => { this.writing.set(false); this.error.set(''); this.load(this.source()); },
       error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
   }

@@ -68,6 +68,17 @@ export function isWaiting(x: unknown): x is Waiting {
   return !!x && typeof x === 'object' && 'approval' in x && !('id' in x);
 }
 
+export interface Asset {
+  id: string; name: string; tag: string | null; bought_on: string; starts_on: string; cost: number; residual: number; life_months: number;
+  method: 'straight' | 'declining'; rate: number; depreciated: number; book_value: number; status: 'active' | 'disposed';
+  booked_until: string | null; disposed_on: string | null; disposal_amount: number | null; asset_account_id: string;
+  schedule?: { month: string; depreciation: number; value: number; booked: boolean }[];
+}
+export interface CloseCheck {
+  month: string; start: string; end: string; closed_until: string | null; closed: boolean; ready: boolean;
+  checks: { key: string; ok: boolean; count: number; amount?: number }[];
+}
+
 export type OrderKind = 'quote' | 'sales_order' | 'purchase_order';
 export interface OrderLine {
   id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
@@ -247,7 +258,7 @@ export class Api {
 
   journals(source = 'all'): Observable<Journal[]> { return this.http.get<Journal[]>('/api/journals', { params: params({ source }) }); }
   journal(id: string): Observable<Journal> { return this.http.get<Journal>(`/api/journals/${id}`); }
-  addJournal(j: { date: string; memo: string; lines: JournalLine[]; opening: boolean }): Observable<Journal> { return this.http.post<Journal>('/api/journals', j); }
+  addJournal(j: { date: string; memo: string; lines: JournalLine[]; opening: boolean; reverse_on?: string | null }): Observable<Journal> { return this.http.post<Journal>('/api/journals', j); }
   reverseJournal(id: string, reason: string): Observable<Journal> { return this.http.post<Journal>(`/api/journals/${id}/reverse`, { reason }); }
   addExpense(e: { date: string; paid_from: string; contact_id: string | null; payee: string | null; reference: string | null;
                   lines: { account_id: string; description: string; amount: number; tax_rate_id: string | null }[] }): Observable<Journal | Waiting> {
@@ -310,6 +321,19 @@ export class Api {
   approvalRules(): Observable<ApprovalRule[]> { return this.http.get<ApprovalRule[]>('/api/approval-rules'); }
   addApprovalRule(r: Omit<ApprovalRule, 'id' | 'names'>): Observable<ApprovalRule> { return this.http.post<ApprovalRule>('/api/approval-rules', r); }
   removeApprovalRule(id: string): Observable<void> { return this.http.delete<void>(`/api/approval-rules/${id}`); }
+  assets(): Observable<{ assets: Asset[]; cost: number; depreciated: number; book_value: number }> {
+    return this.http.get<{ assets: Asset[]; cost: number; depreciated: number; book_value: number }>('/api/assets');
+  }
+  asset(id: string): Observable<Asset> { return this.http.get<Asset>(`/api/assets/${id}`); }
+  addAsset(a: Record<string, unknown>): Observable<Asset> { return this.http.post<Asset>('/api/assets', a); }
+  depreciate(until: string): Observable<{ until: string; total: number; assets: number }> {
+    return this.http.post<{ until: string; total: number; assets: number }>('/api/assets/depreciate', { until });
+  }
+  dispose(id: string, body: { date: string; amount: number; account_id: string | null; reason: string }): Observable<Asset> {
+    return this.http.post<Asset>(`/api/assets/${id}/dispose`, body);
+  }
+  closeCheck(month?: string): Observable<CloseCheck> { return this.http.get<CloseCheck>('/api/close', { params: params({ month }) }); }
+  closeMonth(month: string, action: 'close' | 'reopen'): Observable<CloseCheck> { return this.http.post<CloseCheck>('/api/close', { month, action }); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
