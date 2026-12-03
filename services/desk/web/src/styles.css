@@ -618,3 +618,4 @@ a.btn.disabled { opacity: .5; pointer-events: none; }
 .accounts-table td.num { text-align: right; white-space: nowrap; }
 .accounts-table .danger { color: var(--danger); font-weight: 700; }
 label small.danger, small.danger { color: var(--danger); font-weight: 600; }
+.panel.budget .left small { margin-left: 6px; }

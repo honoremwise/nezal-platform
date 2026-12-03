@@ -808,3 +808,4 @@ main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; m
 .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); align-self: flex-start; }
 .seg button { border: 0; background: none; color: var(--muted); padding: 6px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
 .seg button[aria-checked="true"] { background: var(--accent); color: #fff; }
+.pay-flow li > input, .pay-flow .flow-head input { flex: none; height: 40px; }

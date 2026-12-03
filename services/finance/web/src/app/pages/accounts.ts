@@ -19,7 +19,7 @@ import { Session } from '../core/session';
         <div class="grid">
           <label>{{ i18n.t('acc.code') }}<input [(ngModel)]="f.data.code" maxlength="10" [placeholder]="i18n.t('acc.code_auto')"></label>
           <label>{{ i18n.t('acc.name') }} *<input [(ngModel)]="f.data.name" maxlength="120"></label>
-          <label>{{ i18n.t('acc.type') }}<select [(ngModel)]="f.data.type" (ngModelChange)="f.data.detail = details[$any($event)][0]">
+          <label>{{ i18n.t('acc.type') }}<select [(ngModel)]="f.data.type" (ngModelChange)="typeChanged(f.data, $event)">
             @for (t of types; track t) { <option [value]="t">{{ i18n.t('type.' + t) }}</option> }</select></label>
           <label>{{ i18n.t('acc.detail') }}<select [(ngModel)]="f.data.detail">
             @for (d of details[f.data.type]; track d) { <option [value]="d">{{ i18n.t('detail.' + d) }}</option> }</select></label>
@@ -74,6 +74,10 @@ export class AccountsPage implements OnInit {
 
   private load(): void {
     this.api.accounts().subscribe((a) => this.list.set(a));
+  }
+
+  typeChanged(data: AccountInput, t: AccountType): void {
+    data.detail = DETAILS[t][0];
   }
 
   totalOf(t: AccountType): number {
