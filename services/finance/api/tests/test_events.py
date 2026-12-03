@@ -44,7 +44,7 @@ def test_desk_payment_is_an_expense_from_its_account(kasha):
     send(kasha, "desk.payment.paid", ticket_id=uuid.uuid4(), number=12, subject="Toner", payee="Kigali Office Supplies",
          pay_to="BK 0004", account="Petty cash", total=64_000, currency="RWF", paid_on=D, method="cash", reference="R-1",
          kind="Paying someone", lines=[{"description": "Toner", "amount": 50_000}, {"description": "Paper", "amount": 14_000}])
-    assert bal(c, "other_expense") == 64_000 and bal(c, name="Petty cash") == -64_000  # an account of that name is made
+    assert bal(c, "other_expense") == 64_000 and bal(c, "cash") == -64_000  # no account of that name: the cash account (paid in cash)
     vendor = next(x for x in c.get("/api/contacts", params={"kind": "vendor"}).json() if x["name"] == "Kigali Office Supplies")
     assert vendor["kind"] == "vendor"
     j = c.get("/api/journals", params={"source": "desk"}).json()[0]
