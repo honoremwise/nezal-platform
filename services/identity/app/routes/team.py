@@ -28,7 +28,7 @@ from ..services import audit, invite
 from ..web import check_csrf, current_session, redirect, render
 
 router = APIRouter(prefix="/team")
-NOTICES = {"company", "invited", "role", "removed", "revoked", "applications", "timezone"}
+NOTICES = {"company", "group", "invited", "role", "removed", "revoked", "applications", "timezone"}
 
 
 def _applications(org) -> list[dict]:
@@ -69,7 +69,9 @@ def _page(request: Request, db: Session, me: Membership, status_code: int = 200,
         Invitation.organization_id == me.organization_id, Invitation.accepted_at.is_(None),
         Invitation.revoked_at.is_(None), Invitation.expires_at > now).order_by(Invitation.created_at.desc())).all()
     notice = request.query_params.get("notice")
-    return render(request, "team.html", status_code, me=me, org=me.organization, members=members,
+    parents, children = _group_choices(db, me)
+    return render(request, "team.html", status_code, me=me, org=me.organization, members=members, group_parents=parents,
+                  group_children=children,
                   invitations=invitations, notice=notice if notice in NOTICES else None, error=error,
                   owners=_owners(db, me.organization_id), form=form, applications=_applications(me.organization),
                   zones=_zones())
@@ -94,6 +96,57 @@ def team_timezone(request: Request, db: Session = Depends(get_db), timezone: str
     audit(db, session.user, "team.timezone", me.organization.slug, timezone=timezone)
     db.commit()
     return redirect("/team?notice=timezone")
+
+
+def _owned(db: Session, user_id) -> list:
+    from ..models import Organization
+
+    return db.scalars(select(Organization).join(Membership, Membership.organization_id == Organization.id)
+                      .where(Membership.user_id == user_id, Membership.role == "owner").order_by(Organization.name)).all()
+
+
+def _group_choices(db: Session, me: Membership) -> tuple[list, list]:
+    """The companies this one may join as its parent (owned by the same person, not in a group themselves), and the
+    companies already in this one's group."""
+    from ..models import Organization
+
+    if me.role != "owner":
+        return [], []
+    org = me.organization
+    children = db.scalars(select(Organization).where(Organization.group_parent_id == org.id).order_by(Organization.name)).all()
+    if children:
+        return [], children  # a parent is not in another group (one level)
+    parents = [o for o in _owned(db, me.user_id) if o.id != org.id and o.group_parent_id is None]
+    return parents, children
+
+
+@router.post("/group")
+def team_group(request: Request, db: Session = Depends(get_db), parent: str = Form(""), csrf: str = Form("")):
+    """This company joins (or leaves) the group of another company the same owner owns: its figures are then
+    consolidated in that company's reports."""
+    from ..events import tell_group
+    from ..models import Organization
+
+    check_csrf(request, csrf)
+    session, me = _manager(request, db)
+    if me.role != "owner":
+        return _page(request, db, me, 403, "team.error.owners_only")
+    org = me.organization
+    before = db.get(Organization, org.group_parent_id) if org.group_parent_id else None
+    if parent:
+        allowed, _children = _group_choices(db, me)
+        target = next((o for o in allowed if str(o.id) == parent), None)
+        if target is None:
+            return _page(request, db, me, 422, "team.error.group")
+        org.group_parent_id = target.id
+    else:
+        org.group_parent_id = None
+    db.flush()
+    for p in {x for x in (before, db.get(Organization, org.group_parent_id) if org.group_parent_id else None) if x is not None}:
+        tell_group(db, p)
+    audit(db, session.user, "team.group", org.slug, parent=parent or None)
+    db.commit()
+    return redirect("/team?notice=group")
 
 
 @router.post("/company")

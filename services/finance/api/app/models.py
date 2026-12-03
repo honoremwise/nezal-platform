@@ -565,6 +565,19 @@ class ExchangeRate(Base):
     created_by: Mapped[str] = mapped_column(String(120))
 
 
+class GroupMember(Base):
+    """A company whose figures this one's reports consolidate (its company group, set in the Nezal account)."""
+
+    __tablename__ = "group_members"
+    __table_args__ = (UniqueConstraint("org_id", "member_id", name="uq_group_members_org_member"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    slug: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(160))
+
+
 class FundBudget(Base):
     """A source of funds of Nezal Service Desk (a bank account, petty cash) with its spending budget for a year: shared
     from Service Desk (what was paid from it and what approved requests still commit), changed from either side.

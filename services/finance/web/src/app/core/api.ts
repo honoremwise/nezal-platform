@@ -33,6 +33,7 @@ export interface Tax { id: string; name: string; rate: number; is_active: boolea
 export interface Contact {
   id: string; kind: 'customer' | 'vendor' | 'both'; name: string; email: string | null; phone: string | null; tin: string | null;
   address: string | null; terms_days: number; notes: string | null; is_active: boolean; receivable: number; payable: number; overdue: number;
+  currency?: string | null;
 }
 export type ContactInput = Omit<Contact, 'id' | 'receivable' | 'payable' | 'overdue'>;
 export interface Item {
@@ -44,6 +45,7 @@ export type ItemInput = Omit<Item, 'id' | 'on_hand' | 'stock_value' | 'linked'>;
 export interface DocRow {
   id: string; number: number; date: string; due_date: string; status: DocStatus; contact_id: string; contact: string; reference: string | null;
   subtotal: number; tax: number; total: number; paid: number; due: number; overdue: boolean; days_late: number; sent_at: string | null;
+  currency?: string | null; rate?: number; base_total?: number;
 }
 export interface DocLine {
   id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
@@ -79,6 +81,10 @@ export interface CloseCheck {
   checks: { key: string; ok: boolean; count: number; amount?: number }[];
 }
 
+export const CURRENCIES = ['RWF', 'USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'BIF', 'CDF', 'ZAR', 'AED', 'CNY', 'INR', 'XAF', 'XOF', 'ETB', 'NGN', 'GHS'];
+export interface Rate { id: string; currency: string; day: string; rate: number }
+export interface Currencies { base: string; available: string[]; latest: Rate[]; rates: Rate[] }
+
 export type OrderKind = 'quote' | 'sales_order' | 'purchase_order';
 export interface OrderLine {
   id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
@@ -98,7 +104,8 @@ export interface StockRow {
   sale_price: number | null; purchase_price: number | null; on_order?: number;
 }
 export interface StockMove { id: string; date: string; kind: string; quantity: number; value: number; note: string | null; who: string }
-export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[] }
+export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[];
+  currency?: string | null; rate?: number | null }
 export interface DocList { documents: DocRow[]; summary: { draft: number; open: number; overdue: number; paid: number } }
 export interface JournalLine { account_id: string; account?: string; debit: number; credit: number; description: string | null }
 export interface Journal {
@@ -250,7 +257,7 @@ export class Api {
   deleteDoc(kind: DocKind, id: string): Observable<void> { return this.http.delete<void>(`/api/${kind}/${id}`); }
   approveDoc(kind: DocKind, id: string): Observable<Doc | Waiting> { return this.http.post<Doc | Waiting>(`/api/${kind}/${id}/approve`, {}); }
   voidDoc(kind: DocKind, id: string, reason: string): Observable<Doc> { return this.http.post<Doc>(`/api/${kind}/${id}/void`, { reason }); }
-  pay(kind: DocKind, id: string, p: { date: string; amount: number; account_id: string; method: string; reference: string | null }): Observable<Doc | Waiting> {
+  pay(kind: DocKind, id: string, p: { date: string; amount: number; account_id: string; method: string; reference: string | null; rate?: number | null }): Observable<Doc | Waiting> {
     return this.http.post<Doc | Waiting>(`/api/${kind}/${id}/payments`, p);
   }
   undoPayment(kind: DocKind, id: string, paymentId: string): Observable<Doc> { return this.http.delete<Doc>(`/api/${kind}/${id}/payments/${paymentId}`); }
@@ -334,6 +341,15 @@ export class Api {
   }
   closeCheck(month?: string): Observable<CloseCheck> { return this.http.get<CloseCheck>('/api/close', { params: params({ month }) }); }
   closeMonth(month: string, action: 'close' | 'reopen'): Observable<CloseCheck> { return this.http.post<CloseCheck>('/api/close', { month, action }); }
+  currencies(): Observable<Currencies> { return this.http.get<Currencies>('/api/currencies'); }
+  setRate(r: { currency: string; day: string; rate: number }): Observable<unknown> { return this.http.post('/api/currencies/rates', r); }
+  removeRate(id: string): Observable<void> { return this.http.delete<void>(`/api/currencies/rates/${id}`); }
+  openForeign(): Observable<{ currency: string; to_receive: number; to_pay: number; in_books: number }[]> {
+    return this.http.get<{ currency: string; to_receive: number; to_pay: number; in_books: number }[]>('/api/currencies/open');
+  }
+  revalue(day: string): Observable<{ day: string; documents: { document: string; difference: number }[]; total: number }> {
+    return this.http.post<{ day: string; documents: { document: string; difference: number }[]; total: number }>('/api/currencies/revalue', { day });
+  }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }

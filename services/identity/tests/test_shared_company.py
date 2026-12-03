@@ -79,3 +79,23 @@ def test_a_change_made_in_an_application_comes_back_and_goes_everywhere(client, 
     events.handle(stranger)
     db.expire_all()
     assert org.tin == "109999999"  # only the company's owners and administrators
+
+
+def test_an_owner_puts_two_companies_in_a_group(client, db):
+    make_user(db, orgs=("Umucyo Pharmacy", "Umucyo Holdings"), apps=("finance",))
+    sign_in(client)
+    enter_code(client)
+    orgs = {o.name: o for o in db.scalars(select(Organization))}
+    page = client.get("/team").text
+    current = "Umucyo Pharmacy" if "Team · Umucyo Pharmacy" in page else "Umucyo Holdings"
+    other = orgs["Umucyo Holdings" if current == "Umucyo Pharmacy" else "Umucyo Pharmacy"]
+    assert 'id="group"' in page and other.name in page
+    form = csrf_of(client, "/team")
+    bad = client.post("/team/group", data={"csrf": form, "parent": "00000000-0000-0000-0000-000000000000"})
+    assert bad.status_code == 422
+    done = client.post("/team/group", data={"csrf": form, "parent": str(other.id)}, follow_redirects=False)
+    assert done.status_code == 303 and "notice=group" in done.headers["location"]
+    db.expire_all()
+    assert orgs[current].group_parent_id == other.id
+    told = kinds(db, other.id, "identity.group.changed")[-1]
+    assert [m["name"] for m in told["members"]] == [current]

@@ -1,11 +1,11 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Tax, isWaiting, money, problemCode, showDate, todayIso } from '../core/api';
+import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Tax, isWaiting, money, problemCode, showDate, todayIso, CURRENCIES } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
-interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: DocLine[] }
+interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: DocLine[]; currency: string | null; rate: number | null }
 
 /** An invoice or a bill: written as a draft (lines from products and services, VAT worked out), approved into the
  *  books, paid in one or more payments, sent to the customer, printed, or voided. */
@@ -67,6 +67,7 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           <label>{{ i18n.t('doc.method') }}<select [(ngModel)]="pay.method">
             @for (x of methods; track x) { <option [value]="x">{{ i18n.t('method.' + x) }}</option> }</select></label>
           <label>{{ i18n.t('doc.pay_reference') }}<input [(ngModel)]="pay.reference" maxlength="80"></label>
+          @if (d.currency) { <label>{{ i18n.t('cur.rate', { cur: d.currency, base: session.currency() }) }}<input type="number" min="0" step="any" [(ngModel)]="pay.rate" [placeholder]="i18n.t('cur.rate_of_day')"></label> }
         </div>
         <div class="actions">
           <button type="button" class="btn" [disabled]="!pay.amount || !pay.account_id || busy()" (click)="record(d)" data-test="save-payment">{{ i18n.t('doc.record', { amount: m(pay.amount) }) }}</button>
@@ -93,6 +94,9 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           <label>{{ i18n.t('doc.date') }}<input type="date" [(ngModel)]="f.date" (ngModelChange)="contactChanged()"></label>
           <label>{{ i18n.t('doc.due_date') }}<input type="date" [(ngModel)]="f.due_date" [min]="f.date"></label>
           <label>{{ i18n.t(kind === 'invoices' ? 'doc.reference_invoice' : 'doc.reference_bill') }}<input [(ngModel)]="f.reference" maxlength="80"></label>
+          <label>{{ i18n.t('cur.currency') }}<select [(ngModel)]="f.currency" data-field="currency"><option [ngValue]="null">{{ session.currency() }}</option>
+            @for (c of currencyList(); track c) { <option [value]="c">{{ c }}</option> }</select></label>
+          @if (f.currency) { <label>{{ i18n.t('cur.rate', { cur: f.currency, base: session.currency() }) }}<input type="number" min="0" step="any" [(ngModel)]="f.rate" [placeholder]="i18n.t('cur.rate_of_day')" data-field="rate"></label> }
         </div>
         <div class="table-wrap"><table class="doc-lines">
           <thead><tr><th>{{ i18n.t('doc.item') }}</th><th>{{ i18n.t('doc.description') }}</th><th class="num">{{ i18n.t('doc.qty') }}</th>
@@ -121,7 +125,7 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           <dl class="doc-totals">
             <dt>{{ i18n.t('doc.subtotal') }}</dt><dd>{{ m(totals().subtotal) }}</dd>
             <dt>{{ i18n.t('doc.vat') }}</dt><dd>{{ m(totals().tax) }}</dd>
-            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="doc-total">{{ m(totals().total) }} <small>{{ session.currency() }}</small></dd>
+            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="doc-total">{{ m(totals().total) }} <small>{{ f.currency || session.currency() }}</small></dd>
           </dl>
         </div>
         @if (session.isAdmin()) {
@@ -160,7 +164,8 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           <dl class="doc-totals">
             <dt>{{ i18n.t('doc.subtotal') }}</dt><dd>{{ m(d.subtotal) }}</dd>
             <dt>{{ i18n.t('doc.vat') }}</dt><dd>{{ m(d.tax) }}</dd>
-            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="doc-total">{{ m(d.total) }} <small>{{ session.currency() }}</small></dd>
+            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="doc-total">{{ m(d.total) }} <small>{{ d.currency || session.currency() }}</small></dd>
+            @if (d.currency) { <dt>{{ i18n.t('cur.in_books') }}</dt><dd><small>{{ m(d.base_total ?? 0) }} {{ session.currency() }} · 1 {{ d.currency }} = {{ d.rate }}</small></dd> }
             <dt>{{ i18n.t('doc.paid') }}</dt><dd>{{ m(d.paid) }}</dd>
             <dt class="total">{{ i18n.t('doc.due') }}</dt><dd class="total" data-test="doc-due">{{ m(d.due) }}</dd>
           </dl>
@@ -206,7 +211,8 @@ export class DocumentPage implements OnChanges {
     : a.type === 'expense' || (a.type === 'asset' && ['current_asset', 'fixed_asset'].includes(a.detail)))));
   readonly moneyAccounts = computed(() => this.accounts().filter((a) => a.is_active && (a.detail === 'bank' || a.detail === 'cash')));
   f: Draft = this.blank();
-  pay = { date: todayIso(), amount: 0, account_id: '', method: 'bank', reference: '' };
+  pay = { date: todayIso(), amount: 0, account_id: '', method: 'bank', reference: '', rate: null as number | null };
+  readonly currencyList = () => CURRENCIES.filter((c) => c !== this.session.currency());
   voidReason = '';
   newName = '';
   newEmail = '';
@@ -228,7 +234,7 @@ export class DocumentPage implements OnChanges {
 
   private blank(): Draft {
     const vat = this.taxes().find((t) => t.rate === 18)?.id ?? null;
-    return { contact_id: '', date: todayIso(), due_date: '', reference: '', notes: '',
+    return { contact_id: '', date: todayIso(), due_date: '', reference: '', notes: '', currency: null, rate: null,
              lines: [{ item_id: null, description: '', quantity: 1, unit_price: 0, account_id: this.defaultAccount(), tax_rate_id: vat }] };
   }
 
@@ -240,7 +246,7 @@ export class DocumentPage implements OnChanges {
   private use(d: Doc): void {
     this.doc.set(d);
     this.f = { contact_id: d.contact_id, date: d.date, due_date: d.due_date, reference: d.reference ?? '', notes: d.notes ?? '',
-               lines: d.lines.map((l) => ({ ...l })) };
+               currency: d.currency ?? null, rate: d.currency ? d.rate ?? null : null, lines: d.lines.map((l) => ({ ...l })) };
     this.pay.amount = d.due;
     this.paying.set(false);
     this.voiding.set(false);
@@ -265,6 +271,7 @@ export class DocumentPage implements OnChanges {
 
   contactChanged(): void {
     const c = this.contacts().find((x) => x.id === this.f.contact_id);
+    if (c && !this.doc()) this.f.currency = c.currency ?? null;
     if (c && this.f.date) {
       const d = new Date(this.f.date + 'T00:00:00');
       d.setDate(d.getDate() + c.terms_days);
@@ -301,7 +308,8 @@ export class DocumentPage implements OnChanges {
     const body = { contact_id: this.f.contact_id, date: this.f.date, due_date: this.f.due_date || null, reference: this.f.reference.trim() || null,
                    notes: this.f.notes.trim() || null, lines: this.f.lines.map((l) => ({ item_id: l.item_id || null, description: l.description,
                    quantity: Number(l.quantity) || 1, unit_price: Math.round(Number(l.unit_price) || 0), account_id: l.account_id || null,
-                   tax_rate_id: l.tax_rate_id || null, order_line_id: l.order_line_id || null })) };
+                   tax_rate_id: l.tax_rate_id || null, order_line_id: l.order_line_id || null })),
+                   currency: this.f.currency || null, rate: this.f.currency && Number(this.f.rate) > 0 ? Number(this.f.rate) : null };
     if (!body.contact_id) { this.error.set(this.i18n.t('error.contact_required')); return; }
     this.busy.set(true);
     const d = this.doc();
@@ -340,7 +348,8 @@ export class DocumentPage implements OnChanges {
   record(d: Doc): void {
     this.busy.set(true);
     this.api.pay(this.kind, d.id, { date: this.pay.date, amount: Math.round(Number(this.pay.amount)), account_id: this.pay.account_id,
-                                     method: this.pay.method, reference: this.pay.reference.trim() || null }).subscribe({
+                                     method: this.pay.method, reference: this.pay.reference.trim() || null,
+                                     rate: d.currency && Number(this.pay.rate) > 0 ? Number(this.pay.rate) : null }).subscribe({
       next: (x) => {
         this.busy.set(false);
         if (isWaiting(x)) { this.paying.set(false); this.say('appr.asked', { who: x.approval.waiting_for ?? '' }); return; }

@@ -404,5 +404,13 @@
   "team.company_save": "Hifadhi taarifa za kampuni",
   "team.notice.company": "Taarifa zimehifadhiwa; programu zote zinazionyesha sasa.",
   "team.error.company_name": "Andika jina la kampuni.",
-  "team.error.company_email": "Barua pepe si sahihi."
+  "team.error.company_email": "Barua pepe si sahihi.",
+  "team.group": "Kundi la kampuni",
+  "team.group_hint": "Kampuni unazomiliki zinaweza kuunda kundi: Nezal Finance ya kampuni mama inaonyesha ripoti za kundi zima.",
+  "team.group_parent": "Kampuni hii iko kwenye kundi la",
+  "team.group_none": "Hakuna kundi",
+  "team.group_children": "Kampuni hii ni mama wa:",
+  "team.group_save": "Hifadhi kundi",
+  "team.notice.group": "Kundi limehifadhiwa.",
+  "team.error.group": "Lazima umiliki kampuni hiyo pia, na isiwe kwenye kundi jingine."
 }

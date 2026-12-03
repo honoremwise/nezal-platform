@@ -404,5 +404,13 @@
   "team.company_save": "Bika amakuru y'ikigo",
   "team.notice.company": "Amakuru y'ikigo yabitswe; porogaramu zose zirayerekana.",
   "team.error.company_name": "Andika izina ry'ikigo.",
-  "team.error.company_email": "Iyo imeli ntiyemewe."
+  "team.error.company_email": "Iyo imeli ntiyemewe.",
+  "team.group": "Itsinda ry'ibigo",
+  "team.group_hint": "Ibigo ufite bishobora gukora itsinda: Nezal Finance y'ikigo gikuru yerekana raporo z'itsinda ryose.",
+  "team.group_parent": "Iki kigo kiri mu itsinda rya",
+  "team.group_none": "Nta tsinda",
+  "team.group_children": "Iki kigo ni cyo gikuru cya:",
+  "team.group_save": "Bika itsinda",
+  "team.notice.group": "Itsinda ryabitswe.",
+  "team.error.group": "Ugomba kuba ufite n'icyo kigo, kandi ntikibe mu rindi tsinda."
 }

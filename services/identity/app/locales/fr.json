@@ -404,5 +404,13 @@
   "team.company_save": "Enregistrer",
   "team.notice.company": "Informations enregistrées ; toutes les applications les affichent.",
   "team.error.company_name": "Indiquez le nom de l'entreprise.",
-  "team.error.company_email": "Adresse e-mail invalide."
+  "team.error.company_email": "Adresse e-mail invalide.",
+  "team.group": "Groupe de sociétés",
+  "team.group_hint": "Les sociétés que vous possédez peuvent former un groupe : Nezal Finance de la société mère montre les rapports de tout le groupe.",
+  "team.group_parent": "Cette société fait partie du groupe de",
+  "team.group_none": "Aucun groupe",
+  "team.group_children": "Cette société est la mère de :",
+  "team.group_save": "Enregistrer le groupe",
+  "team.notice.group": "Groupe enregistré.",
+  "team.error.group": "Vous devez aussi posséder cette société, qui ne peut être dans un autre groupe."
 }

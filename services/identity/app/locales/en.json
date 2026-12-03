@@ -404,5 +404,13 @@
   "team.company_save": "Save company details",
   "team.notice.company": "Company details saved; every application now shows them.",
   "team.error.company_name": "Give the company's name.",
-  "team.error.company_email": "That email address is not valid."
+  "team.error.company_email": "That email address is not valid.",
+  "team.group": "Company group",
+  "team.group_hint": "Companies you own can form a group: the parent company's Nezal Finance then shows reports for the whole group.",
+  "team.group_parent": "This company belongs to the group of",
+  "team.group_none": "No group",
+  "team.group_children": "This company is the parent of:",
+  "team.group_save": "Save the group",
+  "team.notice.group": "Company group saved.",
+  "team.error.group": "You must own that company too, and it cannot be in another group."
 }

@@ -236,3 +236,12 @@ def _company_from_app(event: dict, db: Session) -> None:
 
 for _kind in ("finance.company.changed", "hr.company.changed", "pos.company.changed"):
     handles(_kind)(_company_from_app)
+
+
+def tell_group(db: Session, parent) -> None:
+    """A company group changed: its parent company's applications (Nezal Finance) get the companies it consolidates."""
+    from .models import Organization
+
+    members = db.scalars(select(Organization).where(Organization.group_parent_id == parent.id).order_by(Organization.name)).all()
+    record(db, "identity.group.changed", parent.id, parent_slug=parent.slug,
+           members=[{"org_id": m.id, "slug": m.slug, "name": m.name} for m in members])

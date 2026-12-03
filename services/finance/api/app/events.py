@@ -646,3 +646,20 @@ def _fund_money(db: Session, org_id, link: str | None, name: str | None, method:
             if a is not None and a.is_active:
                 return a
     return _guess_money(db, org_id, name) or _money(db, org_id, method)
+
+
+# ---------- company groups ----------
+
+@handles("identity.group.changed")
+def _group(event: dict, db: Session) -> None:
+    """The companies this one's group reports consolidate (set by their owner in the Nezal account)."""
+    from .models import GroupMember
+
+    b = _business(db, event)
+    if b is None:
+        return
+    for m in db.scalars(select(GroupMember).where(GroupMember.org_id == b.id)).all():
+        db.delete(m)
+    db.flush()
+    for m in event["data"].get("members") or []:
+        db.add(GroupMember(org_id=b.id, member_id=uuid.UUID(m["org_id"]), slug=str(m["slug"])[:32], name=str(m["name"])[:160]))

@@ -769,3 +769,5 @@ label.inline input { height: 38px; width: auto; }
 .checklist li.ok .mark { background: var(--green-soft); color: var(--green); }
 .table-wrap.schedule { max-height: 420px; overflow: auto; }
 .grid.dispose { margin-bottom: 14px; align-items: end; }
+.rate-form { gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.rate-form select, .rate-form input { height: 38px; width: auto; flex: none; min-width: 110px; }

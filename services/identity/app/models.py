@@ -122,6 +122,9 @@ class Organization(Base):
     phone: Mapped[str | None] = mapped_column(String(30))
     email: Mapped[str | None] = mapped_column(String(254))
     payment_details: Mapped[str | None] = mapped_column(String(500))  # how to pay the company: bank account, MoMo code
+    # A company group: this company's figures are consolidated in the parent company's reports (Nezal Finance). Set by
+    # someone who owns both; one level only.
+    group_parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")

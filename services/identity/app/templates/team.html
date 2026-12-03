@@ -122,6 +122,27 @@
     </form>
   </section>
 
+  {% if group_parents or group_children or org.group_parent_id %}
+  <section class="card wide-card" id="group">
+    <h2>{{ t("team.group") }}</h2>
+    <p class="muted">{{ t("team.group_hint") }}</p>
+    {% if group_children %}
+      <p>{{ t("team.group_children") }}</p>
+      <ul>{% for c in group_children %}<li>{{ c.name }}</li>{% endfor %}</ul>
+    {% else %}
+    <form method="post" action="/team/group" class="team-form group-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="field"><label for="g-parent">{{ t("team.group_parent") }}</label>
+        <select id="g-parent" name="parent">
+          <option value="">{{ t("team.group_none") }}</option>
+          {% for p in group_parents %}<option value="{{ p.id }}" {% if org.group_parent_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select></div>
+      <button type="submit" class="btn">{{ t("team.group_save") }}</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="card wide-card">
     <h2>{{ t("team.timezone") }}</h2>
     <form method="post" action="/team/timezone" class="team-form">

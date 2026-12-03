@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Contact, ContactInput, DocRow, money, problemCode, showDate } from '../core/api';
+import { Api, Contact, ContactInput, DocRow, money, problemCode, showDate, CURRENCIES } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -29,6 +29,8 @@ const EMPTY: ContactInput = { kind: 'customer', name: '', email: null, phone: nu
           <label>{{ i18n.t('contacts.phone') }}<input type="tel" [(ngModel)]="f.data.phone" maxlength="30"></label>
           <label>TIN<input [(ngModel)]="f.data.tin" maxlength="30"></label>
           <label>{{ i18n.t('contacts.terms') }}<input type="number" min="0" max="365" [(ngModel)]="f.data.terms_days"></label>
+          <label>{{ i18n.t('cur.contact_currency') }}<select [(ngModel)]="f.data.currency" data-field="contact-currency"><option [ngValue]="null">{{ session.currency() }}</option>
+            @for (c of currencyList(); track c) { <option [value]="c">{{ c }}</option> }</select></label>
           <label class="wide">{{ i18n.t('contacts.address') }}<input [(ngModel)]="f.data.address" maxlength="300"></label>
           <label class="wide">{{ i18n.t('contacts.notes') }}<input [(ngModel)]="f.data.notes" maxlength="500"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="f.data.is_active"> {{ i18n.t('common.active') }}</label>
@@ -64,6 +66,7 @@ export class ContactsPage implements OnChanges {
   @Input() kind: 'customers' | 'vendors' = 'customers';
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  readonly currencyList = () => CURRENCIES.filter((c) => c !== this.session.currency());
   private api = inject(Api);
   readonly list = signal<Contact[]>([]);
   readonly form = signal<{ id: string; data: ContactInput } | null>(null);
@@ -88,7 +91,7 @@ export class ContactsPage implements OnChanges {
 
   edit(c: Contact | null): void {
     this.form.set(c ? { id: c.id, data: { kind: c.kind, name: c.name, email: c.email, phone: c.phone, tin: c.tin, address: c.address,
-                                          terms_days: c.terms_days, notes: c.notes, is_active: c.is_active } }
+                                          terms_days: c.terms_days, notes: c.notes, is_active: c.is_active, currency: c.currency ?? null } }
                     : { id: '', data: { ...EMPTY, kind: this.kind === 'customers' ? 'customer' : 'vendor' } });
   }
 
