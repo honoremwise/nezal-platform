@@ -9,13 +9,13 @@ function csrf(): string {
 }
 
 /**
- * Light or dark, the same in every Nezal application (the same file in each app). The choice is kept on the
+ * Dark (the default) or light, the same in every Nezal application (the same file in each app). The choice is kept on the
  * person's Nezal account (the app's /api/theme asks the account service), so it follows them to every app and
  * device; this device remembers it too, so pages open in it at once (index.html) and without internet.
  */
 @Injectable({ providedIn: 'root' })
 export class Theme {
-  readonly dark = signal(typeof document !== 'undefined' && document.documentElement.dataset['theme'] === 'dark');
+  readonly dark = signal(typeof document === 'undefined' || document.documentElement.dataset['theme'] !== 'light');  // dark unless chosen
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -38,7 +38,7 @@ export class Theme {
   private apply(dark: boolean): void {
     this.dark.set(dark);
     document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1e1f21' : '#ffffff');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0f1a33' : '#ffffff');
     try {
       localStorage.setItem(KEY, dark ? 'dark' : 'light');
     } catch { /* private window */ }

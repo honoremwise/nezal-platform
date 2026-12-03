@@ -15,7 +15,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("users", sa.Column("theme", sa.String(5), nullable=False, server_default="light"))
+    op.add_column("users", sa.Column("theme", sa.String(5), nullable=False, server_default="dark"))
 
 
 def downgrade() -> None:

@@ -1,4 +1,4 @@
-"""Light or dark, chosen once for every Nezal application and every device the person signs in on.
+"""Dark (the default) or light, chosen once for every Nezal application and every device the person signs in on.
 
 The applications live on other addresses of the same domain (hr.<business>.<domain>...): they read and change the
 choice here with the person's account cookie (same site), so these answers carry CORS headers for those addresses
@@ -22,7 +22,7 @@ THEMES = ("light", "dark")
 
 def theme_of(request: Request) -> str:
     value = request.cookies.get(THEME_COOKIE)
-    return value if value in THEMES else "light"
+    return value if value in THEMES else "dark"
 
 
 def keep_theme(response: Response, theme: str) -> None:
@@ -102,7 +102,7 @@ def theme_for_app(request: Request, user: str, db: Session = Depends(get_db)):
 
     _app(request)
     u = db.get(User, uuid.UUID(user))
-    return {"theme": u.theme if u else "light"}
+    return {"theme": u.theme if u else "dark"}
 
 
 @router.put("/internal/theme")

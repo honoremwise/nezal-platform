@@ -93,38 +93,33 @@ test('the owner goes through Nezal Projects', async ({ page }) => {
   await page.waitForTimeout(400);
   await shot(page, 'projects-goal');
 
+  // Dark navy is the default; Light mode chosen here applies in every Nezal application (kept on the account).
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('.avatar-btn').click();
-  await page.locator('.menu button', { hasText: 'Dark mode' }).click();
+  await page.locator('.menu button', { hasText: 'Light mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.locator('.side nav a', { hasText: 'Home' }).click();
   await page.waitForTimeout(500);
-  await shot(page, 'projects-home-dark');
-  await page.locator('.projects-nav a', { hasText: 'Open the Musanze branch' }).click();
-  await page.locator('.project-head .tabs-line a', { hasText: /^board$/i }).click();
-  await page.waitForTimeout(500);
-  await shot(page, 'projects-board-dark');
-
-  // Dark is now the owner's choice in every Nezal application (kept on the account).
+  await shot(page, 'projects-home-light');
   for (const app of ['hr', 'servicedesk', 'pos', 'tasks']) {
     await page.goto(`http://${app}.${COMPANY}.${DOMAIN}/`);
     await page.waitForURL((url) => url.hostname.startsWith(`${app}.${COMPANY}.`), { timeout: 30_000 });
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 15_000 });
-    await page.waitForTimeout(1200);
-    await shot(page, `${app}-dark`, false);
-  }
-  // Back to light from Tasks: Projects follows.
-  await page.locator('.profile-btn, .avatar-btn, .profile > button').first().click();
-  await page.locator('[data-test=theme-toggle]').click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.waitForTimeout(1200);
-  await shot(page, 'tasks-light', false);
-  await page.goto(app('/'));
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 15_000 });
-  for (const other of ['hr', 'servicedesk', 'pos']) {
-    await page.goto(`http://${other}.${COMPANY}.${DOMAIN}/`);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 15_000 });
     await page.waitForTimeout(1200);
-    await shot(page, `${other}-light`, false);
+    await shot(page, `${app}-light`, false);
   }
+  // Back to dark from Tasks: every application follows.
+  await page.locator('.profile-btn').first().click();
+  await page.locator('[data-test=theme-toggle]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  for (const other of ['hr', 'servicedesk', 'pos']) {
+    await page.goto(`http://${other}.${COMPANY}.${DOMAIN}/`);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    await shot(page, `${other}-dark`, false);
+  }
+  await page.goto(app('/'));
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 15_000 });
 });
 
 test('without internet: changes wait on the device, and a clash asks which version to keep', async ({ page, browser }) => {

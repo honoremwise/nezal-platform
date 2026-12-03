@@ -72,7 +72,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     password_hash: Mapped[str] = mapped_column(String(255))
     locale: Mapped[str] = mapped_column(String(5), default="en")
-    theme: Mapped[str] = mapped_column(String(5), default="light", server_default="light")  # light or dark, in every app
+    theme: Mapped[str] = mapped_column(String(5), default="dark", server_default="dark")  # dark or light, in every app
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Nezal staff who set up companies, applications and prices.

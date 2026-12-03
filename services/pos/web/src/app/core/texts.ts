@@ -11,6 +11,11 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "search.none": "Nothing found",
+    "search.people": "Search people (name, job or department)",
+    "search.products": "Search products (name, SKU or barcode)",
+    "search.requests": "Search requests (#12 or words)",
+    "search.students": "Search students (name or registration number)",
     "theme.dark": "Dark mode",
     "theme.light": "Light mode",
     "sync.offline": "Offline",
@@ -893,6 +898,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "search.none": "Nta cyabonetse",
+    "search.people": "Shakisha abantu (izina, akazi cyangwa ishami)",
+    "search.products": "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)",
+    "search.requests": "Shakisha ubusabe (#12 cyangwa amagambo)",
+    "search.students": "Shakisha abanyeshuri (izina cyangwa nimero)",
     "theme.dark": "Umwijima",
     "theme.light": "Urumuri",
     "sync.offline": "Nta murandasi",
@@ -1775,6 +1785,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "search.none": "Aucun résultat",
+    "search.people": "Rechercher des personnes (nom, poste ou service)",
+    "search.products": "Rechercher des produits (nom, SKU ou code-barres)",
+    "search.requests": "Rechercher des demandes (#12 ou mots)",
+    "search.students": "Rechercher des étudiants (nom ou matricule)",
     "theme.dark": "Mode sombre",
     "theme.light": "Mode clair",
     "sync.offline": "Hors ligne",
@@ -2657,6 +2672,11 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "search.none": "Hakuna kilichopatikana",
+    "search.people": "Tafuta watu (jina, kazi au idara)",
+    "search.products": "Tafuta bidhaa (jina, SKU au barcode)",
+    "search.requests": "Tafuta maombi (#12 au maneno)",
+    "search.students": "Tafuta wanafunzi (jina au namba ya usajili)",
     "theme.dark": "Giza",
     "theme.light": "Mwanga",
     "sync.offline": "Nje ya mtandao",

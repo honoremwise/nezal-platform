@@ -4,11 +4,12 @@ import { Presence } from './core/presence';
 import { Bell, BellService } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { Observable, filter, map } from 'rxjs';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
 import { Theme } from './core/theme';
+import { Found, TopSearch } from './core/top-search';
 import { Sync } from './core/sync';
 import { SyncStatus } from './core/sync-panel';
 
@@ -18,7 +19,7 @@ interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
   selector: 'hr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders, SyncStatus],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders, SyncStatus, TopSearch],
   template: `
     @if (isPublic) {
       <router-outlet />
@@ -85,6 +86,7 @@ interface MenuSection { key: string; items: MenuItem[] }
       </aside>
       <div class="content">
         <header class="top">
+          @if (session.me()) { <nz-top-search [placeholder]="i18n.t('search.people')" [none]="i18n.t('search.none')" [find]="find" /> }
           @if (session.me(); as me) {
             <nz-calendar /><nz-reminders /><nz-sync /><nz-install /><nz-get-app />
             <hr-bell />
@@ -134,7 +136,7 @@ interface MenuSection { key: string; items: MenuItem[] }
               </label>
             }
           }
-          <label class="switch">
+          <label class="switch lang">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
             <select [attr.aria-label]="i18n.t('nav.language')" [value]="i18n.lang()" (change)="useLanguage($event)">
               @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
@@ -269,6 +271,12 @@ export class App implements OnInit {
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
   readonly theme = inject(Theme);
+  /** The top-bar search: people (everyone for managers; the staff directory for others). */
+  readonly find = (q: string): Observable<Found[]> => this.session.canManage()
+    ? this.api.employees({ q }).pipe(map((rows) => rows.map((e) => ({ id: e.id, title: e.full_name, sub: [e.job_title, e.department].filter(Boolean).join(' · '), link: `/employees/${e.id}` }))))
+    : this.api.directory().pipe(map((rows) => rows.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))
+      .map((p) => ({ id: p.id, title: p.name, sub: [p.job_title, p.department].filter(Boolean).join(' · '), link: '/people' }))));
+
   readonly sync = inject(Sync);
 
   @HostListener('document:click', ['$event'])

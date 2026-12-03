@@ -1,22 +1,25 @@
 /* Nezal Service Desk: same colours and shapes as the Nezal account and admin pages. */
 :root {
-  /* Nezal colours (the Projects look), shared by every application; dark under html[data-theme=dark]. */
-  color-scheme: light;
-  --ground: #ffffff; --surface: #ffffff; --side: #f6f5f4; --card: #ffffff; --card-2: #f3f2f1; --hover: #f5f4f3;
-  --line: #e8e6e4; --line-soft: #f0eeec; --field: #cfcbcb; --ink: #1e1f21; --text: #4a4b4d; --muted: #6d6e6f;
-  --navy: #4573d2; --accent: #4573d2; --accent-soft: rgba(69, 115, 210, .12); --coral: #f06a6a; --coral-soft: rgba(240, 106, 106, .12);
-  --green: #2a9a5d; --green-soft: rgba(42, 154, 93, .14); --danger: #d1393e; --danger-soft: rgba(229, 72, 77, .12);
-  --danger-line: rgba(209, 57, 62, .35); --amber: #b37a00; --amber-soft: rgba(241, 189, 108, .22); --amber-line: rgba(179, 122, 0, .35);
-  --purple: #8d6bd8; --purple-soft: rgba(141, 107, 216, .14); --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
-}
-html[data-theme="dark"] {
+  /* Nezal colours, shared by every application: the dark navy workspace (the Nezal Tasks look) by default,
+     a light version under html[data-theme=light]. Chart colours are validated on both surfaces. */
   color-scheme: dark;
-  --ground: #1e1f21; --surface: #1e1f21; --side: #2a2b2d; --card: #2a2b2d; --card-2: #333436; --hover: #2f3032;
-  --line: #3a3b3d; --line-soft: #303133; --field: #565557; --ink: #f5f4f3; --text: #d0cfcd; --muted: #a2a0a2;
-  --navy: #6f95e8; --accent: #6f95e8; --accent-soft: rgba(111, 149, 232, .18); --coral-soft: rgba(240, 106, 106, .18);
-  --green: #3fbf7b; --green-soft: rgba(63, 191, 123, .18); --danger: #ff7b7f; --danger-soft: rgba(229, 72, 77, .2);
-  --danger-line: rgba(255, 123, 127, .4); --amber: #f1bd6c; --amber-soft: rgba(241, 189, 108, .16); --amber-line: rgba(241, 189, 108, .4);
-  --purple: #b59cf5; --purple-soft: rgba(181, 156, 245, .18); --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+  --ground: #0b1326; --surface: #0f1a33; --side: #0f1a33; --card: #152346; --card-2: #1b2b52; --hover: #1b2b52;
+  --line: #24345c; --line-soft: #1c2a4d; --field: #2b3d68; --ink: #eef2fb; --text: #c9d3e8; --muted: #8b9abb;
+  --navy: #338ced; --accent: #338ced; --accent-soft: rgba(51, 140, 237, .16); --coral: #e76624; --coral-soft: rgba(231, 102, 36, .16);
+  --green: #00a888; --green-soft: rgba(0, 168, 136, .16); --danger: #ff6b6b; --danger-soft: rgba(220, 60, 61, .16);
+  --danger-line: rgba(220, 60, 61, .45); --amber: #fbb315; --amber-soft: rgba(251, 179, 21, .16); --amber-line: rgba(251, 179, 21, .4);
+  --purple: #9887ef; --purple-soft: rgba(152, 135, 239, .18); --shadow: 0 2px 6px rgba(0,0,0,.25), 0 12px 32px rgba(0,0,0,.3);
+  --requested: #338ced; --in-progress: #e76624; --done: #00a888;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f4f6fb; --surface: #ffffff; --side: #ffffff; --card: #ffffff; --card-2: #eef2f9; --hover: #eef2f9;
+  --line: #dde3ee; --line-soft: #e9edf5; --field: #c3cde0; --ink: #0f1a33; --text: #34446b; --muted: #5f6f92;
+  --navy: #1f6fd1; --accent: #1f6fd1; --accent-soft: rgba(31, 111, 209, .12); --coral: #d9541a; --coral-soft: rgba(217, 84, 26, .12);
+  --green: #00866d; --green-soft: rgba(0, 134, 109, .12); --danger: #c9302c; --danger-soft: rgba(201, 48, 44, .1);
+  --danger-line: rgba(201, 48, 44, .35); --amber: #a86b00; --amber-soft: rgba(251, 179, 21, .18); --amber-line: rgba(168, 107, 0, .35);
+  --purple: #6f5bd6; --purple-soft: rgba(111, 91, 214, .12); --shadow: 0 1px 2px rgba(15,26,51,.06), 0 6px 18px rgba(15,26,51,.08);
 }
 html, body { background: var(--ground); }
 * { box-sizing: border-box; }
@@ -46,7 +49,7 @@ code { font: 13px ui-monospace, Menlo, monospace; background: var(--card-2); pad
 .group { margin: 14px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .nav > a { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; color: var(--text); font-weight: 500; }
 .nav > a:hover { background: var(--ground); }
-.nav > a.on { background: var(--card-2); color: var(--ink); font-weight: 600; }
+.nav > a.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
 .ico { width: 32px; height: 32px; border-radius: 8px; background: var(--card-2); display: flex; align-items: center; justify-content: center; }
 .nav > a.on .ico { background: var(--navy); }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -553,3 +556,26 @@ ol.steps li.now { border-color: currentColor; color: inherit; font-weight: 600; 
 .getapp-key { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--field); border-radius: 6px; vertical-align: middle; margin-left: 4px; }
 .getapp-ok { padding: 10px 12px; border-radius: 10px; background: var(--green-soft); color: var(--green); }
 .getapp .small { font-size: 12.5px; margin: 14px 0 0; }
+
+/* The top bar, the same in every Nezal application (as in Nezal Tasks): search on the left, then the
+   application switch, the bell, the person and the language. */
+.top { justify-content: flex-start; padding: 10px 28px; background: var(--surface); position: sticky; top: 0; z-index: 40; }
+.top > * { order: 3; }
+.top > .top-search { order: 0; flex: 1 1 auto; min-width: 0; margin-right: auto; }
+.top > nz-calendar, .top > .help-btn { order: 2; }
+.top > .switch { order: 4; }
+.top > hr-bell, .top > desk-bell, .top > pos-bell, .top > campus-bell { order: 5; }
+.top > .profile { order: 6; }
+.top > .switch.lang { order: 7; }
+.search { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); width: min(560px, 100%); color: var(--muted); }
+.search input { border: 0; background: none; height: 100%; padding: 0; width: 100%; color: var(--ink); font: 400 14px Inter, sans-serif; min-width: 0; }
+.search input:focus { outline: none; }
+.search:focus-within { border-color: var(--accent); }
+.search-results { position: absolute; top: 46px; left: 0; right: 0; list-style: none; margin: 0; padding: 6px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 60; }
+.search-results button { width: 100%; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.search-results button:hover { background: var(--card-2); }
+.search-results small { color: var(--muted); margin-left: 6px; }
+.search-results .none { padding: 8px 10px; color: var(--muted); }
+@media (max-width: 860px) { .top > .top-search { flex-basis: 100%; } }

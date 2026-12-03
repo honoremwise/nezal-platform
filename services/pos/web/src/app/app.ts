@@ -7,13 +7,16 @@ import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Offline } from './core/offline';
 import { Session } from './core/session';
+import { Observable, map } from 'rxjs';
+import { Api } from './core/api';
 import { Theme } from './core/theme';
+import { Found, TopSearch } from './core/top-search';
 import { Sync } from './core/sync';
 import { SyncStatus } from './core/sync-panel';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, Bell, DatePipe, SyncStatus],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, Bell, DatePipe, SyncStatus, TopSearch],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
@@ -119,6 +122,7 @@ import { SyncStatus } from './core/sync-panel';
       </aside>
       <div class="content">
         <header class="top">
+          @if (session.me()) { <nz-top-search [placeholder]="i18n.t('search.products')" [none]="i18n.t('search.none')" [find]="find" /> }
           @if (session.me(); as me) {
             <nz-calendar /><pos-bell /><nz-reminders /><nz-sync /><nz-install /><nz-get-app />
             <div class="profile">
@@ -159,7 +163,7 @@ import { SyncStatus } from './core/sync-panel';
               </label>
             }
           }
-          <label class="switch">
+          <label class="switch lang">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
             <select [attr.aria-label]="i18n.t('nav.language')" [value]="i18n.lang()" (change)="useLanguage($event)">
               @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
@@ -233,6 +237,11 @@ export class App implements OnInit {
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
   readonly theme = inject(Theme);
+  private api = inject(Api);
+  /** The top-bar search: products by name, SKU or barcode. */
+  readonly find = (q: string): Observable<Found[]> => this.api.products({ q, limit: 8 }).pipe(map((rows) => rows.map((p) => ({
+    id: p.id, title: p.name, sub: [p.sku, p.barcode].filter(Boolean).join(' · '), link: this.session.canManage() ? `/products/${p.id}` : '/products' }))));
+
   readonly sync = inject(Sync);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */

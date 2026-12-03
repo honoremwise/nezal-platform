@@ -1,22 +1,24 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
-import { Me, isPublicPath } from './core/api';
+import { Api, Me, isPublicPath } from './core/api';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Observable, map } from 'rxjs';
 import { Theme } from './core/theme';
+import { Found, TopSearch } from './core/top-search';
 
 @Component({
   selector: 'campus-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, TopSearch],
   template: `
     @if (publicPage) {
       <div class="public">
         <header class="public-top no-print">
           <div class="brand"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#13203B"/><path d="M12 28V12l16 16V12" fill="none" stroke="#34D399" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>{{ i18n.t(verifyPage ? 'verify.title' : 'public.admissions') }}</span></div>
-          <label class="switch">
+          <label class="switch lang">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
             <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
               @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
@@ -147,6 +149,7 @@ import { Theme } from './core/theme';
       </aside>
       <div class="content">
         <header class="top">
+          @if (session.me()) { <nz-top-search [placeholder]="i18n.t('search.students')" [none]="i18n.t('search.none')" [find]="find" /> }
           @if (session.me(); as me) {
             <nz-calendar /><nz-reminders /><nz-install /><nz-get-app />
             <div class="profile">
@@ -181,7 +184,7 @@ import { Theme } from './core/theme';
               </label>
             }
           }
-          <label class="switch">
+          <label class="switch lang">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
             <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
               @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
@@ -206,6 +209,11 @@ export class App implements OnInit {
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
   readonly theme = inject(Theme);
+  private api = inject(Api);
+  /** The top-bar search: students by name or registration number (staff who see students). */
+  readonly find = (q: string): Observable<Found[]> => this.api.students({ q }).pipe(map((p) => p.items.map((s) => ({
+    id: s.id, title: s.full_name, sub: [s.reg_number, s.programme].filter(Boolean).join(' · '), link: `/students/${s.id}` }))));
+
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {
