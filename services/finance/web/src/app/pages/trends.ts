@@ -79,7 +79,7 @@ export class TrendChart {
     const n = this.labels().length;
     const w = (this.W - this.L) / Math.max(n, 1);
     const every = Math.ceil(n / (this.compact() ? 6 : 12));
-    return this.labels().map((_, i) => ({ i, x: this.L + i * w, w, mid: this.L + i * w + w / 2, show: i % every === 0 || i === n - 1 }));
+    return this.labels().map((_, i) => ({ i, x: this.L + i * w, w, mid: this.L + i * w + w / 2, show: (n - 1 - i) % every === 0 }));  // counted from the last period, so it is always shown and never crowded
   });
 
   readonly bars = computed(() => {
