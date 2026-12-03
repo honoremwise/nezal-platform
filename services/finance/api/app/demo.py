@@ -88,7 +88,9 @@ def seed() -> list[tuple[str, int]]:
                 db.add(b)
                 db.flush()
             starter(db, oid)
-            if db.scalar(select(Journal.id).limit(1)) is not None:
+            # Seeded already: its opening balances are there. (Journals from the other applications, such as an HR
+            # payroll shared before this ran, do not count.)
+            if db.scalar(select(Journal.id).where(Journal.org_id == oid, Journal.source == "opening").limit(1)) is not None:
                 results.append((name, 0))
                 db.commit()
                 continue

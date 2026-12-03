@@ -137,3 +137,22 @@ test('the reports: profit and loss, balance sheet that balances, aged receivable
   await expect(page.locator('.budget-table')).toBeVisible();
   await shot(page, 'finance-budgets', true);
 });
+
+test('company details typed once in the Nezal account reach the books by themselves', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  const phone = `+250 788 ${String(Date.now()).slice(-6)}`;
+  await page.goto(`http://account.${DOMAIN}/team`);
+  const form = page.locator('form.company-form');
+  await expect(form).toBeVisible();
+  await form.locator('#c-phone').fill(phone);
+  await form.locator('#c-tin').fill('108765432');
+  await form.locator('button[type=submit]').click();
+  await page.waitForURL(/notice=company/);
+  await shot(page, 'account-company-details', true);
+  await expect.poll(async () => (await api(page, 'GET', '/api/me')).body?.company?.phone, { timeout: 30_000 }).toBe(phone);
+  await page.goto(fin('/settings'));
+  await expect(page.locator('[data-test=company-shared]')).toBeVisible();
+  await expect(page.locator('input[maxlength="30"]').first()).toHaveValue('108765432');
+  await shot(page, 'finance-settings-shared', true);
+});
