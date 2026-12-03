@@ -41,7 +41,6 @@ import { I18n } from '../core/i18n';
         <section class="card">
           <h2>{{ i18n.t('dash.burnup') }}</h2>
           <np-line [labels]="labels()" [series]="burnup()" [label]="i18n.t('dash.burnup')" />
-          <p class="legend"><span><i style="background:#8b9abb"></i>{{ i18n.t('dash.scope') }}</span><span><i style="background:#00a888"></i>{{ i18n.t('dash.done') }}</span></p>
         </section>
         <section class="card">
           <h2>{{ i18n.t('dash.by_due') }}</h2>
