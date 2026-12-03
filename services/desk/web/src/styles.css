@@ -585,3 +585,7 @@ table.lines output small { font-size: 12px; font-weight: 500; color: var(--muted
 .accounts-table td input.currency { width: 70px; min-width: 0; }
 label.btn input[type="file"] { display: none; }
 label.btn.disabled { opacity: .6; pointer-events: none; }
+label.btn { display: inline-flex; align-items: center; cursor: pointer; }
+.accounts-table td { vertical-align: middle; }
+.accounts-table td.acts { white-space: nowrap; }
+.accounts-table td.acts .link + .link { margin-left: 12px; }

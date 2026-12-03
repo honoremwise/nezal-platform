@@ -92,7 +92,7 @@ const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, acco
               <td><input [(ngModel)]="a.number" maxlength="60" [attr.aria-label]="i18n.t('accounts.number')"></td>
               <td><input class="currency" [(ngModel)]="a.currency" maxlength="3" [attr.aria-label]="i18n.t('settings.currency')"></td>
               <td><input type="checkbox" [(ngModel)]="a.is_active" [attr.aria-label]="i18n.t('suppliers.active')"></td>
-              <td class="row"><button type="button" class="link" (click)="saveAccount(a)">{{ i18n.t('common.save') }}</button>
+              <td class="acts"><button type="button" class="link" (click)="saveAccount(a)">{{ i18n.t('common.save') }}</button>
                 <button type="button" class="link danger" (click)="removeAccount(a)">{{ i18n.t('common.remove') }}</button></td>
             </tr>
           }

@@ -160,7 +160,7 @@ type Line = { description: string; amount: number | null };
                       }
                     </tbody>
                     <tfoot><tr><td><button type="button" class="btn ghost small" (click)="addLine(f.key)">+ {{ i18n.t('pay.add_line') }}</button></td>
-                      <td class="num"><span class="muted small">{{ i18n.t('pay.total') }}</span> <output [attr.aria-label]="i18n.t('pay.total')" data-test="lines-total">{{ lineTotal(f.key).toLocaleString('en-US') }} <small>{{ f.currency || 'RWF' }}</small></output></td><td></td></tr></tfoot>
+                      <td class="num"><span class="muted small">{{ i18n.t('pay.total') }}</span>&nbsp;<output [attr.aria-label]="i18n.t('pay.total')" data-test="lines-total">{{ lineTotal(f.key).toLocaleString('en-US') }} <small>{{ f.currency || 'RWF' }}</small></output></td><td></td></tr></tfoot>
                   </table>
                 </div>
               }
