@@ -3,6 +3,7 @@ accounts, opening balances, and the general ledger of an account."""
 
 import uuid
 from datetime import date
+from datetime import date as Day  # for fields beside one named "date"
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -65,6 +66,8 @@ class JournalIn(BaseModel):
     memo: str = Field(min_length=1, max_length=300)
     lines: list[JLineIn] = Field(min_length=2, max_length=200)
     opening: bool = False  # opening balances (when starting the books in Nezal)
+    # An accrual (or a prepayment): reversed by itself on this day, usually the first of next month.
+    reverse_on: Day | None = None
 
 
 @router.post("/journals", status_code=201)
@@ -80,7 +83,12 @@ def add_journal(data: JournalIn, person: Person = Depends(bookkeeper), db: Sessi
         contact = contact_of(db, person.org_id, x.contact_id, f"lines.{i}.contact_id").id if x.contact_id else None
         lines.append({"account": a, "debit": x.debit, "credit": x.credit, "description": clean(x.description), "contact_id": contact})
     j = post(db, person.org_id, data.date, data.memo.strip(), lines, who(person), "opening" if data.opening else "manual")
-    audit(db, person.org_id, person.email, who(person), "journal.added", f"Journal {j.number} · {j.memo}", total=sum(x.debit for x in j.lines))
+    if data.reverse_on:
+        if data.reverse_on <= data.date:
+            raise problem(422, "reverse_after_date", "reverse_on")
+        reverse(db, j, data.reverse_on, who(person), f"Reversal of accrual: {j.memo}"[:300])
+    audit(db, person.org_id, person.email, who(person), "journal.added", f"Journal {j.number} · {j.memo}", total=sum(x.debit for x in j.lines),
+          **({"reverse_on": data.reverse_on.isoformat()} if data.reverse_on else {}))
     db.commit()
     return journal_out(j)
 

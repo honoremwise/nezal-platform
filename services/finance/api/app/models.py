@@ -57,7 +57,7 @@ DETAILS = {
 }
 CONTACT_KINDS = ("customer", "vendor", "both")
 DOC_STATUSES = ("draft", "open", "paid", "void")
-SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "stock", "void")
+SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "stock", "asset", "void")
 
 
 class UTCDateTime(TypeDecorator):
@@ -504,6 +504,38 @@ class Approval(Base):
     history: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class FixedAsset(Base):
+    """Something the business owns and uses for years (a vehicle, a machine, computers): its cost spread over its life
+    by monthly depreciation (straight line: the same each month; declining: a rate of what is left each year).
+    depreciated: all the depreciation booked so far; booked_until: the last month booked."""
+
+    __tablename__ = "fixed_assets"
+    __table_args__ = (CheckConstraint("method IN ('straight', 'declining')", name="method_known"),
+                      CheckConstraint("status IN ('active', 'disposed')", name="status_known"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    tag: Mapped[str | None] = mapped_column(String(40))  # the label stuck on it, a plate or serial number
+    asset_account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    expense_account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    accumulated_account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    booked_until: Mapped[date | None] = mapped_column(Date)
+    disposed_on: Mapped[date | None] = mapped_column(Date)
+    bought_on: Mapped[date] = mapped_column(Date)
+    starts_on: Mapped[date] = mapped_column(Date)  # depreciation from this month
+    cost: Mapped[int] = mapped_column(BigInteger)
+    residual: Mapped[int] = mapped_column(BigInteger, default=0)  # what it is still worth at the end of its life
+    life_months: Mapped[int] = mapped_column(Integer)
+    method: Mapped[str] = mapped_column(String(10), default="straight")
+    rate: Mapped[int] = mapped_column(Integer, default=0)  # declining: per year, in hundredths of a percent
+    depreciated: Mapped[int] = mapped_column(BigInteger, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="active")
+    disposal_amount: Mapped[int | None] = mapped_column(BigInteger)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class FundBudget(Base):

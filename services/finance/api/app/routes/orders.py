@@ -232,7 +232,7 @@ ALLOWED = {
 def set_status(db: Session, person: Person, o: Order, status: str) -> None:
     allowed = ALLOWED[o.kind].get(status, ())
     if o.status not in allowed or (status == "cancelled" and not _untouched(o)):
-        raise problem(409, "status_not_allowed", status=o.status)
+        raise problem(409, "status_not_allowed", current=o.status)
     if o.kind == "purchase_order" and status == "sent":
         status = "open"  # a purchase order sent to the vendor stays open (waiting for the goods)
     if o.kind == "purchase_order" and o.status == "draft" and status == "open":
@@ -322,7 +322,7 @@ def convert(order_id: uuid.UUID, data: ConvertIn, person: Person = Depends(bookk
     day = data.date or today()
     allowed = {"quote": ("sales_order", "invoice"), "sales_order": ("invoice",), "purchase_order": ("bill",)}[o.kind]
     if data.to not in allowed or o.status in ("cancelled", "declined", "done", "draft" if o.kind == "purchase_order" else "_"):
-        raise problem(409, "status_not_allowed", status=o.status)
+        raise problem(409, "status_not_allowed", current=o.status)
     if data.to == "sales_order":
         so = _new_order(db, person, "sales_order")
         _fill(db, person, so, OrderIn(kind="sales_order", contact_id=o.contact_id, date=day, reference=o.reference, notes=o.notes,
