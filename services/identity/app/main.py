@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import catalog, monitoring
 from .config import get_settings
 from .db import SessionLocal
-from .routes import admin, calendar, oidc, pages, public, security, students, team, theme
+from .routes import admin, calendar, oidc, pages, public, security, status, students, team, theme
 from .web import csrf_middleware
 
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     app.middleware("http")(csrf_middleware)
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(pages.router)
+    app.include_router(status.router)
     app.include_router(oidc.router)
     app.include_router(public.router)
     app.include_router(admin.router)

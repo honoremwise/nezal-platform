@@ -412,5 +412,11 @@
   "team.group_children": "This company is the parent of:",
   "team.group_save": "Save the group",
   "team.notice.group": "Company group saved.",
-  "team.error.group": "You must own that company too, and it cannot be in another group."
+  "team.error.group": "You must own that company too, and it cannot be in another group.",
+  "status.title": "Nezal status",
+  "status.all_up": "Everything is working.",
+  "status.some_down": "Something is not answering: we are on it.",
+  "status.up": "Working · {ms} ms",
+  "status.down": "Not answering",
+  "status.note": "Checked at most every 30 seconds. Incidents and planned maintenance are announced by email to company owners."
 }

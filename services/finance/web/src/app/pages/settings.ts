@@ -12,7 +12,8 @@ import { Session } from '../core/session';
   imports: [FormsModule, RouterLink],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('nav.settings') }}</h1><p class="muted">{{ i18n.t('set.lead') }}</p></div>
-      <a class="btn ghost" routerLink="/import" data-test="open-import">⬆ {{ i18n.t('imp.title') }}</a></div>
+      <div class="row"><a class="btn ghost" routerLink="/import" data-test="open-import">⬆ {{ i18n.t('imp.title') }}</a>
+        @if (canRule()) { <a class="btn ghost" href="/api/export.zip" data-test="export-all">⬇ {{ i18n.t('set.export') }}</a> }</div></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
     @if (c) {

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ t("status.title") }}{% endblock %}
+{% block main %}
+<div class="card">
+  <div class="head">
+    {% with small=False %}{% include "_brand.html" %}{% endwith %}
+    <div>
+      <h1>{{ t("status.title") }}</h1>
+      <p class="lead">{{ t("status.all_up") if up else t("status.some_down") }}</p>
+    </div>
+  </div>
+  <ul class="status-list">
+    {% for r in rows %}
+    <li><span class="dot {{ 'up' if r.up else 'down' }}"></span><strong>{{ r.name }}</strong>
+      <span class="muted">{{ t("status.up", ms=r.ms) if r.up else t("status.down") }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="muted" style="font-size:13px">{{ t("status.note") }}</p>
+</div>
+<style>.status-list{list-style:none;padding:0;margin:16px 0}.status-list li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#ddd)}
+.status-list .dot{width:10px;height:10px;border-radius:50%;flex:none}.dot.up{background:#0b7a5c}.dot.down{background:#c9302c}.status-list .muted{margin-left:auto}</style>
+{% endblock %}

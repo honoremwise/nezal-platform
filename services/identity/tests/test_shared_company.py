@@ -100,3 +100,24 @@ def test_an_owner_puts_two_companies_in_a_group(client, db):
     assert orgs[current].group_parent_id == other.id
     told = kinds(db, other.id, "identity.group.changed")[-1]
     assert [m["name"] for m in told["members"]] == [current]
+
+
+def test_the_status_page_and_its_json(client, db):
+    from app.config import get_settings
+    from app.routes import status
+
+    settings = get_settings()
+    kept = settings.status_targets
+    try:
+        settings.status_targets = ""
+        status._cache.update(at=0.0, rows=[])
+        ok = client.get("/status.json")
+        assert ok.status_code == 200 and ok.json()["services"][0]["up"] is True
+        settings.status_targets = "Nezal Finance=http://127.0.0.1:9/api/health"
+        status._cache.update(at=0.0, rows=[])
+        down = client.get("/status.json")
+        assert down.status_code == 503 and down.json()["services"][1] == {**down.json()["services"][1], "name": "Nezal Finance", "up": False}
+        assert "Nezal Finance" in client.get("/status").text
+    finally:
+        settings.status_targets = kept
+        status._cache.update(at=0.0, rows=[])

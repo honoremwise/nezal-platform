@@ -412,5 +412,11 @@
   "team.group_children": "Iki kigo ni cyo gikuru cya:",
   "team.group_save": "Bika itsinda",
   "team.notice.group": "Itsinda ryabitswe.",
-  "team.error.group": "Ugomba kuba ufite n'icyo kigo, kandi ntikibe mu rindi tsinda."
+  "team.error.group": "Ugomba kuba ufite n'icyo kigo, kandi ntikibe mu rindi tsinda.",
+  "status.title": "Uko Nezal ihagaze",
+  "status.all_up": "Byose birakora.",
+  "status.some_down": "Hari ikitasubiza: turi kubikurikirana.",
+  "status.up": "Birakora · {ms} ms",
+  "status.down": "Ntibisubiza",
+  "status.note": "Bigenzurwa buri masegonda 30. Ibibazo bimenyeshwa ba nyirabyo kuri imeli."
 }

@@ -412,5 +412,11 @@
   "team.group_children": "Cette société est la mère de :",
   "team.group_save": "Enregistrer le groupe",
   "team.notice.group": "Groupe enregistré.",
-  "team.error.group": "Vous devez aussi posséder cette société, qui ne peut être dans un autre groupe."
+  "team.error.group": "Vous devez aussi posséder cette société, qui ne peut être dans un autre groupe.",
+  "status.title": "État de Nezal",
+  "status.all_up": "Tout fonctionne.",
+  "status.some_down": "Un service ne répond pas : nous nous en occupons.",
+  "status.up": "Fonctionne · {ms} ms",
+  "status.down": "Ne répond pas",
+  "status.note": "Vérifié au plus toutes les 30 secondes. Incidents et maintenances sont annoncés par e-mail aux propriétaires."
 }

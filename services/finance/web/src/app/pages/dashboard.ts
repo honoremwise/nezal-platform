@@ -1,8 +1,16 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api, Dashboard, money } from '../core/api';
+import { Api, Dashboard, Onboarding, money } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
+
+function localStorageGet(k: string): string | null {
+  try { return localStorage.getItem(k); } catch { return null; }
+}
+
+function localStorageSet(k: string, v: string): void {
+  try { localStorage.setItem(k, v); } catch { /* not kept: shown again next time */ }
+}
 
 /** The business at a glance: cash today, profit this year, who owes us and what we owe, money in and out by month. */
 @Component({
@@ -19,6 +27,20 @@ import { Session } from '../core/session';
         </div>
       }
     </div>
+    @if (steps(); as o) {
+      @if (!o.done && session.isAdmin() && !hidden()) {
+        <section class="panel getting-started" data-test="getting-started">
+          <div class="row"><h2 class="grow">{{ i18n.t('start.title', { n: o.count, of: o.of }) }}</h2>
+            <button type="button" class="link small" (click)="hide()">{{ i18n.t('start.hide') }}</button></div>
+          <ol class="start-steps">
+            @for (s of o.steps; track s.key) {
+              <li [class.done]="s.done"><span class="mark">{{ s.done ? '✓' : '' }}</span>
+                <a [routerLink]="s.link"><strong>{{ i18n.t('start.' + s.key) }}</strong></a><span class="muted small">{{ i18n.t('start.' + s.key + '_hint') }}</span></li>
+            }
+          </ol>
+        </section>
+      }
+    }
     @if (d(); as d) {
       <div class="tiles">
         <a class="tile" routerLink="/banking" data-test="tile-cash"><small>{{ i18n.t('dash.cash') }}</small><strong>{{ m(d.cash_total) }}</strong>
@@ -84,6 +106,13 @@ export class DashboardPage implements OnInit {
   readonly W = 640;
   readonly H = 220;
   readonly m = money;
+  readonly steps = signal<Onboarding | null>(null);
+  readonly hidden = signal(localStorageGet('nezal_finance_start_hidden') === '1');
+
+  hide(): void {
+    this.hidden.set(true);
+    localStorageSet('nezal_finance_start_hidden', '1');
+  }
 
   private readonly top = computed(() => {
     const months = this.d()?.months ?? [];
@@ -114,6 +143,7 @@ export class DashboardPage implements OnInit {
   });
 
   ngOnInit(): void {
+    this.api.onboarding().subscribe({ next: (o) => this.steps.set(o), error: () => this.steps.set(null) });
     this.api.dashboard().subscribe((d) => this.d.set(d));
   }
 

@@ -412,5 +412,11 @@
   "team.group_children": "Kampuni hii ni mama wa:",
   "team.group_save": "Hifadhi kundi",
   "team.notice.group": "Kundi limehifadhiwa.",
-  "team.error.group": "Lazima umiliki kampuni hiyo pia, na isiwe kwenye kundi jingine."
+  "team.error.group": "Lazima umiliki kampuni hiyo pia, na isiwe kwenye kundi jingine.",
+  "status.title": "Hali ya Nezal",
+  "status.all_up": "Kila kitu kinafanya kazi.",
+  "status.some_down": "Kuna kisichojibu: tunashughulikia.",
+  "status.up": "Inafanya kazi · {ms} ms",
+  "status.down": "Haijibu",
+  "status.note": "Inakaguliwa kila sekunde 30. Matukio yanatangazwa kwa barua pepe kwa wamiliki."
 }
