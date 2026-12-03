@@ -71,6 +71,7 @@ def _pay(db, org, d, day: date, bank: Account, amount: int | None = None, ref: s
     p.journal_id = post(db, org, day, f"Payment {'for invoice' if selling else 'of bill'} {d.number} · {d.contact.name}", lines, WHO,
                         "payment", p.id, d.contact_id).id
     d.paid += amount
+    d.base_paid = (d.base_paid or 0) + amount
     settle(d)
     return p
 

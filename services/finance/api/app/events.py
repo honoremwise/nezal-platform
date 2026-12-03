@@ -488,6 +488,7 @@ def _subscription_paid(event: dict, db: Session) -> None:
                                                                "credit": amount}], "Nezal (automatic)", "payment", p.id, inv.contact_id,
                         external_key=f"identity.invoice.paid:{d['invoice_id']}").id
     inv.paid += amount
+    inv.base_paid = (inv.base_paid or 0) + amount
     settle(inv)
 
 
@@ -508,7 +509,7 @@ def _subscription_voided(event: dict, db: Session) -> None:
             reverse(db, db.get(Journal, p.journal_id), day, "Nezal (automatic)", f"Void payment of invoice {inv.number}")
     if inv.journal_id:
         reverse(db, db.get(Journal, inv.journal_id), day, "Nezal (automatic)", f"Void invoice {inv.number} (cancelled in Nezal billing)")
-    inv.status, inv.paid = "void", 0
+    inv.status, inv.paid, inv.base_paid = "void", 0, 0
 
 
 # ---------- shared data: customers, vendors, products ----------

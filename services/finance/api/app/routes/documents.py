@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import notify, stock
+from ..currency import base_total, conv
 from ..auth import Person, current_person
 from ..models import Bill, BillLine, Business, Invoice, InvoiceLine, Item, Journal, Order, OrderLine, Payment, TaxRate, utcnow
 from ..service import (
@@ -53,7 +54,8 @@ def doc_row(d: Invoice | Bill) -> dict:
             "status": d.status, "contact_id": str(d.contact_id), "contact": d.contact.name, "reference": d.reference,
             "subtotal": d.subtotal, "tax": d.tax, "total": d.total, "paid": d.paid, "due": d.total - d.paid if d.status == "open" else 0,
             "overdue": d.status == "open" and d.due_date < now, "days_late": max(0, (now - d.due_date).days) if d.status == "open" else 0,
-            "sent_at": d.sent_at.isoformat() if isinstance(d, Invoice) and d.sent_at else None}
+            "sent_at": d.sent_at.isoformat() if isinstance(d, Invoice) and d.sent_at else None,
+            "currency": d.currency, "rate": float(d.rate or 1), "base_total": base_total(d)}
 
 
 def doc_out(db: Session, d: Invoice | Bill) -> dict:
@@ -80,6 +82,7 @@ def _approval_of(db: Session, d) -> dict | None:
 
 def payment_out(p: Payment) -> dict:
     return {"id": str(p.id), "kind": p.kind, "date": p.date.isoformat(), "amount": p.amount, "method": p.method,
+            "rate": float(p.rate or 1), "base_amount": p.base_amount if p.base_amount is not None else p.amount,
             "reference": p.reference, "account_id": str(p.account_id), "journal_id": str(p.journal_id) if p.journal_id else None}
 
 
@@ -139,6 +142,8 @@ class DocIn(BaseModel):
     reference: str | None = Field(default=None, max_length=80)
     notes: str | None = Field(default=None, max_length=1000)
     lines: list[LineIn] = Field(min_length=1, max_length=MAX_LINES)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)  # empty: the contact's, else the business's
+    rate: float | None = Field(default=None, gt=0, le=10**9)  # empty: the rate of its date
 
 
 def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocIn) -> None:
@@ -151,7 +156,18 @@ def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocI
     if d.due_date < d.date:
         raise problem(422, "due_before_date", "due_date")
     d.reference, d.notes = clean(data.reference), clean(data.notes)
-    vat = db.get(Business, person.org_id).vat_registered
+    business = db.get(Business, person.org_id)
+    vat = business.vat_registered
+    currency = (data.currency or contact.currency or business.currency).upper()
+    if currency == business.currency:
+        d.currency, d.rate = None, Decimal(1)
+    else:
+        from ..currency import CURRENCIES, rate_on
+
+        if currency not in CURRENCIES:
+            raise problem(422, "invalid", "currency")
+        d.currency = currency
+        d.rate = Decimal(str(data.rate)).quantize(Decimal("0.000001")) if data.rate else rate_on(db, person.org_id, currency, data.date)
     d.lines.clear()
     db.flush()
     for i, x in enumerate(data.lines):
@@ -252,16 +268,17 @@ def _stock_lines(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> 
         elif item is not None:
             received = ordered is not None and Decimal(ordered.received) > 0  # as it is now, not when the draft was written
             x.account_id = (stock.grni_account(db, d.org_id) if received else stock.stock_account(db, d.org_id)).id
+            in_books = conv(x.amount, d.rate or 1)  # stock is valued in the business's currency
             if received:
                 at_order = stock.money(Decimal(x.quantity) * Decimal(ordered.unit_price))
-                diff = x.amount - at_order  # the bill's price against the order's: the goods' value changes by it
+                diff = in_books - at_order  # the bill's price against the order's: the goods' value changes by it
                 if diff:
                     stock.move(db, item, d.date, "bill", Decimal(0), diff, me, d.id, f"Bill {d.number}: price differs from the order")
                     s_acc, g_acc = stock.stock_account(db, d.org_id), stock.grni_account(db, d.org_id)
                     extra += ([{"account": s_acc, "debit": diff}, {"account": g_acc, "credit": diff}] if diff > 0
                               else [{"account": g_acc, "debit": -diff}, {"account": s_acc, "credit": -diff}])
             else:
-                stock.move(db, item, d.date, "bill", Decimal(x.quantity), x.amount, me, d.id, f"Bill {d.number}")
+                stock.move(db, item, d.date, "bill", Decimal(x.quantity), in_books, me, d.id, f"Bill {d.number}")
         if ordered is not None:
             ordered.invoiced = Decimal(ordered.invoiced) + Decimal(x.quantity)
             touched[ordered.order_id] = True
@@ -326,7 +343,7 @@ def void(kind: Kind, doc_id: uuid.UUID, data: VoidIn, person: Person = Depends(b
             touched.add(ordered.order_id)
     for order_id in touched:
         stock.order_status(db.get(Order, order_id))
-    d.status, d.paid = "void", 0
+    d.status, d.paid, d.base_paid = "void", 0, 0
     audit(db, person.org_id, person.email, who(person), f"{kind[:-1]}.voided", f"{kind[:-1].title()} {d.number} · {d.contact.name}",
           total=d.total, reason=data.reason)
     db.commit()
@@ -339,6 +356,7 @@ class PayIn(BaseModel):
     account_id: uuid.UUID  # the bank, mobile money or cash account the money went in or out of
     method: Literal["bank", "momo", "cash", "cheque", "card"] = "bank"
     reference: str | None = Field(default=None, max_length=80)
+    rate: float | None = Field(default=None, gt=0, le=10**9)  # another currency: the day's rate (empty: the rate of that day)
 
 
 @router.post("/{kind}/{doc_id}/payments", status_code=201)
@@ -365,18 +383,36 @@ def pay(kind: Kind, doc_id: uuid.UUID, data: PayIn, person: Person = Depends(boo
                           .order_by(Approval.created_at.desc()).limit(1))
             db.commit()
             return waiting_response(a, person)
+    # Another currency: the bank moves at the day's rate; the receivable (or payable) clears at the document's; the
+    # difference is an exchange gain or loss. The last payment clears all that is left (no rounding crumbs).
+    if d.currency:
+        from ..currency import rate_on
+
+        rate = Decimal(str(data.rate)).quantize(Decimal("0.000001")) if data.rate else rate_on(db, person.org_id, d.currency, data.date)
+    else:
+        rate = Decimal(1)
+    in_bank = conv(data.amount, rate)
+    left = base_total(d) - (d.base_paid or 0)
+    cleared = left if data.amount == d.total - d.paid else min(conv(data.amount, d.rate or 1), left)
     p = Payment(org_id=person.org_id, kind="received" if selling else "made", date=data.date, contact_id=d.contact_id,
                 invoice_id=d.id if selling else None, bill_id=None if selling else d.id, account_id=bank.id, amount=data.amount,
-                method=data.method, reference=clean(data.reference), created_by=who(person))
+                method=data.method, reference=clean(data.reference), created_by=who(person), rate=rate, base_amount=in_bank,
+                cleared=cleared)
     db.add(p)
     db.flush()
     other = by_key(db, person.org_id, "receivable" if selling else "payable")
     label = f"{'Payment for invoice' if selling else 'Payment of bill'} {d.number} · {d.contact.name}"
-    lines = ([{"account": bank, "debit": p.amount}, {"account": other, "credit": p.amount}] if selling
-             else [{"account": other, "debit": p.amount}, {"account": bank, "credit": p.amount}])
+    lines = ([{"account": bank, "debit": in_bank}, {"account": other, "credit": cleared}] if selling
+             else [{"account": other, "debit": cleared}, {"account": bank, "credit": in_bank}])
+    gain = (in_bank - cleared) if selling else (cleared - in_bank)
+    if gain:
+        fx = stock.keyed(db, person.org_id, "fx", "Exchange gains and losses", "income", "other_income")
+        lines.append({"account": fx, "credit": gain, "description": "Exchange gain"} if gain > 0
+                     else {"account": fx, "debit": -gain, "description": "Exchange loss"})
     j = post(db, person.org_id, p.date, label + (f" ({p.reference})" if p.reference else ""), lines, who(person), "payment", p.id, d.contact_id)
     p.journal_id = j.id
     d.paid += p.amount
+    d.base_paid = (d.base_paid or 0) + cleared
     settle(d)
     audit(db, person.org_id, person.email, who(person), "payment.received" if selling else "payment.made", label, amount=p.amount,
           reference=p.reference)
@@ -396,6 +432,7 @@ def undo_payment(kind: Kind, doc_id: uuid.UUID, payment_id: uuid.UUID, person: P
     if p.journal_id:
         reverse(db, db.get(Journal, p.journal_id), today(), who(person), f"Undo payment of {kind[:-1]} {d.number}")
     d.paid -= p.amount
+    d.base_paid = (d.base_paid or 0) - (p.cleared if p.cleared is not None else p.amount)
     db.delete(p)
     if d.status == "paid":
         d.status = "open"
@@ -420,9 +457,9 @@ def send_invoice(doc_id: uuid.UUID, person: Person = Depends(bookkeeper), db: Se
     if not d.contact.email:
         raise problem(422, "contact_has_no_email")
     b = db.get(Business, person.org_id)
-    lines = "\n".join(f"- {x.description}: {money(x.amount + x.tax, b.currency)}" for x in d.lines)
+    lines = "\n".join(f"- {x.description}: {money(x.amount + x.tax, (d.currency or b.currency))}" for x in d.lines)
     body = (f"Hello {d.contact.name},\n\nPlease find invoice {d.number} from {b.name}, dated {d.date:%d %b %Y}.\n\n{lines}\n\n"
-            f"Total: {money(d.total, b.currency)}\nStill to pay: {money(d.total - d.paid, b.currency)} by {d.due_date:%d %b %Y}\n"
+            f"Total: {money(d.total, (d.currency or b.currency))}\nStill to pay: {money(d.total - d.paid, (d.currency or b.currency))} by {d.due_date:%d %b %Y}\n"
             + (f"\n{b.invoice_note}\n" if b.invoice_note else ""))
     notify.queue(db, person.org_id, d.contact.email, f"Invoice {d.number} from {b.name}", body, "invoice_sent",
                  f"invoice:{d.id}:{utcnow().timestamp():.0f}", attachments=[(f"invoice-{d.number}.pdf", invoice_pdf(b, d), "application/pdf")],
@@ -510,7 +547,7 @@ def invoice_pdf(b: Business, d, title: str = "INVOICE", due_label: str = "Due") 
         y -= 5.5 * mm
         c.setFont("Helvetica-Bold" if bold else "Helvetica", 10 if bold else 9)
         c.drawRightString(165 * mm, y, label)
-        c.drawRightString(190 * mm, y, money(value, b.currency))
+        c.drawRightString(190 * mm, y, money(value, (getattr(d, "currency", None) or b.currency)))
     if b.invoice_note or d.notes:
         y -= 12 * mm
         c.setFont("Helvetica", 8.5)

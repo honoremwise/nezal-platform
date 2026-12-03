@@ -168,6 +168,7 @@ class Contact(Base):
     address: Mapped[str | None] = mapped_column(String(300))
     terms_days: Mapped[int] = mapped_column(Integer, default=30)  # days to pay
     notes: Mapped[str | None] = mapped_column(String(500))
+    currency: Mapped[str | None] = mapped_column(String(3))  # invoices and bills in this currency by default
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     linked: Mapped[str | None] = mapped_column(String(60), index=True)  # shared from another application (desk:, pos:)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -263,6 +264,12 @@ class _Document:
     total: Mapped[int] = mapped_column(BigInteger, default=0)
     paid: Mapped[int] = mapped_column(BigInteger, default=0)
     journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # In another currency than the business's: amounts above are in that currency; the books are in the business's,
+    # at this rate (business currency for 1 unit). base_total: the total in the books; base_paid: cleared by payments.
+    currency: Mapped[str | None] = mapped_column(String(3))
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 6), default=1, server_default="1")
+    base_total: Mapped[int | None] = mapped_column(BigInteger)
+    base_paid: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -348,6 +355,11 @@ class Payment(Base):
     method: Mapped[str] = mapped_column(String(10), default="bank")
     reference: Mapped[str | None] = mapped_column(String(80))
     journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # A document in another currency: amount is in its currency, paid at this rate; base_amount went in or out of the
+    # bank, cleared is what it took off the receivable (or payable); the difference was an exchange gain or loss.
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 6), default=1, server_default="1")
+    base_amount: Mapped[int | None] = mapped_column(BigInteger)
+    cleared: Mapped[int | None] = mapped_column(BigInteger)
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
@@ -536,6 +548,21 @@ class FixedAsset(Base):
     disposal_amount: Mapped[int | None] = mapped_column(BigInteger)
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ExchangeRate(Base):
+    """What one unit of a currency is worth in the business's currency, from a day (the latest on or before a date is
+    used)."""
+
+    __tablename__ = "exchange_rates"
+    __table_args__ = (UniqueConstraint("org_id", "currency", "day", name="uq_exchange_rates_org_currency_day"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    day: Mapped[date] = mapped_column(Date)
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    created_by: Mapped[str] = mapped_column(String(120))
 
 
 class FundBudget(Base):

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person
-from ..models import Account, Bill, Contact, Invoice, Item, JournalLine, TaxRate
+from ..models import Account, Bill, Business, Contact, Invoice, Item, JournalLine, TaxRate
 from ..service import (
     EMAIL,
     audit,
@@ -169,6 +169,7 @@ class ContactIn(BaseModel):
     terms_days: int = Field(default=30, ge=0, le=365)
     notes: str | None = Field(default=None, max_length=500)
     is_active: bool = True
+    currency: str | None = Field(default=None, min_length=3, max_length=3)  # their invoices and bills in this currency
 
 
 def owed(db: Session, org_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int, int]]:
@@ -188,7 +189,7 @@ def owed(db: Session, org_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int, int]
 def contact_out(c: Contact, money: tuple[int, int, int] | None = None) -> dict:
     receivable, payable, late = money or (0, 0, 0)
     return {"id": str(c.id), "kind": c.kind, "name": c.name, "email": c.email, "phone": c.phone, "tin": c.tin,
-            "address": c.address, "terms_days": c.terms_days, "notes": c.notes, "is_active": c.is_active,
+            "address": c.address, "terms_days": c.terms_days, "notes": c.notes, "is_active": c.is_active, "currency": c.currency,
             "receivable": receivable, "payable": payable, "overdue": late}
 
 
@@ -216,6 +217,12 @@ def _apply_contact(db: Session, person: Person, c: Contact, data: ContactIn) -> 
         raise problem(422, "invalid", "email")
     c.kind, c.name, c.email, c.phone, c.tin = data.kind, name, email, clean(data.phone), clean(data.tin)
     c.address, c.terms_days, c.notes, c.is_active = clean(data.address), data.terms_days, clean(data.notes), data.is_active
+    from ..currency import CURRENCIES
+
+    currency = (data.currency or "").upper() or None
+    if currency and currency not in CURRENCIES:
+        raise problem(422, "invalid", "currency")
+    c.currency = None if currency == db.get(Business, person.org_id).currency else currency
 
 
 @router.post("/contacts", status_code=201)
