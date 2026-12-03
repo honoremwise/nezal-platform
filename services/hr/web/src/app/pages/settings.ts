@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, PayrollStep, LeaveType, PaymentFileLayout, PayslipDesign, SentEmail, problemCode, showDate } from '../core/api';
+import { Api, CustomField, CustomFieldInput, Department, Holiday, HrRole, HrRoleName, JournalAccounts, PayrollSettings, PayrollStep, LeaveType, PaymentFileLayout, PayslipDesign, SentEmail, problemCode, showDate } from '../core/api';
 import { I18n } from '../core/i18n';
 
 /** Working days, annual leave, leave types and public holidays. */
@@ -73,19 +73,43 @@ import { I18n } from '../core/i18n';
     <section class="panel">
       <h2>{{ i18n.t('approval.settings_title') }}</h2>
       <p class="muted small">{{ i18n.t('approval.settings_lead') }}</p>
+      <div class="seg" role="radiogroup" [attr.aria-label]="i18n.t('approval.who')">
+        <button type="button" role="radio" [attr.aria-checked]="!byName" (click)="byName = false">{{ i18n.t('approval.by_role') }}</button>
+        <button type="button" role="radio" [attr.aria-checked]="byName" (click)="useNames()" data-test="by-name">{{ i18n.t('approval.by_name') }}</button>
+      </div>
+      @if (!byName) {
       <div class="row">
         @for (s of allSteps; track s) {
           <label class="check"><input type="checkbox" [checked]="paySteps.includes(s)" (change)="flipStep(s)"><span>{{ i18n.t('approval.step.' + s) }}</span></label>
         }
       </div>
       <p class="muted small">{{ i18n.t('approval.order') }} {{ stepsText() }}</p>
+      } @else {
+        <ol class="pay-flow" data-test="payroll-flow">
+          <li><div class="flow-head"><span class="mark">1</span><strong>{{ i18n.t('approval.initiators') }}</strong></div>
+            <input class="grow" [(ngModel)]="initiators" [placeholder]="i18n.t('approval.emails_hint')" [attr.aria-label]="i18n.t('approval.initiators')" data-field="initiators">
+            <small class="muted">{{ i18n.t('approval.initiators_hint') }}</small></li>
+          @for (st of namedSteps; track $index; let i = $index) {
+            <li><div class="flow-head"><span class="mark">{{ i + 2 }}</span>
+                <input class="step-name" [(ngModel)]="st.name" maxlength="60" [attr.aria-label]="i18n.t('approval.step_name')">
+                <span class="grow"></span>
+                <button type="button" class="link" [disabled]="i === 0" (click)="moveNamed(i, -1)" [attr.aria-label]="i18n.t('approval.move_up')">↑</button>
+                <button type="button" class="link" [disabled]="i === namedSteps.length - 1" (click)="moveNamed(i, 1)" [attr.aria-label]="i18n.t('approval.move_down')">↓</button>
+                <button type="button" class="link danger" [disabled]="namedSteps.length === 1" (click)="namedSteps.splice(i, 1)" [attr.aria-label]="i18n.t('common.remove')">×</button></div>
+              <input class="grow" [(ngModel)]="st.emails" [placeholder]="i18n.t('approval.emails_hint')" [attr.aria-label]="st.name"></li>
+          }
+          <li class="add"><button type="button" class="btn ghost small" [disabled]="namedSteps.length >= 5" (click)="namedSteps.push({ name: '', emails: '' })">+ {{ i18n.t('approval.add_step') }}</button></li>
+        </ol>
+        @if (team().length) { <p class="muted small">{{ i18n.t('approval.team') }} @for (e of team(); track e) { <code>{{ e }}</code>@if (!$last) { , } }</p> }
+        <p class="muted small">{{ i18n.t('approval.by_name_hint') }}</p>
+      }
       <div class="row">
         <label class="check"><input type="checkbox" [(ngModel)]="autoOn"><span>{{ i18n.t('approval.auto_on') }}</span></label>
         @if (autoOn) { <label>{{ i18n.t('approval.auto_day') }}<input type="number" min="1" max="28" class="amount" [(ngModel)]="autoDay"></label> }
       </div>
       <div class="row"><label>{{ i18n.t('timesheet.break_setting') }}<input type="number" min="0" max="180" step="5" class="amount" [(ngModel)]="breakMinutes"></label></div>
       <p class="muted small">{{ i18n.t('timesheet.break_hint') }}</p>
-      <div><button type="button" class="btn" [disabled]="!paySteps.length" (click)="savePayroll()">{{ i18n.t('common.save') }}</button></div>
+      <div><button type="button" class="btn" [disabled]="!paySteps.length" (click)="savePayroll()" data-test="save-payroll">{{ i18n.t('common.save') }}</button></div>
     </section>
 
     <section class="panel">
@@ -258,6 +282,10 @@ export class SettingsPage implements OnInit {
   twoPayroll = false;
   readonly allSteps: PayrollStep[] = ['payroll', 'hr', 'owner'];
   paySteps: PayrollStep[] = ['hr', 'owner'];
+  /** Payroll approvers by name: initiators, then steps (emails typed separated by commas). */
+  byName = false;
+  initiators = '';
+  namedSteps: { name: string; emails: string }[] = [];
   autoOn = true;
   autoDay = 25;
   breakMinutes = 60;
@@ -295,7 +323,7 @@ export class SettingsPage implements OnInit {
     this.loadHolidays();
     this.loadFields();
     this.loadRoles();
-    this.api.payrollSettings().subscribe({ next: (p) => { this.paySteps = p.steps; this.autoOn = p.auto_day !== null; this.autoDay = p.auto_day ?? 25; this.breakMinutes = p.break_minutes ?? 60; },
+    this.api.payrollSettings().subscribe({ next: (p) => { this.usePayroll(p); this.autoOn = p.auto_day !== null; this.autoDay = p.auto_day ?? 25; this.breakMinutes = p.break_minutes ?? 60; },
       error: () => undefined });
     this.api.privacy().subscribe({ next: (p) => this.usePrivacy(p), error: () => undefined });
     this.api.paymentFileLayout().subscribe({ next: (l) => this.useLayout(l), error: () => this.layout.set(null) });
@@ -313,11 +341,42 @@ export class SettingsPage implements OnInit {
     return this.paySteps.map((s) => this.i18n.t('approval.step.' + s)).join(' → ');
   }
 
+  private usePayroll(p: PayrollSettings): void {
+    this.paySteps = p.steps;
+    const people = p.people ?? { initiators: [], steps: [] };
+    this.byName = people.initiators.length > 0 || people.steps.length > 0;
+    this.initiators = people.initiators.join(', ');
+    this.namedSteps = people.steps.map((x) => ({ name: x.name, emails: x.emails.join(', ') }));
+  }
+
+  /** Approvers by name: starts as the usual chain, initiators then a second approver then the CEO. */
+  useNames(): void {
+    this.byName = true;
+    if (!this.namedSteps.length) {
+      this.namedSteps = [{ name: this.i18n.t('approval.second_approver'), emails: '' }, { name: this.i18n.t('approval.step.owner'), emails: '' }];
+    }
+  }
+
+  moveNamed(i: number, by: number): void {
+    const list = [...this.namedSteps];
+    [list[i], list[i + by]] = [list[i + by], list[i]];
+    this.namedSteps = list;
+  }
+
+  /** The HR team's emails, to copy into the steps (they can open payroll). */
+  team(): string[] {
+    return [...new Set(this.roles().map((r) => r.email))];
+  }
+
   savePayroll(): void {
     const day = this.autoOn ? Math.min(28, Math.max(1, Math.round(Number(this.autoDay) || 25))) : null;
     const pause = Math.min(180, Math.max(0, Math.round(Number(this.breakMinutes) || 0)));
-    this.api.savePayrollSettings({ steps: this.paySteps, auto_day: day, break_minutes: pause }).subscribe({
-      next: (p) => { this.paySteps = p.steps; this.done(); }, error: (e) => this.fail(e) });
+    const split = (text: string) => text.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    const people = this.byName
+      ? { initiators: split(this.initiators), steps: this.namedSteps.map((x) => ({ name: x.name.trim(), emails: split(x.emails) })) }
+      : { initiators: [], steps: [] };
+    this.api.savePayrollSettings({ steps: this.paySteps, auto_day: day, break_minutes: pause, people }).subscribe({
+      next: (p) => { this.usePayroll(p); this.done(); }, error: (e) => this.fail(e) });
   }
 
   usePrivacy(p: { retention_years: number | null; due: number }): void {

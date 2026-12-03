@@ -116,6 +116,9 @@ class Business(Base):
     # Who approves a payroll, in order: "hr" (an HR manager), "owner" (the CEO / business owner). Whoever made or
     # last changed the payroll never approves it, and each step is a different person.
     payroll_steps: Mapped[list] = mapped_column(JSONB, default=lambda: ["hr", "owner"], server_default='["hr", "owner"]')
+    # Or by name: {"initiators": [emails], "steps": [{"name": "Finance manager", "emails": [...]}, {"name": "CEO", ...}]}.
+    # An initiator checks the month's payroll (made automatically or by hand) and submits it; then each step in order.
+    payroll_people: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     # The day of the month the month's payroll is made automatically (empty: made by hand only).
     payroll_auto_day: Mapped[int | None] = mapped_column(Integer, default=25, server_default="25")
     # Unpaid break taken off a day's clocked time when the day is 5 hours or more (people paid by the hour).

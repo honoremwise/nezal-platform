@@ -797,3 +797,14 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 
 /* A page's sections (alerts, cards, KPI rows, panels) keep the same space between them as the page itself. */
 main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+/* Payroll approvers by name: initiators, then each step with its people. */
+.pay-flow { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pay-flow li { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-2); }
+.pay-flow li.add { background: none; border-style: dashed; align-items: flex-start; }
+.pay-flow .flow-head { display: flex; align-items: center; gap: 8px; }
+.pay-flow .mark { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.pay-flow .step-name { font-weight: 600; max-width: 260px; }
+.seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); align-self: flex-start; }
+.seg button { border: 0; background: none; color: var(--muted); padding: 6px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.seg button[aria-checked="true"] { background: var(--accent); color: #fff; }

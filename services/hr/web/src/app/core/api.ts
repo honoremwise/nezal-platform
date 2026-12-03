@@ -386,7 +386,9 @@ export interface PayrollRun {
   user_name: string; approved_by: string | null; approved_at: string | null; paid_at: string | null; employees: number;
   totals: PayTotals & { deductions_all: number }; line_totals: Record<string, number>; slips?: Payslip[]; without_contract?: { id: string; name: string }[];
   checklists_open?: { employee_id: string; name: string; kind: 'onboarding' | 'offboarding'; pay: 'first' | 'final'; tasks: string[] }[];
-  approvals?: { step: PayrollStep; user_id: string; name: string; at: string }[]; steps?: PayrollStep[]; waiting_for?: PayrollStep | null;
+  /** Steps: by role (payroll, hr, owner) or, when the company named its approvers, "initiate" then "named:0"... */
+  approvals?: { step: string; user_id: string; name: string; at: string }[]; steps?: string[]; waiting_for?: string | null;
+  step_names?: Record<string, string>; can_send_back?: boolean;
   can_approve?: boolean; prepared_by_me?: boolean; made_automatically?: boolean;
   /** People paid by the hour whose weeks are not all approved yet (week starts). */
   hours_waiting?: { id: string; name: string; weeks: string[] }[];
@@ -405,6 +407,9 @@ export interface Timesheet {
 export interface Clock { day: string; check_in: string | null; check_out: string | null; hourly?: boolean }
 export interface TimesheetDayInput { day: string; minutes: number | null; note: string | null }
 export type PayrollStep = 'payroll' | 'hr' | 'owner';
+/** Payroll approvers by name: who checks and submits it, then each approval step with the people who may take it. */
+export interface PayrollPeople { initiators: string[]; steps: { name: string; emails: string[] }[] }
+export interface PayrollSettings { steps: PayrollStep[]; auto_day: number | null; break_minutes?: number; people?: PayrollPeople | null }
 export interface UsRules {
   ss_rate: string; ss_wage_base: number; medicare_rate: string; addl_medicare_rate: string; addl_medicare_threshold: number;
   futa_rate: string; futa_wage_base: number; line_1g: { married: number; other: number };
@@ -755,11 +760,11 @@ export class Api {
   rejectTimesheet(id: string, note: string): Observable<Timesheet> {
     return this.http.post<Timesheet>(`/api/timesheets/${id}/reject`, { note });
   }
-  payrollSettings(): Observable<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }> {
-    return this.http.get<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }>('/api/settings/payroll');
+  payrollSettings(): Observable<PayrollSettings> {
+    return this.http.get<PayrollSettings>('/api/settings/payroll');
   }
-  savePayrollSettings(data: { steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }): Observable<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }> {
-    return this.http.put<{ steps: PayrollStep[]; auto_day: number | null; break_minutes?: number }>('/api/settings/payroll', data);
+  savePayrollSettings(data: PayrollSettings): Observable<PayrollSettings> {
+    return this.http.put<PayrollSettings>('/api/settings/payroll', data);
   }
   sentEmails(): Observable<SentEmail[]> {
     return this.http.get<SentEmail[]>('/api/emails');

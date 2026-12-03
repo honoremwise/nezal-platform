@@ -83,7 +83,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
-          PLAYWRIGHT_JSON_OUTPUT_NAME=results.json npx playwright test --reporter=list,json
+          PRINT_SHOTS=1 PLAYWRIGHT_JSON_OUTPUT_NAME=results.json npx playwright test --reporter=list,json
 
       - name: Data protection jobs run cleanly
         run: |

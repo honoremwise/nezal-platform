@@ -64,8 +64,49 @@ def test_changing_a_payroll_starts_the_approvals_again(kasha):
 
 def test_payroll_settings(kasha):
     c = client_for(kasha)
-    assert c.get("/api/settings/payroll").json() == {"steps": ["hr", "owner"], "auto_day": 25, "break_minutes": 60}
+    none = {"initiators": [], "steps": []}
+    assert c.get("/api/settings/payroll").json() == {"steps": ["hr", "owner"], "auto_day": 25, "break_minutes": 60, "people": none}
     assert c.put("/api/settings/payroll", json={"steps": ["owner", "payroll"], "auto_day": None}).json() == \
-        {"steps": ["payroll", "owner"], "auto_day": None, "break_minutes": 60}
+        {"steps": ["payroll", "owner"], "auto_day": None, "break_minutes": 60, "people": none}
     assert c.put("/api/settings/payroll", json={"steps": ["hr"], "auto_day": None, "break_minutes": 30}).json()["break_minutes"] == 30
     assert c.put("/api/settings/payroll", json={"steps": ["owner"], "auto_day": 30}).status_code == 422
+
+
+def test_payroll_approvers_by_name_initiators_then_second_approver_then_ceo(kasha):
+    """The company names who checks and submits the payroll (initiators), then who approves it, in order."""
+    c = client_for(kasha)
+    staff(c)
+    people = {"initiators": ["officer@kasha.rw", "officer2@kasha.rw"],
+              "steps": [{"name": "Finance manager", "emails": ["finance@kasha.rw"]}, {"name": "CEO", "emails": ["aline@example.rw"]}]}
+    bad = c.put("/api/settings/payroll", json={"steps": ["hr"], "auto_day": 25,
+                                               "people": {**people, "initiators": ["finance@kasha.rw"]}})
+    assert bad.json()["detail"]["code"] == "same_person_twice"
+    assert c.put("/api/settings/payroll", json={"steps": ["hr"], "auto_day": 25,
+                                                "people": {"initiators": ["officer@kasha.rw"], "steps": []}}).json()["detail"]["code"] == "approver_needed"
+    saved = c.put("/api/settings/payroll", json={"steps": ["hr"], "auto_day": 25, "people": people}).json()
+    assert saved["people"] == people
+
+    with tenant_session(kasha.id) as db:
+        assert auto_payroll(db, db.get(Business, kasha.id), date(2026, 10, 25)) == 1
+        db.commit()
+    officer = client_for(kasha, role="admin", email="officer@kasha.rw")
+    mine = [n["title"] for n in officer.get("/api/notifications").json()["items"]]
+    assert any("check and submit" in t for t in mine)
+    run = officer.get("/api/payroll/runs").json()[0]
+    got = officer.get(f"/api/payroll/runs/{run['id']}").json()
+    assert got["steps"] == ["initiate", "named:0", "named:1"] and got["waiting_for"] == "initiate"
+    assert got["step_names"] == {"named:0": "Finance manager", "named:1": "CEO"} and got["can_approve"]
+    # The finance manager and the CEO wait for the initiator; an HR manager not named takes no step.
+    finance = client_for(kasha, role="admin", email="finance@kasha.rw")
+    hr = client_for(kasha, role="admin", email="hr-boss@kasha.rw")
+    assert finance.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 403
+    assert hr.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 403
+    # The initiator corrects a payslip, then submits it: allowed, as checking is their job.
+    officer.put(f"/api/payroll/slips/{got['slips'][0]['id']}", json={"other_allowances": 5_000})
+    sent = officer.post(f"/api/payroll/runs/{run['id']}/approve").json()
+    assert sent["waiting_for"] == "named:0" and not sent["can_approve"]
+    assert officer.post(f"/api/payroll/runs/{run['id']}/approve").json()["detail"]["code"] == "approve_other_person"
+    second = finance.post(f"/api/payroll/runs/{run['id']}/approve").json()
+    assert second["waiting_for"] == "named:1"
+    done = c.post(f"/api/payroll/runs/{run['id']}/approve").json()
+    assert done["status"] == "approved" and done["approved_by"] == "Aline Uwase · Aline Uwase · Aline Uwase"
