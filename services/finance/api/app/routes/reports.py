@@ -273,3 +273,50 @@ def remove_budget(budget_id: uuid.UUID, person: Person = Depends(bookkeeper), db
     db.commit()
     return budgets(year, person, db)
 
+
+
+# ---------- spending budgets of Service Desk's sources of funds ----------
+
+def fund_out(db: Session, f) -> dict:
+    balance = None
+    if f.account_id:
+        a = db.get(Account, f.account_id)
+        v = balances(db, f.org_id, until=today(), accounts=[a.id]).get(a.id, (0, 0))
+        balance = natural(a, *v)
+    left = f.budget - f.spent - f.committed if f.budget is not None else None
+    return {"id": str(f.id), "name": f.name, "currency": f.currency, "year": f.year, "budget": f.budget, "spent": f.spent,
+            "committed": f.committed, "left": left, "balance": balance, "is_active": f.is_active,
+            "account_id": str(f.account_id) if f.account_id else None}
+
+
+@router.get("/fund-budgets")
+def fund_budgets(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    from ..models import FundBudget
+
+    rows = db.scalars(select(FundBudget).where(FundBudget.org_id == person.org_id, FundBudget.is_active.is_(True))
+                      .order_by(FundBudget.name))
+    return [fund_out(db, f) for f in rows]
+
+
+class FundBudgetIn(BaseModel):
+    budget: int | None = Field(default=None, ge=0)
+    year: int | None = Field(default=None, ge=2000, le=2100)
+
+
+@router.put("/fund-budgets/{fund_id}")
+def save_fund_budget(fund_id: uuid.UUID, data: FundBudgetIn, person: Person = Depends(bookkeeper),
+                     db: Session = Depends(tenant_db)):
+    """The budget of a source of funds, changed here: Service Desk gets it too (requests warn when it runs out)."""
+    from ..events import record
+    from ..models import FundBudget
+
+    f = db.get(FundBudget, fund_id)
+    if f is None or f.org_id != person.org_id:
+        raise problem(404, "not_found")
+    f.budget = data.budget
+    f.year = (data.year or today().year) if data.budget is not None else None
+    record(db, "finance.fund_budget.changed", person.org_id, fund_id=f.linked.split(":", 1)[1], budget=f.budget, year=f.year,
+           by=person.email)
+    audit(db, person.org_id, person.email, who(person), "fund_budget.saved", f.name, budget=f.budget, year=f.year)
+    db.commit()
+    return fund_out(db, f)

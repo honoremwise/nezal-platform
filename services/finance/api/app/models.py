@@ -371,6 +371,28 @@ class Budget(Base):
     amounts: Mapped[list] = mapped_column(JSONB, default=list)
 
 
+class FundBudget(Base):
+    """A source of funds of Nezal Service Desk (a bank account, petty cash) with its spending budget for a year: shared
+    from Service Desk (what was paid from it and what approved requests still commit), changed from either side.
+    account_id: its money account in the books."""
+
+    __tablename__ = "fund_budgets"
+    __table_args__ = (UniqueConstraint("org_id", "linked", name="uq_fund_budgets_org_linked"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    linked: Mapped[str] = mapped_column(String(60))  # "desk:<funding account id>"
+    name: Mapped[str] = mapped_column(String(120))
+    account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    currency: Mapped[str] = mapped_column(String(3), default="RWF")
+    year: Mapped[int | None] = mapped_column(Integer)
+    budget: Mapped[int | None] = mapped_column(BigInteger)
+    spent: Mapped[int] = mapped_column(BigInteger, default=0)
+    committed: Mapped[int] = mapped_column(BigInteger, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
 class AuditEntry(Base):
     """Who did what, when: documents posted, paid and voided, journals, accounts and settings changed."""
 

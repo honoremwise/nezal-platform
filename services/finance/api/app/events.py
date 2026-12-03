@@ -581,3 +581,29 @@ def _pos_product(event: dict, db: Session) -> None:
                     .order_by(TaxRate.name).limit(1))
     item.tax_rate_id = tax.id if tax is not None else None
     item.is_active = bool(d.get("active", True))
+
+
+# ---------- shared data: spending budgets ----------
+# Service Desk's sources of funds (bank accounts, petty cash) and their yearly budgets: what was paid from each and what
+# approved requests still commit come from there; a budget changed here goes back to Service Desk.
+
+@handles("desk.fund.changed")
+def _desk_fund(event: dict, db: Session) -> None:
+    from .models import FundBudget
+
+    b, d = _business(db, event), event["data"]
+    if b is None:
+        return
+    link = f"desk:{d['fund_id']}"
+    f = db.scalar(select(FundBudget).where(FundBudget.org_id == b.id, FundBudget.linked == link))
+    if d.get("removed"):
+        if f is not None:
+            db.delete(f)
+        return
+    if f is None:
+        f = FundBudget(org_id=b.id, linked=link, name=d["name"][:120], spent=0, committed=0, is_active=True)
+        db.add(f)
+    f.name, f.currency = d["name"][:120], (d.get("currency") or b.currency)[:3]
+    f.year, f.budget = d.get("year"), d.get("budget")
+    f.spent, f.committed, f.is_active = int(d.get("spent") or 0), int(d.get("committed") or 0), bool(d.get("active", True))
+    f.account_id = _money(db, b.id, None, f.name).id  # the same account its paid requests are booked from

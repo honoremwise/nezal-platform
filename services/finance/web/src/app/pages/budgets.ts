@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Account, Api, Budgets, money, problemCode } from '../core/api';
+import { Account, Api, Budgets, FundBudget, money, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -48,6 +48,29 @@ import { Session } from '../core/session';
         <p class="muted small">{{ i18n.t('budget.key') }}</p>
       } @else { <p class="muted">{{ i18n.t('budget.none') }}</p> }
     </section>
+    @if (funds().length) {
+      <section class="panel" data-test="fund-budgets">
+        <h2>{{ i18n.t('budget.funds') }}</h2>
+        <p class="muted">{{ i18n.t('budget.funds_lead') }}</p>
+        <div class="table-wrap"><table class="data">
+          <thead><tr><th>{{ i18n.t('budget.fund') }}</th><th class="num">{{ i18n.t('budget.year') }}</th><th class="num">{{ i18n.t('budget.budget') }}</th>
+            <th class="num">{{ i18n.t('budget.spent') }}</th><th class="num">{{ i18n.t('budget.committed') }}</th><th class="num">{{ i18n.t('budget.left') }}</th>
+            <th class="num">{{ i18n.t('budget.balance') }}</th></tr></thead>
+          <tbody>
+            @for (f of funds(); track f.id) {
+              <tr [attr.data-fund]="f.name"><td><strong>{{ f.name }}</strong></td>
+                <td class="num">{{ f.year ?? '–' }}</td>
+                <td class="num">@if (session.isAdmin()) {
+                    <input type="number" min="0" class="fund-input" [value]="f.budget ?? ''" (change)="saveFund(f, $any($event.target).value)" data-field="fund-budget">
+                  } @else { {{ f.budget === null ? '–' : m(f.budget) }} }</td>
+                <td class="num">{{ m(f.spent) }}</td><td class="num">{{ m(f.committed) }}</td>
+                <td class="num" [class.late]="f.left !== null && f.left < 0"><strong>{{ f.left === null ? '–' : m(f.left) }}</strong></td>
+                <td class="num muted">{{ f.balance === null ? '–' : m(f.balance) }}</td></tr>
+            }
+          </tbody>
+        </table></div>
+      </section>
+    }
   `,
 })
 export class BudgetsPage implements OnInit {
@@ -55,6 +78,7 @@ export class BudgetsPage implements OnInit {
   readonly session = inject(Session);
   private api = inject(Api);
   readonly data = signal<Budgets | null>(null);
+  readonly funds = signal<FundBudget[]>([]);
   readonly accounts = signal<Account[]>([]);
   readonly budgetable = computed(() => this.accounts().filter((a) => a.is_active && (a.type === 'income' || a.type === 'expense')));
   readonly error = signal('');
@@ -68,6 +92,16 @@ export class BudgetsPage implements OnInit {
   ngOnInit(): void {
     this.load();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
+    this.api.fundBudgets().subscribe((f) => this.funds.set(f));
+  }
+
+  /** A source of funds' budget (empty: none); Service Desk gets it too. */
+  saveFund(f: FundBudget, value: string): void {
+    const budget = value === '' ? null : Math.max(0, Math.round(Number(value) || 0));
+    this.api.saveFundBudget(f.id, { budget, year: f.year ?? new Date().getFullYear() }).subscribe({
+      next: (saved) => { this.funds.update((all) => all.map((x) => (x.id === saved.id ? saved : x))); this.error.set(''); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)),
+    });
   }
 
   load(): void {

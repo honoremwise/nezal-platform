@@ -39,3 +39,17 @@ def test_suppliers_are_shared(kasha):
         sent = [e.payload for e in db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "desk.supplier.changed"))
                 if e.payload["supplier_id"] == made.json()["id"]]
     assert sent and sent[-1]["pay_to"] == "Bank of Kigali 0004"
+
+
+def test_sources_of_funds_and_budgets_are_shared_with_finance(kasha):
+    c = client_for(kasha)
+    main = c.post("/api/funding-accounts", json={"name": "Main account", "budget": 1_000_000}).json()
+    with tenant_session(kasha.id) as db:
+        sent = [e.payload for e in db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "desk.fund.changed"))
+                if e.payload["fund_id"] == main["id"]]
+    assert sent and sent[-1]["budget"] == 1_000_000 and sent[-1]["spent"] == 0 and sent[-1]["name"] == "Main account"
+    # The budget changed in Nezal Finance comes back here.
+    assert events.handle({"id": str(uuid.uuid4()), "kind": "finance.fund_budget.changed", "org_id": str(kasha.id),
+                          "data": {"fund_id": main["id"], "budget": 1_500_000, "year": main["budget_year"], "by": "books@kasha.rw"}})
+    again = {a["id"]: a for a in c.get("/api/funding-accounts").json()}[main["id"]]
+    assert again["budget"] == 1_500_000 and again["left"] == 1_500_000

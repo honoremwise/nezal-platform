@@ -177,6 +177,23 @@ SUPPLIER_FIELDS = ("name", "kind", "bank_name", "account_number", "momo_number",
 def _watch(db: Session, _context, _instances) -> None:
     from .models import Supplier
 
+    from .models import FundingAccount, Ticket
+
+    touched = db.info.setdefault("funds_touched", set())
+    for obj in list(db.deleted):
+        if isinstance(obj, FundingAccount):
+            record(db, "desk.fund.changed", obj.org_id, fund_id=obj.id, name=obj.name, removed=True)
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, FundingAccount) and _changed(db, obj, FUND_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            touched.add((obj.org_id, obj.id))
+        elif isinstance(obj, Ticket) and _changed(db, obj, ("status", "payment", "answers")):
+            for a in obj.answers or []:
+                if isinstance(a, dict) and a.get("kind") == "account" and a.get("ref"):
+                    try:
+                        touched.add((obj.org_id, uuid.UUID(str(a["ref"]))))
+                    except ValueError:
+                        pass
     for obj in list(db.new) + list(db.dirty):
         if isinstance(obj, Supplier) and obj.kind == "supplier" and _changed(db, obj, SUPPLIER_FIELDS):
             obj.id = obj.id or uuid.uuid4()
@@ -195,6 +212,24 @@ def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
     return any(state.attrs[f].history.has_changes() for f in fields)
 
 
+FUND_FIELDS = ("name", "number", "currency", "budget", "budget_year", "is_active")
+
+
+def _tell_funds(db: Session, _context) -> None:
+    """After the save (so spending counts it): each source of funds touched, with its budget, spent and committed."""
+    from .models import FundingAccount
+    from .routes.payees import spending
+
+    touched = db.info.pop("funds_touched", set())
+    for org_id, fund_id in touched:
+        a = db.get(FundingAccount, fund_id)
+        if a is None or a.org_id != org_id:
+            continue
+        use = spending(db, a)
+        record(db, "desk.fund.changed", a.org_id, fund_id=a.id, name=a.name, number=a.number, currency=a.currency,
+               budget=a.budget, year=a.budget_year, spent=use["spent"], committed=use["committed"], active=a.is_active)
+
+
 def watch() -> None:
     from sqlalchemy import event as sa_event
 
@@ -202,6 +237,8 @@ def watch() -> None:
 
     if not sa_event.contains(SessionLocal, "before_flush", _watch):
         sa_event.listen(SessionLocal, "before_flush", _watch)
+    if not sa_event.contains(SessionLocal, "after_flush_postexec", _tell_funds):
+        sa_event.listen(SessionLocal, "after_flush_postexec", _tell_funds)  # the event is saved by the next flush
 
 
 watch()
@@ -235,3 +272,18 @@ def _employee(event: dict, db: Session) -> None:
     s.momo_number = (d.get("momo_number") or "")[:20] or None
     s.is_active = bool(d.get("active", True))
     s.notes = s.notes or "From Nezal HR: details change there."
+
+
+@handles("finance.fund_budget.changed")
+def _fund_budget(event: dict, db: Session) -> None:
+    """A source of funds' budget changed in Nezal Finance: the same budget here (requests warn when it runs out)."""
+    from .models import FundingAccount
+    from .service import audit
+
+    d = event["data"]
+    a = db.get(FundingAccount, uuid.UUID(d["fund_id"]))
+    if a is None or str(a.org_id) != event["org_id"]:
+        return
+    if (a.budget, a.budget_year) != (d.get("budget"), d.get("year")):
+        a.budget, a.budget_year = d.get("budget"), d.get("year")
+        audit(db, a.org_id, d.get("by") or "", "Nezal Finance", "account.saved", a.name, budget=a.budget, budget_year=a.budget_year)

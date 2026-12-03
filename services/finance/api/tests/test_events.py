@@ -150,3 +150,25 @@ def test_company_details_changed_here_go_to_the_nezal_account(kasha):
     manager = client_for(kasha, role="member", app_role="manager", email="books@kasha.rw")
     refused = manager.put("/api/company", json={"tin": "100000000", "phone": "+250 788 7", "vat_registered": True})
     assert refused.json()["detail"]["code"] == "company_owners_only"
+
+
+def test_spending_budgets_come_from_service_desk_and_go_back(kasha):
+    from sqlalchemy import select
+
+    from app.db import tenant_session
+    from app.models import OutboxEvent
+
+    c = client_for(kasha)
+    fund = uuid.uuid4()
+    send(kasha, "desk.fund.changed", fund_id=fund, name="Petty cash", number=None, currency="RWF", budget=600_000,
+         year=TODAY.year, spent=150_000, committed=50_000, active=True)
+    rows = c.get("/api/reports/fund-budgets").json()
+    petty = next(r for r in rows if r["name"] == "Petty cash")
+    assert (petty["budget"], petty["spent"], petty["committed"], petty["left"]) == (600_000, 150_000, 50_000, 400_000)
+    saved = c.put(f"/api/reports/fund-budgets/{petty['id']}", json={"budget": 800_000, "year": TODAY.year}).json()
+    assert saved["left"] == 600_000
+    with tenant_session(kasha.id) as db:
+        back = [e.payload for e in db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "finance.fund_budget.changed"))]
+    assert back[-1]["fund_id"] == str(fund) and back[-1]["budget"] == 800_000
+    send(kasha, "desk.fund.changed", fund_id=fund, name="Petty cash", removed=True)
+    assert all(r["name"] != "Petty cash" for r in c.get("/api/reports/fund-budgets").json())

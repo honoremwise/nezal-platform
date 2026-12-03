@@ -93,6 +93,11 @@ export interface Dashboard {
   payables: { open: number; overdue: number; count: number; overdue_count: number };
   drafts: { invoices: number; bills: number };
 }
+export interface FundBudget {
+  id: string; name: string; currency: string; year: number | null; budget: number | null; spent: number; committed: number;
+  left: number | null; balance: number | null; is_active: boolean; account_id: string | null;
+}
+
 export interface Budgets {
   year: number; months: string[];
   rows: { id: string; account_id: string; account: string; type: AccountType; budget: number[]; actual: number[]; budget_total: number; actual_total: number }[];
@@ -229,5 +234,7 @@ export class Api {
   vat(since?: string, until?: string): Observable<Vat> { return this.http.get<Vat>('/api/reports/vat', { params: params({ since, until }) }); }
   budgets(year?: number): Observable<Budgets> { return this.http.get<Budgets>('/api/reports/budgets', { params: params({ year }) }); }
   saveBudget(b: { year: number; account_id: string; amounts: number[] }): Observable<Budgets> { return this.http.put<Budgets>('/api/reports/budgets', b); }
+  fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
+  saveFundBudget(id: string, b: { budget: number | null; year: number | null }): Observable<FundBudget> { return this.http.put<FundBudget>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
 }
