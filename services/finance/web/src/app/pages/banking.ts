@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Account, Api, BankAccount, BankLine, Tax, money, problemCode, showDate, todayIso } from '../core/api';
+import { Account, Api, BankAccount, BankLine, Tax, money, problemCode, showDate, todayIso, Feed } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -134,6 +134,23 @@ export class BankingPage implements OnInit {
         </table></div>
       } @else { <p class="muted">{{ i18n.t('bank.none.' + state()) }}</p> }
     </section>
+    @if (owner()) {
+      <section class="panel" data-test="feeds">
+        <h2>{{ i18n.t('feed.title') }}</h2>
+        <p class="muted small">{{ i18n.t('feed.hint') }}</p>
+        @if (newFeed(); as f) { <div class="alert warn"><strong>{{ i18n.t('feed.copy') }}</strong><code class="key-once" data-test="feed-url">{{ f }}</code>
+          <span class="small">{{ i18n.t('feed.how') }}</span></div> }
+        @if (feeds().length) {
+          <ul class="plain-list">@for (f of feeds(); track f.id) {
+            <li [class.muted]="f.revoked"><span><strong>{{ f.name }}</strong> · {{ i18n.t('feed.kind_' + f.kind) }} · {{ f.prefix }}… · {{ i18n.t('feed.received', { n: f.received }) }}
+              @if (f.last_received_at) { · {{ f.last_received_at.slice(0, 16).replace('T', ' ') }} }</span>
+              @if (f.revoked) { <span class="small">{{ i18n.t('key.revoked') }}</span> } @else { <button type="button" class="link small danger" (click)="revokeFeed(f.id)">{{ i18n.t('key.revoke') }}</button> }</li> }</ul>
+        }
+        <div class="row"><input [(ngModel)]="nf.name" maxlength="80" [placeholder]="i18n.t('feed.name')" data-field="feed-name">
+          <select [(ngModel)]="nf.kind"><option value="push">{{ i18n.t('feed.kind_push') }}</option><option value="email">{{ i18n.t('feed.kind_email') }}</option></select>
+          <button type="button" class="btn small" [disabled]="nf.name.trim().length < 2" (click)="addFeed()" data-test="add-feed">{{ i18n.t('feed.add') }}</button></div>
+      </section>
+    }
   `,
 })
 export class BankAccountPage implements OnChanges {
@@ -154,8 +171,28 @@ export class BankAccountPage implements OnChanges {
   readonly m = money;
   readonly incomeAndCosts = computed(() => this.accounts().filter((a) => a.is_active && a.id !== this.id && !['receivable', 'payable'].includes(a.detail)));
   c: { account_id: string; tax_rate_id: string | null } = { account_id: '', tax_rate_id: null };
+  readonly feeds = signal<Feed[]>([]);
+  readonly newFeed = signal('');
+  readonly owner = computed(() => ['owner', 'admin'].includes(this.session.me()?.role ?? ''));
+  nf = { name: '', kind: 'push' };
+
+  loadFeeds(): void {
+    if (this.owner()) this.api.feeds(this.id).subscribe((f) => this.feeds.set(f));
+  }
+
+  addFeed(): void {
+    this.api.addFeed(this.id, this.nf.name.trim(), this.nf.kind).subscribe({
+      next: (f) => { this.newFeed.set(f.url ?? ''); this.nf = { name: '', kind: 'push' }; this.loadFeeds(); },
+      error: (e) => this.error.set(this.i18n.t('error.' + problemCode(e).code)) });
+  }
+
+  revokeFeed(id: string): void {
+    this.api.revokeFeed(this.id, id).subscribe({ next: () => this.loadFeeds() });
+  }
 
   ngOnChanges(): void {
+    this.newFeed.set('');
+    this.loadFeeds();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.taxes().subscribe((t) => this.taxes.set(t.filter((x) => x.is_active)));
     this.refresh();

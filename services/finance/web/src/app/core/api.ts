@@ -93,6 +93,7 @@ export interface ImportResult {
   skipped: { row: number; reason: string; name: string }[]; preview: Record<string, string | number | null>[];
 }
 export interface ApiKeyRow { id: string; name: string; prefix: string; scope: 'read' | 'write'; created_by: string; created_at: string | null; last_used_at: string | null; revoked: boolean; key?: string }
+export interface Feed { id: string; name: string; kind: 'push' | 'email'; prefix: string; received: number; last_received_at: string | null; revoked: boolean; url?: string }
 export interface Rate { id: string; currency: string; day: string; rate: number }
 export interface Currencies { base: string; available: string[]; latest: Rate[]; rates: Rate[] }
 
@@ -372,6 +373,9 @@ export class Api {
   apiKeys(): Observable<ApiKeyRow[]> { return this.http.get<ApiKeyRow[]>('/api/api-keys'); }
   addApiKey(name: string, scope: string): Observable<ApiKeyRow> { return this.http.post<ApiKeyRow>('/api/api-keys', { name, scope }); }
   revokeApiKey(id: string): Observable<ApiKeyRow> { return this.http.delete<ApiKeyRow>(`/api/api-keys/${id}`); }
+  feeds(accountId: string): Observable<Feed[]> { return this.http.get<Feed[]>(`/api/banking/${accountId}/feeds`); }
+  addFeed(accountId: string, name: string, kind: string): Observable<Feed> { return this.http.post<Feed>(`/api/banking/${accountId}/feeds`, { name, kind }); }
+  revokeFeed(accountId: string, id: string): Observable<Feed> { return this.http.delete<Feed>(`/api/banking/${accountId}/feeds/${id}`); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
