@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 T = {
+    "nav.get_help": ["Get help", "Saba ubufasha", "Obtenir de l'aide", "Pata msaada"],
     "sync.offline": ["Offline", "Nta murandasi", "Hors ligne", "Nje ya mtandao"],
     "sync.offline_long": ["No internet: you can keep working. Changes wait on this device and are sent when the connection is back.", "Nta murandasi: ushobora gukomeza gukora. Impinduka zibikwa kuri iki gikoresho zikoherezwa iyo murandasi igarutse.", "Pas d'internet : vous pouvez continuer. Les changements attendent sur cet appareil et partent au retour de la connexion.", "Hakuna mtandao: unaweza kuendelea kufanya kazi. Mabadiliko yanasubiri kwenye kifaa hiki na yatatumwa mtandao ukirudi."],
     "sync.online": ["Online: changes are sent as you make them.", "Murandasi irahari: impinduka zoherezwa uko uzikora.", "En ligne : les changements partent dès que vous les faites.", "Mtandaoni: mabadiliko yanatumwa unapoyafanya."],

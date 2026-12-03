@@ -3,6 +3,7 @@ export type Lang = 'en' | 'rw' | 'fr' | 'sw';
 export const LANGUAGES: { code: Lang; name: string }[] = [{"code": "en", "name": "English"}, {"code": "rw", "name": "Kinyarwanda"}, {"code": "fr", "name": "Français"}, {"code": "sw", "name": "Kiswahili"}];
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "nav.get_help": "Get help",
     "sync.offline": "Offline",
     "sync.offline_long": "No internet: you can keep working. Changes wait on this device and are sent when the connection is back.",
     "sync.online": "Online: changes are sent as you make them.",
@@ -363,6 +364,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.target_equals_start": "The target must differ from the start.",
   },
   rw: {
+    "nav.get_help": "Saba ubufasha",
     "sync.offline": "Nta murandasi",
     "sync.offline_long": "Nta murandasi: ushobora gukomeza gukora. Impinduka zibikwa kuri iki gikoresho zikoherezwa iyo murandasi igarutse.",
     "sync.online": "Murandasi irahari: impinduka zoherezwa uko uzikora.",
@@ -723,6 +725,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.target_equals_start": "Intego igomba gutandukana n'aho bitangirira.",
   },
   fr: {
+    "nav.get_help": "Obtenir de l'aide",
     "sync.offline": "Hors ligne",
     "sync.offline_long": "Pas d'internet : vous pouvez continuer. Les changements attendent sur cet appareil et partent au retour de la connexion.",
     "sync.online": "En ligne : les changements partent dès que vous les faites.",
@@ -1083,6 +1086,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.target_equals_start": "La cible doit différer du départ.",
   },
   sw: {
+    "nav.get_help": "Pata msaada",
     "sync.offline": "Nje ya mtandao",
     "sync.offline_long": "Hakuna mtandao: unaweza kuendelea kufanya kazi. Mabadiliko yanasubiri kwenye kifaa hiki na yatatumwa mtandao ukirudi.",
     "sync.online": "Mtandaoni: mabadiliko yanatumwa unapoyafanya.",

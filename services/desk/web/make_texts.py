@@ -134,6 +134,9 @@ T = {
     "source.agent": ["Raised by an agent", "Byanditswe n'ukora ku bisabwa", "Créé par un agent", "Imeundwa na wakala"],
     "source.hr": ["From Nezal HR", "Byaturutse muri Nezal HR", "Depuis Nezal HR", "Kutoka Nezal HR"],
     "source.pos": ["From Nezal POS", "Byaturutse muri Nezal POS", "Depuis Nezal POS", "Kutoka Nezal POS"],
+    "source.campus": ["From Nezal Campus", "Byaturutse muri Nezal Campus", "Depuis Nezal Campus", "Kutoka Nezal Campus"],
+    "source.tasks": ["From Nezal Tasks", "Byaturutse muri Nezal Tasks", "Depuis Nezal Tasks", "Kutoka Nezal Tasks"],
+    "source.projects": ["From Nezal Projects", "Byaturutse muri Nezal Projects", "Depuis Nezal Projects", "Kutoka Nezal Projects"],
     "desk.kind.staff": ["Staff desk", "Abakozi", "Pour le personnel", "Kwa wafanyakazi"],
     "desk.kind.customers": ["Customer desk", "Abakiriya", "Pour les clients", "Kwa wateja"],
     # deadlines

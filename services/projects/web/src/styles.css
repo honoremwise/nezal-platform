@@ -578,3 +578,14 @@ svg.chart, svg.spark { max-width: none; flex: none; }
   background: var(--critical); color: #fff; font: 700 11px/18px Inter, sans-serif; text-align: center; }
 .avatar-btn { width: 40px; height: 40px; font-size: 13px; }
 @media (max-width: 900px) { .top { padding: 0 12px; height: auto; min-height: 64px; flex-wrap: wrap; } .switch.lang select { width: 110px; } }
+
+/* The help icon: a request to the business's Service Desk, as in the other Nezal applications. */
+.help-btn { position: relative; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line, var(--line)); background: var(--card); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; }
+.help-btn:hover, .help-btn:focus-visible { background: var(--ground); color: var(--ink); outline: none; }
+.help-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.help-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: var(--navy); color: #fff; font: 500 12px Inter, sans-serif; padding: 5px 9px; border-radius: 6px; pointer-events: none; opacity: 0;
+  transition: opacity .12s; z-index: 50; }
+.help-btn:hover::after, .help-btn:focus-visible::after { opacity: 1; }
+.help-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; }

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 T = {
+    "nav.get_help": ["Get help", "Saba ubufasha", "Obtenir de l'aide", "Pata msaada"],
     "theme.dark": ["Dark mode", "Umwijima", "Mode sombre", "Giza"],
     "theme.light": ["Light mode", "Urumuri", "Mode clair", "Mwanga"],
     "sync.offline": ["Offline", "Nta murandasi", "Hors ligne", "Nje ya mtandao"],

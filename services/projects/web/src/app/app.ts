@@ -84,6 +84,11 @@ import { SyncStatus } from './core/sync-panel';
           <span class="grow"></span>
           <np-create />
           @if (session.me(); as me) {
+            @if (helpUrl(me.applications ?? []); as help) {
+              <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')" data-test="help">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
+              </a>
+            }
             @if ((me.applications ?? []).length > 1) {
               <label class="switch">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -197,6 +202,14 @@ export class App implements OnInit {
 
   useLanguage(event: Event): void {
     this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
+  }
+
+  /** The help icon: a request to the business's Service Desk, saying which application and page it is about. */
+  helpUrl(apps: { code: string; url: string }[]): string | null {
+    const desk = apps.find((a) => a.code === 'servicedesk');
+    if (!desk) return null;
+    const page = window.location.pathname.slice(0, 200);
+    return `${desk.url.replace(/\/$/, '')}/new?app=projects&page=${encodeURIComponent(page)}`;
   }
 
   appName(code: string): string {

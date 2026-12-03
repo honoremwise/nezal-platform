@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 T = {
+    "nav.get_help": ["Get help", "Saba ubufasha", "Obtenir de l'aide", "Pata msaada"],
     "search.none": ["Nothing found", "Nta cyabonetse", "Aucun résultat", "Hakuna kilichopatikana"],
     "search.people": ["Search people (name, job or department)", "Shakisha abantu (izina, akazi cyangwa ishami)", "Rechercher des personnes (nom, poste ou service)", "Tafuta watu (jina, kazi au idara)"],
     "search.products": ["Search products (name, SKU or barcode)", "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)", "Rechercher des produits (nom, SKU ou code-barres)", "Tafuta bidhaa (jina, SKU au barcode)"],

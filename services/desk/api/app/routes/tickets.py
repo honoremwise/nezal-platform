@@ -203,7 +203,7 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
     else:
         requester = (person.email.lower(), who(person), person.user_id)
     context = {k: str(v)[:300] for k, v in (data.context or {}).items() if k in ("app", "page", "record")}
-    source = context.get("app") if context.get("app") in ("hr", "pos") else ("agent" if on_behalf else "portal")
+    source = context.get("app") if context.get("app") in ("hr", "pos", "campus", "tasks", "projects") else ("agent" if on_behalf else "portal")
     t = service.new_ticket(db, desk, subject=subject, body=body, requester_email=requester[0],
                            requester_name=requester[1], requester_user_id=requester[2], source=source,
                            priority=data.priority if agent else None, category_id=category_id, rtype=rtype,

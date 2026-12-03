@@ -3,6 +3,7 @@ export type Lang = 'en' | 'rw' | 'fr' | 'sw';
 export const LANGUAGES: { code: Lang; name: string }[] = [{"code": "en", "name": "English"}, {"code": "rw", "name": "Kinyarwanda"}, {"code": "fr", "name": "Français"}, {"code": "sw", "name": "Kiswahili"}];
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "nav.get_help": "Get help",
     "search.none": "Nothing found",
     "search.people": "Search people (name, job or department)",
     "search.products": "Search products (name, SKU or barcode)",
@@ -910,6 +911,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "A resit sheet comes from this sheet: it cannot be reopened.",
   },
   rw: {
+    "nav.get_help": "Saba ubufasha",
     "search.none": "Nta cyabonetse",
     "search.people": "Shakisha abantu (izina, akazi cyangwa ishami)",
     "search.products": "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)",
@@ -1817,6 +1819,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "Urupapuro rwo gusubiramo rukomoka kuri uru: ntirwongera gufungurwa.",
   },
   fr: {
+    "nav.get_help": "Obtenir de l'aide",
     "search.none": "Aucun résultat",
     "search.people": "Rechercher des personnes (nom, poste ou service)",
     "search.products": "Rechercher des produits (nom, SKU ou code-barres)",
@@ -2724,6 +2727,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.resit_exists": "Une feuille de rattrapage en dépend : elle ne peut pas être rouverte.",
   },
   sw: {
+    "nav.get_help": "Pata msaada",
     "search.none": "Hakuna kilichopatikana",
     "search.people": "Tafuta watu (jina, kazi au idara)",
     "search.products": "Tafuta bidhaa (jina, SKU au barcode)",
