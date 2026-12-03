@@ -16,6 +16,7 @@ import { StockPage } from './pages/stock';
 import { ApprovalsPage } from './pages/approvals';
 import { AssetsPage, ClosePage } from './pages/assets';
 import { CurrenciesPage } from './pages/currencies';
+import { GroupPage } from './pages/group';
 import { SettingsPage } from './pages/settings';
 
 export const routes: Routes = [
@@ -52,6 +53,7 @@ export const routes: Routes = [
   { path: 'journals/:id', component: JournalPage },
   { path: 'reports', component: ReportsPage },
   { path: 'reports/trends', component: TrendsPage },
+  { path: 'reports/group', component: GroupPage },
   { path: 'reports/:name', component: ReportPage },
   { path: 'budgets', component: BudgetsPage },
   { path: 'settings', component: SettingsPage, canActivate: [bookkeepersOnly] },

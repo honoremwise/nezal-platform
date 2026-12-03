@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, inject, signal } from '@angular/core';
+import { Component, Input, OnChanges, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Aged, Api, BalanceSheet, CashFlow, Pnl, Vat, money, showDate, todayIso } from '../core/api';
@@ -16,6 +16,10 @@ const PNL_GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'othe
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('rep.title') }}</h1><p class="muted">{{ i18n.t('rep.lead') }}</p></div></div>
     <div class="report-cards">
+      @if (group().length) {
+        <a class="panel report-card featured" routerLink="/reports/group" data-test="report-group"><strong>{{ i18n.t('grp.title') }}</strong>
+          <span class="muted small">{{ i18n.t('grp.card', { names: group().join(', ') }) }}</span></a>
+      }
       <a class="panel report-card featured" routerLink="/reports/trends" data-test="report-trends"><strong>{{ i18n.t('trend.title') }}</strong><span class="muted small">{{ i18n.t('rep.trends_hint') }}</span></a>
       @for (r of reports; track r) {
         <a class="panel report-card" [routerLink]="['/reports', r]"><strong>{{ i18n.t('rep.' + r) }}</strong><span class="muted small">{{ i18n.t('rep.' + r + '_hint') }}</span></a>
@@ -25,9 +29,15 @@ const PNL_GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'othe
     </div>
   `,
 })
-export class ReportsPage {
+export class ReportsPage implements OnInit {
   readonly i18n = inject(I18n);
   readonly reports = REPORTS;
+  private api = inject(Api);
+  readonly group = signal<string[]>([]);
+
+  ngOnInit(): void {
+    this.api.groupMembers().subscribe({ next: (m) => this.group.set(m.map((x) => x.name)), error: () => this.group.set([]) });
+  }
 }
 
 /** One report for a period (or a date), printable and downloadable as a spreadsheet file (CSV). */

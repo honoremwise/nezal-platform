@@ -82,6 +82,12 @@ export interface CloseCheck {
 }
 
 export const CURRENCIES = ['RWF', 'USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'BIF', 'CDF', 'ZAR', 'AED', 'CNY', 'INR', 'XAF', 'XOF', 'ETB', 'NGN', 'GHS'];
+export interface GroupReport {
+  report: string; since: string; until: string; currency: string;
+  companies: { id: string; name: string; currency: string | null; rate: number | null; included: boolean; note: string | null }[];
+  rows: { group: string; code: string; name: string; values: number[]; total: number }[];
+  totals: Record<string, { values: number[]; total: number }>; net_profit?: { values: number[]; total: number }; balanced?: boolean;
+}
 export interface Rate { id: string; currency: string; day: string; rate: number }
 export interface Currencies { base: string; available: string[]; latest: Rate[]; rates: Rate[] }
 
@@ -349,6 +355,10 @@ export class Api {
   }
   revalue(day: string): Observable<{ day: string; documents: { document: string; difference: number }[]; total: number }> {
     return this.http.post<{ day: string; documents: { document: string; difference: number }[]; total: number }>('/api/currencies/revalue', { day });
+  }
+  groupMembers(): Observable<{ id: string; slug: string; name: string }[]> { return this.http.get<{ id: string; slug: string; name: string }[]>('/api/reports/group/members'); }
+  groupReport(report: string, since: string | null, until: string): Observable<GroupReport> {
+    return this.http.get<GroupReport>('/api/reports/group', { params: params({ report, since, until }) });
   }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
