@@ -32,7 +32,8 @@ def test_a_leaver_loses_the_pos_tills(client, db):  # client: the app has starte
     db.expire_all()
     membership = db.scalar(select(Membership).where(Membership.user_id == cashier.id))
     assert membership.applications == "hr"
-    assert announced(db, org.id) == [{"user_id": str(cashier.id), "applications": ["hr"]}]
+    assert announced(db, org.id) == [{"user_id": str(cashier.id), "applications": ["hr"], "email": "cashier@umucyo.rw",
+                                      "name": "Aline Uwase"}]  # make_user names everyone Aline
 
     # The owner is not changed by HR; unknown people are ignored.
     events.handle(left(org.id, "aline@umucyo.rw"))

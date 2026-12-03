@@ -160,7 +160,11 @@ def tell_access(db: Session, membership, removed: bool = False) -> None:
 
     org = membership.organization or db.get(Organization, membership.organization_id)
     apps = [] if removed else [code for code in org.current_applications() if membership.allows(code)]
-    record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps)
+    from .models import User
+
+    user = membership.user or db.get(User, membership.user_id)
+    record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps,
+           email=user.email if user else None, name=user.full_name if user else None)
 
 
 def tell_company(db: Session, org) -> None:

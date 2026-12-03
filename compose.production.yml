@@ -121,6 +121,8 @@ services:
       TASKS_MAIL_FROM: ${TASKS_MAIL_FROM:-Nezal Tasks <no-reply@${NEZAL_DOMAIN}>}
   tasks-worker:
     environment: *tasks_prod
+  tasks-events:
+    environment: *tasks_prod
 
   projects-api:
     environment: &projects_prod
@@ -135,6 +137,8 @@ services:
       PROJECTS_SMTP_STARTTLS: "true"
       PROJECTS_MAIL_FROM: ${PROJECTS_MAIL_FROM:-Nezal Projects <no-reply@${NEZAL_DOMAIN}>}
   projects-worker:
+    environment: *projects_prod
+  projects-events:
     environment: *projects_prod
 
   finance-api:

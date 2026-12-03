@@ -503,6 +503,19 @@ services:
         condition: service_started
 
   # Reminds the people on a card 2 days before its due date, and when it is late. Same image as tasks-api.
+  tasks-events:
+    build: ./services/tasks/api
+    environment:
+      <<: *tasks-env
+      TASKS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      tasks-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   tasks-worker:
     build: ./services/tasks/api
     environment: *tasks-env
@@ -571,6 +584,19 @@ services:
         condition: service_started
 
   # Reminds an assignee 2 days before a task is due, and when it is late. Same image as projects-api.
+  projects-events:
+    build: ./services/projects/api
+    environment:
+      <<: *projects-env
+      PROJECTS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      projects-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   projects-worker:
     build: ./services/projects/api
     environment: *projects-env

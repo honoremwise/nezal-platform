@@ -60,7 +60,7 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
 @router.get("/people")
 def people(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     """Everyone who has opened Tasks in this business: who can be put on boards and cards."""
-    rows = db.scalars(select(Member).where(Member.org_id == person.org_id).order_by(Member.name))
+    rows = db.scalars(select(Member).where(Member.org_id == person.org_id, Member.is_active.is_(True)).order_by(Member.name))
     return [{"email": m.email, "name": m.name} for m in rows]
 
 

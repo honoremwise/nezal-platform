@@ -14,6 +14,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo", help="boards, six weeks of cards and their moves, and OKRs for the demo companies")
+    commands.add_parser("events", help="send this application's events and handle the ones it listens to (runs until stopped)")
     worker = commands.add_parser("worker", help="remind people of cards due soon or late, forever")
     worker.add_argument("--once", action="store_true", help="run once and stop")
     args = parser.parse_args(argv)
@@ -37,6 +38,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{w.run_once()} reminders sent")
         else:
             w.forever()
+    elif args.command == "events":
+        import logging
+
+        from . import events
+
+        logging.basicConfig(level=logging.INFO)
+        events.run("tasks.events")
     return 0
 
 
