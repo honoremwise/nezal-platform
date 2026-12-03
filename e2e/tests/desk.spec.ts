@@ -172,9 +172,7 @@ test('the owner sets a request type’s approval workflow, step by step', async 
   await last.locator('input[type=email]').fill(`sysadmin@sawa-city.demo.rw`);
   await last.locator('input').nth(1).fill('Chief executive');
   await last.locator('input[type=checkbox]').check();
-  await last.locator('select').first().selectOption({ label: 'Total amount (RWF)' }).catch(async () => {
-    await last.locator('select').first().selectOption({ index: 1 });
-  });
+  await last.locator('select').first().selectOption({ index: 1 });  // the form's first answer
   await last.locator('input.grow').last().fill('500000');
   await expect(page.locator('ol.flow li')).toHaveCount(before + 2);  // the steps, then the desk
   await shot(page, 'desk-workflow', true);
