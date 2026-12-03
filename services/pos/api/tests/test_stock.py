@@ -153,12 +153,15 @@ def test_the_history_cannot_be_changed(kasha, shop):
 def test_a_count_made_offline_compares_with_the_shelf_at_that_time(shop):
     """Counted on a device without internet, sent later: stock received after the count is not mistaken for a
     difference, a matching count records nothing, and a count older than 3 days is refused."""
+    import time
     from datetime import datetime, timedelta, timezone
 
     c = shop["client"]
     c.post("/api/stock/receive", json={"id": new_id(), "branch_id": shop["main"],
                                         "lines": [{"product_id": shop["sugar"], "quantity": 10}]})
-    counted_at = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    time.sleep(0.05)
+    counted_at = datetime.now(timezone.utc).isoformat()
+    time.sleep(0.05)
     # After the count (still offline at the shop), 6 more arrive and are recorded first.
     c.post("/api/stock/receive", json={"id": new_id(), "branch_id": shop["main"],
                                         "lines": [{"product_id": shop["sugar"], "quantity": 6}]})

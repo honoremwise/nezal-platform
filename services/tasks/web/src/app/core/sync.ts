@@ -181,14 +181,14 @@ export class Sync {
       const db = await this.open();
       const k = await request<Kept | undefined>(db.transaction('kept').objectStore('kept').get(url));
       if (!k || k.owner !== this.owner) return undefined;
-      let data = this.overlay(k.data);
-      if (Array.isArray(data)) {
-        for (const c of this.changes()) {
-          const add = c.state !== 'refused' && c.patch?.list?.url === url ? c.patch.list.item : null;
-          if (add && !data.some((x) => (x as { id?: string })?.id === add['id'])) data = [add, ...data];
-        }
+      const data: unknown = this.overlay(k.data);
+      if (!Array.isArray(data)) return { ...k, data };
+      let list = data as { id?: unknown }[];
+      for (const c of this.changes()) {
+        const add = c.state !== 'refused' && c.patch?.list?.url === url ? c.patch.list.item : null;
+        if (add && !list.some((x) => x?.id === add['id'])) list = [add, ...list];
       }
-      return { ...k, data };
+      return { ...k, data: list };
     } catch {
       return undefined;
     }
