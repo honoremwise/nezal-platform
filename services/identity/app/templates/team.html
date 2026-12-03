@@ -112,11 +112,11 @@
     <p class="muted">{{ t("team.company_hint") }}</p>
     <form method="post" action="/team/company" class="team-form company-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="field"><label for="c-name">{{ t("team.company_name") }}</label><input id="c-name" name="name" value="{{ org.name }}" maxlength="160" required></div>
-      <div class="field"><label for="c-tin">{{ t("team.company_tin") }}</label><input id="c-tin" name="tin" value="{{ org.tin or '' }}" maxlength="20"></div>
-      <div class="field"><label for="c-phone">{{ t("team.company_phone") }}</label><input id="c-phone" name="phone" value="{{ org.phone or '' }}" maxlength="30"></div>
+      <div class="field"><label for="c-name">{{ t("team.company_name") }}</label><input type="text" id="c-name" name="name" value="{{ org.name }}" maxlength="160" required></div>
+      <div class="field"><label for="c-tin">{{ t("team.company_tin") }}</label><input type="text" id="c-tin" name="tin" value="{{ org.tin or '' }}" maxlength="20"></div>
+      <div class="field"><label for="c-phone">{{ t("team.company_phone") }}</label><input type="tel" id="c-phone" name="phone" value="{{ org.phone or '' }}" maxlength="30"></div>
       <div class="field"><label for="c-email">{{ t("team.company_email") }}</label><input id="c-email" type="email" name="email" value="{{ org.email or '' }}" maxlength="254"></div>
-      <div class="field"><label for="c-address">{{ t("team.company_address") }}</label><input id="c-address" name="address" value="{{ org.billing_address or '' }}" maxlength="300"></div>
+      <div class="field"><label for="c-address">{{ t("team.company_address") }}</label><input type="text" id="c-address" name="address" value="{{ org.billing_address or '' }}" maxlength="300"></div>
       <div class="field"><label for="c-pay">{{ t("team.company_payment") }}</label><textarea id="c-pay" name="payment_details" rows="2" maxlength="500">{{ org.payment_details or '' }}</textarea></div>
       <button type="submit" class="btn">{{ t("team.company_save") }}</button>
     </form>
