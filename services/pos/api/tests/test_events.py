@@ -21,8 +21,8 @@ def test_a_closed_shift_is_told_to_hr(till, kasha):
     c = till["c"]
     assert c.post(f"/api/shifts/{till['shift']['id']}/close", json={"counted_cash": 10000}).status_code == 200
     with tenant_session("") as db:
-        rows = db.scalars(select(OutboxEvent).where(OutboxEvent.org_id == kasha.id)).all()
-    assert [r.kind for r in rows] == ["pos.shift.closed"]
+        rows = db.scalars(select(OutboxEvent).where(OutboxEvent.org_id == kasha.id, OutboxEvent.kind.like("pos.shift.%"))).all()
+    assert [r.kind for r in rows] == ["pos.shift.closed"]  # the products made for the till are shared too (pos.product.changed)
     data = rows[0].payload
     assert data["email"] == "aline@example.rw" and data["shift_id"] == till["shift"]["id"]
     assert data["opened_at"] < data["closed_at"] and data["branch"]
