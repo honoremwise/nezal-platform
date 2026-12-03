@@ -10,6 +10,7 @@ import { DocumentsPage } from './pages/documents';
 import { ExpensesPage } from './pages/expenses';
 import { JournalPage, JournalsPage } from './pages/journals';
 import { ReportPage, ReportsPage } from './pages/reports';
+import { TrendsPage } from './pages/trends';
 import { SettingsPage } from './pages/settings';
 
 export const routes: Routes = [
@@ -31,6 +32,7 @@ export const routes: Routes = [
   { path: 'journals', component: JournalsPage },
   { path: 'journals/:id', component: JournalPage },
   { path: 'reports', component: ReportsPage },
+  { path: 'reports/trends', component: TrendsPage },
   { path: 'reports/:name', component: ReportPage },
   { path: 'budgets', component: BudgetsPage },
   { path: 'settings', component: SettingsPage, canActivate: [bookkeepersOnly] },

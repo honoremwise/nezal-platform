@@ -16,6 +16,7 @@ const PNL_GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'othe
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('rep.title') }}</h1><p class="muted">{{ i18n.t('rep.lead') }}</p></div></div>
     <div class="report-cards">
+      <a class="panel report-card featured" routerLink="/reports/trends" data-test="report-trends"><strong>{{ i18n.t('trend.title') }}</strong><span class="muted small">{{ i18n.t('rep.trends_hint') }}</span></a>
       @for (r of reports; track r) {
         <a class="panel report-card" [routerLink]="['/reports', r]"><strong>{{ i18n.t('rep.' + r) }}</strong><span class="muted small">{{ i18n.t('rep.' + r + '_hint') }}</span></a>
       }

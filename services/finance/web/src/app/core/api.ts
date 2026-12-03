@@ -93,6 +93,22 @@ export interface Dashboard {
   payables: { open: number; overdue: number; count: number; overdue_count: number };
   drafts: { invoices: number; bills: number };
 }
+type PnlGroup = 'income' | 'cost_of_sales' | 'expenses' | 'other_income' | 'other_expenses';
+interface Ranked { top: { name: string; values: number[]; total: number; share: number | null }[]; others: { values: number[]; total: number }; without_contact: number[] }
+interface YearFigures { income: number; costs: number; profit: number }
+
+export interface Trends {
+  currency: string; by: 'month' | 'quarter'; since: string; until: string;
+  periods: { key: string; start: string; end: string }[];
+  pnl: { groups: Record<PnlGroup, { code: string; name: string; values: number[]; total: number }[]>; totals: Record<PnlGroup, number[]>;
+         gross_profit: number[]; operating_profit: number[]; net_profit: number[]; income: number[]; costs: number[] };
+  margins: { gross: (number | null)[]; operating: (number | null)[]; net: (number | null)[] };
+  cash: { opening: number; balance: number[]; change: number[]; monthly_change: number; burn: number; runway_months: number | null };
+  yoy: { month: string; this: YearFigures; last: YearFigures; change: Record<keyof YearFigures, number | null> }[];
+  sources: { income: { source: string; values: number[]; total: number }[]; costs: { source: string; values: number[]; total: number }[] };
+  customers: Ranked; suppliers: Ranked; days_to_get_paid: (number | null)[];
+}
+
 export interface FundBudget {
   id: string; name: string; account: string | null; currency: string; year: number | null; budget: number | null; spent: number; committed: number;
   left: number | null; balance: number | null; is_active: boolean; account_id: string | null;
@@ -234,6 +250,7 @@ export class Api {
   vat(since?: string, until?: string): Observable<Vat> { return this.http.get<Vat>('/api/reports/vat', { params: params({ since, until }) }); }
   budgets(year?: number): Observable<Budgets> { return this.http.get<Budgets>('/api/reports/budgets', { params: params({ year }) }); }
   saveBudget(b: { year: number; account_id: string; amounts: number[] }): Observable<Budgets> { return this.http.put<Budgets>('/api/reports/budgets', b); }
+  trends(months: number, by: string): Observable<Trends> { return this.http.get<Trends>('/api/reports/trends', { params: params({ months, by }) }); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }

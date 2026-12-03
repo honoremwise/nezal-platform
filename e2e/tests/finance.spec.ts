@@ -156,3 +156,25 @@ test('company details typed once in the Nezal account reach the books by themsel
   await expect(page.locator('input[maxlength="30"]').first()).toHaveValue('108765432');
   await shot(page, 'finance-settings-shared', true);
 });
+
+test('trends: profit, margins, cash, last year, where money comes from, customers; Excel', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(fin('/reports'));
+  await page.locator('[data-test=report-trends]').click();
+  await expect(page.locator('[data-test=trend-tiles] .tile')).toHaveCount(4);
+  for (const part of ['trend-pnl', 'trend-margins', 'trend-cash', 'trend-yoy', 'trend-customers']) {
+    await expect(page.locator(`[data-test=${part}] svg.trend-chart`).first()).toBeVisible();
+  }
+  const bars = await page.locator('[data-test=trend-pnl] svg.trend-chart rect.bar.s1').evaluateAll((rs) => rs.filter((r) => Number(r.getAttribute('height')) > 0).length);
+  expect(bars).toBeGreaterThan(3);  // six months of demo books
+  await expect(page.locator('[data-test=trend-sources-income] tbody tr').first()).toBeVisible();
+  await page.locator('[data-test=trend-pnl] svg.trend-chart rect.hit').nth(11).hover();
+  await expect(page.locator('[data-test=trend-pnl] .chart-tip strong')).toBeVisible();
+  await shot(page, 'finance-trends', true);
+  const xlsx = await page.request.get(fin('/api/reports/trends.xlsx?months=12&by=month'));
+  expect(xlsx.status()).toBe(200);
+  expect(xlsx.headers()['content-type']).toContain('spreadsheetml');
+  await page.locator('[data-field=by]').selectOption('quarter');
+  await expect(page.locator('[data-test=trend-pnl] svg.trend-chart rect.hit')).toHaveCount(4);
+});
