@@ -853,6 +853,7 @@ T = {
     "source.payroll": ["Payroll", "Imishahara", "Paie", "Mishahara"],
     "source.pos": ["POS sales", "Ibyagurishijwe kuri POS", "Ventes POS", "Mauzo ya POS"],
     "source.desk": ["Payment requests", "Ubusabe bwo kwishyura", "Demandes de paiement", "Maombi ya malipo"],
+    "source.campus": ["Campus fees", "Amafaranga y'ishuri", "Frais de scolarité", "Ada za Campus"],
     "source.void": ["Voided", "Byahagaritswe", "Annulations", "Zilizofutwa"],
     "rep.title": ["Reports", "Raporo", "Rapports", "Ripoti"],
     "rep.lead": ["Worked out from the books, for any period. Print them or open them in Excel.", "Bikurwa mu bitabo, ku gihe icyo ari cyo cyose. Bicapure cyangwa ubifungure muri Excel.", "Calculés à partir de la comptabilité, sur toute période. Imprimez-les ou ouvrez-les dans Excel.", "Zinatokana na vitabu, kwa kipindi chochote. Zichapishe au uzifungue kwenye Excel."],

@@ -89,9 +89,11 @@ services:
       DESK_MAIL_FROM: ${DESK_MAIL_FROM:-Nezal Service Desk <no-reply@${NEZAL_DOMAIN}>}
   desk-worker:
     environment: *desk_prod
+  desk-events:
+    environment: *desk_prod
 
   campus-api:
-    environment:
+    environment: &campus_prod
       CAMPUS_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
       CAMPUS_PUBLIC_SCHEME: https
       CAMPUS_COOKIE_SECURE: "true"
@@ -102,6 +104,8 @@ services:
       CAMPUS_SMTP_PASSWORD: ${SMTP_PASSWORD}
       CAMPUS_SMTP_STARTTLS: "true"
       CAMPUS_MAIL_FROM: ${CAMPUS_MAIL_FROM:-Nezal Campus <no-reply@${NEZAL_DOMAIN}>}
+  campus-events:
+    environment: *campus_prod
 
   tasks-api:
     environment: &tasks_prod
@@ -134,7 +138,7 @@ services:
     environment: *projects_prod
 
   finance-api:
-    environment:
+    environment: &finance_prod
       FINANCE_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
       FINANCE_PUBLIC_SCHEME: https
       FINANCE_COOKIE_SECURE: "true"
@@ -145,6 +149,8 @@ services:
       FINANCE_SMTP_PASSWORD: ${SMTP_PASSWORD}
       FINANCE_SMTP_STARTTLS: "true"
       FINANCE_MAIL_FROM: ${FINANCE_MAIL_FROM:-Nezal Finance <no-reply@${NEZAL_DOMAIN}>}
+  finance-events:
+    environment: *finance_prod
 
 volumes:
   caddy-data:

@@ -158,3 +158,11 @@ def test_finance_pays_approved_requests_with_a_bank_file_budgets_and_duplicates(
     assert (money["spent"], money["committed"], money["left"]) == (300_000, 300_000, 400_000)
     assert fiona.get("/api/payments?state=paid").json()["payments"][0]["paid"]["method"] == "bank"
     assert [e["action"] for e in c.get("/api/audit").json()][:2] == ["payment.paid", "payment.batch_downloaded"]
+    from sqlalchemy import select
+
+    from app.db import tenant_session
+    from app.models import OutboxEvent
+
+    with tenant_session(kasha.id) as db:
+        told = db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "desk.payment.paid")).all()
+        assert len(told) == 1 and told[0].payload["total"] == 300_000 and told[0].payload["account"] == "Main account"

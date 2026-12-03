@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, monitoring, notify  # noqa: F401 (notify sends emails after each save)
+from . import auth, events, monitoring, notify  # noqa: F401 (notify sends emails after each save; events tells Finance about fees)
 from .config import get_settings
 from .routes import (academic, admissions, api, attendance, apply, calendar, fees, marks, offices, portal, registration, reports, signin,
                      structure, students, theme, timetable)

@@ -112,6 +112,13 @@ def mark_paid(ticket_id: uuid.UUID, data: PaidIn, person: Person = Depends(curre
             + (f"\n{data.note.strip()}" if data.note and data.note.strip() else ""))
     service.reply(db, t, author_kind="agent", name=who(person), email=me, body=richtext.from_text(text), files=proof, fmt="html")
     service.set_status(db, t, "resolved", who(person))
+    from ..events import record
+
+    items = answer(t, "items")
+    record(db, "desk.payment.paid", t.org_id, ticket_id=t.id, number=t.number, subject=t.subject, payee=row["payee"],
+           pay_to=row["pay_to"], account=row["account"], total=row["total"], currency=row["currency"], paid_on=data.paid_on,
+           method=data.method, reference=reference, kind=next((a["value"] for a in t.answers if a["key"] == "payment_kind"), None),
+           lines=(items or {}).get("value", {}).get("lines", []))  # for Nezal Finance: the expense, out of that account
     audit(db, person.org_id, me, who(person), "payment.paid", f"#{t.number} {t.subject}", amount=row["total"],
           currency=row["currency"], payee=row["payee"], pay_to=row["pay_to"], reference=reference, method=data.method)
     db.commit()

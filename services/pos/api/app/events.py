@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Callable
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -155,11 +155,33 @@ def session_for_event(org_id: str | None) -> Session:
     return tenant_session(org_id or "")
 
 
+def shift_money(db: Session, shift) -> dict:
+    """The shift's takings, as the books need them: sales with and without VAT, how they were paid (cash after change,
+    mobile money, card, on account or by an insurer: to be received), the cost of what was sold, and the cash counted
+    against what was expected."""
+    from .models import Sale, SaleLine, SalePayment
+
+    sales = db.scalars(select(Sale).where(Sale.shift_id == shift.id)).all()
+    ids = [x.id for x in sales]
+    by_method: dict[str, int] = {}
+    for method, amount in db.execute(select(SalePayment.method, func.sum(SalePayment.amount))
+                                     .where(SalePayment.sale_id.in_(ids or [uuid.uuid4()])).group_by(SalePayment.method)):
+        by_method[method] = int(amount or 0)
+    change = sum(x.change or 0 for x in sales)
+    cost = db.scalar(select(func.coalesce(func.sum(SaleLine.unit_cost * SaleLine.quantity), 0))
+                     .where(SaleLine.sale_id.in_(ids or [uuid.uuid4()]), SaleLine.unit_cost.is_not(None))) or 0
+    total = sum(x.total for x in sales)
+    return {"sales": len(sales), "total": total, "vat": sum(x.vat for x in sales), "cash": by_method.get("cash", 0) - change,
+            "momo": by_method.get("momo", 0), "card": by_method.get("card", 0), "cost": int(cost),
+            "expected_cash": shift.expected_cash, "counted_cash": shift.counted_cash}
+
+
 def tell_shift_closed(db: Session, shift) -> None:
-    """For Nezal HR: the cashier worked from opening to closing (attendance)."""
+    """For Nezal HR: the cashier worked from opening to closing (attendance). For Nezal Finance: the shift's takings."""
     record(db, "pos.shift.closed", shift.org_id, shift_id=shift.id, user_id=shift.user_id,
            email=(shift.user_email or "").lower() or None, name=shift.user_name,
-           branch=shift.branch.name if shift.branch else None, opened_at=shift.opened_at, closed_at=shift.closed_at)
+           branch=shift.branch.name if shift.branch else None, opened_at=shift.opened_at, closed_at=shift.closed_at,
+           money=shift_money(db, shift))
 
 
 @handles("identity.access.changed")

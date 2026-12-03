@@ -360,6 +360,20 @@ services:
       desk-api:
         condition: service_healthy
 
+  # Sends desk's events to the other applications and handles the ones it listens to. Same image as desk-api.
+  desk-events:
+    build: ./services/desk/api
+    environment:
+      <<: *desk-env
+      DESK_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      desk-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   desk-web:
     build: ./services/desk/web
 
@@ -402,7 +416,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-    environment:
+    environment: &campus-env
       CAMPUS_DATABASE_URL: postgresql+psycopg://campus:${CAMPUS_DB_PASSWORD:-change-me}@campus-db:5432/campus
       CAMPUS_SECRET_KEY: ${CAMPUS_SECRET_KEY}
       CAMPUS_SENTRY_DSN: ${CAMPUS_SENTRY_DSN:-}
@@ -415,6 +429,20 @@ services:
       campus-db:
         condition: service_healthy
       identity:
+        condition: service_started
+
+  # Sends campus's events to the other applications and handles the ones it listens to. Same image as campus-api.
+  campus-events:
+    build: ./services/campus/api
+    environment:
+      <<: *campus-env
+      CAMPUS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      campus-api:
+        condition: service_healthy
+      broker:
         condition: service_started
 
   campus-web:
@@ -592,7 +620,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-    environment:
+    environment: &finance-env
       FINANCE_DATABASE_URL: postgresql+psycopg://finance:${FINANCE_DB_PASSWORD:-change-me}@finance-db:5432/finance
       FINANCE_SECRET_KEY: ${FINANCE_SECRET_KEY}
       FINANCE_SENTRY_DSN: ${FINANCE_SENTRY_DSN:-}
@@ -605,6 +633,20 @@ services:
       finance-db:
         condition: service_healthy
       identity:
+        condition: service_started
+
+  # Sends finance's events to the other applications and handles the ones it listens to. Same image as finance-api.
+  finance-events:
+    build: ./services/finance/api
+    environment:
+      <<: *finance-env
+      FINANCE_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      finance-api:
+        condition: service_healthy
+      broker:
         condition: service_started
 
   finance-web:

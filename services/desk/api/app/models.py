@@ -409,3 +409,32 @@ class AuditEntry(Base):
     action: Mapped[str] = mapped_column(String(60))
     target: Mapped[str] = mapped_column(String(200))
     detail: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+from sqlalchemy import Index as _Index  # noqa: E402
+from sqlalchemy import text as _sql_text  # noqa: E402
+
+
+class OutboxEvent(Base):
+    """An event for the other Nezal applications, saved with the change it tells about; the events worker sends it.
+    Not limited to one business (the worker sends every business's events), and never shown in the app."""
+
+    __tablename__ = "outbox_events"
+    __table_args__ = (_Index("ix_outbox_events_unsent", "created_at", postgresql_where=_sql_text("sent_at IS NULL")),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(60))
+    org_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class ProcessedEvent(Base):
+    """An event from another application that was handled: one that arrives again is ignored."""
+
+    __tablename__ = "processed_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(60))
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

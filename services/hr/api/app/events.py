@@ -161,6 +161,36 @@ def tell_left(db: Session, employee) -> None:
            left_on=employee.left_on)
 
 
+TAX_CODES = ("paye", "federal_income_tax")  # income tax; the other taxes on a payslip are social security
+
+
+def payroll_totals(run) -> dict:
+    """A payroll's money, as the books need it: wages, the employer's charges, income tax, social security (the
+    employee's and the employer's), other deductions (loans, advances) and net pay. gross + employer = tax + social +
+    other + net."""
+    t = {"gross": 0, "employer": 0, "tax": 0, "social": 0, "other": 0, "net": 0}
+    for s in run.slips:
+        t["gross"] += s.gross
+        t["net"] += s.net
+        for line in s.lines or []:
+            amount = int(line.get("amount") or 0)
+            if line["kind"] == "employer":
+                t["employer"] += amount
+                t["social"] += amount
+            elif line["kind"] == "tax":
+                t["tax" if line["code"] in TAX_CODES else "social"] += amount
+            elif line["kind"] == "deduction":
+                t["other"] += amount
+    return t
+
+
+def tell_payroll(db: Session, run, kind: str) -> None:
+    """For Nezal Finance: a payroll approved (its cost and what is owed: tax, social security, net pay), or paid."""
+    record(db, f"hr.payroll.{kind}", run.org_id, run_id=run.id, group=run.pay_group.name,
+           period_start=run.period_start, period_end=run.period_end, currency=run.pay_group.currency,
+           people=len(run.slips), paid_at=run.paid_at, **payroll_totals(run))
+
+
 @handles("pos.shift.closed")
 def _shift_closed(event: dict, db: Session) -> None:
     """A cashier closed a shift in Nezal POS: the day counts as worked in attendance (matched by email). A day

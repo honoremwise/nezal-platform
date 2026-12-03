@@ -44,10 +44,10 @@ jobs:
           SMTP_HOST=smtp.example SMTP_USER=u SMTP_PASSWORD=p NEZAL_ACME_EMAIL=ops@nezal.example \
             docker compose -f compose.yml -f compose.production.yml config --quiet
       - name: Start the platform
-        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web campus-api campus-web tasks-api tasks-web projects-api projects-web finance-api finance-web mailpit broker identity-events hr-events pos-events
+        run: docker compose up -d --build --wait --wait-timeout 600 gateway identity hr-api hr-web pos-api pos-web desk-api desk-web campus-api campus-web tasks-api tasks-web projects-api projects-web finance-api finance-web mailpit broker identity-events hr-events pos-events desk-events campus-events finance-events
       - name: The events workers reach RabbitMQ
         run: |
-          for w in identity-events hr-events pos-events; do
+          for w in identity-events hr-events pos-events desk-events campus-events finance-events; do
             for i in $(seq 1 30); do docker compose logs $w 2>&1 | grep -q 'events worker connected' && break; sleep 3; done
             docker compose logs $w 2>&1 | grep -q 'events worker connected' || { docker compose logs $w; exit 1; }
           done

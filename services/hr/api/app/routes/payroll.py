@@ -792,6 +792,9 @@ def approve_run(run_id: uuid.UUID, data: ApproveIn | None = None, person: Person
         recompute(db, s, items)
     run.status, run.approved_at = "approved", utcnow()
     run.approved_by = " · ".join(a["name"] for a in run.approvals)[:120]
+    from ..events import tell_payroll
+
+    tell_payroll(db, run, "approved")  # for Nezal Finance: the payroll's cost and what is owed
     db.commit()
     return with_steps(db, person, run, run_out(run))
 
@@ -826,6 +829,9 @@ def mark_paid(run_id: uuid.UUID, person: Person = Depends(manager), db: Session 
     if run.status != "approved":
         raise problem(409, "approve_first")
     run.status, run.paid_at = "paid", utcnow()
+    from ..events import tell_payroll
+
+    tell_payroll(db, run, "paid")  # for Nezal Finance: net pay out of the bank
     db.commit()
     return run_out(run)
 

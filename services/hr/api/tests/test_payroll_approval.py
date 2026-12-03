@@ -110,3 +110,11 @@ def test_payroll_approvers_by_name_initiators_then_second_approver_then_ceo(kash
     assert second["waiting_for"] == "named:1"
     done = c.post(f"/api/payroll/runs/{run['id']}/approve").json()
     assert done["status"] == "approved" and done["approved_by"] == "Aline Uwase · Aline Uwase · Aline Uwase"
+    with tenant_session(kasha.id) as db:
+        from sqlalchemy import select
+
+        from app.models import OutboxEvent
+
+        sent = db.scalars(select(OutboxEvent).where(OutboxEvent.kind == "hr.payroll.approved")).all()
+        assert len(sent) == 1 and sent[0].payload["gross"] + sent[0].payload["employer"] == \
+            sent[0].payload["tax"] + sent[0].payload["social"] + sent[0].payload["other"] + sent[0].payload["net"]
