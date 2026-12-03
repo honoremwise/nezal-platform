@@ -201,9 +201,26 @@ Accounting for small businesses at `finance.<business>.<domain>`, double-entry u
   ledger, manual and opening journals, books closed until a date.
 - **Reports**: profit and loss (compared with the period before), balance sheet, cash flow, trial balance, aged
   receivables and payables, VAT; printable and downloadable as CSV. **Budgets** per account and month, against
-  what was booked. Every change in the history.
+  what was booked. Every change in the history. **Trends** month by month or by quarter (profit, margins, cash and
+  how long it lasts, last year, where money comes from, customers and suppliers), also as Excel. **Group reports**
+  for companies an owner puts in a group (in the Nezal account), side by side and added up.
+- **Stock and orders**: products whose stock is kept here (not those of a Nezal POS till), at average cost; quotes
+  made into sales orders or invoices; purchase orders approved, received into stock, then billed; counts and opening
+  stock; the Stock account always equals the products' value.
+- **Approvals**: rules for bills, purchase orders, bill payments and expenses from an amount up, step by step (a
+  role or a named person); the one who asks never approves; sent back with a reason.
+- **Fixed assets** depreciated each month (straight line or declining), sold or thrown away with the gain or loss;
+  **accruals** that reverse by themselves; **month-end**: a checklist, then the month closed.
+- **Currencies**: invoices, bills and payments in USD, EUR and others at the day's rate, exchange gains and losses,
+  month-end revaluation.
+- **Moving in and connecting**: imports from QuickBooks or any spreadsheet (accounts, customers and vendors, products
+  with stock, the opening trial balance, open invoices and bills), previewed first; API keys for other programs
+  (described at `/api/docs`); **feeds** that bring bank and MoMo lines by themselves (pushed lines, MTN MoMo
+  callbacks, statement emails); the whole books exported as CSV files.
 
 Owners, administrators and people made manager of Finance keep the books; others who may open it read them.
+Running Nezal as a business (privacy, contracts, service levels, incidents, support, getting started):
+`docs/business/`.
 
 ```
 docker compose exec finance-api python -m app.cli seed-demo
