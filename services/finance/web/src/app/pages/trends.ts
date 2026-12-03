@@ -205,8 +205,8 @@ const GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'other_ex
           <tbody>
             @for (k of ['income', 'costs', 'profit']; track k) {
               <tr><td>{{ i18n.t('trend.' + (k === 'profit' ? 'net' : k)) }}</td>
-                @for (y of t.yoy; track y.month) { <td class="num">{{ short(y.this[$any(k)]) }}
-                  @if (y.change[$any(k)] !== null) { <small [class.good]="better(k, y.change[$any(k)])" [class.late]="!better(k, y.change[$any(k)])">{{ y.change[$any(k)]! > 0 ? '+' : '' }}{{ y.change[$any(k)] }}%</small> } </td> }</tr>
+                @for (y of t.yoy; track y.month) { <td class="num">{{ short(yv(y, k)) }}
+                  @if (ych(y, k) !== null) { <small [class.good]="better(k, ych(y, k))" [class.late]="!better(k, ych(y, k))">{{ ych(y, k)! > 0 ? '+' : '' }}{{ ych(y, k) }}%</small> } </td> }</tr>
             }
           </tbody>
         </table></div>
@@ -217,10 +217,10 @@ const GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'other_ex
         @for (side of ['income', 'costs']; track side) {
           <section class="panel" [attr.data-test]="'trend-sources-' + side">
             <h2>{{ i18n.t('trend.sources_' + side) }}</h2>
-            @if (t.sources[$any(side)].length) {
+            @if (src(t, side).length) {
               <table class="data">
                 <tbody>
-                  @for (r of t.sources[$any(side)]; track r.source) {
+                  @for (r of src(t, side); track r.source) {
                     <tr><td>{{ i18n.t('trend.src_' + r.source) }}<div class="share"><i [style.width.%]="shareOf(r.total, side === 'income' ? t.pnl.income : t.pnl.costs)"></i></div></td>
                       <td class="num">{{ m(r.total) }}<br><small class="muted">{{ shareOf(r.total, side === 'income' ? t.pnl.income : t.pnl.costs) }}%</small></td></tr>
                   }
@@ -235,15 +235,15 @@ const GROUPS = ['income', 'cost_of_sales', 'expenses', 'other_income', 'other_ex
         @for (side of ['customers', 'suppliers']; track side) {
           <section class="panel" [attr.data-test]="'trend-' + side">
             <h2>{{ i18n.t('trend.top_' + side) }}</h2>
-            @if (t[$any(side)].top.length) {
+            @if (rank(t, side).top.length) {
               <table class="data">
                 <tbody>
-                  @for (r of t[$any(side)].top; track r.name) {
+                  @for (r of rank(t, side).top; track r.name) {
                     <tr><td><strong>{{ r.name }}</strong><div class="share"><i [style.width.%]="r.share ?? 0"></i></div></td>
                       <td class="num">{{ m(r.total) }}<br><small class="muted">{{ r.share ?? 0 }}%</small></td></tr>
                   }
-                  @if (t[$any(side)].others.total) { <tr><td class="muted">{{ i18n.t('trend.others') }}</td><td class="num">{{ m(t[$any(side)].others.total) }}</td></tr> }
-                  @if (sum(t[$any(side)].without_contact)) { <tr><td class="muted">{{ i18n.t('trend.no_contact_' + side) }}</td><td class="num">{{ m(sum(t[$any(side)].without_contact)) }}</td></tr> }
+                  @if (rank(t, side).others.total) { <tr><td class="muted">{{ i18n.t('trend.others') }}</td><td class="num">{{ m(rank(t, side).others.total) }}</td></tr> }
+                  @if (sum(rank(t, side).without_contact)) { <tr><td class="muted">{{ i18n.t('trend.no_contact_' + side) }}</td><td class="num">{{ m(sum(rank(t, side).without_contact)) }}</td></tr> }
                 </tbody>
               </table>
             } @else { <p class="muted">{{ i18n.t('trend.nothing') }}</p> }
@@ -303,6 +303,22 @@ export class TrendsPage implements OnInit {
 
   yoy(side: 'this' | 'last', key: 'income' | 'costs' | 'profit'): number[] {
     return (this.t()?.yoy ?? []).map((y) => y[side][key]);
+  }
+
+  yv(y: Trends['yoy'][number], k: string): number {
+    return y.this[k as 'income' | 'costs' | 'profit'];
+  }
+
+  ych(y: Trends['yoy'][number], k: string): number | null {
+    return y.change[k as 'income' | 'costs' | 'profit'];
+  }
+
+  src(t: Trends, side: string): Trends['sources']['income'] {
+    return t.sources[side as 'income' | 'costs'];
+  }
+
+  rank(t: Trends, side: string): Trends['customers'] {
+    return t[side as 'customers' | 'suppliers'];
   }
 
   /** Costs going up is not good news; income and profit going up is. */

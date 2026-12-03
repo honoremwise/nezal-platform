@@ -230,11 +230,11 @@ def trends(db: Session, org_id: uuid.UUID, last: date, count: int, by: str) -> d
 
 
 def _window(months: int, until: date | None) -> tuple[date, int]:
-    return (until or today()), months
+    return (until or today()), months if months in (6, 12, 24) else 12
 
 
 @router.get("/trends")
-def get_trends(months: Literal[6, 12, 24] = 12, by: Literal["month", "quarter"] = "month", until: date | None = None,
+def get_trends(months: int = Query(12, ge=6, le=24), by: Literal["month", "quarter"] = "month", until: date | None = None,
                person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     last, count = _window(months, until)
     return trends(db, person.org_id, last, count, by)
@@ -250,7 +250,7 @@ LABELS = {
 
 
 @router.get("/trends.xlsx")
-def trends_xlsx(months: Literal[6, 12, 24] = 12, by: Literal["month", "quarter"] = "month", until: date | None = Query(None),
+def trends_xlsx(months: int = Query(12, ge=6, le=24), by: Literal["month", "quarter"] = "month", until: date | None = Query(None),
                 person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     from openpyxl import Workbook
     from openpyxl.styles import Font
