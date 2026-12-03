@@ -71,7 +71,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 /* The applications: one row each, the same layout for all four */
 .apps { padding: 72px 0; background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .intro { color: var(--muted); margin: 8px 0 36px; }
-.app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 190px; gap: 32px; align-items: start; padding: 32px 0; border-top: 1px solid var(--line); scroll-margin-top: 80px; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 200px; gap: 32px; align-items: start; padding: 32px 0; border-top: 1px solid var(--line); scroll-margin-top: 80px; }
 .app:last-child { border-bottom: 1px solid var(--line); }
 .app-name p { color: var(--muted); margin-top: 6px; max-width: 32ch; }
 .app ul { margin: 0; padding: 0 0 0 20px; display: grid; gap: 6px; }
@@ -126,4 +126,34 @@ details p { padding: 0 0 18px; max-width: 64ch; }
 @media (max-width: 520px) {
   .nav-actions .link { display: none; }
   .actions .button { width: 100%; }
+}
+
+/* Downloads: each application installs from the browser (its own icon, works offline) */
+.button svg { margin-right: 8px; flex: none; }
+.platforms { margin-top: 14px; }
+.app-links { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.app-links .more { justify-self: auto; }
+.button.download { height: 40px; padding: 0 16px; font-size: 14px; }
+.download { padding: 72px 0; background: var(--paper); scroll-margin-top: 66px; }
+.download .intro { max-width: 70ch; margin-top: 12px; }
+.download-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
+.get { display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+       text-decoration: none; color: var(--ink); }
+.get:hover { border-color: var(--green); box-shadow: 0 10px 24px -18px rgba(19, 32, 59, .5); }
+.get svg { width: 22px; height: 22px; padding: 9px; box-sizing: content-box; border-radius: 10px; background: var(--green); color: #fff; flex: none; }
+.get span { display: flex; flex-direction: column; min-width: 0; }
+.get strong { font-size: 16px; }
+.get small { color: var(--muted); font-size: 14px; }
+.devices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 28px 0 14px; }
+.devices > div { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.devices > div.here { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.devices h3 { font-size: 16px; margin-bottom: 4px; }
+.devices p { font-size: 14px; color: var(--text); }
+@media (max-width: 900px) {
+  .download-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .devices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-links { align-items: flex-start; }
+}
+@media (max-width: 520px) {
+  .download-grid, .devices { grid-template-columns: 1fr; }
 }

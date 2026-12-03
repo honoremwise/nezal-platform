@@ -160,3 +160,27 @@ test('without internet: changes wait on the device, and a clash asks which versi
   expect(task.due_date).toBe(mine);
   expect(task.stories.filter((s) => s.text.includes(said))).toHaveLength(1);
 });
+
+test('the public page: Download opens the business’s own app, ready to install', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`http://${DOMAIN}/`);
+  await page.locator('.nav nav a', { hasText: 'Get the apps' }).click();
+  await expect(page.locator('#download .get')).toHaveCount(6);
+  await page.waitForTimeout(400);
+  await page.locator('#download').screenshot({ path: 'test-results/landing-download.png' });
+  await shot(page, 'landing', true);
+  await page.locator('#download .get', { hasText: 'Nezal Projects' }).click();
+  await page.waitForURL(/account\..*\/login/);
+  const email = who('owner');
+  const started = Date.now();
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(PASSWORD);
+  await page.locator('form[action="/login"] button[type="submit"]').click();
+  await page.waitForURL(/\/verify/);
+  await page.locator('#code').fill(await code(page.request, email, started));
+  await page.locator('form[action="/verify"] button[type="submit"]').click();
+  await page.waitForURL((url) => url.hostname.startsWith(`projects.${COMPANY}.`), { timeout: 30_000 });
+  await expect(page.locator('.getapp[role=dialog]')).toBeVisible();
+  await shot(page, 'landing-install', false);
+});

@@ -489,6 +489,29 @@ def _addable(db: Session, membership) -> list[dict]:
     return out
 
 
+@router.get("/get-app/{code}")
+def get_app(request: Request, code: str, db: Session = Depends(get_db)):
+    """"Download" on the public page: after signing in, the person's own business's address for that application,
+    with its install window open (apps are installed from their own address: hr.<business>...)."""
+    if code not in {c for c, *_ in catalog.APPLICATIONS}:
+        return redirect("/welcome")
+    session = current_session(request, db)
+    if session is None:
+        return redirect(f"/login?next=/get-app/{code}")
+    usable = [m for m in session.user.memberships
+              if m.organization.status == "active" and m.organization.locked_at is None and m.allows(code)
+              and any(s.application_code == code and s.is_current() for s in m.organization.subscriptions)]
+    chosen = next((m for m in usable if m.organization_id == session.organization_id), None) or \
+        (usable[0] if len(usable) == 1 else None)
+    if chosen is None:
+        # Not in any of the person's businesses (the account page shows how to add it), or in several: choose one.
+        return redirect("/choose-organization" if len(usable) > 1 else "/home?stay=1")
+    if session.organization_id != chosen.organization_id:
+        session.organization_id = chosen.organization_id
+        db.commit()
+    return redirect(app_url(code, chosen.organization.slug).rstrip("/") + "/?install=1")
+
+
 @router.post("/applications/{code}/add")
 def add_application(request: Request, code: str, db: Session = Depends(get_db), csrf: str = Form("")):
     """An owner adds an application to the business: a free trial the first time, else back at once (billed from
