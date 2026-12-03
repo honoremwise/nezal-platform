@@ -86,9 +86,10 @@ def test_an_owner_puts_two_companies_in_a_group(client, db):
     sign_in(client)
     enter_code(client)
     orgs = {o.name: o for o in db.scalars(select(Organization))}
+    current, other = "Umucyo Pharmacy", orgs["Umucyo Holdings"]
+    client.post("/choose-organization", data={"csrf": csrf_of(client, "/choose-organization"),
+                                              "organization_id": str(orgs[current].id)})
     page = client.get("/team").text
-    current = "Umucyo Pharmacy" if "Team · Umucyo Pharmacy" in page else "Umucyo Holdings"
-    other = orgs["Umucyo Holdings" if current == "Umucyo Pharmacy" else "Umucyo Pharmacy"]
     assert 'id="group"' in page and other.name in page
     form = csrf_of(client, "/team")
     bad = client.post("/team/group", data={"csrf": form, "parent": "00000000-0000-0000-0000-000000000000"})
