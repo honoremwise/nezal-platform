@@ -1,5 +1,6 @@
 """/api: health, who is signed in, the company's bookkeeping settings, the audit history and search."""
 
+import uuid
 from collections.abc import Iterator
 from datetime import date
 
@@ -135,3 +136,63 @@ def search(q: str = Query(min_length=1, max_length=80), person: Person = Depends
         for d in db.scalars(q2.order_by(model.date.desc()).limit(6)):
             found.append({"kind": kind, "id": str(d.id), "title": f"{kind.title()} {d.number}", "sub": f"{d.contact.name} · {d.total:,}"})
     return found
+
+
+# ---------- API keys ----------
+# Other programs (a website, a payment provider, an accounting tool) use the API with a key of this business:
+# Authorization: Bearer <key>. A read key reads; a write key also changes the books. The API is described at /api/docs.
+
+class ApiKeyIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    scope: str = Field(default="read", pattern="^(read|write)$")
+
+
+def _key_out(k) -> dict:
+    return {"id": str(k.id), "name": k.name, "prefix": k.prefix, "scope": k.scope, "created_by": k.created_by,
+            "created_at": k.created_at.isoformat() if k.created_at else None,
+            "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None, "revoked": k.revoked_at is not None}
+
+
+def _key_owner(person: Person) -> None:
+    if person.role not in ("owner", "admin") or person.name.startswith("API · "):
+        raise problem(403, "owners_only")
+
+
+@router.get("/api-keys")
+def api_keys(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    from ..models import ApiKey
+
+    _key_owner(person)
+    return [_key_out(k) for k in db.scalars(select(ApiKey).where(ApiKey.org_id == person.org_id).order_by(ApiKey.created_at.desc()))]
+
+
+@router.post("/api-keys", status_code=201)
+def add_api_key(data: ApiKeyIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """A new key, shown once (only its hash is kept)."""
+    import hashlib
+    import secrets
+
+    from ..models import ApiKey
+
+    _key_owner(person)
+    secret = secrets.token_urlsafe(32)
+    k = ApiKey(org_id=person.org_id, name=data.name.strip(), prefix=secret[:12], secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
+               scope=data.scope, created_by=who(person))
+    db.add(k)
+    audit(db, person.org_id, person.email, who(person), "api_key.added", k.name, scope=k.scope)
+    db.commit()
+    return {**_key_out(k), "key": f"nzf_{person.org_id.hex}_{secret}"}
+
+
+@router.delete("/api-keys/{key_id}")
+def revoke_api_key(key_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    from ..models import ApiKey, utcnow
+
+    _key_owner(person)
+    k = db.get(ApiKey, key_id)
+    if k is None or k.org_id != person.org_id:
+        raise problem(404, "not_found")
+    k.revoked_at = k.revoked_at or utcnow()
+    audit(db, person.org_id, person.email, who(person), "api_key.revoked", k.name)
+    db.commit()
+    return _key_out(k)

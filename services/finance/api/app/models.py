@@ -578,6 +578,25 @@ class GroupMember(Base):
     name: Mapped[str] = mapped_column(String(160))
 
 
+class ApiKey(Base):
+    """A key another program uses to read (or change) this business's books through the API. Only a hash of its
+    secret is kept: the key is shown once, when it is made."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (UniqueConstraint("prefix", name="uq_api_keys_prefix"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(12))
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    scope: Mapped[str] = mapped_column(String(5), default="read")  # read, or write (changes too)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class FundBudget(Base):
     """A source of funds of Nezal Service Desk (a bank account, petty cash) with its spending budget for a year: shared
     from Service Desk (what was paid from it and what approved requests still commit), changed from either side.

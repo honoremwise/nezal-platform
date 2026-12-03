@@ -158,10 +158,48 @@ def unpack_session(value: str | None) -> Person | None:
     return person if person.expires > time.time() else None
 
 
+API_KEY = re.compile(r"^Bearer nzf_([0-9a-f]{32})_([A-Za-z0-9_-]{20,64})$")
+
+
+def api_key_person(request: Request) -> Person | None:
+    """Another program, with an API key of this business (Authorization: Bearer nzf_...). A read key reads only."""
+    import hashlib
+    import hmac
+    from uuid import UUID as _UUID
+
+    from sqlalchemy import select
+
+    from .db import tenant_session
+    from .models import ApiKey, Business, utcnow
+
+    found = API_KEY.match(request.headers.get("authorization") or "")
+    if not found:
+        return None
+    org_id, secret = _UUID(found.group(1)), found.group(2)
+    with tenant_session(org_id) as db:
+        b = db.get(Business, org_id)
+        key = db.scalar(select(ApiKey).where(ApiKey.org_id == org_id, ApiKey.prefix == secret[:12], ApiKey.revoked_at.is_(None)))
+        if b is None or key is None or b.slug != business_slug(request):
+            return None
+        if not hmac.compare_digest(key.secret_hash, hashlib.sha256(secret.encode()).hexdigest()):
+            return None
+        if key.scope != "write" and request.method not in ("GET", "HEAD", "OPTIONS"):
+            raise HTTPException(status_code=403, detail={"code": "read_only_key"})
+        key.last_used_at = utcnow()
+        db.commit()
+        writes = key.scope == "write"
+        return Person(user_id=key.id, org_id=org_id, org_slug=b.slug, org_name=b.name, role="admin" if writes else "member",
+                      name=f"API · {key.name}", email=f"api-{key.prefix}@{b.slug}.api", locale="en", expires=0,
+                      app_role="manager" if writes else "staff", my_apps=["finance"])
+
+
 def current_person(request: Request) -> Person:
-    """The signed-in person, for this business's address. 401 sends the screens to sign in again."""
+    """The signed-in person, for this business's address (or a program with an API key). 401 sends the screens to sign
+    in again."""
     person = unpack_session(request.cookies.get(SESSION_COOKIE))
     if person is None or person.org_slug != business_slug(request):
+        person = api_key_person(request)
+    if person is None:
         raise HTTPException(status_code=401, detail={"code": "signed_out"})
     return person
 
