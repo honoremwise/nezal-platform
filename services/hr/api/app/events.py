@@ -239,3 +239,43 @@ def _company(event: dict, db: Session) -> None:
         if d.get(key):
             design[key] = str(d[key])[:most]
     b.payslip_design = design
+
+
+# ---------- shared data: people ----------
+# An employee's name, contacts and payment details, for the other applications (Service Desk pays them as a
+# beneficiary without typing them again). Sent whenever one of these changes.
+
+PERSON_FIELDS = ("first_name", "last_name", "email", "phone", "tin", "bank_name", "bank_account", "momo_number", "status")
+
+
+def _watch(db: Session, _context, _instances) -> None:
+    from .models import Employee
+
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, Employee) and _changed(db, obj, PERSON_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            record(db, "hr.employee.changed", obj.org_id, employee_id=obj.id, name=f"{obj.first_name} {obj.last_name}".strip(),
+                   email=(obj.email or "").lower() or None, phone=obj.phone, tin=obj.tin, bank_name=obj.bank_name,
+                   bank_account=obj.bank_account, momo_number=obj.momo_number, active=obj.status != "left")
+
+
+def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
+    """New, or one of these fields changed in this save."""
+    from sqlalchemy import inspect
+
+    if obj in db.new:
+        return True
+    state = inspect(obj)
+    return any(state.attrs[f].history.has_changes() for f in fields)
+
+
+def watch() -> None:
+    from sqlalchemy import event as sa_event
+
+    from .db import SessionLocal
+
+    if not sa_event.contains(SessionLocal, "before_flush", _watch):
+        sa_event.listen(SessionLocal, "before_flush", _watch)
+
+
+watch()

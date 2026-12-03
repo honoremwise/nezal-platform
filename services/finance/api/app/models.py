@@ -164,6 +164,7 @@ class Contact(Base):
     terms_days: Mapped[int] = mapped_column(Integer, default=30)  # days to pay
     notes: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    linked: Mapped[str | None] = mapped_column(String(60), index=True)  # shared from another application (desk:, pos:)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -184,6 +185,7 @@ class Item(Base):
     expense_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
     tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    linked: Mapped[str | None] = mapped_column(String(60), index=True)  # shared from another application (desk:, pos:)
 
 
 class Journal(Base):

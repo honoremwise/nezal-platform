@@ -50,6 +50,9 @@ main.admin-main { flex: none; align-items: stretch; justify-content: flex-start;
 .hello-icon { width: 64px; height: 64px; flex: none; border-radius: 18px; background: var(--navy); display: flex; align-items: center; justify-content: center; }
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .kpis { flex: 2 1 560px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.owed-strip { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 16px; font-size: 14px; }
+.owed-strip > a:first-child { color: var(--ink); text-decoration: none; }
+.owed-strip strong { font-family: "Space Grotesk", Inter, sans-serif; font-size: 18px; margin-right: 6px; }
 .kpi { border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; color: var(--ink); text-decoration: none; transition: box-shadow .15s; }
 .kpi:hover { box-shadow: 0 8px 24px -12px rgba(16,24,40,.25); text-decoration: none; color: var(--ink); }
 .kpi strong { font-size: 26px; font-family: "Space Grotesk", Inter, sans-serif; }

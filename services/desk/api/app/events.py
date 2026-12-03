@@ -166,3 +166,72 @@ def _company(event: dict, db: Session) -> None:
     d = event["data"]
     b.name = (d.get("name") or b.name)[:160]
     b.support_email = b.support_email or d.get("email")
+
+
+# ---------- shared data: suppliers ----------
+# Suppliers kept here are the vendors of Nezal Finance (no typing them twice).
+
+SUPPLIER_FIELDS = ("name", "kind", "bank_name", "account_number", "momo_number", "tin", "phone", "email", "is_active")
+
+
+def _watch(db: Session, _context, _instances) -> None:
+    from .models import Supplier
+
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, Supplier) and obj.kind == "supplier" and _changed(db, obj, SUPPLIER_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            pay_to = " ".join(x for x in (obj.bank_name, obj.account_number) if x) or (f"MoMo {obj.momo_number}" if obj.momo_number else None)
+            record(db, "desk.supplier.changed", obj.org_id, supplier_id=obj.id, name=obj.name, tin=obj.tin, phone=obj.phone,
+                   email=obj.email, pay_to=pay_to, active=bool(obj.is_active))
+
+
+def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
+    """New, or one of these fields changed in this save."""
+    from sqlalchemy import inspect
+
+    if obj in db.new:
+        return True
+    state = inspect(obj)
+    return any(state.attrs[f].history.has_changes() for f in fields)
+
+
+def watch() -> None:
+    from sqlalchemy import event as sa_event
+
+    from .db import SessionLocal
+
+    if not sa_event.contains(SessionLocal, "before_flush", _watch):
+        sa_event.listen(SessionLocal, "before_flush", _watch)
+
+
+watch()
+
+
+@handles("hr.employee.changed")
+def _employee(event: dict, db: Session) -> None:
+    """An employee from Nezal HR is a beneficiary here: paid (reimbursed, advanced) without typing their details again.
+    Found by the link, else by email; a leaver is kept for history but no longer offered."""
+    from sqlalchemy import func
+
+    from .models import Business, Supplier
+
+    org_id = uuid.UUID(event["org_id"])
+    if db.get(Business, org_id) is None:
+        return
+    d = event["data"]
+    link = f"hr:{d['employee_id']}"
+    s = db.scalar(select(Supplier).where(Supplier.org_id == org_id, Supplier.linked == link))
+    if s is None and d.get("email"):
+        s = db.scalar(select(Supplier).where(Supplier.org_id == org_id, Supplier.kind == "beneficiary",
+                                             func.lower(Supplier.email) == d["email"], Supplier.linked.is_(None)))
+    if s is None:
+        if not d.get("active", True):
+            return
+        s = Supplier(org_id=org_id, kind="beneficiary", name=d["name"][:160], is_active=True)
+        db.add(s)
+    s.linked, s.kind, s.name = link, "beneficiary", (d.get("name") or s.name)[:160]
+    s.email, s.phone, s.tin = d.get("email") or s.email, (d.get("phone") or s.phone or "")[:30] or None, (d.get("tin") or s.tin or "")[:30] or None
+    s.bank_name, s.account_number = (d.get("bank_name") or "")[:120] or None, (d.get("bank_account") or "")[:60] or None
+    s.momo_number = (d.get("momo_number") or "")[:20] or None
+    s.is_active = bool(d.get("active", True))
+    s.notes = s.notes or "From Nezal HR: details change there."

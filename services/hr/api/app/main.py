@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, monitoring
+from . import auth, events, monitoring  # noqa: F401 (events: shared data sent to the other applications)
 from .config import get_settings
 from . import audit, notify  # noqa: F401  (change history on each save; queued emails after it)
 from .routes import api, attendance, benefits, calendar, certificates, compensation, consultants, dashboard, employees, feedback, gate, governance, growth, hiring, learning, leave, notifications, office, pay_documents, payroll, payroll_files, people, photos, positions, privacy, reports, sessions, signin, signing, surveys, theme, timesheets

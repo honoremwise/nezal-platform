@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app import billing
 from app.models import Invoice, Organization, OutboxEvent
 
-from .conftest import csrf_of, enter_code, make_user, sign_in
+from .conftest import admin_signed_in, csrf_of, enter_code, make_user, sign_in
 from .test_billing import at, billed_company, price
 
 
@@ -50,3 +50,12 @@ def test_subscription_invoices_go_to_nezals_own_books(client, db):
     db.commit()
     assert kinds(db, nezal.id, "identity.invoice.paid")[0]["reference"] == "BK-77"
     assert kinds(db, org.id, "identity.invoice.issued") == []  # the client's own books are not told
+
+
+def test_the_admin_dashboard_shows_what_companies_owe(client, db):
+    price(db, "pos", (1, None, 9999), model="per_business")
+    billed_company(db)
+    billing.run_billing(db, at(date(2030, 3, 5)))
+    admin_signed_in(client, db)
+    page = client.get("/admin").text
+    assert "9,999 RWF" in page and "unpaid in 1 subscription invoice" in page

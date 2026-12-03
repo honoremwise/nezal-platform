@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import auth, monitoring
+from . import auth, events, monitoring  # noqa: F401 (events: shared data sent to the other applications)
 from .config import get_settings
 from .routes import (attention, calendar, api, business, catalog, coupons, customers, dashboard, deliveries, held, insurance, purchases,
                      reports, restaurant, returns, sales, signin, stock, theme)

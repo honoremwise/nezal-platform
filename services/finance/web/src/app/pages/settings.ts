@@ -16,6 +16,7 @@ import { Session } from '../core/session';
     @if (c) {
       <section class="panel">
         <h2>{{ i18n.t('set.company') }}</h2>
+        <p class="muted" data-test="company-shared">{{ i18n.t('set.company_shared') }}</p>
         <div class="grid">
           <label>TIN<input [(ngModel)]="c.tin" maxlength="30"></label>
           <label>{{ i18n.t('contacts.phone') }}<input [(ngModel)]="c.phone" maxlength="30"></label>

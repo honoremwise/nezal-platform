@@ -507,3 +507,77 @@ def _subscription_voided(event: dict, db: Session) -> None:
     if inv.journal_id:
         reverse(db, db.get(Journal, inv.journal_id), day, "Nezal (automatic)", f"Void invoice {inv.number} (cancelled in Nezal billing)")
     inv.status, inv.paid = "void", 0
+
+
+# ---------- shared data: customers, vendors, products ----------
+# Kept in the application where they are used every day (Service Desk's suppliers, the till's customers and products)
+# and shared here, linked to where they came from, so nobody types them twice. Found by the link, else by name.
+
+def _linked_contact(db: Session, org_id, link: str, name: str, kind: str):
+    from sqlalchemy import func
+
+    from .models import Contact
+
+    c = db.scalar(select(Contact).where(Contact.org_id == org_id, Contact.linked == link))
+    if c is None:
+        c = db.scalar(select(Contact).where(Contact.org_id == org_id, Contact.linked.is_(None),
+                                            func.lower(Contact.name) == name.strip().lower()))
+    if c is None:
+        c = Contact(org_id=org_id, kind=kind, name=name.strip()[:160], terms_days=30, is_active=True)
+        db.add(c)
+    elif c.kind not in (kind, "both"):
+        c.kind = "both"
+    c.linked, c.name = link, name.strip()[:160]
+    return c
+
+
+def _shared_contact(event: dict, db: Session, link: str, kind: str) -> None:
+    b, d = _business(db, event), event["data"]
+    if b is None or not (d.get("name") or "").strip():
+        return
+    c = _linked_contact(db, b.id, link, d["name"], kind)
+    for key, most in (("tin", 30), ("phone", 30), ("email", 254), ("address", 300)):
+        if d.get(key):
+            setattr(c, key, str(d[key])[:most])
+    if d.get("pay_to") and kind == "vendor":
+        c.notes = c.notes or f"Pay to: {d['pay_to']}"[:500]
+    c.is_active = bool(d.get("active", True))
+
+
+@handles("desk.supplier.changed")
+def _desk_supplier(event: dict, db: Session) -> None:
+    _shared_contact(event, db, f"desk:{event['data']['supplier_id']}", "vendor")
+
+
+@handles("pos.customer.changed")
+def _pos_customer(event: dict, db: Session) -> None:
+    _shared_contact(event, db, f"pos:{event['data']['customer_id']}", "customer")
+
+
+@handles("pos.product.changed")
+def _pos_product(event: dict, db: Session) -> None:
+    """A product sold at the till is an item here (price without VAT, its VAT rate, sales income)."""
+    from sqlalchemy import func
+
+    from .models import Item, TaxRate
+
+    b, d = _business(db, event), event["data"]
+    if b is None or not (d.get("name") or "").strip():
+        return
+    link = f"pos:{d['product_id']}"
+    item = db.scalar(select(Item).where(Item.org_id == b.id, Item.linked == link))
+    if item is None:
+        item = db.scalar(select(Item).where(Item.org_id == b.id, Item.linked.is_(None), func.lower(Item.name) == d["name"].strip().lower()))
+    if item is None:
+        item = Item(org_id=b.id, name=d["name"].strip()[:160], kind="product", is_active=True)
+        db.add(item)
+    item.linked, item.name, item.kind = link, d["name"].strip()[:160], "product"
+    if d.get("price") is not None:
+        item.sale_price = int(d["price"])
+    item.description = (f"{d.get('sku') or ''} · per {d.get('unit') or 'piece'}".strip(" ·"))[:300] or None
+    item.income_account_id = item.income_account_id or _account(db, b.id, "sales", "Sales", "income", "income").id
+    rate = int(d.get("vat") or 0) * 100
+    tax = db.scalar(select(TaxRate).where(TaxRate.org_id == b.id, TaxRate.rate == rate, TaxRate.is_active.is_(True))
+                    .order_by(TaxRate.name).limit(1))
+    item.tax_rate_id = tax.id if tax is not None else None
+    item.is_active = bool(d.get("active", True))

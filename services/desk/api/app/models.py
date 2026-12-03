@@ -369,6 +369,7 @@ class Supplier(Base):
     email: Mapped[str | None] = mapped_column(String(254))
     notes: Mapped[str | None] = mapped_column(String(300))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    linked: Mapped[str | None] = mapped_column(String(60), index=True)  # "hr:<employee id>": kept up to date by Nezal HR
     # New payment details waiting for a second person ({"bank_name", "account_number", "momo_number"}): until then
     # payments go to the details already confirmed. pending_by: who asked for the change (cannot confirm it).
     pending: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")

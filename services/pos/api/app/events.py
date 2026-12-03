@@ -217,3 +217,49 @@ def _company(event: dict, db: Session) -> None:
     for key, most in (("tin", 20), ("address", 200), ("phone", 32)):
         if d.get(key):
             setattr(b, key, str(d[key])[:most])
+
+
+# ---------- shared data: customers and products ----------
+# Customers and products kept here are the customers and items of Nezal Finance (no typing them twice).
+
+CUSTOMER_FIELDS = ("name", "phone", "tin", "address", "is_active")
+PRODUCT_FIELDS = ("name", "sku", "price", "price_includes_vat", "vat_class", "unit", "is_active")
+
+
+def _watch(db: Session, _context, _instances) -> None:
+    from .models import VAT_RATES, Customer, Product
+
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, Customer) and _changed(db, obj, CUSTOMER_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            record(db, "pos.customer.changed", obj.org_id, customer_id=obj.id, name=obj.name, phone=obj.phone, tin=obj.tin,
+                   address=obj.address, active=obj.is_active is not False)
+        elif isinstance(obj, Product) and _changed(db, obj, PRODUCT_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            rate = VAT_RATES.get(obj.vat_class or "B", 0)  # the column defaults are not filled in before the first save
+            price = obj.price or 0
+            net = round(price * 100 / (100 + rate)) if obj.price_includes_vat is not False else price
+            record(db, "pos.product.changed", obj.org_id, product_id=obj.id, name=obj.name, sku=obj.sku, unit=obj.unit or "piece",
+                   price=net, vat=rate, active=obj.is_active is not False)
+
+
+def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
+    """New, or one of these fields changed in this save."""
+    from sqlalchemy import inspect
+
+    if obj in db.new:
+        return True
+    state = inspect(obj)
+    return any(state.attrs[f].history.has_changes() for f in fields)
+
+
+def watch() -> None:
+    from sqlalchemy import event as sa_event
+
+    from .db import SessionLocal
+
+    if not sa_event.contains(SessionLocal, "before_flush", _watch):
+        sa_event.listen(SessionLocal, "before_flush", _watch)
+
+
+watch()

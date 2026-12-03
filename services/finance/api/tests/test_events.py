@@ -113,3 +113,23 @@ def test_a_cancelled_subscription_invoice_is_voided(kasha):
     send(kasha, "identity.invoice.voided", **bill)
     assert bal(c, "subscriptions") == 0 and bal(c, "receivable") == 0
     assert next(i for i in c.get("/api/invoices").json()["documents"] if i["reference"] == "NZ-2026-0043")["status"] == "void"
+
+
+def test_vendors_customers_and_items_come_from_the_other_applications(kasha):
+    c = client_for(kasha)
+    supplier, customer, product = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    send(kasha, "desk.supplier.changed", supplier_id=supplier, name="Kigali Office Supplies", tin="101", phone=None, email=None,
+         pay_to="Bank of Kigali 0004", active=True)
+    send(kasha, "desk.supplier.changed", supplier_id=supplier, name="Kigali Office Supplies Ltd", tin="101", phone=None,
+         email="sales@kos.rw", pay_to="Bank of Kigali 0004", active=True)  # renamed there: the same vendor here
+    vendors = [x for x in c.get("/api/contacts", params={"kind": "vendor"}).json() if "Kigali Office" in x["name"]]
+    assert len(vendors) == 1 and vendors[0]["name"] == "Kigali Office Supplies Ltd" and vendors[0]["email"] == "sales@kos.rw"
+    send(kasha, "pos.customer.changed", customer_id=customer, name="Hotel des Mille Collines", phone="+250 788 1", tin="102",
+         address="Kigali", active=True)
+    assert any(x["name"] == "Hotel des Mille Collines" for x in c.get("/api/contacts", params={"kind": "customer"}).json())
+    send(kasha, "pos.product.changed", product_id=product, name="Rwanda tea 500 g", sku="TEA-500", unit="pack", price=2000, vat=18,
+         active=True)
+    send(kasha, "pos.product.changed", product_id=product, name="Rwanda tea 500 g", sku="TEA-500", unit="pack", price=2100, vat=18,
+         active=True)
+    tea = [x for x in c.get("/api/items").json() if x["name"] == "Rwanda tea 500 g"]
+    assert len(tea) == 1 and tea[0]["sale_price"] == 2100 and tea[0]["tax_rate_id"]
