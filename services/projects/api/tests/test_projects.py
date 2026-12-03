@@ -214,3 +214,45 @@ def test_one_business_never_sees_another(kasha, simba):
     assert s.get(f"/api/tasks/{t['id']}").status_code == 404
     assert s.get("/api/search", params={"q": "Kasha"}).json() == {"projects": [], "tasks": []}
     assert k.get("/api/search", params={"q": "Kasha"}).json()["tasks"][0]["name"] == "Kasha task"
+
+
+def test_changes_made_offline_are_recorded_once_and_clashes_are_returned(kasha):
+    """A phone without internet sends its changes later: each with its own id (sent twice, recorded once), and edits
+    with the values the person saw, so the server can say when someone else changed the same thing meanwhile."""
+    import uuid
+
+    owner = client_for(kasha)
+    olivier = staff(kasha)
+    p = new_project(owner)
+    made = str(uuid.uuid4())
+    first = owner.post("/api/tasks", json={"id": made, "name": "Order paint", "project_id": p["id"]})
+    again = owner.post("/api/tasks", json={"id": made, "name": "Order paint", "project_id": p["id"]})
+    assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"] == made
+    assert [t["name"] for t in owner.get(f"/api/projects/{p['id']}").json()["tasks"]].count("Order paint") == 1
+
+    said = str(uuid.uuid4())
+    for _ in range(2):
+        owner.post(f"/api/tasks/{made}/comments", json={"id": said, "text": "<p>Blue please</p>"})
+    stories = owner.get(f"/api/tasks/{made}").json()["stories"]
+    assert sum(1 for s in stories if s["kind"] == "comment") == 1
+
+    # Offline, the owner moves the due date from none to the 10th; meanwhile Olivier set it to the 12th.
+    owner.put(f"/api/projects/{p['id']}/members", json={"members": [
+        {"email": "aline@example.rw", "role": "owner"}, {"email": STAFF, "name": "Olivier Niyonzima", "role": "editor"}]})
+    olivier.patch(f"/api/tasks/{made}", json={"due_date": "2027-01-12"})
+    clash = owner.patch(f"/api/tasks/{made}", json={"due_date": "2027-01-10", "was": {"due_date": None}})
+    assert clash.status_code == 409
+    d = clash.json()["detail"]
+    assert d["code"] == "changed_meanwhile" and d["fields"] == ["due_date"] and d["current"]["due_date"] == "2027-01-12"
+    # Another field is no clash; nor the same value both ways.
+    assert owner.patch(f"/api/tasks/{made}", json={"priority": "high", "was": {"priority": None}}).status_code == 200
+    assert owner.patch(f"/api/tasks/{made}", json={"due_date": "2027-01-12", "was": {"due_date": None}}).status_code == 200
+    # The owner chose their version: sent again over what is there now.
+    kept = owner.patch(f"/api/tasks/{made}", json={"due_date": "2027-01-10", "was": {"due_date": "2027-01-12"}})
+    assert kept.status_code == 200 and kept.json()["due_date"] == "2027-01-10"
+    # Completing offline when someone else already reopened it.
+    olivier.post(f"/api/tasks/{made}/complete", json={"completed": True})
+    olivier.post(f"/api/tasks/{made}/complete", json={"completed": False})
+    assert owner.post(f"/api/tasks/{made}/complete", json={"completed": True, "was": {"completed": False}}).status_code == 200
+    late = olivier.post(f"/api/tasks/{made}/complete", json={"completed": False, "was": {"completed": False}})
+    assert late.status_code == 409 and late.json()["detail"]["current"]["completed"] is True

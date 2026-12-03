@@ -23,6 +23,15 @@ async function mail(request: APIRequestContext, to: string, after: number, patte
   throw new Error(`no email "${pattern}" for ${to}`);
 }
 
+/** The page as a picture in the log (PRINT_SHOTS=1), to look at it outside CI. */
+async function shot(page: Page, name: string, fullPage = true): Promise<void> {
+  const png = await page.screenshot({ path: `test-results/${name}.png`, fullPage });
+  if (process.env['PRINT_SHOTS']) {
+    const b64 = png.toString('base64');
+    for (let i = 0; i < b64.length; i += 8000) console.log(`SHOT ${name} ${i / 8000} ${b64.slice(i, i + 8000)}`);
+  }
+}
+
 async function signIn(page: Page, email: string): Promise<void> {
   expect(PASSWORD, 'DEMO_PASSWORD must be set').not.toBe('');
   for (let attempt = 0; ; attempt++) {
@@ -121,4 +130,30 @@ test('a customer writes through the help centre and follows it by the emailed li
   await page.getByRole('textbox', { name: 'Your answer' }).fill('It was at the Kimironko branch.');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('It was at the Kimironko branch.').first()).toBeVisible();
+});
+
+test('without internet, an employee reads their request and replies; the reply goes when back online', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, who('employee'));
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.goto(desk('/requests'));
+  await expect(page.locator('a', { hasText: 'Mission to Huye (test)' }).first()).toBeVisible();
+  await page.goto(desk(`/requests/${missionId}`));
+  await expect(page.getByText('Mission to Huye (test)').first()).toBeVisible();
+  await page.waitForTimeout(1500);  // the answers are written to the device
+
+  await page.context().setOffline(true);
+  await page.reload();  // opens from the device
+  await expect(page.getByText('Mission to Huye (test)').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-test=sync-pill]')).toContainText('Offline');
+  await page.locator('desk-editor [contenteditable]').first().fill('The bus leaves at 6.');
+  await page.locator('button.btn', { hasText: /^Send/ }).click();
+  await expect(page.getByText('The bus leaves at 6.')).toBeVisible();
+  await expect(page.locator('[data-test=sync-pill]')).toContainText('1 waiting');
+  await shot(page, 'desk-offline');
+
+  await page.context().setOffline(false);
+  await expect(page.locator('[data-test=sync-pill]')).toHaveCount(0, { timeout: 40_000 });
+  const t = await api(page, 'GET', `/api/tickets/${missionId}`);
+  expect((t.body.messages as { body: string }[]).filter((m) => m.body.includes('The bus leaves at 6.'))).toHaveLength(1);
 });

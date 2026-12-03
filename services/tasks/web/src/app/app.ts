@@ -5,10 +5,12 @@ import { Bell, BellService } from './core/bell';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Sync } from './core/sync';
+import { SyncStatus } from './core/sync-panel';
 
 @Component({
   selector: 'tk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, SyncStatus],
   template: `
     <div class="shell">
       <aside class="nav" aria-label="Nezal Tasks">
@@ -44,7 +46,7 @@ import { Session } from './core/session';
           <div class="me">
             <span class="avatar">{{ ini(me.user.name) }}</span>
             <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : 'role.member') }}</small></span>
-            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+            <a class="out" href="/auth/logout" (click)="signOut($event)" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
           </div>
@@ -74,7 +76,7 @@ import { Session } from './core/session';
                 </select>
               </label>
             }
-            <nz-install /><nz-get-app />
+            <nz-sync /><nz-install /><nz-get-app />
             <tk-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -90,7 +92,7 @@ import { Session } from './core/session';
                   <ul>
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
                 </div>
               }
@@ -114,6 +116,7 @@ export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   readonly installer = inject(Installer);
+  readonly sync = inject(Sync);
   private bell = inject(BellService);
   private api = inject(Api);
   private router = inject(Router);
@@ -133,7 +136,17 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
+    // Keep the person's own things on this device, so they open without internet.
+    setTimeout(() => void this.sync.warm([this.api.me(), this.api.workspaces(), this.api.myCards()]), 3000);
     this.session.load();
+  }
+
+  /** Signing out wipes what this device kept (after a warning when changes made offline are not sent yet). */
+  signOut(ev: Event): void {
+    if (!this.sync.signOut((n) => this.i18n.t('sync.signout_warn', { n }))) {
+      ev.preventDefault();
+      return;
+    }
   }
 
   @HostListener('document:click', ['$event'])

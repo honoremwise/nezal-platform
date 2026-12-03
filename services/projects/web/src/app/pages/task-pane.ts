@@ -5,6 +5,7 @@ import { Api, FileRef, PRIORITIES, PRIORITY_COLOR, Task, TaskDetail, TaskEdit, p
 import { Editor } from '../core/editor';
 import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
+import { Sync } from '../core/sync';
 import { Pane, Session } from '../core/session';
 
 /** A task, opened on the right of any page: every field changes in place and is saved at once. */
@@ -51,7 +52,7 @@ import { Pane, Session } from '../core/session';
                 <input type="date" [value]="t.start_date ?? ''" (change)="edit({ start_date: $any($event.target).value || null })" [readonly]="readOnly()"
                        [attr.aria-label]="i18n.t('task.start')"> →
               }
-              <input type="date" [value]="t.due_date ?? ''" (change)="edit({ due_date: $any($event.target).value || null })" [readonly]="readOnly()"
+              <input type="date" data-test="due-input" [value]="t.due_date ?? ''" (change)="edit({ due_date: $any($event.target).value || null })" [readonly]="readOnly()"
                      [class.late]="t.overdue" [attr.aria-label]="i18n.t('task.due')">
               @if (!showStart() && !t.start_date && !readOnly()) { <button type="button" class="link small" (click)="showStart.set(true)">{{ i18n.t('task.add_start') }}</button> }
               @if (t.due_date) { <span class="due-word" [class.late]="t.overdue" [class.soon]="t.due_soon">{{ due(t.due_date) }}</span> }
@@ -174,7 +175,7 @@ import { Pane, Session } from '../core/session';
           </div>
         </section>
       } @else if (missing()) {
-        <p class="pad muted">{{ i18n.t('task.not_found') }} <button type="button" class="link" (click)="close()">{{ i18n.t('common.close') }}</button></p>
+        <p class="pad muted">{{ i18n.t(sync.online() ? 'task.not_found' : 'sync.not_kept') }} <button type="button" class="link" (click)="close()">{{ i18n.t('common.close') }}</button></p>
       } @else { <p class="pad muted">{{ i18n.t('common.loading') }}</p> }
     </aside>
   `,
@@ -185,6 +186,7 @@ export class TaskPane implements OnChanges {
   @ViewChild('fileBox') fileBox?: Files;
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
+  readonly sync = inject(Sync);
   private api = inject(Api);
   private pane = inject(Pane);
   private router = inject(Router);

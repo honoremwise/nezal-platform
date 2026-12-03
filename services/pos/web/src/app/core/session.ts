@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Api, Me } from './api';
 import { I18n } from './i18n';
 import { noConnection } from './offline';
+import { Sync } from './sync';
 
 const KEPT = 'nezal-pos-me';
 
@@ -10,6 +11,7 @@ const KEPT = 'nezal-pos-me';
 export class Session {
   private api = inject(Api);
   private i18n = inject(I18n);
+  private sync = inject(Sync);
 
   readonly me = signal<Me | null>(null);
   readonly canManage = computed(() => this.me()?.can_manage ?? false);
@@ -25,6 +27,7 @@ export class Session {
     this.api.me().subscribe({
       next: (me) => {
         this.me.set(me);
+        void this.sync.signedIn(me.user);
         this.i18n.useDefault(me.user.locale);
         try { localStorage.setItem(KEPT, JSON.stringify(me)); } catch { /* no storage */ }
       },
@@ -33,7 +36,10 @@ export class Session {
         if (!noConnection(err)) return;
         try {
           const kept = localStorage.getItem(KEPT);
-          if (kept) this.me.set(JSON.parse(kept) as Me);
+          if (kept) {
+            this.me.set(JSON.parse(kept) as Me);
+            void this.sync.signedIn(this.me()?.user);
+          }
         } catch { /* no storage */ }
       },
     });

@@ -281,11 +281,11 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
                requester_user_id: uuid.UUID | None, source: str, priority: str | None = None,
                category_id: uuid.UUID | None = None, rtype: RequestType | None = None, answers: list[dict] | None = None,
                context: dict | None = None, by_agent: str | None = None, via: str = "web",
-               files: dict | None = None, body_format: str = "text") -> Ticket:
+               files: dict | None = None, body_format: str = "text", id: uuid.UUID | None = None) -> Ticket:
     business = db.scalar(select(Business).where(Business.id == desk.org_id).with_for_update())
     business.ticket_seq += 1
     now = utcnow()
-    t = Ticket(org_id=desk.org_id, desk=desk, desk_id=desk.id, number=business.ticket_seq, subject=subject[:200],
+    t = Ticket(id=id or uuid.uuid4(), org_id=desk.org_id, desk=desk, desk_id=desk.id, number=business.ticket_seq, subject=subject[:200],
                priority=priority or (rtype.priority if rtype else "normal"), source=source,
                category_id=category_id or (rtype.category_id if rtype else None), type_id=rtype.id if rtype else None,
                answers=answers or [], context=context or {}, requester_email=requester_email.lower()[:254],
@@ -425,7 +425,7 @@ def words(m: Message) -> str:
 
 
 def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | None, body: str, internal: bool = False,
-          via: str = "web", files: dict | None = None, fmt: str = "text") -> Message:
+          via: str = "web", files: dict | None = None, fmt: str = "text", id: uuid.UUID | None = None) -> Message:
     if t.status in ("declined",):
         raise problem(409, "ticket_declined")
     if t.status == "approval" and author_kind == "agent" and not internal:
@@ -438,7 +438,7 @@ def reply(db: Session, t: Ticket, *, author_kind: str, name: str, email: str | N
     names = [f.filename for f in (files or {}).values() if str(f.id) not in inline]
     if names:
         text = text + richtext.from_text("Files: " + ", ".join(names)) if html else (text + "\n\nFiles: " + ", ".join(names)).strip()
-    m = Message(org_id=t.org_id, kind="note" if internal else "reply", author_kind=author_kind, author_name=name[:120],
+    m = Message(id=id or uuid.uuid4(), org_id=t.org_id, kind="note" if internal else "reply", author_kind=author_kind, author_name=name[:120],
                 author_email=(email or "").lower() or None, body=text, format="html" if html else "text", via=via, created_at=now)
     t.messages.append(m)
     t.updated_at = now

@@ -1,15 +1,17 @@
 import { Component, HostListener, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { isPublicPath } from './core/api';
+import { Api, isPublicPath } from './core/api';
 import { Bell, BellService } from './core/bell';
 import { CalendarButton, CalendarService, Reminders } from './core/calendar';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Sync } from './core/sync';
+import { SyncStatus } from './core/sync-panel';
 
 @Component({
   selector: 'desk-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders, SyncStatus],
   template: `
     @if (publicPage) {
       <div class="public">
@@ -81,7 +83,7 @@ import { Session } from './core/session';
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
             <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.is_admin ? 'role.admin' : me.is_agent ? 'role.agent' : 'role.member') }}</small></span>
-            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+            <a class="out" href="/auth/logout" (click)="signOut($event)" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
           </div>
@@ -90,7 +92,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><nz-reminders /><nz-install /><nz-get-app />
+            <nz-calendar /><nz-reminders /><nz-sync /><nz-install /><nz-get-app />
             <desk-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -109,7 +111,7 @@ import { Session } from './core/session';
                     @if (me.approvals_waiting) { <li><a class="profile-item" routerLink="/approvals" (click)="profileOpen.set(false)">{{ i18n.t('nav.approvals') }} ({{ me.approvals_waiting }})</a></li> }
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
                 </div>
               }
@@ -151,6 +153,8 @@ export class App implements OnInit {
   readonly calendar = inject(CalendarService);
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
+  readonly sync = inject(Sync);
+  private api = inject(Api);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {
@@ -163,7 +167,17 @@ export class App implements OnInit {
   }
 
   ngOnInit(): void {
+    // Keep the person's own things on this device, so they open without internet.
+    if (!this.publicPage) setTimeout(() => void this.sync.warm([this.api.me(), this.api.myTickets()]), 3000);
     if (!this.publicPage) this.session.load();
+  }
+
+  /** Signing out wipes what this device kept (after a warning when changes made offline are not sent yet). */
+  signOut(ev: Event): void {
+    if (!this.sync.signOut((n) => this.i18n.t('sync.signout_warn', { n }))) {
+      ev.preventDefault();
+      return;
+    }
   }
 
   @HostListener('document:click', ['$event'])

@@ -159,7 +159,16 @@ export class MyTimesheet extends WeekPage implements OnInit {
   }
 
   punch(action: 'in' | 'out'): void {
-    this.api.clock(action).subscribe({ next: (c) => { this.clock.set(c); this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+    this.api.clock(action).subscribe({
+      next: (c) => {
+        this.clock.set(c);
+        this.error.set('');
+        // Without internet the clocking waits on this device, with the time it was pressed.
+        if ((c as { offline?: boolean }).offline) this.notice.set(this.i18n.t('sync.clock_kept', { time: (action === 'in' ? c.check_in : c.check_out) ?? '' }));
+        this.load();
+      },
+      error: (e) => this.fail(e),
+    });
   }
 
   save(submit: boolean): void {

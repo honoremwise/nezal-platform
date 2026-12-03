@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person
-from ..models import OPEN_STATUSES, Agent, Category, Desk, RequestType, Ticket, utcnow
+from ..models import OPEN_STATUSES, Agent, Category, Desk, Message, RequestType, Ticket, utcnow
 from .. import files as filestore
 from .. import richtext
 from .. import service
@@ -140,6 +140,7 @@ def queue(desk_id: uuid.UUID | None = None, status: str = "open", assignee: str 
 # ---------- raising a request ----------
 
 class TicketIn(BaseModel):
+    id: uuid.UUID | None = None  # asked on a phone offline: sent again, it is recorded once
     desk_id: uuid.UUID
     type_id: uuid.UUID | None = None
     subject: str | None = Field(default=None, max_length=200)
@@ -160,6 +161,9 @@ class TicketIn(BaseModel):
 
 @router.post("/tickets", status_code=201)
 def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    if data.id and db.get(Ticket, data.id) is not None:
+        t, agent = _ticket(db, person, data.id)
+        return detail(t, agent, person)
     desk = db.scalar(select(Desk).where(Desk.id == data.desk_id, Desk.org_id == person.org_id, Desk.is_active.is_(True)))
     if desk is None:
         raise problem(404, "not_found", "desk_id")
@@ -204,7 +208,7 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
                            requester_name=requester[1], requester_user_id=requester[2], source=source,
                            priority=data.priority if agent else None, category_id=category_id, rtype=rtype,
                            answers=answers, context=context, by_agent=who(person) if on_behalf else None,
-                           files=uploads, body_format=data.format)
+                           files=uploads, body_format=data.format, id=data.id)
     db.commit()
     service.to_calendar(db, t)
     return detail(t, agent, person)
@@ -230,6 +234,7 @@ def get_ticket(ticket_id: uuid.UUID, person: Person = Depends(current_person), d
 # ---------- the conversation ----------
 
 class MessageIn(BaseModel):
+    id: uuid.UUID | None = None  # written on a phone offline: sent again, it is recorded once
     body: str = Field(default="", max_length=100_000)
     format: Literal["text", "html"] = "text"
     internal: bool = False  # an internal note: agents only, the requester never sees it
@@ -239,6 +244,8 @@ class MessageIn(BaseModel):
 @router.post("/tickets/{ticket_id}/messages", status_code=201)
 def add_message(ticket_id: uuid.UUID, data: MessageIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, agent = _ticket(db, person, ticket_id)
+    if data.id and db.get(Message, data.id) is not None:
+        return detail(t, agent, person)
     uploads = filestore.claimable(db, data.attachments, person.email.lower()) if data.attachments else {}
     empty = richtext.is_empty(data.body) if data.format == "html" else not clean(data.body)
     if empty and not uploads:
@@ -250,7 +257,7 @@ def add_message(ticket_id: uuid.UUID, data: MessageIn, person: Person = Depends(
         raise problem(403, "not_your_ticket")  # an approver answers through the approval itself
     as_agent = agent and t.requester_email != me
     service.reply(db, t, author_kind="agent" if as_agent else "requester", name=who(person), email=me, body=data.body,
-                  internal=data.internal, files=uploads, fmt=data.format)
+                  internal=data.internal, files=uploads, fmt=data.format, id=data.id)
     db.commit()
     service.to_calendar(db, t)
     return detail(t, agent, person)

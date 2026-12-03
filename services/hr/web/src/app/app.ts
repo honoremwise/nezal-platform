@@ -8,6 +8,8 @@ import { filter } from 'rxjs';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Sync } from './core/sync';
+import { SyncStatus } from './core/sync-panel';
 
 interface MenuItem { key: string; path?: string; href?: string; manager?: boolean; leads?: boolean; either?: boolean; exact?: boolean;
   pay?: boolean; admin?: boolean; audit?: boolean; owner?: boolean }
@@ -15,7 +17,7 @@ interface MenuSection { key: string; items: MenuItem[] }
 
 @Component({
   selector: 'hr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, Bell, CalendarButton, Reminders, SyncStatus],
   template: `
     @if (isPublic) {
       <router-outlet />
@@ -74,7 +76,7 @@ interface MenuSection { key: string; items: MenuItem[] }
             } @else { <span class="avatar">{{ initials(me.user.name) }}</span> }
             <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small>
               @if (photoError()) { <small class="bad-text">{{ i18n.t('error.photo_type') }}</small> }</span>
-            <a class="out" href="/auth/logout" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+            <a class="out" href="/auth/logout" (click)="signOut($event)" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
           </div>
@@ -83,7 +85,7 @@ interface MenuSection { key: string; items: MenuItem[] }
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><nz-reminders /><nz-install /><nz-get-app />
+            <nz-calendar /><nz-reminders /><nz-sync /><nz-install /><nz-get-app />
             <hr-bell />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
@@ -109,7 +111,7 @@ interface MenuSection { key: string; items: MenuItem[] }
                     }
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
                 </div>
               }
@@ -237,6 +239,9 @@ export class App implements OnInit {
     || window.location.pathname.startsWith('/gate/');
 
   ngOnInit(): void {
+    // Keep the person's own things on this device, so they open without internet.
+    if (!this.isPublic) setTimeout(() => void this.sync.warm([this.api.me(), this.api.myRecord(), this.api.myPayslips(), this.api.myPayslipsInProgress(), this.api.myPay(),
+                     this.api.leaveTypes(), this.api.leaveRequests('all'), this.api.myClock()]), 3000);
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
       this.url.set((e as NavigationEnd).urlAfterRedirects.split('?')[0]);
       this.openCurrent();
@@ -250,9 +255,18 @@ export class App implements OnInit {
     }
   }
 
+  /** Signing out wipes what this device kept (after a warning when changes made offline are not sent yet). */
+  signOut(ev: Event): void {
+    if (!this.sync.signOut((n) => this.i18n.t('sync.signout_warn', { n }))) {
+      ev.preventDefault();
+      return;
+    }
+  }
+
   readonly photoError = signal(false);
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
+  readonly sync = inject(Sync);
 
   @HostListener('document:click', ['$event'])
   closeProfile(ev: MouseEvent): void {

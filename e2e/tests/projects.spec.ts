@@ -103,3 +103,55 @@ test('the owner goes through Nezal Projects', async ({ page }) => {
   await page.waitForTimeout(500);
   await shot(page, 'projects-board-dark');
 });
+
+test('without internet: changes wait on the device, and a clash asks which version to keep', async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, who('owner'));
+  // The app's own files are kept by its service worker; the pages read below keep their answers.
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect(page.locator('.home-hello')).toBeVisible();
+  await page.locator('.projects-nav a', { hasText: 'Christmas campaign' }).click();
+  await expect(page.locator('.row', { hasText: 'Design the flyer' })).toBeVisible();
+  await page.locator('.row', { hasText: 'Design the flyer' }).click();
+  await expect(page.locator('.pane-title')).toHaveValue('Design the flyer');
+  const projects = await (await page.request.get(app('/api/projects'))).json() as { id: string; name: string }[];
+  const project = await (await page.request.get(app(`/api/projects/${projects.find((p) => p.name === 'Christmas campaign')!.id}`))).json() as
+    { tasks: { id: string; name: string }[] };
+  const taskId = project.tasks.find((t) => t.name === 'Design the flyer')!.id;
+  await page.waitForTimeout(1500);  // the answers are written to the device
+
+  await page.context().setOffline(true);
+  await expect(page.locator('[data-test=sync-pill]')).toContainText('Offline');
+  await page.locator('[data-test=due-input]').fill('2027-01-20');
+  await page.locator('.comment-box [contenteditable]').fill('Printer booked by phone');
+  await page.locator('.comment-box .btn').click();
+  await expect(page.locator('.pane .comment', { hasText: 'Printer booked by phone' })).toBeVisible();
+  await expect(page.locator('[data-test=sync-pill]')).toContainText('2 waiting');
+
+  // The page opens again without internet, from what the device kept, with the changes in it.
+  await page.reload();
+  await expect(page.locator('.row', { hasText: 'Design the flyer' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-test=sync-pill]')).toContainText('2 waiting');
+  await shot(page, 'projects-offline');
+
+  // Meanwhile someone else (online) sets another due date.
+  const other = await browser.newContext({ storageState: await page.context().storageState() });
+  const csrf = (await other.cookies()).find((c) => c.name === 'projects_csrf')?.value ?? '';
+  const changed = await other.request.patch(app(`/api/tasks/${taskId}`), { data: { due_date: '2027-01-25' }, headers: { 'X-CSRF-Token': csrf } });
+  expect(changed.ok()).toBeTruthy();
+  await other.close();
+
+  // Back online: the comment goes; the due date clashes and both versions are shown.
+  await page.context().setOffline(false);
+  await expect(page.locator('[data-test=sync-conflict]')).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator('[data-test=sync-conflict]')).toContainText('2027-01-20');
+  await expect(page.locator('[data-test=sync-conflict]')).toContainText('2027-01-25');
+  await shot(page, 'projects-conflict', false);
+  await page.locator('[data-test=keep-mine]').click();
+  await expect(page.locator('[data-test=sync-conflict]')).toHaveCount(0, { timeout: 20_000 });
+  const task = await (await page.request.get(app(`/api/tasks/${taskId}`))).json() as { due_date: string; stories: { text: string }[] };
+  expect(task.due_date).toBe('2027-01-20');
+  expect(task.stories.filter((s) => s.text.includes('Printer booked by phone'))).toHaveLength(1);
+});

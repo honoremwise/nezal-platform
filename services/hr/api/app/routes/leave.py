@@ -250,6 +250,7 @@ def request_out(r: LeaveRequest) -> dict:
 
 
 class RequestIn(BaseModel):
+    id: uuid.UUID | None = None  # asked on a phone offline: sent again, it is recorded once
     employee_id: uuid.UUID | None = None  # staff: empty (themselves)
     leave_type_id: uuid.UUID
     start_date: date
@@ -284,6 +285,8 @@ def count_days(start: date, end: date, person: Person = Depends(current_person),
 
 @router.post("/leave/requests", status_code=201)
 def ask_leave(data: RequestIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    if data.id and (known := db.get(LeaveRequest, data.id)) is not None and known.org_id == person.org_id:
+        return request_out(known)
     if person.can_manage and data.employee_id is not None:
         employee = get_employee(db, person, data.employee_id)
     else:
@@ -314,7 +317,7 @@ def ask_leave(data: RequestIn, person: Person = Depends(current_person), db: Ses
     if left is not None and days > left:
         raise problem(409, "not_enough_days", "end_date")
     approve = data.approve and person.can_manage
-    request = LeaveRequest(org_id=person.org_id, employee_id=employee.id, leave_type_id=leave_type.id,
+    request = LeaveRequest(id=data.id or uuid.uuid4(), org_id=person.org_id, employee_id=employee.id, leave_type_id=leave_type.id,
                            start_date=data.start_date, end_date=data.end_date, days=days, reason=clean(data.reason),
                            status="approved" if approve else "pending", requested_by_name=who(person))
     if approve:

@@ -43,6 +43,7 @@ from ..service import (
     visible_boards,
     who,
     wip_check,
+    three_way,
 )
 from .api import tenant_db
 
@@ -72,9 +73,11 @@ class CardIn(BaseModel):
     parent_id: uuid.UUID | None = None
     health: str | None = Field(default=None, pattern=HEALTH)
     key_result_id: uuid.UUID | None = None
+    was: dict | None = None  # changed offline: the fields as the person saw them
 
 
 class NewCardIn(CardIn):
+    id: uuid.UUID | None = None  # made on a device offline: sent again, it is recorded once
     column_id: uuid.UUID | None = None  # default: the first column
     lane_id: uuid.UUID | None = None  # default: the first lane
     files: list[dict] = Field(default_factory=list, max_length=10)
@@ -85,6 +88,7 @@ class MoveIn(BaseModel):
     lane_id: uuid.UUID
     index: int | None = Field(default=None, ge=0)  # place in the cell; empty: at the bottom
     board_id: uuid.UUID | None = None  # another board of the same workspace
+    was: dict | None = None  # moved offline: column_id and lane_id as the person saw them
 
 
 class BlockIn(BaseModel):
@@ -92,6 +96,7 @@ class BlockIn(BaseModel):
 
 
 class CommentIn(BaseModel):
+    id: uuid.UUID | None = None  # made on a device offline: sent again, it is recorded once
     body: str = Field(min_length=1, max_length=100_000)
     files: list[dict] = Field(default_factory=list, max_length=10)
 
@@ -211,6 +216,8 @@ def _join_files(db: Session, person: Person, card: Card, refs: list[dict]) -> No
 @router.post("/boards/{board_id}/cards", status_code=201)
 def add_card(board_id: uuid.UUID, data: NewCardIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     board, role = get_board(db, person, board_id, "work")
+    if data.id and (known := db.get(Card, data.id)) is not None and known.org_id == person.org_id:
+        return {**full(db, known, *_card(db, person, known.id)[1:]), "wip_over": []}
     cols = columns_of(db, board.id)
     leaf = leaves(cols)
     column = next((c for c in leaf if c.id == data.column_id), None) if data.column_id else leaf[0]
@@ -221,7 +228,7 @@ def add_card(board_id: uuid.UUID, data: NewCardIn, person: Person = Depends(curr
         raise problem(422, "invalid_place", "column_id")
     over = wip_check(db, board, column, lane, None)
     now = utcnow()
-    card = Card(org_id=person.org_id, number=next_number(db, person.org_id), board_id=board.id, lane_id=lane.id,
+    card = Card(id=data.id or uuid.uuid4(), org_id=person.org_id, number=next_number(db, person.org_id), board_id=board.id, lane_id=lane.id,
                 created_by=who(person), created_at=now, assignees=[], tags=[], checklist=[], is_archived=False, title=data.title)
     enter(card, column, now)
     new = _apply(db, person, board, card, data)
@@ -245,6 +252,8 @@ def get_card(card_id: uuid.UUID, person: Person = Depends(current_person), db: S
 @router.put("/cards/{card_id}")
 def edit_card(card_id: uuid.UUID, data: CardIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     card, board, role = _card(db, person, card_id, "work")
+    if data.was:
+        data = CardIn.model_validate(three_way(full(db, card, board, role), data.was, data.model_dump(mode="json", exclude={"was"})))
     before = {"title": card.title, "due_date": card.due_date, "priority": card.priority, "assignees": list(card.assignees or []),
               "description": card.description}
     new = _apply(db, person, board, card, data)
@@ -273,6 +282,11 @@ def move_card(card_id: uuid.UUID, data: MoveIn, person: Person = Depends(current
     """Drag and drop: to a column and lane (of this board, or another board of the same workspace), at a place.
     Goes over a WIP limit with a warning, or is refused when the board blocks."""
     card, board, role = _card(db, person, card_id, "work")
+    if data.was:
+        names = {str(c.id): c.name for c in columns_of(db, board.id)}
+        names |= {str(x.id): x.name for x in db.scalars(select(Lane).where(Lane.board_id == board.id))}
+        three_way({"column_id": str(card.column_id), "lane_id": str(card.lane_id)}, data.was,
+                  {"column_id": str(data.column_id), "lane_id": str(data.lane_id)}, names)
     target = board
     if data.board_id and data.board_id != board.id:
         target, _ = get_board(db, person, data.board_id, "work")
@@ -355,10 +369,12 @@ MENTION = re.compile(r"@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})|data-me
 def add_comment(card_id: uuid.UUID, data: CommentIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     """A comment. @name or @email mentions tell those people; the card's people hear about it too."""
     card, board, role = _card(db, person, card_id, "work")
+    if data.id and db.get(Comment, data.id) is not None:
+        return full(db, card, board, role)
     body = richtext.clean(data.body)
     if richtext.is_empty(body):
         raise problem(422, "body_required", "body")
-    db.add(Comment(org_id=card.org_id, card_id=card.id, author_email=person.email.lower(), author_name=who(person), body=body))
+    db.add(Comment(id=data.id or uuid.uuid4(), org_id=card.org_id, card_id=card.id, author_email=person.email.lower(), author_name=who(person), body=body))
     if data.files:
         _join_files(db, person, card, data.files)
     text = richtext.plain(body)

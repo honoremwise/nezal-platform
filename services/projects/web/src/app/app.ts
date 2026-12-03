@@ -6,10 +6,12 @@ import { GetApp, InstallTip, Installer } from './core/install';
 import { Creator, Pane, Session, Theme } from './core/session';
 import { CreateMenu } from './pages/create';
 import { TaskPane } from './pages/task-pane';
+import { Sync } from './core/sync';
+import { SyncStatus } from './core/sync-panel';
 
 @Component({
   selector: 'np-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CreateMenu, TaskPane],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CreateMenu, TaskPane, SyncStatus],
   template: `
     <div class="shell" [class.collapsed]="collapsed()">
       <aside class="side" aria-label="Nezal Projects">
@@ -87,7 +89,7 @@ import { TaskPane } from './pages/task-pane';
                 @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
               </select>
             }
-            <nz-install /><nz-get-app />
+            <nz-sync /><nz-install /><nz-get-app />
             <div class="profile">
               <button type="button" class="avatar-btn" [style.background]="session.color(me.user.email.toLowerCase())" (click)="profileOpen.set(!profileOpen())"
                       [attr.aria-expanded]="profileOpen()" [attr.aria-label]="i18n.t('profile.menu')">{{ session.initials(me.user.email.toLowerCase()) || '?' }}</button>
@@ -102,7 +104,7 @@ import { TaskPane } from './pages/task-pane';
                     </select></label>
                   @if (installer.offered()) { <button type="button" role="menuitem" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button> }
                   <a role="menuitem" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
-                  <a role="menuitem" class="danger" href="/auth/logout">{{ i18n.t('nav.signout') }}</a>
+                  <a role="menuitem" class="danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a>
                 </div>
               }
             </div>
@@ -123,6 +125,7 @@ export class App implements OnInit {
   readonly pane = inject(Pane);
   readonly creator = inject(Creator);
   readonly installer = inject(Installer);
+  readonly sync = inject(Sync);
   private api = inject(Api);
   private router = inject(Router);
   readonly collapsed = signal(window.innerWidth < 900);
@@ -134,6 +137,14 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     this.session.load();
+    // Keep the person's own work on this device, so it opens without internet.
+    setTimeout(() => void this.sync.warm([this.api.home(), this.api.myTasks(), this.api.projects(), this.api.inbox(),
+                                          this.api.people()]), 3000);
+  }
+
+  /** Signing out wipes what this device kept (after a warning when changes made offline are not sent yet). */
+  signOut(ev: Event): void {
+    if (!this.sync.signOut((n) => this.i18n.t('sync.signout_warn', { n }))) ev.preventDefault();
   }
 
   @HostListener('document:click', ['$event'])

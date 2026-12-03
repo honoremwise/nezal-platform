@@ -33,6 +33,7 @@ import { Session } from '../core/session';
       </div>
     </form>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+    @if (saved()) { <div class="alert ok" role="status" data-test="saved-here">{{ saved() }}</div> }
   `,
 })
 export class LeaveForm implements OnInit {
@@ -48,6 +49,8 @@ export class LeaveForm implements OnInit {
   readonly employees = signal<EmployeeRow[]>([]);
   readonly days = signal<number | null>(null);
   readonly error = signal('');
+  /** Asked without internet: kept on this device until it can be sent. */
+  readonly saved = signal('');
   readonly badField = signal<string | undefined>(undefined);
   readonly busy = signal(false);
   employeeId = '';
@@ -82,6 +85,7 @@ export class LeaveForm implements OnInit {
       next: (r) => {
         this.busy.set(false);
         this.error.set('');
+        this.saved.set((r as { offline?: boolean }).offline ? this.i18n.t('sync.saved_here') : '');
         this.badField.set(undefined);
         this.reason = '';
         this.sent.emit(r);

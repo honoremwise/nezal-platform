@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { Sync, newId } from './sync';
 import { Observable, catchError, throwError } from 'rxjs';
 
 export interface Me {
@@ -472,9 +473,15 @@ export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
     }),
   );
 
+/** The local day of a moment (YYYY-MM-DD). */
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
+  private sync = inject(Sync);
 
   me(): Observable<Me> {
     return this.http.get<Me>('/api/me');
@@ -716,7 +723,19 @@ export class Api {
     return this.http.get<Clock>('/api/me/clock');
   }
   clock(action: 'in' | 'out'): Observable<Clock> {
-    return this.http.post<Clock>('/api/me/clock', { action });
+    // Works offline: kept on this device with the time it was pressed, sent when the connection is back.
+    const pressed = new Date();
+    const time = pressed.toTimeString().slice(0, 5);
+    return this.sync.write({ method: 'POST', url: '/api/me/clock', body: { action }, later: { action, at: pressed.toISOString() },
+                             label: { key: action === 'in' ? 'sync.do.clock_in' : 'sync.do.clock_out', values: { time } } },
+      async () => {
+        const kept = (await this.sync.kept('/api/me/clock'))?.data as Clock | undefined;
+        const day = isoDay(pressed);
+        const was = kept && kept.day === day ? kept : { day, check_in: null, check_out: null, hourly: kept?.hourly };
+        const now: Clock = { ...was, ...(action === 'in' ? { check_in: time } : { check_out: time }) };
+        await this.sync.keep('/api/me/clock', now);
+        return { ...now, offline: true } as Clock;
+      });
   }
   myTimesheet(week: string): Observable<Timesheet> {
     return this.http.get<Timesheet>('/api/me/timesheet', { params: { week } });
@@ -824,7 +843,14 @@ export class Api {
   }
   askLeave(data: { employee_id?: string | null; leave_type_id: string; start_date: string; end_date: string;
                    reason: string | null; approve?: boolean }): Observable<LeaveRequest> {
-    return this.http.post<LeaveRequest>('/api/leave/requests', data);
+    // Works offline: kept on this device with its own id, sent when the connection is back.
+    const body = { ...data, id: newId() };
+    return this.sync.write({ method: 'POST', url: '/api/leave/requests', body,
+                             label: { key: 'sync.do.leave', values: { from: data.start_date, to: data.end_date } } },
+      () => ({ id: body.id, employee_id: data.employee_id ?? '', employee: this.sync.who().name, employee_code: '',
+               leave_type_id: data.leave_type_id, leave_type: '', paid: true, start_date: data.start_date, end_date: data.end_date,
+               days: 0, reason: data.reason, status: 'pending', requested_by: this.sync.who().name, decided_by: null,
+               decided_at: null, decision_note: null, created_at: new Date().toISOString(), offline: true }) as LeaveRequest);
   }
   decideLeave(id: string, decision: 'approve' | 'reject' | 'cancel', note: string | null): Observable<LeaveRequest> {
     return this.http.post<LeaveRequest>(`/api/leave/requests/${id}/${decision}`, { note });

@@ -19,7 +19,8 @@ import { deadline } from '../core/ui';
       <div class="page-head">
         <div>
           <p class="muted small"><a [routerLink]="t.is_agent ? '/tickets' : t.can_decide ? '/approvals' : '/requests'">← {{ i18n.t(t.is_agent ? 'nav.tickets' : t.can_decide ? 'nav.approvals' : 'nav.requests') }}</a></p>
-          <h1>#{{ t.number }} {{ t.subject }}</h1>
+          <h1>@if (t.number) { #{{ t.number }} }{{ t.subject }}</h1>
+          @if (waiting(t)) { <p class="alert ok" role="status" data-test="saved-here">{{ i18n.t('sync.saved_here') }}</p> }
           <p class="muted">{{ t.desk }}@if (t.type) { · {{ t.type }} } · {{ i18n.t('ticket.from', { name: t.requester_name }) }} · {{ when(t.created_at) }}
             @if (t.context['app']) { · {{ i18n.t('ticket.raised_in', { app: t.context['app'].toUpperCase(), page: t.context['page'] || '' }) }} }</p>
         </div>
@@ -121,6 +122,7 @@ import { deadline } from '../core/ui';
         </div>
 
         <aside class="col side">
+          @if (t.clock) {
           <section class="panel">
             <h2>{{ i18n.t('ticket.deadlines') }}</h2>
             @if (dl(t); as x) { <p><span class="clock" [attr.data-tone]="x.tone">{{ x.text }}</span></p> }
@@ -130,6 +132,7 @@ import { deadline } from '../core/ui';
             </dl>
             @if (t.clock.stopped) { <p class="muted small">{{ i18n.t('ticket.clock_stopped') }}</p> }
           </section>
+          }
 
           @if (t.is_agent) {
             <section class="panel">
@@ -251,7 +254,12 @@ export class TicketPage implements OnChanges {
   }
 
   dl(t: Ticket) {
-    return ['closed', 'declined', 'approval'].includes(t.status) ? null : deadline(t.clock, this.i18n);
+    return ['closed', 'declined', 'approval'].includes(t.status) || !t.clock ? null : deadline(t.clock, this.i18n);
+  }
+
+  /** Made without internet: on this device only, until the connection is back. */
+  waiting(t: Ticket): boolean {
+    return !!(t as { offline?: boolean }).offline;
   }
 
   show(a: Ticket['answers'][number]): string {

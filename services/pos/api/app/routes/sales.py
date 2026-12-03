@@ -444,8 +444,8 @@ def record_sale(db: Session, person: Person, data: SaleIn, bill_id: uuid.UUID | 
         raise problem(409, "duplicate_operation")
 
     # The goods leave the branch's stock, earliest expiry first.
-    op = StockOperation(id=uuid.uuid4(), org_id=person.org_id, kind="sale", branch_id=data.branch_id,
-                        sale_id=sale.id, user_id=person.user_id, user_name=sale.user_name)
+    op = StockOperation(id=uuid.uuid4(), org_id=person.org_id, kind="sale", branch_id=data.branch_id, sale_id=sale.id,
+                        user_id=person.user_id, user_name=sale.user_name, created_at=sale.created_at)  # made offline: when it happened
     db.add(op)
     for i, (line, item) in enumerate(zip(basket.lines, items)):
         if line.product.id in recipes:  # a dish: its ingredients leave the stock

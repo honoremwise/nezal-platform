@@ -5,7 +5,7 @@ a retried request) returns the first result instead of recording it twice.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person, manager
-from ..models import ADJUST_REASONS, Branch, Lot, Product, ProductShelf, StockMovement, StockOperation
+from ..models import ADJUST_REASONS, Branch, Lot, Product, ProductShelf, StockMovement, StockOperation, utcnow
 from ..stock import StockProblem, Take, allocate, check_quantity, lock, on_hand, show
 from ..pricing import today
 from .api import problem, tenant_db
@@ -345,6 +345,10 @@ class CountIn(BaseModel):
     lot_id: uuid.UUID | None = None
     counted: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=3)]
     note: Note = None
+    counted_at: datetime | None = None  # counted on a device without internet and sent later: when it was counted
+
+
+OFFLINE_COUNT_DAYS = 3
 
 
 @router.post("/count", status_code=201)
@@ -366,8 +370,25 @@ def count(data: CountIn, response: Response, person: Person = Depends(manager), 
     lock(db, data.branch_id, product.id)
     stock = on_hand(db, data.branch_id, product.id)
     expected = stock.get(lot_id, Decimal(0)) if product.tracks_lots else sum(stock.values(), Decimal(0))
-    op = _start(person, data.id, "count", data.branch_id, note=(data.note or "").strip() or None)
+    when = {}
+    if data.counted_at is not None:
+        # Counted offline: what the shelf should have held then, so sales and receipts recorded since still count.
+        at = data.counted_at if data.counted_at.tzinfo else data.counted_at.replace(tzinfo=timezone.utc)
+        if at > utcnow() + timedelta(minutes=5):
+            raise problem(422, "invalid", "counted_at")
+        if at < utcnow() - timedelta(days=OFFLINE_COUNT_DAYS):
+            raise problem(422, "count_too_old", "counted_at")
+        since = select(func.coalesce(func.sum(StockMovement.quantity), 0)).join(StockOperation, StockOperation.id == StockMovement.operation_id).where(
+            StockMovement.branch_id == data.branch_id, StockMovement.product_id == product.id, StockOperation.created_at > at)
+        if product.tracks_lots:
+            since = since.where(StockMovement.lot_id == lot_id)
+        expected -= Decimal(db.scalar(since) or 0)
+        when = {"created_at": min(at, utcnow())}
+    op = _start(person, data.id, "count", data.branch_id, note=(data.note or "").strip() or None, **when)
     difference = data.counted - expected
+    if difference == 0 and data.counted_at is not None:
+        # Counted offline and the shelf matched: nothing to record.
+        return {"id": str(data.id), "kind": "count", "unchanged": True, "expected": show(expected), "counted": show(data.counted)}
     if difference == 0:
         raise problem(409, "count_matches", "counted")
     _add(op, person, data.branch_id, product.id, lot_id, difference)

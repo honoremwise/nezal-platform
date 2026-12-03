@@ -144,6 +144,15 @@ docker compose exec tasks-api python -m app.cli seed-demo
 
 Tests: `docker compose run --rm tasks-tests`.
 
+## Working without internet
+
+HR (staff self-service), Service Desk, Projects, Tasks and POS install on phones and computers from the browser
+(the profile menu's **Get the app**) and keep working offline: pages opened before open again, and changes
+(leave requests, clocking in and out, new requests and replies, tasks and cards, comments, stock counts) wait on
+the device and are sent when the connection is back. If someone else changed the same thing meanwhile, the app
+shows both versions and the person chooses. The pill in the top bar shows what is waiting. See decision 14
+in `docs/decisions.md` and `core/sync.ts` in each app.
+
 ## Nezal Projects
 
 Task management in the style of Asana, at `projects.<business>.<domain>` (a separate app from Nezal Tasks):
