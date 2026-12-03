@@ -544,3 +544,16 @@ desk-files:focus-within, desk-files.dragging { border-color: var(--navy); backgr
 
 /* A page's sections (alerts, cards, KPI rows, panels) keep the same space between them as the page itself. */
 main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+/* A request type's approval workflow: the steps as a chain, each with its own optional condition. */
+.flow { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; padding: 0; }
+.flow li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft);
+  color: var(--ink); font-size: 13px; }
+.flow li + li::before { content: "→"; color: var(--muted); margin: 0 4px 0 -2px; }
+.flow li small { color: var(--muted); }
+.flow-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff;
+  font-size: 11px; font-weight: 700; }
+.flow .flow-end { background: var(--green-soft); }
+.step { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); }
+.step .condition { padding-left: 34px; flex-wrap: wrap; }
+.step .condition select { width: auto; }

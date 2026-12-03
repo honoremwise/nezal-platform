@@ -243,7 +243,7 @@ class TypeIn(BaseModel):
     category_id: uuid.UUID | None = None
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
     fields: list[dict] = Field(default_factory=list, max_length=30)
-    approvers: list[dict] = Field(default_factory=list, max_length=5)
+    approvers: list[dict] = Field(default_factory=list, max_length=10)
     is_active: bool = True
     position: int = Field(default=0, ge=0, le=1000)
 
@@ -261,7 +261,8 @@ def _apply_type(db: Session, person: Person, t: RequestType, data: TypeIn) -> No
                                                                     Category.desk_id == t.desk_id)):
         raise problem(422, "invalid", "category_id")
     t.name, t.description, t.category_id, t.priority = name, clean(data.description), data.category_id, data.priority
-    t.fields, t.approvers = check_fields(data.fields), check_approvers(data.approvers)
+    t.fields = check_fields(data.fields)
+    t.approvers = check_approvers(data.approvers, t.fields)
     t.is_active, t.position = data.is_active, data.position
 
 

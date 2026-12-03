@@ -109,15 +109,48 @@ def check_fields(fields: list[dict]) -> list[dict]:
     return out
 
 
-def check_approvers(approvers: list[dict]) -> list[dict]:
+MAX_APPROVERS = 10
+CONDITIONS = ("gt", "gte", "lt", "lte", "eq", "ne")
+
+
+def check_approvers(approvers: list[dict], fields: list[dict] | None = None) -> list[dict]:
+    """The request type's approval workflow: up to 10 steps, in order. Each step is a person (email) with a name or
+    role, and may apply only when an answer of the form meets a condition (an amount above a limit, a choice...)."""
+    keys = {f["key"] for f in fields or []}
     out, seen = [], set()
-    for i, a in enumerate(approvers[:5]):
+    for i, a in enumerate(approvers[:MAX_APPROVERS]):
         email = (clean(str(a.get("email") or "")) or "").lower()
         if not EMAIL.match(email) or email in seen:
             raise problem(422, "invalid", f"approvers.{i}.email")
         seen.add(email)
-        out.append({"email": email, "name": (clean(str(a.get("name") or "")) or email)[:120]})
+        step = {"email": email, "name": (clean(str(a.get("name") or "")) or email)[:120]}
+        when = a.get("when")
+        if when:
+            field, op, value = when.get("field"), when.get("op"), clean(str(when.get("value") or ""))
+            if field not in keys or op not in CONDITIONS or value is None:
+                raise problem(422, "invalid_condition", f"approvers.{i}.when")
+            step["when"] = {"field": field, "op": op, "value": value[:100]}
+        out.append(step)
     return out
+
+
+def step_applies(step: dict, answers: list[dict]) -> bool:
+    """Whether a conditional step is needed for these answers (a step without a condition always is)."""
+    when = step.get("when")
+    if not when:
+        return True
+    answer = next((a["value"] for a in answers if a["key"] == when["field"]), None)
+    op, wanted = when["op"], when["value"]
+    if answer is None or isinstance(answer, (list, dict)):
+        return op == "ne"
+    try:
+        x, y = float(answer), float(wanted)
+    except (TypeError, ValueError):
+        x, y = str(answer).strip().lower(), wanted.strip().lower()
+        if op in ("eq", "ne"):
+            return (x == y) == (op == "eq")
+        return False
+    return {"gt": x > y, "gte": x >= y, "lt": x < y, "lte": x <= y, "eq": x == y, "ne": x != y}[op]
 
 
 def _value(field: dict, raw, where: str, html: bool = False):
@@ -294,10 +327,12 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
     set_deadlines(t, now)
     # Nobody approves their own request: their step is skipped and the next approver decides. If nobody else
     # is left, the desk gets it (and sees that it had no approval).
-    others = [a for a in (rtype.approvers if rtype is not None else []) if a["email"] != requester_email.lower()]
+    # Steps with a condition (an amount above a limit...) are kept only when the answers meet it.
+    others = [a for a in (rtype.approvers if rtype is not None else [])
+              if a["email"] != requester_email.lower() and step_applies(a, answers or [])]
     if others:
         t.status = "approval"
-        t.approvals = [{**a, "decision": None, "at": None, "note": None} for a in others]
+        t.approvals = [{"email": a["email"], "name": a["name"], "decision": None, "at": None, "note": None} for a in others]
         t.paused_at = now  # the clock starts once it is approved
     else:
         t.status = "new"

@@ -1,13 +1,14 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, Desk, FIELD_KINDS, Field, FieldKind, Options, PRIORITIES, Priority, RequestType, RequestTypeInput, problemCode } from '../core/api';
+import { Api, ConditionOp, Desk, FIELD_KINDS, Field, FieldKind, Options, PRIORITIES, Priority, RequestType, RequestTypeInput, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Modal } from '../core/modal';
 
 interface FieldDraft { key: string; label: string; kind: FieldKind; required: boolean; help: string; options: string; currency: string;
   days_of: string; total_a: string; total_b: string }
 interface TypeDraft { id: string; name: string; description: string; category_id: string | null; priority: Priority; is_active: boolean;
-  position: number; fields: FieldDraft[]; approvers: { email: string; name: string }[] }
+  position: number; fields: FieldDraft[]; approvers: StepDraft[] }
+interface StepDraft { email: string; name: string; conditional: boolean; field: string; op: ConditionOp; value: string }
 interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; description: string; is_active: boolean;
   hours: Record<Priority, { respond: number; resolve: number }> }
 
@@ -181,15 +182,42 @@ interface DeskDraft { id: string; name: string; kind: 'staff' | 'customers'; des
 
           <h3>{{ i18n.t('settings.approvers') }}</h3>
           <p class="muted small">{{ i18n.t('settings.approvers_hint') }}</p>
+          @if (f.approvers.length) {
+            <ol class="flow" [attr.aria-label]="i18n.t('settings.workflow')">
+              @for (a of f.approvers; track $index; let i = $index) {
+                <li><span class="flow-n">{{ i + 1 }}</span>{{ a.name || a.email || '…' }}@if (a.conditional && a.field) { <small>{{ i18n.t('settings.if_short') }}</small> }</li>
+              }
+              <li class="flow-end">{{ i18n.t('settings.flow_desk') }}</li>
+            </ol>
+          }
           @for (a of f.approvers; track $index; let i = $index) {
-            <div class="row">
-              <span class="handle">{{ i + 1 }}</span>
-              <input class="grow" type="email" [(ngModel)]="a.email" [placeholder]="i18n.t('settings.agent_email')">
-              <input class="grow" [(ngModel)]="a.name" [placeholder]="i18n.t('settings.approver_role')">
-              <button type="button" class="btn ghost small danger" (click)="f.approvers.splice(i, 1)">×</button>
+            <div class="step" data-test="approval-step">
+              <div class="row">
+                <span class="handle">{{ i + 1 }}</span>
+                <input class="grow" type="email" [(ngModel)]="a.email" [placeholder]="i18n.t('settings.agent_email')" [attr.aria-label]="i18n.t('settings.step_n', { n: i + 1 })">
+                <input class="grow" [(ngModel)]="a.name" [placeholder]="i18n.t('settings.approver_role')">
+                <button type="button" class="btn ghost small" [disabled]="i === 0" (click)="moveStep(f, i, -1)" [attr.aria-label]="i18n.t('settings.move_up')">↑</button>
+                <button type="button" class="btn ghost small" [disabled]="i === f.approvers.length - 1" (click)="moveStep(f, i, 1)" [attr.aria-label]="i18n.t('settings.move_down')">↓</button>
+                <button type="button" class="btn ghost small danger" (click)="f.approvers.splice(i, 1)" [attr.aria-label]="i18n.t('settings.remove_step')">×</button>
+              </div>
+              <label class="check inline small"><input type="checkbox" [(ngModel)]="a.conditional"> {{ i18n.t('settings.only_when') }}</label>
+              @if (a.conditional) {
+                <div class="row condition">
+                  <select [(ngModel)]="a.field" [attr.aria-label]="i18n.t('settings.condition_field')">
+                    <option value="">{{ i18n.t('settings.condition_field') }}</option>
+                    @for (x of f.fields; track $index) { @if (x.key && x.kind !== 'file') { <option [value]="x.key">{{ x.label || x.key }}</option> } }
+                  </select>
+                  <select [(ngModel)]="a.op" [attr.aria-label]="i18n.t('settings.condition_op')">
+                    @for (o of ops; track o) { <option [value]="o">{{ i18n.t('settings.op.' + o) }}</option> }
+                  </select>
+                  <input class="grow" [(ngModel)]="a.value" [placeholder]="i18n.t('settings.condition_value')" [attr.aria-label]="i18n.t('settings.condition_value')">
+                </div>
+              }
             </div>
           }
-          @if (f.approvers.length < 5) { <div><button type="button" class="btn ghost small" (click)="f.approvers.push({ email: '', name: '' })">+ {{ i18n.t('settings.add_approver') }}</button></div> }
+          @if (f.approvers.length < 10) {
+            <div><button type="button" class="btn ghost small" (click)="f.approvers.push({ email: '', name: '', conditional: false, field: '', op: 'gt', value: '' })">+ {{ i18n.t('settings.add_approver') }}</button></div>
+          }
 
           <div class="actions">
             <button type="button" class="btn" [disabled]="!f.name.trim()" (click)="saveType(f)">{{ i18n.t('common.save') }}</button>
@@ -303,12 +331,21 @@ export class SettingsPage implements OnInit {
       fields: (t?.fields ?? []).map((x) => ({ key: x.key, label: x.label, kind: x.kind, required: x.required, help: x.help ?? '',
                                               options: (x.options ?? []).join('\n'), currency: x.currency ?? 'RWF',
                                               days_of: x.days_of ?? '', total_a: x.total_of?.[0] ?? '', total_b: x.total_of?.[1] ?? '' })),
-      approvers: (t?.approvers ?? []).map((a) => ({ ...a })),
+      approvers: (t?.approvers ?? []).map((a) => ({ email: a.email, name: a.name, conditional: !!a.when, field: a.when?.field ?? '',
+                                                    op: a.when?.op ?? 'gt', value: a.when?.value ?? '' })),
     });
   }
 
   addField(f: TypeDraft): void {
     f.fields.push({ key: '', label: '', kind: 'text', required: false, help: '', options: '', currency: 'RWF', days_of: '', total_a: '', total_b: '' });
+  }
+
+  readonly ops: ConditionOp[] = ['gt', 'gte', 'lt', 'lte', 'eq', 'ne'];
+
+  /** An approval step one place up or down in the workflow. */
+  moveStep(f: TypeDraft, i: number, by: number): void {
+    const [x] = f.approvers.splice(i, 1);
+    f.approvers.splice(i + by, 0, x);
   }
 
   move(f: TypeDraft, i: number, by: number): void {
@@ -326,7 +363,9 @@ export class SettingsPage implements OnInit {
     }));
     const data: RequestTypeInput = { name: f.name.trim(), description: f.description.trim() || null, category_id: f.category_id,
       priority: f.priority, is_active: f.is_active, position: Number(f.position) || 0, fields,
-      approvers: f.approvers.filter((a) => a.email.trim()).map((a) => ({ email: a.email.trim(), name: a.name.trim() || a.email.trim() })) };
+      approvers: f.approvers.filter((a) => a.email.trim()).map((a) => ({
+        email: a.email.trim(), name: a.name.trim() || a.email.trim(),
+        when: a.conditional && a.field && a.value.trim() ? { field: a.field, op: a.op, value: a.value.trim() } : null })) };
     const call = f.id ? this.api.updateType(f.id, data) : this.api.addType(this.typeDesk!.id, data);
     call.subscribe({ next: () => { this.typeForm.set(null); this.load(); this.say('settings.saved'); }, error: (e) => this.fail(e) });
   }

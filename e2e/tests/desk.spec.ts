@@ -157,3 +157,25 @@ test('without internet, an employee reads their request and replies; the reply g
   const t = await api(page, 'GET', `/api/tickets/${missionId}`);
   expect((t.body.messages as { body: string }[]).filter((m) => m.body.includes('The bus leaves at 6.'))).toHaveLength(1);
 });
+
+test('the owner sets a request type’s approval workflow, step by step', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(desk('/settings'));
+  await page.locator('li', { hasText: 'Mission money' }).getByRole('button', { name: /design/i }).first().click();
+  await expect(page.locator('[data-test=approval-step]').first()).toBeVisible();
+  const before = await page.locator('[data-test=approval-step]').count();
+  await page.getByRole('button', { name: /add an approver/i }).click();
+  await expect(page.locator('[data-test=approval-step]')).toHaveCount(before + 1);
+  const last = page.locator('[data-test=approval-step]').last();
+  await last.locator('input[type=email]').fill(`sysadmin@sawa-city.demo.rw`);
+  await last.locator('input').nth(1).fill('Chief executive');
+  await last.locator('input[type=checkbox]').check();
+  await last.locator('select').first().selectOption({ label: 'Total amount (RWF)' }).catch(async () => {
+    await last.locator('select').first().selectOption({ index: 1 });
+  });
+  await last.locator('input.grow').last().fill('500000');
+  await expect(page.locator('ol.flow li')).toHaveCount(before + 2);  // the steps, then the desk
+  await shot(page, 'desk-workflow', true);
+});

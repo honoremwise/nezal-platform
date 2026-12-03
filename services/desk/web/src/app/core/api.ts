@@ -31,7 +31,9 @@ export interface Field {
   /** money: worked out as the product of these two fields (e.g. days x daily allowance); never typed. */
   total_of?: string[];
 }
-export interface Approver { email: string; name: string }
+export type ConditionOp = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'ne';
+/** One step of a request type's approval workflow; `when`: only when an answer of the form meets it. */
+export interface Approver { email: string; name: string; when?: { field: string; op: ConditionOp; value: string } | null }
 export interface RequestType {
   id: string; desk_id: string; name: string; description: string | null; category_id: string | null; priority: Priority;
   fields: Field[]; approvers: Approver[]; is_active: boolean; position: number;
