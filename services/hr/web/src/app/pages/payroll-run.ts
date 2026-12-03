@@ -160,6 +160,9 @@ import { I18n } from '../core/i18n';
         <section class="panel">
           <h2>{{ i18n.t('reports.downloads') }}</h2>
           <ul class="list">
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payroll.xlsx'" data-test="payroll-xlsx">{{ i18n.t('payroll.register_excel') }}</a><small class="muted">Excel</small></li>
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payroll.pdf'" target="_blank" rel="noopener">{{ i18n.t('payroll.register_pdf') }}</a><small class="muted">PDF</small></li>
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payslips.pdf'" target="_blank" rel="noopener">{{ i18n.t('payroll.all_payslips') }}</a><small class="muted">PDF</small></li>
             <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/declaration.csv'">{{ i18n.t(r.pay_group.country === 'US' ? 'payroll.declaration_csv_us' : 'payroll.declaration_csv') }}</a><small class="muted">CSV</small></li>
             @if (r.status !== 'draft') {
               <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payment-file.csv'">{{ i18n.t('payroll.payment_file') }}</a><small class="muted">CSV</small></li>

@@ -96,6 +96,11 @@ def year_to_date(db: Session, s: Payslip) -> dict:
 
 
 def payslip_pdf(db: Session, s: Payslip, business: Business | None = None) -> bytes:
+    return pdf.build([payslip_page(db, s, business)], f"Payslip {period_label(s.run)} - {s.employee_name}")
+
+
+def payslip_page(db: Session, s: Payslip, business: Business | None = None) -> pdf.Page:
+    """One payslip, as a page (also used for all of a payroll's payslips in one file)."""
     run, g, e = s.run, s.run.pay_group, s.employee
     business = business or db.get(Business, s.org_id)
     design = business.payslip_design or {}
@@ -220,7 +225,7 @@ def payslip_pdf(db: Session, s: Payslip, business: Business | None = None) -> by
         p.color(*GREY).paragraph(left, min(y, 780), design["footer"][:300], 8, max_width=right - left, align="center")
     mark = f"payslip {str(s.id)[:8].upper()} · {'approved' if run.status != 'draft' else 'DRAFT, not final'}"
     p.color(*GREY).text(mid, 808, mark if design.get("hide_brand") else f"Made with Nezal HR · {mark}", 7, align="center")
-    return pdf.build([p], f"Payslip {period_label(run)} - {s.employee_name}")
+    return p
 
 
 # ---------- how the company's payslips look ----------

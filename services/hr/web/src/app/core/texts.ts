@@ -11,6 +11,9 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "payroll.register_excel": "Payroll: everyone's pay, line by line",
+    "payroll.register_pdf": "Payroll to print",
+    "payroll.all_payslips": "All payslips in one file",
     "search.none": "Nothing found",
     "search.people": "Search people (name, job or department)",
     "search.products": "Search products (name, SKU or barcode)",
@@ -2019,6 +2022,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "You already approved one step: the next step is for another person."
   },
   rw: {
+    "payroll.register_excel": "Umushahara: uko buri wese ahembwa, umurongo ku wundi",
+    "payroll.register_pdf": "Umushahara wo gucapa",
+    "payroll.all_payslips": "Impapuro z'umushahara zose mu idosiye imwe",
     "search.none": "Nta cyabonetse",
     "search.people": "Shakisha abantu (izina, akazi cyangwa ishami)",
     "search.products": "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)",
@@ -4027,6 +4033,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Wamaze kwemeza intambwe imwe: ikurikira ni iy'undi muntu."
   },
   fr: {
+    "payroll.register_excel": "Paie : la paie de chacun, ligne par ligne",
+    "payroll.register_pdf": "Paie à imprimer",
+    "payroll.all_payslips": "Tous les bulletins dans un fichier",
     "search.none": "Aucun résultat",
     "search.people": "Rechercher des personnes (nom, poste ou service)",
     "search.products": "Rechercher des produits (nom, SKU ou code-barres)",
@@ -6035,6 +6044,9 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.approved_one_step": "Vous avez déjà approuvé une étape : la suivante revient à une autre personne."
   },
   sw: {
+    "payroll.register_excel": "Mishahara: malipo ya kila mtu, mstari kwa mstari",
+    "payroll.register_pdf": "Mishahara ya kuchapisha",
+    "payroll.all_payslips": "Hati zote za mishahara katika faili moja",
     "search.none": "Hakuna kilichopatikana",
     "search.people": "Tafuta watu (jina, kazi au idara)",
     "search.products": "Tafuta bidhaa (jina, SKU au barcode)",

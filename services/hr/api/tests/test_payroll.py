@@ -169,3 +169,35 @@ def test_an_older_demo_gets_the_us_payroll():
     assert dict(demo.seed())["Simba Market"] == 2
     groups = [g["name"] for g in client_for(simba).get("/api/payroll/groups").json()]
     assert groups == ["Rwanda payroll", "USA payroll"] and dict(demo.seed())["Simba Market"] == 0
+
+
+def test_a_payroll_to_download_as_excel_pdf_and_all_payslips(kasha):
+    """The payroll register (everyone's pay line by line, with totals) as Excel and PDF, and every payslip in one PDF;
+    only for people who manage pay."""
+    import io
+
+    from openpyxl import load_workbook
+
+    c = client_for(kasha)
+    for first, salary in (("Eric", 300_000), ("Aline", 450_000)):
+        e = hire(c, first, "Test", email=f"{first.lower()}@kasha.rw")
+        c.post(f"/api/employees/{e['id']}/contracts", json={"kind": "permanent", "start_date": "2024-01-15", "gross_salary": salary})
+    run = c.post("/api/payroll/runs", json={"month": months_back(1).strftime("%Y-%m")}).json()
+
+    x = c.get(f"/api/payroll/runs/{run['id']}/payroll.xlsx")
+    assert x.status_code == 200 and x.headers["content-disposition"].startswith("attachment;")
+    ws = load_workbook(io.BytesIO(x.content)).active
+    heads = [cell.value for cell in ws[4]]
+    assert heads[:5] == ["Code", "Employee", "Job title", "Department", "Days paid"]
+    assert {"Basic salary", "Gross pay", "PAYE (income tax)", "Net pay", "Total cost"} <= set(heads)
+    names = [ws.cell(r, 2).value for r in range(5, 8)]
+    assert names[:2] == ["Aline Test", "Eric Test"] and names[2].startswith("TOTAL (2 people)")
+    gross = heads.index("Gross pay") + 1
+    assert ws.cell(7, gross).value == ws.cell(5, gross).value + ws.cell(6, gross).value == sum(s["gross"] for s in run["slips"])
+
+    p = c.get(f"/api/payroll/runs/{run['id']}/payroll.pdf")
+    assert p.status_code == 200 and p.content.startswith(b"%PDF")
+    slips = c.get(f"/api/payroll/runs/{run['id']}/payslips.pdf")
+    assert slips.status_code == 200 and slips.content.count(b"/Type /Page /Parent") == 2  # one page per person
+    staff = client_for(kasha, role="member", email="eric@kasha.rw")
+    assert staff.get(f"/api/payroll/runs/{run['id']}/payroll.xlsx").status_code == 403
