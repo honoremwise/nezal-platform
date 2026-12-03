@@ -124,14 +124,14 @@ table.lines select, table.lines input { width: 100%; min-width: 120px; }
 .nowrap { white-space: nowrap; }
 .kind { font-weight: 600; }
 .kind[data-kind="receive"], .kind[data-kind="transfer_in"] { color: var(--green); }
-.kind[data-kind="transfer_out"] { color: var(--accent); }
+.kind[data-kind="transfer_out"] { color: var(--link); }
 
 /* Purchases */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: 500 13px Inter, sans-serif; color: var(--text); cursor: pointer; }
 .tabs button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
 .status { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--card-2); color: var(--ink); }
-.status[data-status="ordered"] { background: var(--accent-soft); color: var(--accent); }
+.status[data-status="ordered"] { background: var(--accent-soft); color: var(--link); }
 .status[data-status="partly_received"] { background: var(--amber-soft); color: var(--amber); }
 .status[data-status="received"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="cancelled"] { background: var(--danger-soft); color: var(--danger); }
@@ -201,7 +201,7 @@ tfoot td { border-top: 2px solid var(--line); }
 .dcard .addr { font-weight: 600; }
 .dcard[data-status="failed"] { border-color: var(--danger-line); }
 .status[data-status="waiting"] { background: var(--amber-soft); color: var(--amber); }
-.status[data-status="on_the_way"] { background: var(--accent-soft); color: var(--accent); }
+.status[data-status="on_the_way"] { background: var(--accent-soft); color: var(--link); }
 .status[data-status="delivered"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="failed"] { background: var(--danger-soft); color: var(--danger); }
 .btn.ok { background: var(--green); }
@@ -399,33 +399,33 @@ table.payroll input.hours { width: 70px; margin-top: 4px; }
 
 /* payslip (IPPIS layout) and My pay */
 .eyebrow { margin: 0 0 4px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.eyebrow strong { color: var(--accent); }
-.tag-title { font: 600 14px Inter, sans-serif; color: var(--accent); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 12px; }
+.eyebrow strong { color: var(--link); }
+.tag-title { font: 600 14px Inter, sans-serif; color: var(--link); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 12px; }
 .payslip-ippis .who-grid { display: grid; grid-template-columns: minmax(260px, 1fr) auto; gap: 24px; align-items: start; }
 .facts-list { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 0; }
 .facts-list dt { color: var(--muted); text-align: right; }
 .facts-list dd { margin: 0; font-weight: 600; color: var(--ink); }
 .boxes { display: grid; grid-template-columns: repeat(2, minmax(140px, 1fr)); gap: 10px; }
 .boxes .box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
-.boxes .box span { color: var(--accent); font-weight: 600; font-size: 13px; }
+.boxes .box span { color: var(--link); font-weight: 600; font-size: 13px; }
 .boxes .box strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .boxes .box.main { border-color: var(--green); }
-.payslip-ippis .total { border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 4px 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.payslip-ippis .total { border: 1px solid var(--accent); color: var(--link); border-radius: 6px; padding: 4px 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
 table.amounts { width: 100%; border-collapse: collapse; }
 table.amounts td { padding: 6px 8px; }
 table.amounts td.num { text-align: right; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; width: 45%; }
 table.amounts td:not(.num) { color: var(--muted); }
-table.amounts tr.sum td { border-top: 1px solid var(--line); color: var(--accent); font-weight: 600; }
+table.amounts tr.sum td { border-top: 1px solid var(--line); color: var(--link); font-weight: 600; }
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sides .side { border: 1px solid var(--line); border-radius: 6px; text-align: center; padding: 6px; font-size: 12px; text-transform: uppercase; margin: 0 0 6px; }
 .tabs.center { justify-content: center; margin-bottom: 16px; }
 .pay-card h2 { font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.pay-card .accent { color: var(--accent); }
+.pay-card .accent { color: var(--link); }
 .pay-card .tag { font-size: 11px; }
 .pay-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
 .pay-boxes div { border: 1px solid var(--line); border-radius: 8px; padding: 14px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
 .pay-boxes strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-.pay-boxes span { color: var(--accent); font-size: 13px; font-weight: 600; }
+.pay-boxes span { color: var(--link); font-size: 13px; font-weight: 600; }
 .pay-boxes .main { border-color: var(--green); }
 @media (max-width: 760px) {
   .payslip-ippis .who-grid, .sides { grid-template-columns: 1fr; }

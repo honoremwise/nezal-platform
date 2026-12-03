@@ -112,7 +112,7 @@ table.tiers input { height: 38px; }
 .actions form { margin: 0; }
 .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--card-2); color: var(--ink); margin: 2px 0; }
 .pill.active, .pill.set_up { background: var(--green-soft); color: var(--green-dark); }
-.pill.trial, .pill.new { background: var(--accent-soft); color: var(--accent); }
+.pill.trial, .pill.new { background: var(--accent-soft); color: var(--link); }
 .pill.suspended, .pill.ended, .pill.cancelled, .pill.declined, .pill.past_due { background: var(--danger-soft); color: var(--danger); }
 .form-panel { max-width: 980px; }
 .inline-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }

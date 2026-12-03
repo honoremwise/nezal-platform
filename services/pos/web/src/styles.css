@@ -122,14 +122,14 @@ table.lines select, table.lines input { width: 100%; min-width: 120px; }
 .nowrap { white-space: nowrap; }
 .kind { font-weight: 600; }
 .kind[data-kind="receive"], .kind[data-kind="transfer_in"] { color: var(--green); }
-.kind[data-kind="transfer_out"] { color: var(--accent); }
+.kind[data-kind="transfer_out"] { color: var(--link); }
 
 /* Purchases */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font: 500 13px Inter, sans-serif; color: var(--text); cursor: pointer; }
 .tabs button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
 .status { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--card-2); color: var(--ink); }
-.status[data-status="ordered"] { background: var(--accent-soft); color: var(--accent); }
+.status[data-status="ordered"] { background: var(--accent-soft); color: var(--link); }
 .status[data-status="partly_received"] { background: var(--amber-soft); color: var(--amber); }
 .status[data-status="received"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="cancelled"] { background: var(--danger-soft); color: var(--danger); }
@@ -198,7 +198,7 @@ tfoot td { border-top: 2px solid var(--line); }
 .dcard .addr { font-weight: 600; }
 .dcard[data-status="failed"] { border-color: var(--danger-line); }
 .status[data-status="waiting"] { background: var(--amber-soft); color: var(--amber); }
-.status[data-status="on_the_way"] { background: var(--accent-soft); color: var(--accent); }
+.status[data-status="on_the_way"] { background: var(--accent-soft); color: var(--link); }
 .status[data-status="delivered"] { background: var(--green-soft); color: var(--green); }
 .status[data-status="failed"] { background: var(--danger-soft); color: var(--danger); }
 .btn.ok { background: var(--green); }
@@ -323,7 +323,7 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .doc td, .doc th { padding: 2px 0; vertical-align: top; }
 .doc .d-business { display: flex; gap: 12px; align-items: center; }
 .doc .d-business .d-biz { display: flex; flex-direction: column; gap: 1px; }
-.doc .d-business .biz { font-size: 1.3em; color: var(--accent); }
+.doc .d-business .biz { font-size: 1.3em; color: var(--link); }
 .doc .d-logo { max-height: 22mm; max-width: 45%; object-fit: contain; }
 .doc.roll .d-logo { max-height: 16mm; max-width: 70%; }
 .doc .d-business.logo-center, .doc .d-business.logo-none { flex-direction: column; }
@@ -333,14 +333,14 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .doc.align-center .d-business .d-biz { align-items: center; }
 .doc.align-center .d-business.logo-left, .doc.align-center .d-business.logo-right { justify-content: center; text-align: left; }
 .doc.align-center .d-business.logo-left .d-biz, .doc.align-center .d-business.logo-right .d-biz { align-items: flex-start; }
-.doc .d-title { margin: 0; font-size: 1.6em; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.doc .d-title { margin: 0; font-size: 1.6em; letter-spacing: .04em; text-transform: uppercase; color: var(--link); }
 .doc.roll .d-title { font-size: 1.2em; text-align: center; }
 .doc .d-meta { display: flex; flex-direction: column; gap: 1px; }
 .doc .d-meta b, .doc .d-label { font-weight: 600; }
 .doc .d-meta b::after { content: " "; }
 .doc.align-center.roll .d-meta, .doc.roll .d-footer { text-align: center; }
 .doc .d-customer, .doc .d-box { display: flex; flex-direction: column; gap: 1px; }
-.doc .d-label { color: var(--accent); }
+.doc .d-label { color: var(--link); }
 .doc .d-sums { border-top: 1px dashed var(--muted); padding-top: 6px; }
 .doc .d-sums tr.big td, .doc .d-pay tr.big td { font-size: 1.2em; font-weight: 700; padding: 4px 0; }
 .doc .d-small { margin: 0; }
@@ -354,7 +354,7 @@ label > span:first-child:has(> .tip) { display: inline-flex; align-items: center
 .doc.wide .d-lines td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .doc.wide .d-sums, .doc.wide .d-pay { width: 50%; margin-left: auto; }
 .doc.wide .d-sums { border-top: 2px solid var(--accent); }
-.doc.wide .d-sums tr.big td { color: var(--accent); }
+.doc.wide .d-sums tr.big td { color: var(--link); }
 .doc.wide .d-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); }
 .after-doc { margin-top: 12px; }
 @media print {
