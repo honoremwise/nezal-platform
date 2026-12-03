@@ -146,8 +146,9 @@ Tests: `docker compose run --rm tasks-tests`.
 
 ## Working without internet
 
-HR (staff self-service), Service Desk, Projects, Tasks and POS install on phones and computers from the browser
-(the profile menu's **Get the app**) and keep working offline: pages opened before open again, and changes
+**Download Nezal** on the public page installs one app with all the applications, before signing in; it opens
+the person's applications after sign-in. Each application can also be installed on its own (the profile menu's
+**Get the app**). HR (staff self-service), Service Desk, Projects, Tasks and POS keep working offline: pages opened before open again, and changes
 (leave requests, clocking in and out, new requests and replies, tasks and cards, comments, stock counts) wait on
 the device and are sent when the connection is back. If someone else changed the same thing meanwhile, the app
 shows both versions and the person chooses. The pill in the top bar shows what is waiting. See decision 14

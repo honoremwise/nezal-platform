@@ -423,7 +423,8 @@ def choose(request: Request, db: Session = Depends(get_db), organization_id: str
 def home(request: Request, db: Session = Depends(get_db)):
     session = current_session(request, db)
     if session is None:
-        return redirect("/login")
+        # The installed Nezal app opens the list of applications: back to it after signing in.
+        return redirect("/login?next=/home%3Fstay%3D1" if request.query_params.get("stay") else "/login")
     if session.user.is_platform_admin and not session.user.memberships and not request.query_params.get("stay"):
         return redirect("/admin")  # a Nezal super admin with no business of their own: straight to the console
     if session.organization_id is None and len(session.user.memberships) > 1:

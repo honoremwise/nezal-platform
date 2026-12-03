@@ -6,7 +6,9 @@
 <title>Nezal: HR and payroll, point of sale, service desk and university records, made in Rwanda</title>
 <meta name="description" content="Nezal is business software made in Rwanda: HR and payroll, a point of sale for shops, a service desk, and a student records system for universities. One sign-in, in Kinyarwanda, English, French and Swahili.">
 <meta name="theme-color" content="#13203B">
-<link rel="manifest" href="{{ account }}/manifest.webmanifest">
+<link rel="manifest" href="/landing.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nezal">
 <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,7 +25,7 @@
     </a>
     <nav aria-label="Main">
       <a href="#applications">Applications</a>
-      <a href="#download">Get the apps</a>
+      <a href="#download">Get the app</a>
       <a href="#account">How it works</a>
       <a href="#questions">Questions</a>
       <a href="{{ account }}/applications">Prices</a>
@@ -43,9 +45,9 @@
         <p class="lead">Nezal is business software made in Rwanda. Choose the applications you need; your team signs in once, on a computer or a phone, in Kinyarwanda, English, French or Swahili.</p>
         <div class="actions">
           <a class="button big" href="{{ account }}/request-access">Request access</a>
-          <a class="button ghost big" href="#download"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download the apps</a>
+          <button type="button" class="button ghost big" data-install><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Nezal</button>
         </div>
-        <p class="small platforms">For Android, iPhone, Windows and Mac. Works without internet.</p>
+        <p class="small platforms">One app with all the applications, for Android, iPhone, Windows and Mac. Works without internet.</p>
       </div>
 
       <div class="hero-art" aria-label="Examples of what Nezal produces">
@@ -94,10 +96,7 @@
           <li>Leave requests and balances, with public holidays already in</li>
           <li>Clock in at the gate by scanning a code</li>
         </ul>
-        <div class="app-links">
-          <a class="button ghost download" href="{{ account }}/get-app/hr"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download</a>
-          <a class="more" href="{{ account }}/request-access?app=hr">Request HR</a>
-        </div>
+        <a class="more" href="{{ account }}/request-access?app=hr">Request HR</a>
       </article>
 
       <article class="app" id="pos" aria-labelledby="pos-title">
@@ -111,10 +110,7 @@
           <li>Refunds approved by a manager; cash counted at every shift</li>
           <li>Receipts and invoices with your own logo</li>
         </ul>
-        <div class="app-links">
-          <a class="button ghost download" href="{{ account }}/get-app/pos"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download</a>
-          <a class="more" href="{{ account }}/request-access?app=pos">Request POS</a>
-        </div>
+        <a class="more" href="{{ account }}/request-access?app=pos">Request POS</a>
       </article>
 
       <article class="app" id="desk" aria-labelledby="desk-title">
@@ -128,10 +124,7 @@
           <li>Deadlines by priority, with a warning before they are missed</li>
           <li>A help centre and email for your customers</li>
         </ul>
-        <div class="app-links">
-          <a class="button ghost download" href="{{ account }}/get-app/servicedesk"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download</a>
-          <a class="more" href="{{ account }}/request-access?app=servicedesk">Request Service Desk</a>
-        </div>
+        <a class="more" href="{{ account }}/request-access?app=servicedesk">Request Service Desk</a>
       </article>
 
       <article class="app" id="campus" aria-labelledby="campus-title">
@@ -145,36 +138,33 @@
           <li>Marks approved by the head of department and the dean; transcripts anyone can check</li>
           <li>Timetable, attendance and a portal for every student</li>
         </ul>
-        <div class="app-links">
-          <a class="button ghost download" href="{{ account }}/get-app/campus"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download</a>
-          <a class="more" href="{{ account }}/request-access?app=campus">Request Campus</a>
-        </div>
+        <a class="more" href="{{ account }}/request-access?app=campus">Request Campus</a>
       </article>
     </div>
   </section>
 
 
   <section class="download" id="download" aria-labelledby="download-title">
-    <div class="wrap">
-      <h2 id="download-title">Get the apps</h2>
-      <p class="intro">Install Nezal on your phone or computer: its own icon, full screen, and it keeps working when the
-        internet drops. What you do offline is sent as soon as you are back online. Sign in once, and the app of your
-        organisation opens ready to install.</p>
-      <div class="download-grid">
-        <a class="get" href="{{ account }}/get-app/hr"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal HR</strong><small>Payslips, leave, clocking in</small></span></a>
-        <a class="get" href="{{ account }}/get-app/pos"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal POS</strong><small>Sell even without internet</small></span></a>
-        <a class="get" href="{{ account }}/get-app/servicedesk"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal Service Desk</strong><small>Ask and answer requests</small></span></a>
-        <a class="get" href="{{ account }}/get-app/projects"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal Projects</strong><small>Tasks and projects</small></span></a>
-        <a class="get" href="{{ account }}/get-app/tasks"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal Tasks</strong><small>Boards and OKRs</small></span></a>
-        <a class="get" href="{{ account }}/get-app/campus"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Nezal Campus</strong><small>Student portal and records</small></span></a>
+    <div class="wrap download-row">
+      <div>
+        <h2 id="download-title">Get the Nezal app</h2>
+        <p class="intro">One download with all the applications: its own icon, full screen, and it keeps working when the
+          internet drops. What you do offline is sent as soon as you are back online. Install it now and sign in when
+          you open it.</p>
+        <ul class="included" aria-label="In the app">
+          <li>Nezal HR</li><li>Nezal POS</li><li>Nezal Service Desk</li><li>Nezal Projects</li><li>Nezal Tasks</li><li>Nezal Campus</li>
+        </ul>
       </div>
-      <div class="devices">
-        <div data-device="android"><h3>Android</h3><p>In Chrome, tap <strong>Install</strong> when the app opens.</p></div>
-        <div data-device="ios"><h3>iPhone and iPad</h3><p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p></div>
-        <div data-device="windows"><h3>Windows</h3><p>In Chrome or Edge, click <strong>Install</strong> in the address bar.</p></div>
-        <div data-device="mac"><h3>Mac</h3><p>In Chrome, click <strong>Install</strong>; in Safari, <strong>File</strong>, then <strong>Add to Dock</strong>.</p></div>
+      <div class="download-box">
+        <button type="button" class="button big download-main" data-install><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Nezal</button>
+        <p class="small" id="install-note" role="status" aria-live="polite">Free to install. No app store needed; it updates itself.</p>
       </div>
-      <p class="small">No app store needed. The apps update themselves.</p>
+    </div>
+    <div class="wrap devices">
+      <div data-device="android"><h3>Android</h3><p>Tap <strong>Download Nezal</strong>, then <strong>Install</strong>. Or in Chrome's menu (⋮), <strong>Install app</strong>.</p></div>
+      <div data-device="ios"><h3>iPhone and iPad</h3><p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p></div>
+      <div data-device="windows"><h3>Windows</h3><p>In Chrome or Edge, click <strong>Download Nezal</strong>, then <strong>Install</strong>.</p></div>
+      <div data-device="mac"><h3>Mac</h3><p>In Chrome, click <strong>Download Nezal</strong>; in Safari, <strong>File</strong>, then <strong>Add to Dock</strong>.</p></div>
     </div>
   </section>
 
@@ -204,7 +194,7 @@
       <details><summary>How much does it cost?</summary><p>Each application has its own plans, paid monthly by the number of people using it. <a href="{{ account }}/applications">See the prices</a>.</p></details>
       <details><summary>Can I use only one application?</summary><p>Yes. Start with one and add others when you need them; your people keep the same sign-in.</p></details>
       <details><summary>Does Nezal file my taxes with RRA?</summary><p>Not yet. Payroll shows every tax and contribution per person and in one export, so your declarations take minutes.</p></details>
-      <details><summary>Does it work on phones?</summary><p>Yes. <a href="#download">Download the apps</a> on Android, iPhone, Windows or Mac; they keep working without internet and send your changes when you are back online.</p></details>
+      <details><summary>Does it work on phones?</summary><p>Yes. <a href="#download">Download Nezal</a> on Android, iPhone, Windows or Mac; they keep working without internet and send your changes when you are back online.</p></details>
       <details><summary>How is our data protected?</summary><p>Every organisation's data is separated in the database, connections are encrypted, sign-in needs a password and an emailed code, and backups are made every night.</p></details>
       <details><summary>How do we start?</summary><p>Request access with your organisation's details. We set it up, and you invite your team from your account.</p></details>
     </div>
@@ -228,18 +218,43 @@
       <p class="small">Business software made in Kigali.</p>
     </div>
     <div><h3>Applications</h3><a href="#hr">Nezal HR</a><a href="#pos">Nezal POS</a><a href="#desk">Nezal Service Desk</a><a href="#campus">Nezal Campus</a></div>
-    <div><h3>Apps</h3><a href="#download">Download the apps</a><a href="{{ account }}/get-app/hr">Nezal HR app</a><a href="{{ account }}/get-app/pos">Nezal POS app</a></div>
+    <div><h3>App</h3><a href="#download">Download Nezal</a></div>
     <div><h3>Account</h3><a href="{{ account }}/login">Sign in</a><a href="{{ account }}/request-access">Request access</a><a href="{{ account }}/applications">Prices</a></div>
   </div>
   <p class="wrap small copy">© 2026 Nezal</p>
 </footer>
 <script>
-  // The visitor's own kind of device first among the install steps.
+  // Download Nezal: installs this page as the Nezal app (all applications; it opens them after signing in).
   (function () {
-    var ua = navigator.userAgent, d = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && 'ontouchend' in document) ? 'ios'
-      : /windows/i.test(ua) ? 'windows' : /macintosh/i.test(ua) ? 'mac' : '';
+    var ua = navigator.userAgent;
+    var ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && 'ontouchend' in document);
+    var d = /android/i.test(ua) ? 'android' : ios ? 'ios' : /windows/i.test(ua) ? 'windows' : /macintosh/i.test(ua) ? 'mac' : '';
     var here = d && document.querySelector('[data-device="' + d + '"]');
     if (here) { here.classList.add('here'); here.parentNode.insertBefore(here, here.parentNode.firstChild); }
+    var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    var prompt = null;
+    var note = document.getElementById('install-note');
+    function say(text) { note.textContent = text; note.classList.add('said'); }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/landing-sw.js').catch(function () {});
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; });
+    window.addEventListener('appinstalled', function () { prompt = null; say('Nezal is installed: open it from your home screen or apps, and sign in.'); });
+    document.querySelectorAll('[data-install]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (standalone) { location.href = '/start'; return; }
+        if (prompt) {
+          prompt.prompt();
+          prompt.userChoice.then(function (c) {
+            if (c.outcome === 'accepted') say('Nezal is installed: open it from your home screen or apps, and sign in.');
+            prompt = null;
+          });
+          return;
+        }
+        document.getElementById('download').scrollIntoView({ block: 'start' });
+        if (here) here.classList.add('flash');
+        say(ios ? 'On iPhone and iPad: in Safari, tap Share, then Add to Home Screen.'
+          : 'Your browser installs it from its menu: follow the steps for your device below.');
+      });
+    });
   })();
 </script>
 </body>

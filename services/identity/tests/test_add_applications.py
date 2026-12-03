@@ -90,5 +90,18 @@ def test_download_on_the_public_page_opens_the_app_of_the_persons_business(clien
     # An application the business does not have: the account page, which offers to add it.
     assert client.get("/get-app/campus", follow_redirects=False).headers["location"] == "/home?stay=1"
     assert client.get("/get-app/nothing", follow_redirects=False).headers["location"] == "/welcome"
+
+
+def test_one_nezal_app_installed_from_the_public_page(client, db):
+    """The public page installs one Nezal app (before signing in): it opens the list of the person's applications,
+    after signing in when needed."""
     page = client.get("/welcome").text
-    assert 'href="http' in page and "/get-app/hr" in page and "/get-app/pos" in page
+    assert 'rel="manifest" href="/landing.webmanifest"' in page and page.count("Download Nezal") >= 2
+    m = client.get("/landing.webmanifest").json()
+    assert m["start_url"] == "/start" and m["scope"] == "/" and m["display"] == "standalone"
+    sw = client.get("/landing-sw.js")
+    assert sw.headers["content-type"].startswith("text/javascript") and "/home?stay=1" in sw.text
+    assert client.get("/start", follow_redirects=False).headers["location"] == "/home?stay=1"
+    assert client.get("/home?stay=1", follow_redirects=False).headers["location"] == "/login?next=/home%3Fstay%3D1"
+    signed_in_owner(client, db)
+    assert "Nezal POS" in client.get("/home?stay=1").text

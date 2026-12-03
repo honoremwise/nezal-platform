@@ -360,7 +360,27 @@ def tls_allowed(domain: str, db: Session = Depends(get_db)):
 
 # ---------- reminders on this device even when Nezal is closed (Web Push) ----------
 
-SERVICE_WORKER = """// Nezal calendar reminders, shown even when no Nezal page is open.
+SERVICE_WORKER = """// Nezal calendar reminders, shown even when no Nezal page is open; and the list of the person's applications
+// kept for opening without internet (the installed Nezal app opens on it). Signing out wipes it.
+const CACHE = 'nezal-account-v1';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/logout' || url.pathname === '/signout') {
+    event.waitUntil(caches.delete(CACHE));
+    return;
+  }
+  if (event.request.mode !== 'navigate' || url.pathname !== '/home') return;
+  event.respondWith(fetch(event.request).then((r) => {
+    if (r.ok && !r.redirected && url.searchParams.get('stay')) {
+      const copy = r.clone();
+      caches.open(CACHE).then((c) => c.put('/home', copy));
+    }
+    return r;
+  }).catch(() => caches.match('/home').then((kept) => kept || Response.error())));
+});
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Nezal', body: event.data && event.data.text() }; }
@@ -408,10 +428,10 @@ def turn_on_push(data: DeviceIn, request: Request, db: Session = Depends(get_db)
 
 @router.get("/manifest.webmanifest")
 def web_manifest():
-    """Nezal (the account site) on the home screen: opens on the calendar; needed on iPhone for reminders."""
+    """Nezal (the account site) on the home screen: opens on the person's applications; needed on iPhone for reminders."""
     from fastapi.responses import JSONResponse as Json
 
-    return Json({"name": "Nezal", "short_name": "Nezal", "start_url": "/calendar", "scope": "/", "display": "standalone",
+    return Json({"name": "Nezal", "short_name": "Nezal", "start_url": "/start", "scope": "/", "display": "standalone",
                  "background_color": "#F5F6F8", "theme_color": "#13203B",
                  "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                            {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
