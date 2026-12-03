@@ -263,13 +263,18 @@ class ItemIn(BaseModel):
     expense_account_id: uuid.UUID | None = None
     tax_rate_id: uuid.UUID | None = None
     is_active: bool = True
+    track_stock: bool = False  # keep its stock here (quantity, average cost)
+    sku: str | None = Field(default=None, max_length=40)
+    reorder_level: float | None = Field(default=None, ge=0, le=10**9)
 
 
 def item_out(i: Item) -> dict:
     return {"id": str(i.id), "name": i.name, "kind": i.kind, "description": i.description, "sale_price": i.sale_price,
             "purchase_price": i.purchase_price, "income_account_id": str(i.income_account_id) if i.income_account_id else None,
             "expense_account_id": str(i.expense_account_id) if i.expense_account_id else None,
-            "tax_rate_id": str(i.tax_rate_id) if i.tax_rate_id else None, "is_active": i.is_active}
+            "tax_rate_id": str(i.tax_rate_id) if i.tax_rate_id else None, "is_active": i.is_active,
+            "track_stock": i.track_stock, "sku": i.sku, "on_hand": float(i.on_hand or 0), "stock_value": i.stock_value or 0,
+            "reorder_level": float(i.reorder_level) if i.reorder_level is not None else None, "linked": i.linked}
 
 
 @router.get("/items")
@@ -298,6 +303,17 @@ def _apply_item(db: Session, person: Person, i: Item, data: ItemIn) -> None:
     i.sale_price, i.purchase_price = data.sale_price, data.purchase_price
     i.income_account_id, i.expense_account_id, i.tax_rate_id = data.income_account_id, data.expense_account_id, data.tax_rate_id
     i.is_active = data.is_active
+    if data.track_stock and (i.linked or "").startswith("pos:"):
+        raise problem(409, "stock_in_pos", "track_stock")  # its stock is kept by the till
+    if data.track_stock and data.kind != "product":
+        raise problem(422, "stock_for_products", "track_stock")
+    if not data.track_stock and i.track_stock and (i.on_hand or 0) != 0:
+        raise problem(409, "stock_not_empty", "track_stock")
+    i.track_stock = data.track_stock
+    i.sku = clean(data.sku)
+    from decimal import Decimal
+
+    i.reorder_level = Decimal(str(data.reorder_level)) if data.reorder_level is not None else None
 
 
 @router.post("/items", status_code=201)

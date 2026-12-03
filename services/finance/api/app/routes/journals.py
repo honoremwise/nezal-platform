@@ -145,6 +145,16 @@ def add_expense(data: ExpenseIn, person: Person = Depends(bookkeeper), db: Sessi
     if vat:
         lines.append({"account": by_key(db, person.org_id, "vat_in"), "debit": vat, "description": "VAT"})
     total = sum(x["debit"] for x in lines)
+    from .approvals import check_and_record, waiting_response
+
+    if not check_and_record(db, person, "expense", None, total, f"Expense: {data.lines[0].description.strip()} ({total:,})",
+                            {"data": data.model_dump(mode="json")}):
+        from ..models import Approval
+
+        a = db.scalar(select(Approval).where(Approval.org_id == person.org_id, Approval.kind == "expense")
+                      .order_by(Approval.created_at.desc()).limit(1))
+        db.commit()
+        return waiting_response(a, person)
     lines.append({"account": bank, "credit": total})
     payee = contact.name if contact else clean(data.payee)
     memo = "Expense" + (f" · {payee}" if payee else "") + (f" ({clean(data.reference)})" if clean(data.reference) else "") \

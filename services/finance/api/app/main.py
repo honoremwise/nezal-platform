@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import api, banking, documents, journals, lists, reports, signin, theme, trends
+from .routes import api, approvals, banking, documents, journals, lists, orders, reports, signin, theme, trends
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("finance-api", "FINANCE_")
@@ -40,5 +40,7 @@ app.include_router(journals.router)
 app.include_router(banking.router)
 app.include_router(reports.router)
 app.include_router(trends.router)
+app.include_router(orders.router)
+app.include_router(approvals.router)
 # Last: its paths start with /api/{invoices|bills}, which would hide the routes above.
 app.include_router(documents.router)

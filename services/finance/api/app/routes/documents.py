@@ -16,9 +16,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import notify
+from .. import notify, stock
 from ..auth import Person, current_person
-from ..models import Bill, BillLine, Business, Invoice, InvoiceLine, Item, Journal, Payment, TaxRate, utcnow
+from ..models import Bill, BillLine, Business, Invoice, InvoiceLine, Item, Journal, Order, OrderLine, Payment, TaxRate, utcnow
 from ..service import (
     account_of,
     audit,
@@ -63,9 +63,19 @@ def doc_out(db: Session, d: Invoice | Bill) -> dict:
             "contact_email": d.contact.email, "contact_tin": d.contact.tin, "contact_address": d.contact.address,
             "lines": [{"id": str(x.id), "item_id": str(x.item_id) if x.item_id else None, "description": x.description,
                        "quantity": float(x.quantity), "unit_price": x.unit_price, "account_id": str(x.account_id),
-                       "tax_rate_id": str(x.tax_rate_id) if x.tax_rate_id else None, "amount": x.amount, "tax": x.tax}
+                       "tax_rate_id": str(x.tax_rate_id) if x.tax_rate_id else None, "amount": x.amount, "tax": x.tax,
+                       "order_line_id": str(x.order_line_id) if x.order_line_id else None}
                       for x in d.lines],
-            "payments": [payment_out(p) for p in payments]}
+            "payments": [payment_out(p) for p in payments], "approval": _approval_of(db, d)}
+
+
+def _approval_of(db: Session, d) -> dict | None:
+    if not isinstance(d, Bill):
+        return None
+    from .approvals import approval_out, current
+
+    a = current(db, d.org_id, "bill", d.id)
+    return approval_out(a) if a is not None else None
 
 
 def payment_out(p: Payment) -> dict:
@@ -119,6 +129,7 @@ class LineIn(BaseModel):
     unit_price: int = Field(default=0, ge=0, le=10**13)
     account_id: uuid.UUID | None = None
     tax_rate_id: uuid.UUID | None = None
+    order_line_id: uuid.UUID | None = None  # the order line it invoices or bills
 
 
 class DocIn(BaseModel):
@@ -151,6 +162,12 @@ def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocI
         account_id = x.account_id or (item and (item.income_account_id if selling else item.expense_account_id))
         if account_id is None:
             account_id = by_key(db, person.org_id, "sales" if selling else "other_expense").id
+        ordered = stock.order_line(db, person.org_id, x.order_line_id, ("quote", "sales_order") if selling else ("purchase_order",),
+                                   f"{where}.order_line_id") if x.order_line_id else None
+        if not selling and item is not None and item.track_stock:
+            # Stock bought: into Stock, or (goods received on its purchase order) clearing "goods received, not billed".
+            account_id = (stock.grni_account(db, person.org_id) if ordered and Decimal(ordered.received) > 0
+                          else stock.stock_account(db, person.org_id)).id
         account_of(db, person.org_id, account_id, f"{where}.account_id",
                    types=("income",) if selling else ("expense", "asset", "liability", "equity"))
         rate_id = x.tax_rate_id if x.tax_rate_id else (item.tax_rate_id if item and x.tax_rate_id is None else None)
@@ -168,7 +185,8 @@ def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocI
         amount = line_amount(quantity, price)
         d.lines.append(model_line(org_id=person.org_id, position=i, item_id=item.id if item else None, description=description[:300],
                                   quantity=quantity, unit_price=price, account_id=account_id, tax_rate_id=rate.id if rate else None,
-                                  amount=amount, tax=tax_on(amount, rate) if vat else 0))
+                                  amount=amount, tax=tax_on(amount, rate) if vat else 0,
+                                  order_line_id=ordered.id if ordered else None))
     totals(d)
     if d.total <= 0:
         raise problem(422, "total_zero", "lines")
@@ -217,20 +235,67 @@ def delete_draft(kind: Kind, doc_id: uuid.UUID, person: Person = Depends(bookkee
     return Response(status_code=204)
 
 
-def _approve(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> None:
+def _stock_lines(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> list[dict]:
+    """Stock in the same journal: the cost of products sold (invoices); products bought without receiving them on a
+    purchase order go into stock, and a bill's price different from its order's adjusts their value (bills).
+    Order lines count what is invoiced or billed."""
+    me, extra = who(person), []
+    touched: dict[uuid.UUID, object] = {}
+    for x in d.lines:
+        ordered = db.get(OrderLine, x.order_line_id) if x.order_line_id else None
+        item = stock.tracked(db, x.item_id)
+        if kind == "invoices":
+            if item is not None:
+                cost = stock.take_out(db, item, Decimal(x.quantity), d.date, "sale", me, d.id, f"Invoice {d.number}")
+                extra += [{"account": stock.cogs_account(db, d.org_id), "debit": cost, "description": f"Cost of {x.description}"[:300]},
+                          {"account": stock.stock_account(db, d.org_id), "credit": cost, "description": x.description}]
+        elif item is not None:
+            received = ordered is not None and Decimal(ordered.received) > 0  # as it is now, not when the draft was written
+            x.account_id = (stock.grni_account(db, d.org_id) if received else stock.stock_account(db, d.org_id)).id
+            if received:
+                at_order = stock.money(Decimal(x.quantity) * Decimal(ordered.unit_price))
+                diff = x.amount - at_order  # the bill's price against the order's: the goods' value changes by it
+                if diff:
+                    stock.move(db, item, d.date, "bill", Decimal(0), diff, me, d.id, f"Bill {d.number}: price differs from the order")
+                    s_acc, g_acc = stock.stock_account(db, d.org_id), stock.grni_account(db, d.org_id)
+                    extra += ([{"account": s_acc, "debit": diff}, {"account": g_acc, "credit": diff}] if diff > 0
+                              else [{"account": g_acc, "debit": -diff}, {"account": s_acc, "credit": -diff}])
+            else:
+                stock.move(db, item, d.date, "bill", Decimal(x.quantity), x.amount, me, d.id, f"Bill {d.number}")
+        if ordered is not None:
+            ordered.invoiced = Decimal(ordered.invoiced) + Decimal(x.quantity)
+            touched[ordered.order_id] = True
+    for order_id in touched:
+        stock.order_status(db.get(Order, order_id))
+    return extra
+
+
+def _approve(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> bool:
+    """Posted; False when a bill waits for its approvers (it stays a draft)."""
     if d.status != "draft":
         raise problem(409, "not_a_draft")
+    if kind == "bills":
+        from .approvals import check_and_record
+
+        if not check_and_record(db, person, "bill", d.id, d.total, f"Bill {d.number} · {d.contact.name}"):
+            return False
     d.status = "open"
-    (post_invoice if kind == "invoices" else post_bill)(db, d, who(person))
+    extra = _stock_lines(db, person, kind, d)
+    (post_invoice if kind == "invoices" else post_bill)(db, d, who(person), extra)
     audit(db, person.org_id, person.email, who(person), f"{kind[:-1]}.approved", f"{kind[:-1].title()} {d.number} · {d.contact.name}",
           total=d.total)
+    return True
 
 
 @router.post("/{kind}/{doc_id}/approve")
 def approve(kind: Kind, doc_id: uuid.UUID, person: Person = Depends(bookkeeper), db: Session = Depends(tenant_db)):
     """Posted to the books: the receivable (or payable), income (or costs) and VAT."""
     d = _doc(db, person, kind, doc_id, lock=True)
-    _approve(db, person, kind, d)
+    if not _approve(db, person, kind, d):
+        from .approvals import current, waiting_response
+
+        db.commit()
+        return waiting_response(current(db, person.org_id, "bill", d.id), person)
     db.commit()
     return doc_out(db, d)
 
@@ -252,6 +317,15 @@ def void(kind: Kind, doc_id: uuid.UUID, data: VoidIn, person: Person = Depends(b
             reverse(db, db.get(Journal, p.journal_id), day, who(person), f"Void payment of {kind[:-1]} {d.number}: {data.reason}")
     if d.journal_id:
         reverse(db, db.get(Journal, d.journal_id), day, who(person), f"Void {kind[:-1]} {d.number}: {data.reason}")
+    stock.undo(db, d.id, day, who(person), f"Void {kind[:-1]} {d.number}")
+    touched = set()
+    for x in d.lines:
+        ordered = db.get(OrderLine, x.order_line_id) if x.order_line_id else None
+        if ordered is not None:
+            ordered.invoiced = max(Decimal(0), Decimal(ordered.invoiced) - Decimal(x.quantity))
+            touched.add(ordered.order_id)
+    for order_id in touched:
+        stock.order_status(db.get(Order, order_id))
     d.status, d.paid = "void", 0
     audit(db, person.org_id, person.email, who(person), f"{kind[:-1]}.voided", f"{kind[:-1].title()} {d.number} · {d.contact.name}",
           total=d.total, reason=data.reason)
@@ -279,6 +353,18 @@ def pay(kind: Kind, doc_id: uuid.UUID, data: PayIn, person: Person = Depends(boo
         raise problem(422, "paid_before_date", "date")
     bank = money_account(db, person.org_id, data.account_id, "account_id")
     selling = kind == "invoices"
+    if not selling:
+        from .approvals import check_and_record, waiting_response
+
+        label = f"Pay bill {d.number} · {d.contact.name}: {data.amount:,}"
+        if not check_and_record(db, person, "bill_payment", None, data.amount, label,
+                                {"bill_id": str(d.id), "data": data.model_dump(mode="json")}):
+            from ..models import Approval
+
+            a = db.scalar(select(Approval).where(Approval.org_id == person.org_id, Approval.kind == "bill_payment")
+                          .order_by(Approval.created_at.desc()).limit(1))
+            db.commit()
+            return waiting_response(a, person)
     p = Payment(org_id=person.org_id, kind="received" if selling else "made", date=data.date, contact_id=d.contact_id,
                 invoice_id=d.id if selling else None, bill_id=None if selling else d.id, account_id=bank.id, amount=data.amount,
                 method=data.method, reference=clean(data.reference), created_by=who(person))
@@ -347,7 +433,8 @@ def send_invoice(doc_id: uuid.UUID, person: Person = Depends(bookkeeper), db: Se
     return doc_out(db, d)
 
 
-def invoice_pdf(b: Business, d: Invoice) -> bytes:
+def invoice_pdf(b: Business, d, title: str = "INVOICE", due_label: str = "Due") -> bytes:
+    """An invoice, or a quote or order (title and the due date's label change; no payments on those)."""
     import io
 
     from reportlab.lib import colors
@@ -372,10 +459,10 @@ def invoice_pdf(b: Business, d: Invoice) -> bytes:
             y -= 4.5 * mm
     c.setFont("Helvetica-Bold", 22)
     c.setFillColor(blue)
-    c.drawRightString(w - 20 * mm, h - 25 * mm, "INVOICE")
+    c.drawRightString(w - 20 * mm, h - 25 * mm, title)
     c.setFillColor(colors.black)
     c.setFont("Helvetica", 9.5)
-    right = [("Number", str(d.number)), ("Date", f"{d.date:%d %b %Y}"), ("Due", f"{d.due_date:%d %b %Y}")]
+    right = [("Number", str(d.number)), ("Date", f"{d.date:%d %b %Y}")] + ([(due_label, f"{d.due_date:%d %b %Y}")] if d.due_date else [])
     if d.reference:
         right.append(("Reference", d.reference))
     ry = h - 32 * mm
@@ -415,8 +502,11 @@ def invoice_pdf(b: Business, d: Invoice) -> bytes:
         c.drawRightString(190 * mm, y, f"{line.amount:,}")
         y -= 6 * mm
     c.line(120 * mm, y + 2 * mm, 190 * mm, y + 2 * mm)
-    for label, value, bold in (("Subtotal", d.subtotal, False), ("VAT", d.tax, False), ("Total", d.total, True),
-                               ("Paid", d.paid, False), ("To pay", d.total - d.paid if d.status == "open" else 0, True)):
+    paid = getattr(d, "paid", None)
+    rows = [("Subtotal", d.subtotal, False), ("VAT", d.tax, False), ("Total", d.total, True)]
+    if paid is not None:
+        rows += [("Paid", paid, False), ("To pay", d.total - paid if d.status == "open" else 0, True)]
+    for label, value, bold in rows:
         y -= 5.5 * mm
         c.setFont("Helvetica-Bold" if bold else "Helvetica", 10 if bold else 9)
         c.drawRightString(165 * mm, y, label)

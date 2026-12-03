@@ -11,6 +11,7 @@ currency (Rwandan francs have no cents).
 """
 
 import uuid
+from decimal import Decimal
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
@@ -28,6 +29,7 @@ from sqlalchemy import (
     TypeDecorator,
     UniqueConstraint,
     Uuid,
+    false,
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -55,7 +57,7 @@ DETAILS = {
 }
 CONTACT_KINDS = ("customer", "vendor", "both")
 DOC_STATUSES = ("draft", "open", "paid", "void")
-SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "void")
+SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "stock", "void")
 
 
 class UTCDateTime(TypeDecorator):
@@ -102,6 +104,9 @@ class Business(Base):
     emails_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     bill_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    quote_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    sales_order_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    purchase_order_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     journal_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -186,6 +191,13 @@ class Item(Base):
     tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     linked: Mapped[str | None] = mapped_column(String(60), index=True)  # shared from another application (desk:, pos:)
+    # Stock kept here (products not sold at a Nezal POS till, which keeps its own): how many, and what they cost in all
+    # (their average cost is stock_value / on_hand).
+    track_stock: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    sku: Mapped[str | None] = mapped_column(String(40))
+    on_hand: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0")
+    stock_value: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    reorder_level: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
 
 
 class Journal(Base):
@@ -303,6 +315,7 @@ class InvoiceLine(_Line, Base):
     item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
     tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    order_line_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("order_lines.id", ondelete="SET NULL"))  # made from an order
 
 
 class BillLine(_Line, Base):
@@ -313,6 +326,7 @@ class BillLine(_Line, Base):
     item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
     tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    order_line_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("order_lines.id", ondelete="SET NULL"))  # made from an order
 
 
 class Payment(Base):
@@ -370,6 +384,125 @@ class Budget(Base):
     year: Mapped[int] = mapped_column(Integer)
     account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
     amounts: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+ORDER_KINDS = ("quote", "sales_order", "purchase_order")
+ORDER_STATUSES = ("draft", "sent", "accepted", "declined", "open", "partial", "received", "done", "cancelled")
+
+
+class Order(Base):
+    """A quote (estimate) to a customer, a sales order, or a purchase order to a vendor: nothing in the books until goods
+    are received (purchase orders) or it becomes an invoice or a bill.
+    Quote: draft, sent, accepted or declined, done once made into an order or invoice. Sales order: open, partial
+    (partly invoiced), done. Purchase order: draft, open (approved, sent), partial or received (goods), done (billed).
+    Any of them may be cancelled."""
+
+    __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("org_id", "kind", "number", name="uq_orders_org_kind_number"),
+                      CheckConstraint("kind IN ('quote', 'sales_order', 'purchase_order')", name="kind_known"),
+                      CheckConstraint("status IN ('draft', 'sent', 'accepted', 'declined', 'open', 'partial', 'received', 'done', "
+                                      "'cancelled')", name="status_known"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(14))
+    number: Mapped[int] = mapped_column(Integer)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    date: Mapped[date] = mapped_column(Date)
+    due_date: Mapped[date | None] = mapped_column(Date)  # quote: valid until; orders: expected
+    status: Mapped[str] = mapped_column(String(10), default="draft")
+    reference: Mapped[str | None] = mapped_column(String(80))
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    subtotal: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax: Mapped[int] = mapped_column(BigInteger, default=0)
+    total: Mapped[int] = mapped_column(BigInteger, default=0)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the quote a sales order came from
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    contact: Mapped[Contact] = relationship()
+    lines: Mapped[list["OrderLine"]] = relationship(order_by="OrderLine.position", cascade="all, delete-orphan")
+
+
+class OrderLine(_Line, Base):
+    """A line of an order; received: goods received so far (purchase orders); invoiced: invoiced or billed so far."""
+
+    __tablename__ = "order_lines"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+    account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    received: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0")
+    invoiced: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0")
+
+
+class StockMove(Base):
+    """Stock in or out of a product: quantity and value (cost) signed, in when positive. kind: opening, receipt (goods
+    received for a purchase order), bill (bought without an order, or a price difference on the bill), sale (an invoice),
+    adjust (a count), undo (a voided document)."""
+
+    __tablename__ = "stock_moves"
+    __table_args__ = (Index("ix_stock_moves_item_date", "item_id", "date"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"))
+    date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(10))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    value: Mapped[int] = mapped_column(BigInteger)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # the order, invoice or bill
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+APPROVAL_KINDS = ("bill", "purchase_order", "bill_payment", "expense")
+
+
+class ApprovalRule(Base):
+    """Who approves a kind of document from an amount up: steps in order, each a role ("owner", "admin": owners and
+    administrators, "manager": anyone who keeps the books) or a named person ({"email": ...}). The rule with the highest
+    amount that applies is used."""
+
+    __tablename__ = "approval_rules"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    min_amount: Mapped[int] = mapped_column(BigInteger, default=0)
+    steps: Mapped[list] = mapped_column(JSONB, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Approval(Base):
+    """A document (a bill, a purchase order) or an action (a payment, an expense: payload) waiting for its approvers.
+    step: the next step to approve; the one who asked does not approve it themselves. status: waiting, approved (all
+    steps done), sent_back (with a reason: asked again from the start)."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (Index("ix_approvals_org_status", "org_id", "status"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    doc_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
+    label: Mapped[str] = mapped_column(String(200))
+    amount: Mapped[int] = mapped_column(BigInteger, default=0)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    steps: Mapped[list] = mapped_column(JSONB, default=list)
+    step: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10), default="waiting")
+    requested_by: Mapped[str] = mapped_column(String(254))
+    requested_name: Mapped[str] = mapped_column(String(120))
+    history: Mapped[list] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
 class FundBudget(Base):

@@ -209,19 +209,22 @@ def totals(doc: Invoice | Bill) -> None:
     doc.total = doc.subtotal + doc.tax
 
 
-def post_invoice(db: Session, inv: Invoice, who: str) -> Journal:
+def post_invoice(db: Session, inv: Invoice, who: str, extra: list[dict] | None = None) -> Journal:
+    """extra: more lines in the same journal (the cost of the stock sold), reversed with it when the invoice is voided."""
     lines = [{"account": by_key(db, inv.org_id, "receivable"), "debit": inv.total, "description": f"Invoice {inv.number}"}]
     for x in inv.lines:
         lines.append({"account": db.get(Account, x.account_id), "credit": x.amount, "description": x.description})
     if inv.tax:
         lines.append({"account": by_key(db, inv.org_id, "vat_out"), "credit": inv.tax, "description": f"VAT, invoice {inv.number}"})
+    lines += extra or []
     j = post(db, inv.org_id, inv.date, f"Invoice {inv.number} · {inv.contact.name}", lines, who, "invoice", inv.id, inv.contact_id)
     inv.journal_id = j.id
     return j
 
 
-def post_bill(db: Session, bill: Bill, who: str) -> Journal:
+def post_bill(db: Session, bill: Bill, who: str, extra: list[dict] | None = None) -> Journal:
     lines = [{"account": db.get(Account, x.account_id), "debit": x.amount, "description": x.description} for x in bill.lines]
+    lines += extra or []
     if bill.tax:
         lines.append({"account": by_key(db, bill.org_id, "vat_in"), "debit": bill.tax, "description": f"VAT, bill {bill.number}"})
     lines.append({"account": by_key(db, bill.org_id, "payable"), "credit": bill.total, "description": f"Bill {bill.number}"})
