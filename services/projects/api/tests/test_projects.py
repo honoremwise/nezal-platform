@@ -256,3 +256,52 @@ def test_changes_made_offline_are_recorded_once_and_clashes_are_returned(kasha):
     assert owner.post(f"/api/tasks/{made}/complete", json={"completed": True, "was": {"completed": False}}).status_code == 200
     late = olivier.post(f"/api/tasks/{made}/complete", json={"completed": False, "was": {"completed": False}})
     assert late.status_code == 409 and late.json()["detail"]["current"]["completed"] is True
+
+
+def test_the_people_of_a_task_or_project_hear_every_change(kasha, outbox):
+    """Moves between sections, changes (dates, priority, name, assignee), reopening, deleting; and for projects:
+    changes, archiving and the deadline."""
+    from app import worker
+
+    owner = client_for(kasha)
+    olivier = staff(kasha)
+    p = new_project(owner, sections=["To do", "Doing", "Done"])
+    owner.put(f"/api/projects/{p['id']}/members", json={"members": [
+        {"email": "aline@example.rw", "role": "owner"}, {"email": STAFF, "name": "Olivier Niyonzima", "role": "editor"},
+        {"email": OTHER, "name": "Grace Ishimwe", "role": "editor"}]})
+    todo, doing, done = (s["id"] for s in p["sections"])
+    t = owner.post("/api/tasks", json={"name": "Print flyers", "project_id": p["id"], "assignee_email": STAFF}).json()
+
+    def heard():
+        out = sorted((m["To"], m["Subject"]) for m in outbox)
+        outbox.clear()
+        return out
+
+    heard()
+    owner.post(f"/api/tasks/{t['id']}/move", json={"section_id": doing})
+    assert heard() == [(STAFF, "Aline Uwase moved Print flyers to Doing")]
+    owner.patch(f"/api/tasks/{t['id']}", json={"due_date": "2027-03-01", "priority": "high"})
+    mail = [m for m in outbox if m["To"] == STAFF][0]
+    assert "Due date: no date → 01 Mar" in mail.get_content() and "Priority: none → high" in mail.get_content()
+    heard()
+    # Given to Grace: she is told it is hers, Olivier that it was given away; no one twice.
+    owner.patch(f"/api/tasks/{t['id']}", json={"assignee_email": OTHER})
+    assert heard() == [(OTHER, "Aline Uwase assigned you Print flyers"), (STAFF, "Aline Uwase gave Print flyers to Grace Ishimwe")]
+    grace = staff(kasha, OTHER, "Grace Ishimwe")
+    grace.post(f"/api/tasks/{t['id']}/complete", json={"completed": True})
+    grace.post(f"/api/tasks/{t['id']}/complete", json={"completed": False})
+    assert ("aline@example.rw", "Grace Ishimwe reopened Print flyers") in heard()
+    inbox = olivier.get("/api/inbox").json()["items"]
+    assert {"task_moved", "task_changed", "task_unassigned", "task_reopened"} <= {i["kind"] for i in inbox}
+
+    owner.put(f"/api/projects/{p['id']}", json={"name": "Launch Musanze", "team_id": p["team_id"],
+                                                 "due_date": (worker.today_here() + timedelta(days=1)).isoformat()})
+    assert sorted(to for to, _ in heard()) == [OTHER, STAFF]
+    assert worker.run_for(str(kasha.id), worker.today_here()) >= 3
+    assert {(to, s) for to, s in heard() if s.startswith("Project due")} == {
+        (e, "Project due tomorrow: Launch Musanze") for e in ("aline@example.rw", STAFF, OTHER)}
+    owner.post(f"/api/projects/{p['id']}/archive")
+    assert sorted(to for to, _ in heard()) == [OTHER, STAFF]
+    owner.delete(f"/api/tasks/{t['id']}")
+    assert heard() == [(OTHER, "Aline Uwase deleted Print flyers"), (STAFF, "Aline Uwase deleted Print flyers")]
+    assert any(i["kind"] == "task_deleted" for i in grace.get("/api/inbox").json()["items"])

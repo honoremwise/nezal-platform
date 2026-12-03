@@ -132,20 +132,49 @@ def get_one(project_id: uuid.UUID, person: Person = Depends(current_person), db:
 def edit_project(project_id: uuid.UUID, data: ProjectIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     p, role = get_project(db, person, project_id, "manage")
     _check_dates(data.start_date, data.due_date)
+    day = lambda d: d.strftime("%d %b %Y") if d else "no date"  # noqa: E731
+    changes = []
+    if data.name.strip() != p.name:
+        changes.append(f"Name: {p.name} → {data.name.strip()}")
+    if data.start_date != p.start_date:
+        changes.append(f"Start date: {day(p.start_date)} → {day(data.start_date)}")
+    if data.due_date != p.due_date:
+        changes.append(f"Due date: {day(p.due_date)} → {day(data.due_date)}")
+    new_owner = clean(data.owner_email.lower() if data.owner_email else None)
+    if new_owner != p.owner_email:
+        changes.append(f"Owner: {p.owner_email or 'nobody'} → {new_owner or 'nobody'}")
+    old_name = p.name
     p.name, p.team_id = data.name.strip(), _team(db, person, data.team_id)
     p.description = richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None
     if data.color:
         p.color = data.color
     p.owner_email = clean(data.owner_email.lower() if data.owner_email else None)
     p.start_date, p.due_date, p.is_private, p.default_view = data.start_date, data.due_date, data.is_private, data.default_view
+    if changes:
+        _tell_members(db, person, p, "project_changed", f"{who(person)} changed {old_name}",
+                      [f"{who(person)} changed the project {old_name}:", *changes])
     db.commit()
     return full(db, person, p, role)
+
+
+def _tell_members(db: Session, person: Person, p: Project, kind: str, subject: str, lines: list[str]) -> None:
+    """The project's members (and its owner) hear what changed, in their Inbox and by email."""
+    people = {m.email for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == p.id))}
+    people |= {p.owner_email} if p.owner_email else set()
+    text = "\n".join(lines)
+    for email in people - {me(person)}:
+        notify.tell(db, p.org_id, email, subject, f"{text}\n\n{notify.link(person.org_slug, f'/projects/{p.id}/overview')}", kind,
+                    project_id=p.id, by=who(person))
 
 
 @router.post("/projects/{project_id}/archive")
 def archive_project(project_id: uuid.UUID, archived: bool = True, person: Person = Depends(current_person),
                     db: Session = Depends(tenant_db)):
     p, role = get_project(db, person, project_id, "manage")
+    if p.is_archived != archived:
+        _tell_members(db, person, p, "project_archived" if archived else "project_restored",
+                      f"{who(person)} {'archived' if archived else 'restored'} {p.name}",
+                      [f"{who(person)} {'archived' if archived else 'restored'} the project {p.name}."])
     p.is_archived = archived
     db.commit()
     return full(db, person, p, role)
@@ -246,12 +275,12 @@ def post_status(project_id: uuid.UUID, data: StatusIn, person: Person = Depends(
     body = richtext.clean(data.body) if data.body and not richtext.is_empty(data.body) else None
     db.add(StatusUpdate(org_id=p.org_id, project_id=p.id, status=data.status, title=data.title.strip(), body=body,
                         by_email=me(person), by_name=who(person)))
+    old_status = p.status
     p.status = data.status
-    for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == p.id)):
-        if m.email != me(person):
-            notify.tell(db, p.org_id, m.email, f"{p.name}: {data.title.strip()}",
-                        f"{who(person)} posted a status update on {p.name} ({data.status.replace('_', ' ')}):\n"
-                        f"{richtext.plain(body or '')[:400]}\n\n{notify.link(person.org_slug, f'/projects/{p.id}/overview')}",
-                        "status_update", project_id=p.id, by=who(person))
+    status = lambda x: (x or "no status").replace("_", " ")  # noqa: E731
+    _tell_members(db, person, p, "status_update", f"{p.name}: {data.title.strip()}",
+                  [f"{who(person)} posted a status update on {p.name}"
+                   + (f" ({status(old_status)} → {status(data.status)}):" if old_status != data.status else f" ({status(data.status)}):"),
+                   richtext.plain(body or "")[:400]])
     db.commit()
     return full(db, person, p, role)
