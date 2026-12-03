@@ -73,11 +73,16 @@ test('the owner goes through Nezal Projects', async ({ page }) => {
   await shot(page, 'projects-task', false);
   await page.keyboard.press('Escape');
 
-  for (const v of ['board', 'timeline', 'calendar', 'overview']) {
+  for (const v of ['board', 'timeline', 'calendar', 'dashboard', 'overview']) {
     await page.locator('.project-head .tabs-line a', { hasText: new RegExp(`^${v}$`, 'i') }).click();
     await page.waitForTimeout(600);
     await shot(page, `projects-${v}`);
   }
+
+  await page.locator('.side nav a', { hasText: 'Reporting' }).click();
+  await expect(page.locator('np-dashboard table.data tbody tr').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await shot(page, 'projects-reporting');
 
   await page.locator('.side nav a', { hasText: 'Portfolios' }).click();
   await page.locator('.portfolio-card').first().click();

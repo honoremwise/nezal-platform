@@ -10,13 +10,14 @@ import { ProjectBoard } from './project-board';
 import { ProjectCalendar } from './project-calendar';
 import { ProjectList } from './project-list';
 import { ProjectTimeline } from './project-timeline';
+import { Dashboard } from './dashboard';
 
-const VIEWS: View[] = ['overview', 'list', 'board', 'timeline', 'calendar'];
+const VIEWS: View[] = ['overview', 'list', 'board', 'timeline', 'calendar', 'dashboard'];
 
-/** A project: its header (status, members, share) and its five views. */
+/** A project: its header (status, members, share) and its views (overview, list, board, timeline, calendar, dashboard). */
 @Component({
   selector: 'np-project',
-  imports: [FormsModule, RouterLink, Modal, Editor, ProjectList, ProjectBoard, ProjectTimeline, ProjectCalendar],
+  imports: [FormsModule, RouterLink, Modal, Editor, ProjectList, ProjectBoard, ProjectTimeline, ProjectCalendar, Dashboard],
   template: `
     @if (p(); as p) {
       <header class="project-head">
@@ -122,6 +123,7 @@ const VIEWS: View[] = ['overview', 'list', 'board', 'timeline', 'calendar'];
         @case ('board') { <np-project-board [project]="p" (changed)="reload()" /> }
         @case ('timeline') { <np-project-timeline [project]="p" (changed)="reload()" /> }
         @case ('calendar') { <np-project-calendar [project]="p" (changed)="reload()" /> }
+        @case ('dashboard') { <np-dashboard [projectId]="p.id" /> }
         @default { <np-project-list [project]="p" (changed)="reload()" /> }
       }
 

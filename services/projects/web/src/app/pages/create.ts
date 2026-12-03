@@ -112,7 +112,7 @@ export class CreateMenu {
   readonly error = signal('');
   readonly templates = TEMPLATES;
   readonly templateKeys = Object.keys(TEMPLATES);
-  readonly views: View[] = ['list', 'board', 'timeline', 'calendar', 'overview'];
+  readonly views: View[] = ['list', 'board', 'timeline', 'calendar', 'overview', 'dashboard'];
   readonly colors = COLORS;
   task = { name: '', project_id: null as string | null, assignee_email: null as string | null, due_date: '' };
   project = { name: '', team_id: null as string | null, template: 'basic', default_view: 'list' as View, start_date: '', due_date: '',

@@ -6,7 +6,7 @@ import { Label, Sync, newId } from './sync';
 export type Status = 'on_track' | 'at_risk' | 'off_track' | 'on_hold' | 'complete';
 export type Priority = 'low' | 'medium' | 'high';
 export type Bucket = 'recent' | 'today' | 'upcoming' | 'later';
-export type View = 'overview' | 'list' | 'board' | 'timeline' | 'calendar';
+export type View = 'overview' | 'list' | 'board' | 'timeline' | 'calendar' | 'dashboard';
 export type Role = 'admin' | 'owner' | 'editor' | 'commenter';
 export const STATUSES: Status[] = ['on_track', 'at_risk', 'off_track', 'on_hold', 'complete'];
 export const PRIORITIES: Priority[] = ['low', 'medium', 'high'];
@@ -54,6 +54,17 @@ export type TaskEdit = Partial<{
   priority: Priority | null; is_milestone: boolean; tags: string[]; project_id: string | null; section_id: string | null;
 }>;
 
+/** A project's dashboard, or reporting across projects (top-level tasks). */
+export interface Analytics {
+  summary: { total: number; done: number; open: number; overdue: number; due_this_week: number; progress: number; days_to_finish: number | null };
+  weeks: string[]; finished: number[]; created: number[]; scope: number[]; work: number[];
+  by_person: { email: string | null; name: string | null; open: number; overdue: number; done: number }[];
+  by_priority: { priority: Priority | null; open: number }[];
+  due: { overdue: number; this_week: number; next_week: number; later: number; no_date: number };
+  by_section?: { id: string; name: string; open: number; done: number }[];
+  projects?: { id: string; name: string; color: string; status: Status | null; owner_email: string | null; due_date: string | null;
+               total: number; done: number; overdue: number; progress: number }[];
+}
 export interface ProjectSummary {
   id: string; name: string; color: string; icon: string; team_id: string | null; owner_email: string | null;
   start_date: string | null; due_date: string | null; status: Status | null; is_private: boolean; is_archived: boolean;
@@ -162,6 +173,10 @@ export class Api {
 
   projects(archived = false): Observable<ProjectSummary[]> { return this.http.get<ProjectSummary[]>('/api/projects', { params: params({ archived }) }); }
   project(id: string): Observable<Project> { return this.http.get<Project>(`/api/projects/${id}`); }
+  projectAnalytics(id: string, weeks = 12): Observable<Analytics> {
+    return this.http.get<Analytics>(`/api/projects/${id}/analytics`, { params: params({ weeks }) });
+  }
+  reporting(weeks = 12): Observable<Analytics> { return this.http.get<Analytics>('/api/reporting', { params: params({ weeks }) }); }
   addProject(p: ProjectInput): Observable<Project> { return this.http.post<Project>('/api/projects', p); }
   editProject(id: string, p: ProjectInput): Observable<Project> { return this.http.put<Project>(`/api/projects/${id}`, p); }
   archiveProject(id: string, archived: boolean): Observable<Project> {

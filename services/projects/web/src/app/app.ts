@@ -33,6 +33,7 @@ import { SyncStatus } from './core/sync-panel';
         <p class="side-group">{{ i18n.t('nav.insights') }}</p>
         <nav>
           <a routerLink="/portfolios" routerLinkActive="on"><svg viewBox="0 0 24 24"><path d="M4 8h16v11H4zM9 8V5h6v3"/></svg>{{ i18n.t('nav.portfolios') }}</a>
+          <a routerLink="/reporting" routerLinkActive="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>{{ i18n.t('nav.reporting') }}</a>
           <a routerLink="/goals" routerLinkActive="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>{{ i18n.t('nav.goals') }}</a>
         </nav>
         <p class="side-group">{{ i18n.t('nav.projects') }}

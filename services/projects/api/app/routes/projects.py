@@ -30,7 +30,7 @@ from .api import tenant_db
 
 router = APIRouter(prefix="/api")
 Status = Literal["on_track", "at_risk", "off_track", "on_hold", "complete"]
-View = Literal["overview", "list", "board", "timeline", "calendar"]
+View = Literal["overview", "list", "board", "timeline", "calendar", "dashboard"]
 
 
 class ProjectIn(BaseModel):

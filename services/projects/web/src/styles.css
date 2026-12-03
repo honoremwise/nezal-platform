@@ -589,3 +589,28 @@ svg.chart, svg.spark { max-width: none; flex: none; }
   transition: opacity .12s; z-index: 50; }
 .help-btn:hover::after, .help-btn:focus-visible::after { opacity: 1; }
 .help-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; }
+
+/* Dashboard and reporting */
+.dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.field.inline { display: flex; align-items: center; gap: 8px; }
+.field.inline select { width: auto; }
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.dash-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.dash-kpi strong { font: 700 26px "Space Grotesk", Inter, sans-serif; color: var(--ink); }
+.dash-kpi span { color: var(--muted); font-size: 13px; }
+.dash-kpi.bad strong { color: var(--danger); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+.hbars { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hbars li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.hb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.hb-track { display: flex; gap: 2px; height: 12px; background: var(--card-2); border-radius: 4px; overflow: hidden; }
+.hb-track i { display: block; height: 100%; }
+.hb-done { background: #00a888; } .hb-open { background: #0063cf; } .hb-late { background: #dc3c3d; }
+.hbars b { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.late { color: var(--danger); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.mini-track { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--card-2); vertical-align: middle; overflow: hidden; }
+.mini-track i { display: block; height: 100%; background: #00a888; }
