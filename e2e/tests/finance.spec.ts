@@ -178,3 +178,69 @@ test('trends: profit, margins, cash, last year, where money comes from, customer
   await page.locator('[data-field=by]').selectOption('quarter');
   await expect(page.locator('[data-test=trend-pnl] svg.trend-chart rect.hit')).toHaveCount(4);
 });
+
+test('ERP: stock, a purchase order received and billed (waits for approval), a quote to an invoice, assets, month-end, currencies, import', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+
+  await page.goto(fin('/stock'));
+  await expect(page.locator('[data-test=stock-table]')).toContainText('Rice 25 kg bag');
+  await expect(page.locator('[data-test=stock-total]')).toBeVisible();
+  await shot(page, 'erp-stock', true);
+
+  // The purchase order: the rest of the goods received, then billed: from 2,000,000 a bill waits for approval.
+  await page.goto(fin('/purchase-orders'));
+  await page.locator('table[data-test=orders] tbody tr').first().click();
+  await expect(page.locator('[data-test=order-status]')).toBeVisible();
+  await page.locator('[data-test=receive]').click();
+  await page.locator('[data-test=save-receipt]').click();
+  await expect(page.locator('[data-test=order-status]')).toHaveText(/Received/);
+  await shot(page, 'erp-purchase-order', true);
+  await page.locator('[data-test=to-bill]').click();
+  await page.waitForURL(/\/bills\//);
+  await page.locator('[data-test=approve]').click();
+  await expect(page.locator('[data-test=approval-box]')).toBeVisible({ timeout: 15_000 });
+  await shot(page, 'erp-bill-waiting', true);
+  await page.goto(fin('/approvals'));
+  await page.getByRole('button', { name: /All waiting|Byose bitegereje/ }).click();
+  await expect(page.locator('[data-test=approvals] li').first()).toBeVisible();
+
+  // A quote made into a sales order, then an invoice.
+  await page.goto(fin('/quotes'));
+  await page.locator('table[data-test=orders] tbody tr').first().click();
+  await page.locator('[data-test=to-sales-order]').click();
+  await page.waitForURL(/\/sales-orders\//);
+  await page.locator('[data-test=to-invoice]').click();
+  await page.waitForURL(/\/invoices\//);
+  await page.locator('[data-test=approve]').click();
+  await expect(page.locator('.status').first()).not.toHaveText(/Draft/);
+
+  await page.goto(fin('/assets'));
+  await expect(page.locator('[data-test=assets]')).toContainText('Delivery van');
+  await page.locator('[data-test=run-depreciation]').click();
+  await expect(page.locator('.alert.ok')).toBeVisible();
+  await shot(page, 'erp-assets', true);
+
+  await page.goto(fin('/month-end'));
+  await expect(page.locator('[data-test=close-checks] .checklist li')).toHaveCount(7);
+  await shot(page, 'erp-month-end', true);
+
+  await page.goto(fin('/currencies'));
+  await expect(page.locator('[data-test=rates]')).toContainText('USD');
+  await expect(page.locator('[data-test=open-foreign]')).toContainText('2,500');
+  await shot(page, 'erp-currencies', true);
+
+  await page.goto(fin('/import'));
+  await page.locator('[data-test=import-contacts]').click();
+  await page.locator('[data-field=import-file]').setInputFiles({ name: 'customers.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Customer,Email,Terms\nKigali Heights Ltd,pay@heights.rw,Net 30\n') });
+  await page.locator('[data-test=import-preview]').click();
+  await expect(page.locator('[data-test=import-result]')).toContainText('Kigali Heights Ltd');
+  await shot(page, 'erp-import', true);
+
+  await page.goto(fin('/'));
+  await expect(page.locator('[data-test=tile-cash]')).toBeVisible();
+  const tb = await api(page, 'GET', '/api/reports/trial-balance');
+  expect(tb.body.debit).toBe(tb.body.credit);
+});

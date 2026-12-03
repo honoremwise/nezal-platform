@@ -92,6 +92,7 @@ def seed() -> list[tuple[str, int]]:
             # Seeded already: its opening balances are there. (Journals from the other applications, such as an HR
             # payroll shared before this ran, do not count.)
             if db.scalar(select(Journal.id).where(Journal.org_id == oid, Journal.source == "opening").limit(1)) is not None:
+                extras(db, oid)
                 results.append((name, 0))
                 db.commit()
                 continue
@@ -162,6 +163,103 @@ def seed() -> list[tuple[str, int]]:
             year = now.year if now.month >= b.fiscal_start_month else now.year - 1
             for code, monthly in (("4000", 9_000_000), ("6100", 1_200_000), ("6200", 300_000), ("6000", 2_400_000)):
                 db.add(Budget(org_id=oid, year=year, account_id=acc[code].id, amounts=[monthly] * 12))
+            db.flush()
+            extras(db, oid)
             db.commit()
             results.append((name, made))
     return results
+
+
+def extras(db, oid: uuid.UUID) -> None:
+    """Stock, orders, an approval rule, a fixed asset, dollar rates and a dollar invoice: once per company."""
+    from . import stock
+    from .models import ApprovalRule, ExchangeRate, FixedAsset, Order, OrderLine
+
+    if db.scalar(select(Order.id).where(Order.org_id == oid).limit(1)) is not None:
+        return
+    now = today()
+    b = db.scalar(select(Business).where(Business.id == oid).with_for_update())
+    contacts = {c.name: c for c in db.scalars(select(Contact).where(Contact.org_id == oid))}
+    customers = [c for c in contacts.values() if c.kind in ("customer", "both")]
+    vendors = [c for c in contacts.values() if c.kind in ("vendor", "both")]
+    opening = by_key(db, oid, "opening")
+
+    # Dollar rates, and a customer invoiced in dollars (still open).
+    for days, rate in ((60, "1300"), (1, "1350")):
+        db.add(ExchangeRate(org_id=oid, currency="USD", day=now - timedelta(days=days), rate=Decimal(rate), created_by=WHO))
+    abroad = Contact(org_id=oid, kind="customer", name="UN Rwanda (USD)" if b.slug != "imena-telecom" else "Liquid Intelligent (USD)",
+                     terms_days=30, is_active=True, currency="USD")
+    db.add(abroad)
+    db.flush()
+    b.invoice_seq += 1
+    usd = Invoice(org_id=oid, number=b.invoice_seq, contact_id=abroad.id, contact=abroad, date=now - timedelta(days=40),
+                  due_date=now - timedelta(days=10), status="open", paid=0, created_by=WHO, currency="USD", rate=Decimal(1300))
+    usd.lines.append(InvoiceLine(org_id=oid, position=0, description="Services billed in dollars", quantity=Decimal(1), unit_price=2500,
+                                 account_id=by_key(db, oid, "sales").id, amount=2500, tax=0))
+    totals(usd)
+    db.add(usd)
+    db.flush()
+    post_invoice(db, usd, WHO)
+
+    # Products kept in stock here: opening stock, a purchase order half received, a quote sent, a sales order.
+    made = []
+    goods = ((("Rice 25 kg bag", 28_000, 35_000, 40), ("Cooking oil 20 L", 42_000, 52_000, 12)) if b.slug != "imena-telecom"
+             else (("4G router", 28_000, 35_000, 40), ("Fibre modem", 42_000, 52_000, 12)))
+    for name, cost, price, qty in goods:
+        item = Item(org_id=oid, name=name, kind="product", sale_price=price, purchase_price=cost, income_account_id=by_key(db, oid, "sales").id,
+                    is_active=True, track_stock=True, on_hand=0, stock_value=0, reorder_level=Decimal(15), sku=name.split()[0].upper()[:6])
+        db.add(item)
+        db.flush()
+        value = cost * qty
+        stock.move(db, item, now - timedelta(days=90), "opening", Decimal(qty), value, WHO, None, "Opening stock")
+        post(db, oid, now - timedelta(days=90), f"Opening stock · {name}", [{"account": stock.stock_account(db, oid), "debit": value},
+                                                                              {"account": opening, "credit": value}], WHO, "stock", item.id)
+        made.append(item)
+    rice, oil = made
+    vendor = vendors[0]
+    b.purchase_order_seq += 1
+    po = Order(org_id=oid, kind="purchase_order", number=b.purchase_order_seq, contact_id=vendor.id, contact=vendor,
+               date=now - timedelta(days=6), due_date=now + timedelta(days=4), status="open", created_by=WHO, subtotal=0, tax=0, total=0)
+    po.lines.append(OrderLine(org_id=oid, position=0, item_id=rice.id, description=rice.name, quantity=Decimal(60), unit_price=27_500,
+                              amount=60 * 27_500, tax=0, received=0, invoiced=0))
+    po.lines.append(OrderLine(org_id=oid, position=1, item_id=oil.id, description=oil.name, quantity=Decimal(20), unit_price=41_000,
+                              amount=20 * 41_000, tax=0, received=0, invoiced=0))
+    po.subtotal = po.total = sum(x.amount for x in po.lines)
+    db.add(po)
+    db.flush()
+    received = 30 * 27_500
+    moved = stock.move(db, rice, now - timedelta(days=2), "receipt", Decimal(30), received, WHO, po.id, "Delivery note 4471")
+    po.lines[0].received = Decimal(30)
+    po.status = "partial"
+    j = post(db, oid, now - timedelta(days=2), f"Goods received · purchase order {po.number} · {vendor.name}",
+             [{"account": stock.stock_account(db, oid), "debit": received}, {"account": stock.grni_account(db, oid), "credit": received}],
+             WHO, "stock", po.id, vendor.id)
+    moved.journal_id = j.id
+    for kind, status, contact, lines, days in (("quote", "sent", customers[0], [(rice, 20, 35_000), (oil, 5, 52_000)], 3),
+                                               ("sales_order", "open", customers[-1], [(rice, 10, 34_000)], 1)):
+        seq = "quote_seq" if kind == "quote" else "sales_order_seq"
+        setattr(b, seq, getattr(b, seq) + 1)
+        o = Order(org_id=oid, kind=kind, number=getattr(b, seq), contact_id=contact.id, contact=contact, date=now - timedelta(days=days),
+                  due_date=now + timedelta(days=14), status=status, created_by=WHO, subtotal=0, tax=0, total=0)
+        for i, (it, q, price) in enumerate(lines):
+            o.lines.append(OrderLine(org_id=oid, position=i, item_id=it.id, description=it.name, quantity=Decimal(q), unit_price=price,
+                                     amount=q * price, tax=0, received=0, invoiced=0))
+        o.subtotal = o.total = sum(x.amount for x in o.lines)
+        db.add(o)
+
+    # Bills from 2,000,000 up: an administrator, then an owner.
+    db.add(ApprovalRule(org_id=oid, kind="bill", min_amount=2_000_000, steps=[{"role": "admin"}, {"role": "owner"}], is_active=True))
+
+    # A delivery van owned before Nezal Finance, depreciated over five years.
+    vehicles = db.scalar(select(Account).where(Account.org_id == oid, Account.code == "1510"))
+    if vehicles is not None:
+        bought = date(now.year - 1, now.month, 1)
+        van = FixedAsset(org_id=oid, name="Delivery van", tag="RAE 456 B", asset_account_id=vehicles.id,
+                         expense_account_id=db.scalar(select(Account.id).where(Account.org_id == oid, Account.code == "7000")),
+                         accumulated_account_id=db.scalar(select(Account.id).where(Account.org_id == oid, Account.code == "1590")),
+                         bought_on=bought, starts_on=bought, cost=18_000_000, residual=0, life_months=60, method="straight", rate=0,
+                         depreciated=0, status="active", created_by=WHO)
+        db.add(van)
+        db.flush()
+        post(db, oid, bought, "Opening: fixed asset Delivery van", [{"account": vehicles, "debit": 18_000_000},
+                                                                     {"account": opening, "credit": 18_000_000}], WHO, "asset", van.id)
