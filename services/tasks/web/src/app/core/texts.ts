@@ -3,6 +3,7 @@ export type Lang = 'en' | 'rw' | 'fr' | 'sw';
 export const LANGUAGES: { code: Lang; name: string }[] = [{"code": "en", "name": "English"}, {"code": "rw", "name": "Kinyarwanda"}, {"code": "fr", "name": "Français"}, {"code": "sw", "name": "Kiswahili"}];
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "board.clear_filters": "Clear filters",
     "nav.get_help": "Get help",
     "theme.dark": "Dark mode",
     "theme.light": "Light mode",
@@ -367,6 +368,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.wip_limit": "The work-in-progress limit is reached.",
   },
   rw: {
+    "board.clear_filters": "Kuraho akayunguruzo",
     "nav.get_help": "Saba ubufasha",
     "theme.dark": "Umwijima",
     "theme.light": "Urumuri",
@@ -731,6 +733,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.wip_limit": "Umubare ntarengwa w'ibikorwa wagezweho.",
   },
   fr: {
+    "board.clear_filters": "Effacer les filtres",
     "nav.get_help": "Obtenir de l'aide",
     "theme.dark": "Mode sombre",
     "theme.light": "Mode clair",
@@ -1095,6 +1098,7 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "error.wip_limit": "La limite d'en-cours est atteinte.",
   },
   sw: {
+    "board.clear_filters": "Ondoa vichujio",
     "nav.get_help": "Pata msaada",
     "theme.dark": "Giza",
     "theme.light": "Mwanga",

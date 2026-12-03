@@ -31,8 +31,11 @@ interface Drop { column: string; lane: string; index: number }
       </div>
 
       @if (tab() === 'board') {
-        <div class="filters">
-          <input type="search" [placeholder]="i18n.t('board.filter')" [(ngModel)]="text" (ngModelChange)="bump()" [attr.aria-label]="i18n.t('board.filter')">
+        <div class="filters" role="search">
+          <span class="filter-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input type="search" [placeholder]="i18n.t('board.filter')" [(ngModel)]="text" (ngModelChange)="bump()" [attr.aria-label]="i18n.t('board.filter')">
+          </span>
           <select [(ngModel)]="person" (ngModelChange)="bump()" [attr.aria-label]="i18n.t('card.assignees')">
             <option value="">{{ i18n.t('board.everyone') }}</option>
             <option [value]="meEmail()">{{ i18n.t('board.only_mine') }}</option>
@@ -42,8 +45,11 @@ interface Drop { column: string; lane: string; index: number }
             <option value="">{{ i18n.t('board.all_types') }}</option>
             @for (t of b.card_types; track t.key) { <option [value]="t.key">{{ t.name }}</option> }
           </select>
-          <label class="check inline"><input type="checkbox" [(ngModel)]="blockedOnly" (ngModelChange)="bump()"> {{ i18n.t('board.blocked_only') }}</label>
-          <label class="check inline"><input type="checkbox" [(ngModel)]="dueOnly" (ngModelChange)="bump()"> {{ i18n.t('board.due_only') }}</label>
+          <label class="toggle" [class.on]="blockedOnly"><input type="checkbox" [(ngModel)]="blockedOnly" (ngModelChange)="bump()"> {{ i18n.t('board.blocked_only') }}</label>
+          <label class="toggle" [class.on]="dueOnly"><input type="checkbox" [(ngModel)]="dueOnly" (ngModelChange)="bump()"> {{ i18n.t('board.due_only') }}</label>
+          @if (text || person || type || blockedOnly || dueOnly) {
+            <button type="button" class="clear-filters" (click)="text = ''; person = ''; type = ''; blockedOnly = false; dueOnly = false; bump()">{{ i18n.t('board.clear_filters') }}</button>
+          }
           <span class="grow"></span>
           <span class="legend-inline">
             @for (s of stageList; track s) { <span><i [style.background]="stageColor[s]"></i>{{ i18n.t('stage.' + s) }}</span> }

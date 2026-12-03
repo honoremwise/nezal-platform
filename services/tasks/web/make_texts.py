@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 T = {
+    "board.clear_filters": ["Clear filters", "Kuraho akayunguruzo", "Effacer les filtres", "Ondoa vichujio"],
     "nav.get_help": ["Get help", "Saba ubufasha", "Obtenir de l'aide", "Pata msaada"],
     "theme.dark": ["Dark mode", "Umwijima", "Mode sombre", "Giza"],
     "theme.light": ["Light mode", "Urumuri", "Mode clair", "Mwanga"],
