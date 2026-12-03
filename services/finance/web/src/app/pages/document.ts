@@ -208,7 +208,7 @@ export class DocumentPage implements OnChanges {
   readonly methods = ['bank', 'momo', 'cash', 'cheque', 'card'];
   readonly editable = computed(() => !this.doc() || this.doc()!.status === 'draft');
   readonly lineAccounts = computed(() => this.accounts().filter((a) => a.is_active && (this.kind === 'invoices' ? a.type === 'income'
-    : a.type === 'expense' || (a.type === 'asset' && ['current_asset', 'fixed_asset'].includes(a.detail)))));
+    : a.type === 'expense' || (a.type === 'asset' && ['current_asset', 'fixed_asset'].includes(a.detail)) || a.key === 'grni')));
   readonly moneyAccounts = computed(() => this.accounts().filter((a) => a.is_active && (a.detail === 'bank' || a.detail === 'cash')));
   f: Draft = this.blank();
   pay = { date: todayIso(), amount: 0, account_id: '', method: 'bank', reference: '', rate: null as number | null };

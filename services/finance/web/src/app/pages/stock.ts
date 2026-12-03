@@ -20,7 +20,7 @@ import { Session } from '../core/session';
     @if (data(); as d) {
       <div class="tiles small">
         <div class="tile"><small>{{ i18n.t('stk.value') }}</small><strong data-test="stock-total">{{ m(d.total) }}</strong>
-          <span class="small" [class.good]="d.total === d.books" [class.late]="d.total !== d.books">{{ i18n.t(d.total === d.books ? 'stk.matches' : 'stk.differs', { books: m(d.books) }) }}</span></div>
+          <span class="small" [class.good]="d.total === d.books" [class.muted]="d.total !== d.books">{{ i18n.t(d.total === d.books ? 'stk.matches' : 'stk.differs', { books: m(d.books) }) }}</span></div>
         <div class="tile"><small>{{ i18n.t('stk.products') }}</small><strong>{{ d.items.length }}</strong></div>
         <div class="tile"><small>{{ i18n.t('stk.low') }}</small><strong [class.late]="lowCount() > 0">{{ lowCount() }}</strong></div>
       </div>

@@ -40,7 +40,7 @@ import { Session } from '../core/session';
         @if (session.isAdmin()) {
           <h3 class="small-head">{{ i18n.t('cur.revalue') }}</h3>
           <p class="muted small">{{ i18n.t('cur.revalue_hint') }}</p>
-          <div class="row"><input type="date" [(ngModel)]="day"><button type="button" class="btn ghost small" (click)="revalue()" data-test="revalue">{{ i18n.t('cur.revalue') }}</button></div>
+          <div class="row"><input type="date" [(ngModel)]="day"><button type="button" class="btn ghost small" (click)="revalue()" data-test="revalue">{{ i18n.t('cur.revalue_btn') }}</button></div>
           @if (result(); as x) {
             <ul class="plain-list">@for (d of x.documents; track $index) { <li><span>{{ d.document }}</span><strong [class.neg]="d.difference < 0">{{ m(d.difference) }}</strong></li> }</ul>
           }
