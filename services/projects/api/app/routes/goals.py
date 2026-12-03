@@ -63,7 +63,7 @@ def _save(db: Session, person: Person, g: Goal, data: GoalIn) -> None:
             raise problem(422, "invalid", "team_id")
     if data.parent_id is not None:
         parent = _goal(db, person, data.parent_id)
-        if parent.id == g.id or parent.parent_id == g.id:
+        if g.id is not None and (parent.id == g.id or parent.parent_id == g.id):
             raise problem(422, "invalid", "parent_id")
     g.title, g.description, g.period, g.due_date = data.title.strip(), clean(data.description), data.period.strip(), data.due_date
     g.owner_email = (data.owner_email or me(person)).lower()
