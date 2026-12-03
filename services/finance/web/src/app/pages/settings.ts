@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Account, Api, ApprovalRule, AuditEntry, Company, Item, ItemInput, Tax, money, problemCode } from '../core/api';
+import { RouterLink } from '@angular/router';
+import { Account, Api, ApiKeyRow, ApprovalRule, AuditEntry, Company, Item, ItemInput, Tax, money, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -8,9 +9,10 @@ import { Session } from '../core/session';
  *  VAT rates, products and services, and the history of changes. */
 @Component({
   selector: 'fin-settings',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
-    <div class="page-head"><div><h1>{{ i18n.t('nav.settings') }}</h1><p class="muted">{{ i18n.t('set.lead') }}</p></div></div>
+    <div class="page-head"><div><h1>{{ i18n.t('nav.settings') }}</h1><p class="muted">{{ i18n.t('set.lead') }}</p></div>
+      <a class="btn ghost" routerLink="/import" data-test="open-import">⬆ {{ i18n.t('imp.title') }}</a></div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
     @if (notice()) { <div class="alert ok" role="status">{{ notice() }}</div> }
     @if (c) {
@@ -48,6 +50,23 @@ import { Session } from '../core/session';
         </tbody>
       </table></div>
     </section>
+
+    @if (canRule()) {
+      <section class="panel" data-test="api-keys">
+        <h2>{{ i18n.t('key.title') }}</h2>
+        <p class="muted small">{{ i18n.t('key.hint') }} <a href="/api/docs" target="_blank" rel="noopener">{{ i18n.t('key.docs') }}</a></p>
+        @if (newKey()) { <div class="alert warn"><strong>{{ i18n.t('key.copy') }}</strong><code class="key-once" data-test="new-key">{{ newKey() }}</code></div> }
+        @if (keys().length) {
+          <ul class="plain-list">@for (k of keys(); track k.id) {
+            <li [class.muted]="k.revoked"><span><strong>{{ k.name }}</strong> · {{ i18n.t('key.scope_' + k.scope) }} · {{ k.prefix }}…
+              @if (k.last_used_at) { · {{ i18n.t('key.used', { when: k.last_used_at.slice(0, 10) }) }} }</span>
+              @if (k.revoked) { <span class="muted small">{{ i18n.t('key.revoked') }}</span> } @else { <button type="button" class="link small danger" (click)="revokeKey(k.id)">{{ i18n.t('key.revoke') }}</button> }</li> }</ul>
+        }
+        <div class="row"><input [(ngModel)]="nk.name" maxlength="80" [placeholder]="i18n.t('key.name')" data-field="key-name">
+          <select [(ngModel)]="nk.scope"><option value="read">{{ i18n.t('key.scope_read') }}</option><option value="write">{{ i18n.t('key.scope_write') }}</option></select>
+          <button type="button" class="btn small" [disabled]="nk.name.trim().length < 2" (click)="addKey()" data-test="add-key">{{ i18n.t('key.add') }}</button></div>
+      </section>
+    }
 
     <section class="panel" id="approval-rules" data-test="approval-rules">
       <h2>{{ i18n.t('appr.rules') }}</h2>
@@ -152,6 +171,7 @@ export class SettingsPage implements OnInit {
     this.api.taxes().subscribe((t) => this.taxes.set(t));
     this.api.items().subscribe((i) => this.items.set(i));
     this.loadRules();
+    this.loadKeys();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.audit(80).subscribe((h) => this.history.set(h));
   }
@@ -168,6 +188,23 @@ export class SettingsPage implements OnInit {
   addTax(): void {
     this.api.addTax({ name: this.nt.name.trim(), rate: Number(this.nt.rate), is_active: true }).subscribe({
       next: (t) => { this.taxes.update((l) => [...l, t]); this.nt = { name: '', rate: 18 }; }, error: (e) => this.fail(e) });
+  }
+
+  readonly keys = signal<ApiKeyRow[]>([]);
+  readonly newKey = signal('');
+  nk = { name: '', scope: 'read' };
+
+  loadKeys(): void {
+    if (this.canRule()) this.api.apiKeys().subscribe((k) => this.keys.set(k));
+  }
+
+  addKey(): void {
+    this.api.addApiKey(this.nk.name.trim(), this.nk.scope).subscribe({
+      next: (k) => { this.newKey.set(k.key ?? ''); this.nk = { name: '', scope: 'read' }; this.loadKeys(); }, error: (e) => this.fail(e) });
+  }
+
+  revokeKey(id: string): void {
+    this.api.revokeApiKey(id).subscribe({ next: () => this.loadKeys(), error: (e) => this.fail(e) });
   }
 
   loadRules(): void {

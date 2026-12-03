@@ -88,6 +88,11 @@ export interface GroupReport {
   rows: { group: string; code: string; name: string; values: number[]; total: number }[];
   totals: Record<string, { values: number[]; total: number }>; net_profit?: { values: number[]; total: number }; balanced?: boolean;
 }
+export interface ImportResult {
+  what: string; rows: number; created: number; existing: number; saved: boolean; columns: string[];
+  skipped: { row: number; reason: string; name: string }[]; preview: Record<string, string | number | null>[];
+}
+export interface ApiKeyRow { id: string; name: string; prefix: string; scope: 'read' | 'write'; created_by: string; created_at: string | null; last_used_at: string | null; revoked: boolean; key?: string }
 export interface Rate { id: string; currency: string; day: string; rate: number }
 export interface Currencies { base: string; available: string[]; latest: Rate[]; rates: Rate[] }
 
@@ -360,6 +365,13 @@ export class Api {
   groupReport(report: string, since: string | null, until: string): Observable<GroupReport> {
     return this.http.get<GroupReport>('/api/reports/group', { params: params({ report, since, until }) });
   }
+  importFile(what: string, file: File, o: { preview: boolean; kind: string; on: string }): Observable<ImportResult> {
+    return this.http.post<ImportResult>(`/api/import/${what}`, file, { params: params({ preview: o.preview, kind: o.kind, on: o.on }),
+                                                                       headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  }
+  apiKeys(): Observable<ApiKeyRow[]> { return this.http.get<ApiKeyRow[]>('/api/api-keys'); }
+  addApiKey(name: string, scope: string): Observable<ApiKeyRow> { return this.http.post<ApiKeyRow>('/api/api-keys', { name, scope }); }
+  revokeApiKey(id: string): Observable<ApiKeyRow> { return this.http.delete<ApiKeyRow>(`/api/api-keys/${id}`); }
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }

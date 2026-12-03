@@ -771,3 +771,7 @@ label.inline input { height: 38px; width: auto; }
 .grid.dispose { margin-bottom: 14px; align-items: end; }
 .rate-form { gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .rate-form select, .rate-form input { height: 38px; width: auto; flex: none; min-width: 110px; }
+.import-steps { list-style: none; padding: 0; margin: 0 0 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.import-steps li { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.import-steps li.on { border-color: var(--accent); background: var(--accent-soft); }
+code.key-once { display: block; margin-top: 8px; padding: 10px; border-radius: 8px; background: var(--card-2); word-break: break-all; user-select: all; }
