@@ -18,7 +18,7 @@ from ..service import children_progress, clean, objective_out, problem, visible_
 router = APIRouter(prefix="/api")
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects")
 
 
 def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:

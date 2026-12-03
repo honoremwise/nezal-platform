@@ -1,0 +1,486 @@
+"""Tasks: making and changing them, completing, moving (list, board, My Tasks), subtasks, dependencies, comments,
+likes, followers, files; My Tasks and the Home page."""
+
+import re
+import uuid
+from datetime import date, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from .. import files, notify, richtext
+from ..auth import Person, current_person
+from ..models import Attachment, Person as Member, Project, Section, Story, Task, TaskDependency, utcnow
+from ..service import (
+    activity,
+    counts_of,
+    follow,
+    get_project,
+    get_task,
+    me,
+    next_position,
+    place,
+    place_mine,
+    problem,
+    project_out,
+    project_progress,
+    story,
+    task_out,
+    visible_projects,
+    who,
+)
+from .api import tenant_db
+
+router = APIRouter(prefix="/api")
+Priority = Literal["low", "medium", "high"]
+Bucket = Literal["recent", "today", "upcoming", "later"]
+
+
+class TaskIn(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    project_id: uuid.UUID | None = None
+    section_id: uuid.UUID | None = None
+    parent_id: uuid.UUID | None = None
+    assignee_email: str | None = Field(default=None, max_length=254)
+    start_date: date | None = None
+    due_date: date | None = None
+    priority: Priority | None = None
+    description: str | None = Field(default=None, max_length=100_000)
+    is_milestone: bool = False
+    index: int | None = Field(default=None, ge=0)  # place in its section; empty: at the end
+    my_bucket: Bucket | None = None  # made from My Tasks
+    files: list[dict] = Field(default_factory=list, max_length=10)
+
+
+class TaskEdit(BaseModel):
+    """Only the fields sent are changed."""
+    name: str | None = Field(default=None, min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=100_000)
+    assignee_email: str | None = Field(default=None, max_length=254)
+    start_date: date | None = None
+    due_date: date | None = None
+    priority: Priority | None = None
+    is_milestone: bool | None = None
+    tags: list[str] | None = Field(default=None, max_length=12)
+    project_id: uuid.UUID | None = None
+    section_id: uuid.UUID | None = None
+
+
+class CompleteIn(BaseModel):
+    completed: bool = True
+
+
+class MoveIn(BaseModel):
+    section_id: uuid.UUID | None = None
+    index: int | None = Field(default=None, ge=0)
+
+
+class MyMoveIn(BaseModel):
+    bucket: Bucket
+    index: int | None = Field(default=None, ge=0)
+
+
+class FollowIn(BaseModel):
+    follow: bool = True
+
+
+class CommentIn(BaseModel):
+    text: str = Field(min_length=1, max_length=100_000)
+    files: list[dict] = Field(default_factory=list, max_length=10)
+
+
+class DependencyIn(BaseModel):
+    blocked_by_id: uuid.UUID
+
+
+class FilesIn(BaseModel):
+    files: list[dict] = Field(min_length=1, max_length=10)
+
+
+def _email(value: str | None) -> str | None:
+    value = (value or "").strip().lower()
+    if value and "@" not in value:
+        raise problem(422, "invalid_email", "assignee_email")
+    return value or None
+
+
+def _day(d: date | None) -> str:
+    return d.strftime("%d %b") if d else "no date"
+
+
+def _tell_assignee(db: Session, person: Person, t: Task, project: Project | None) -> None:
+    if t.assignee_email and t.assignee_email != me(person):
+        where = f" in {project.name}" if project else ""
+        notify.tell(db, t.org_id, t.assignee_email, f"{who(person)} assigned you {t.name}",
+                    f"{who(person)} assigned you the task {t.name}{where}."
+                    + (f" Due {_day(t.due_date)}." if t.due_date else "")
+                    + f"\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}", "task_assigned", task_id=t.id,
+                    project_id=t.project_id, by=who(person))
+
+
+def _tell_followers(db: Session, person: Person, t: Task, kind: str, subject: str, text: str, skip: set[str] = frozenset()) -> None:
+    for email in set(t.followers or []) - {me(person)} - set(skip):
+        notify.tell(db, t.org_id, email, subject, f"{text}\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}", kind,
+                    task_id=t.id, project_id=t.project_id, by=who(person))
+
+
+def _section(db: Session, project_id: uuid.UUID | None, section_id: uuid.UUID | None) -> uuid.UUID | None:
+    """The section asked for (it must be the project's), else the project's first section."""
+    if project_id is None:
+        return None
+    if section_id:
+        s = db.get(Section, section_id)
+        if s is None or s.project_id != project_id:
+            raise problem(422, "invalid", "section_id")
+        return s.id
+    return db.scalar(select(Section.id).where(Section.project_id == project_id).order_by(Section.position).limit(1))
+
+
+def detail(db: Session, person: Person, t: Task, role: str) -> dict:
+    today = utcnow().date()
+    project = db.get(Project, t.project_id) if t.project_id else None
+    projects = {project.id: project} if project else {}
+    subtasks = db.scalars(select(Task).where(Task.parent_id == t.id).order_by(Task.position, Task.created_at)).all()
+    counts = counts_of(db, [t.id, *[s.id for s in subtasks]])
+    parents = []
+    p = db.get(Task, t.parent_id) if t.parent_id else None
+    while p is not None and len(parents) < 5:
+        parents.insert(0, {"id": str(p.id), "name": p.name})
+        p = db.get(Task, p.parent_id) if p.parent_id else None
+    blocked_by = db.scalars(select(Task).join(TaskDependency, TaskDependency.blocked_by_id == Task.id).where(TaskDependency.task_id == t.id)).all()
+    blocking = db.scalars(select(Task).join(TaskDependency, TaskDependency.task_id == Task.id).where(TaskDependency.blocked_by_id == t.id)).all()
+    stories = db.scalars(select(Story).where(Story.task_id == t.id).order_by(Story.created_at)).all()
+    files_ = db.execute(select(Attachment.id, Attachment.filename, Attachment.size, Attachment.content_type)
+                        .where(Attachment.task_id == t.id).order_by(Attachment.created_at)).all()
+    sections = db.scalars(select(Section).where(Section.project_id == t.project_id).order_by(Section.position)).all() if t.project_id else []
+    names = {m.email: m.name for m in db.scalars(select(Member).where(Member.org_id == t.org_id))}
+    mine = me(person)
+    return {**task_out(t, today, counts, projects, mine), "description": richtext.show(t.description), "my_role": role,
+            "created_by_name": t.created_by_name, "parents": parents,
+            "sections": [{"id": str(s.id), "name": s.name} for s in sections],
+            "subtasks": [task_out(s, today, counts, projects, mine) for s in subtasks],
+            "blocked_by": [{"id": str(b.id), "name": b.name, "completed": b.completed} for b in blocked_by],
+            "blocking": [{"id": str(b.id), "name": b.name, "completed": b.completed} for b in blocking],
+            "liked_by": [names.get(e, e) for e in t.likes or []],
+            "followers_named": [{"email": e, "name": names.get(e, e.split("@")[0])} for e in t.followers or []],
+            "stories": [{"id": str(s.id), "kind": s.kind, "text": richtext.show(s.text) if s.kind == "comment" else s.text,
+                         "by": s.by_name, "by_email": s.by_email, "at": s.created_at.isoformat(), "likes": len(s.likes or []),
+                         "liked": mine in (s.likes or [])} for s in stories],
+            "files": [{"id": str(f.id), "name": f.filename, "size": f.size, "type": f.content_type.split(";")[0]} for f in files_]}
+
+
+@router.post("/tasks", status_code=201)
+def add_task(data: TaskIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    project = None
+    parent = None
+    if data.parent_id:
+        parent, _ = get_task(db, person, data.parent_id, "edit")
+        project_id = parent.project_id
+    else:
+        project_id = data.project_id
+    if project_id:
+        project, _ = get_project(db, person, project_id, "edit")
+    if data.start_date and data.due_date and data.due_date < data.start_date:
+        raise problem(422, "due_before_start", "due_date")
+    assignee = _email(data.assignee_email)
+    if assignee is None and project is None and parent is None:
+        assignee = me(person)  # a private task is mine
+    now = utcnow()
+    section_id = None if parent else _section(db, project_id, data.section_id)
+    t = Task(org_id=person.org_id, project_id=project_id, section_id=section_id, parent_id=parent.id if parent else None,
+             name=data.name.strip(), description=richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None,
+             assignee_email=assignee, assigned_at=now if assignee else None, start_date=data.start_date, due_date=data.due_date,
+             priority=data.priority, completed=False, is_milestone=data.is_milestone, my_bucket=data.my_bucket or "recent",
+             my_position=-now.timestamp(), likes=[], followers=[], tags=[], created_by=me(person), created_by_name=who(person),
+             position=next_position(db, project_id, section_id) if not parent else now.timestamp())
+    follow(t, me(person), assignee)
+    db.add(t)
+    db.flush()
+    if parent is None and project_id and data.index is not None:
+        place(db, t, section_id, data.index)
+    activity(db, t, person, "created this task")
+    if data.files:
+        for a in files.claimable(db, data.files, me(person)).values():
+            a.task_id = t.id
+    _tell_assignee(db, person, t, project)
+    db.commit()
+    return detail(db, person, t, "editor")
+
+
+@router.get("/tasks/{task_id}")
+def get_one(task_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id)
+    return detail(db, person, t, role)
+
+
+@router.patch("/tasks/{task_id}")
+def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id, "edit")
+    sent = data.model_fields_set
+    project = db.get(Project, t.project_id) if t.project_id else None
+    if "name" in sent and data.name and data.name.strip() != t.name:
+        t.name = data.name.strip()
+    if "description" in sent:
+        t.description = richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None
+    start = data.start_date if "start_date" in sent else t.start_date
+    due = data.due_date if "due_date" in sent else t.due_date
+    if start and due and due < start:
+        raise problem(422, "due_before_start", "due_date")
+    if "due_date" in sent and due != t.due_date:
+        activity(db, t, person, f"changed the due date to {_day(due)}" if due else "removed the due date")
+        if t.assignee_email and t.assignee_email != me(person):
+            notify.tell(db, t.org_id, t.assignee_email, f"{who(person)} changed the due date of {t.name}",
+                        f"{who(person)} changed the due date of {t.name} to {_day(due)}.\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}",
+                        "due_changed", task_id=t.id, project_id=t.project_id, by=who(person))
+    t.start_date, t.due_date = start, due
+    if "assignee_email" in sent:
+        assignee = _email(data.assignee_email)
+        if assignee != t.assignee_email:
+            t.assignee_email, t.assigned_at, t.my_bucket = assignee, (utcnow() if assignee else None), "recent"
+            t.my_position = -utcnow().timestamp()
+            activity(db, t, person, f"assigned to {db.scalar(select(Member.name).where(Member.email == assignee)) or assignee}"
+                     if assignee else "unassigned this task")
+            follow(t, assignee)
+            _tell_assignee(db, person, t, project)
+    if "priority" in sent:
+        t.priority = data.priority
+    if "is_milestone" in sent and data.is_milestone is not None:
+        t.is_milestone = data.is_milestone
+    if "tags" in sent and data.tags is not None:
+        t.tags = list(dict.fromkeys(x.strip()[:30] for x in data.tags if x.strip()))
+    if "project_id" in sent and data.project_id != t.project_id and t.parent_id is None:
+        if data.project_id:
+            target, _ = get_project(db, person, data.project_id, "edit")
+            t.project_id = target.id
+            t.section_id = _section(db, target.id, data.section_id if "section_id" in sent else None)
+            t.position = next_position(db, target.id, t.section_id)
+            activity(db, t, person, f"moved this task to {target.name}")
+            for sub in db.scalars(select(Task).where(Task.parent_id == t.id)):
+                sub.project_id = target.id
+        else:
+            t.project_id, t.section_id = None, None
+            if not t.assignee_email:
+                t.assignee_email = me(person)
+            activity(db, t, person, "removed this task from its project")
+    elif "section_id" in sent and data.section_id != t.section_id and t.project_id:
+        place(db, t, _section(db, t.project_id, data.section_id), None)
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/complete")
+def complete(task_id: uuid.UUID, data: CompleteIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id, "edit")
+    if t.completed != data.completed:
+        t.completed = data.completed
+        t.completed_at = utcnow() if data.completed else None
+        t.completed_by = who(person) if data.completed else None
+        activity(db, t, person, "completed this task" if data.completed else "marked this task incomplete")
+        if data.completed:
+            _tell_followers(db, person, t, "task_completed", f"{who(person)} completed {t.name}", f"{who(person)} completed {t.name}.")
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/move")
+def move(task_id: uuid.UUID, data: MoveIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Dragged in the list or on the board: to a section, at a place."""
+    t, role = get_task(db, person, task_id, "edit")
+    if not t.project_id or t.parent_id:
+        raise problem(422, "not_in_a_project")
+    section_id = _section(db, t.project_id, data.section_id)
+    if section_id != t.section_id:
+        name = db.scalar(select(Section.name).where(Section.id == section_id))
+        activity(db, t, person, f"moved this task to {name}")
+    place(db, t, section_id, data.index)
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/my-move")
+def my_move(task_id: uuid.UUID, data: MyMoveIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Dragged in My Tasks (Recently assigned, Today, Upcoming, Later): only for the task's assignee."""
+    t, role = get_task(db, person, task_id)
+    if t.assignee_email != me(person):
+        raise problem(403, "only_your_tasks")
+    place_mine(db, t, me(person), data.bucket, data.index)
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/like")
+def like(task_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id, "comment")
+    likes = list(t.likes or [])
+    if me(person) in likes:
+        likes.remove(me(person))
+    else:
+        likes.append(me(person))
+        if t.assignee_email and t.assignee_email != me(person):
+            notify.tell(db, t.org_id, t.assignee_email, f"{who(person)} liked {t.name}", f"{who(person)} liked your task {t.name}.",
+                        "task_liked", task_id=t.id, project_id=t.project_id, by=who(person))
+    t.likes = likes
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/follow")
+def follow_task(task_id: uuid.UUID, data: FollowIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id)
+    if data.follow:
+        follow(t, me(person))
+    else:
+        t.followers = [e for e in t.followers or [] if e != me(person)]
+    db.commit()
+    return detail(db, person, t, role)
+
+
+class FollowerIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+@router.post("/tasks/{task_id}/followers")
+def add_follower(task_id: uuid.UUID, data: FollowerIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Someone else made a follower (a collaborator) of the task."""
+    t, role = get_task(db, person, task_id, "edit")
+    follow(t, _email(data.email))
+    db.commit()
+    return detail(db, person, t, role)
+
+
+MENTION = re.compile(r"@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+
+@router.post("/tasks/{task_id}/comments", status_code=201)
+def comment(task_id: uuid.UUID, data: CommentIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """A comment. @name or @email mentions tell those people and make them followers; the followers hear too."""
+    t, role = get_task(db, person, task_id, "comment")
+    body = richtext.clean(data.text)
+    if richtext.is_empty(body):
+        raise problem(422, "text_required", "text")
+    story(db, t, "comment", body, me(person), who(person))
+    if data.files:
+        for a in files.claimable(db, data.files, me(person)).values():
+            a.task_id = t.id
+    text = richtext.plain(body)
+    people = {m.name.lower(): m.email for m in db.scalars(select(Member).where(Member.org_id == person.org_id))}
+    mentioned = {m.group(1).lower() for m in MENTION.finditer(text)}
+    mentioned |= {email for name, email in people.items() if f"@{name}" in text.lower()}
+    mentioned -= {me(person)}
+    link = notify.link(person.org_slug, f"/tasks/{t.id}")
+    for email in mentioned:
+        notify.tell(db, t.org_id, email, f"{who(person)} mentioned you on {t.name}", f"{who(person)}: {text[:500]}\n\n{link}",
+                    "mentioned", task_id=t.id, project_id=t.project_id, by=who(person))
+    _tell_followers(db, person, t, "commented", f"{who(person)} commented on {t.name}", f"{who(person)}: {text[:500]}", skip=mentioned)
+    follow(t, me(person), *mentioned)
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/stories/{story_id}/like")
+def like_story(story_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    s = db.get(Story, story_id)
+    if s is None or s.org_id != person.org_id or s.kind != "comment":
+        raise problem(404, "not_found")
+    t, role = get_task(db, person, s.task_id, "comment")
+    likes = list(s.likes or [])
+    if me(person) in likes:
+        likes.remove(me(person))
+    else:
+        likes.append(me(person))
+    s.likes = likes
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/dependencies")
+def add_dependency(task_id: uuid.UUID, data: DependencyIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """This task waits for another (of a project the person can see). No task waits for itself, nor in a circle."""
+    t, role = get_task(db, person, task_id, "edit")
+    other, _ = get_task(db, person, data.blocked_by_id)
+    if other.id == t.id:
+        raise problem(422, "invalid", "blocked_by_id")
+    # Walk what other waits for: if it reaches t, this would make a circle.
+    seen, todo = set(), [other.id]
+    while todo:
+        cur = todo.pop()
+        if cur == t.id:
+            raise problem(422, "dependency_circle", "blocked_by_id")
+        if cur in seen:
+            continue
+        seen.add(cur)
+        todo.extend(db.scalars(select(TaskDependency.blocked_by_id).where(TaskDependency.task_id == cur)))
+    if not db.scalar(select(TaskDependency.id).where(TaskDependency.task_id == t.id, TaskDependency.blocked_by_id == other.id)):
+        db.add(TaskDependency(org_id=t.org_id, task_id=t.id, blocked_by_id=other.id))
+        activity(db, t, person, f"marked this task as waiting on {other.name}")
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.delete("/tasks/{task_id}/dependencies/{other_id}")
+def remove_dependency(task_id: uuid.UUID, other_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id, "edit")
+    for d in db.scalars(select(TaskDependency).where(TaskDependency.task_id == t.id, TaskDependency.blocked_by_id == other_id)):
+        db.delete(d)
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.post("/tasks/{task_id}/files")
+def add_files(task_id: uuid.UUID, data: FilesIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, role = get_task(db, person, task_id, "comment")
+    for a in files.claimable(db, data.files, me(person)).values():
+        a.task_id = t.id
+    activity(db, t, person, "attached a file")
+    db.commit()
+    return detail(db, person, t, role)
+
+
+@router.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    t, _ = get_task(db, person, task_id, "edit")
+    db.delete(t)
+    db.commit()
+
+
+# ---------- My Tasks and Home ----------
+
+@router.get("/my-tasks")
+def my_tasks(completed: bool = False, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Tasks given to me, in my buckets and in my order; completed=true: those I finished (the last 100)."""
+    projects = {p.id: p for p in visible_projects(db, person)}
+    q = select(Task).where(Task.org_id == person.org_id, Task.assignee_email == me(person), Task.completed.is_(completed),
+                           or_(Task.project_id.is_(None), Task.project_id.in_(list(projects) or [uuid.uuid4()])))
+    q = q.order_by(Task.completed_at.desc()).limit(100) if completed else q.order_by(Task.my_position)
+    rows = db.scalars(q).all()
+    counts = counts_of(db, [t.id for t in rows])
+    today = utcnow().date()
+    return [task_out(t, today, counts, projects, me(person)) for t in rows]
+
+
+@router.get("/home")
+def home(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """The Home page: my upcoming, overdue and recently completed tasks, my projects, and this week's numbers."""
+    today = utcnow().date()
+    projects = {p.id: p for p in visible_projects(db, person)}
+    mine = select(Task).where(Task.org_id == person.org_id, Task.assignee_email == me(person),
+                              or_(Task.project_id.is_(None), Task.project_id.in_(list(projects) or [uuid.uuid4()])))
+    open_ = db.scalars(mine.where(Task.completed.is_(False))).all()
+    done = db.scalars(mine.where(Task.completed.is_(True)).order_by(Task.completed_at.desc()).limit(20)).all()
+    counts = counts_of(db, [t.id for t in [*open_, *done]])
+    upcoming = sorted([t for t in open_ if not t.due_date or t.due_date >= today], key=lambda t: (t.due_date or date.max, t.my_position))
+    overdue = sorted([t for t in open_ if t.due_date and t.due_date < today], key=lambda t: t.due_date)
+    week_start = today - timedelta(days=today.weekday())
+    done_week = sum(1 for t in done if t.completed_at and t.completed_at.date() >= week_start)
+    recent = sorted(projects.values(), key=lambda p: (p.owner_email != me(person), -p.updated_at.timestamp()))[:8]
+    progress = project_progress(db, [p.id for p in recent])
+
+    def out(rows: list[Task]) -> list[dict]:
+        return [task_out(t, today, counts, projects, me(person)) for t in rows]
+
+    return {"upcoming": out(upcoming[:30]), "overdue": out(overdue[:30]), "completed": out(done[:20]),
+            "projects": [project_out(db, p, progress) for p in recent],
+            "stats": {"done_this_week": done_week, "open": len(open_), "overdue": len(overdue)}}

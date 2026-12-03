@@ -51,14 +51,14 @@ DEMO = [
     ("simba-market", "Simba Market", "supermarket", ("pos", "hr"),
      [("owner", "Theogene Bizimana"), ("shop-manager", "Christine Uwera"), ("cashier", "David Manzi"),
       ("hr-manager", "Solange Nyiraneza"), ("employee", "Innocent Twagirimana"), ("sysadmin", "Alice Umuhoza")]),
-    ("sawa-city", "Sawa City", "supermarket", ("pos", "hr", "servicedesk", "tasks"),
+    ("sawa-city", "Sawa City", "supermarket", ("pos", "hr", "servicedesk", "tasks", "projects"),
      [("owner", "Celestin Kayitare"), ("shop-manager", "Jeannette Uwamahoro"), ("cashier", "Fabrice Iradukunda"),
       ("hr-manager", "Esperance Mukandoli"), ("employee", "Gilbert Nsabimana"), ("sysadmin", "Yves Munyaneza")]),
     # Larger made-up organisations for Nezal HR (a digital services company and a mobile network operator).
     ("ikaze-digital", "Ikaze Digital Services", "other", ("hr",),
      [("owner", "Jean Claude Mugabo"), ("hr-manager", "Diane Uwase"), ("employee", "Josiane Mukamana"),
       ("sysadmin", "Eric Niyonsenga")]),
-    ("imena-telecom", "Imena Telecom", "other", ("hr", "servicedesk", "tasks"),
+    ("imena-telecom", "Imena Telecom", "other", ("hr", "servicedesk", "tasks", "projects"),
      [("owner", "Alain Rwigema"), ("hr-manager", "Clementine Mukeshimana"), ("employee", "Aline Ingabire"),
       ("sysadmin", "Patrick Habimana")]),
     # A made-up private university for Nezal Campus.
@@ -95,7 +95,7 @@ def seed(db: Session, password: str | None = None) -> tuple[str, list[tuple[str,
     password = password or secrets.token_urlsafe(12)
     hashed = hash_password(password)
     catalog.ensure_catalog(db)
-    for code in ("servicedesk", "campus", "tasks"):
+    for code in ("servicedesk", "campus", "tasks", "projects"):
         offered = db.get(Application, code)
         if offered is not None:
             offered.available = True  # offered on the demo platform (super admins decide on a real one)

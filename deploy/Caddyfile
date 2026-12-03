@@ -73,6 +73,19 @@ http://tasks.*.{$NEZAL_DOMAIN} {
 	}
 }
 
+# Nezal Projects: projects.<business>.<domain>. Same layout as POS.
+http://projects.*.{$NEZAL_DOMAIN} {
+	handle /api/* {
+		reverse_proxy projects-api:8000
+	}
+	handle /auth/* {
+		reverse_proxy projects-api:8000
+	}
+	handle {
+		reverse_proxy projects-web:80
+	}
+}
+
 # Nezal Campus: campus.<university>.<domain>. Same layout as POS.
 http://campus.*.{$NEZAL_DOMAIN} {
 	handle /api/* {
