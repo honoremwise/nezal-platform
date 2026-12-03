@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import calendar, api, articles, desks, files, notices, public, reports, signin, tickets
+from .routes import api, articles, calendar, desks, files, notices, public, reports, signin, theme, tickets
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("desk-api", "DESK_")
@@ -34,6 +34,7 @@ async def csrf(request: Request, call_next):
 
 
 app.include_router(signin.router)
+app.include_router(theme.router)
 app.include_router(api.router)
 app.include_router(calendar.router)
 app.include_router(desks.router)

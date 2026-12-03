@@ -89,3 +89,33 @@ def set_theme(data: ThemeIn, request: Request, db: Session = Depends(get_db)):
     response = _cors(request, JSONResponse({"theme": data.theme}))
     keep_theme(response, data.theme)
     return response
+
+
+# ---------- for the applications' servers (each app's /api/theme asks here with the internal key) ----------
+
+@router.get("/internal/theme")
+def theme_for_app(request: Request, user: str, db: Session = Depends(get_db)):
+    import uuid
+
+    from ..models import User
+    from .calendar import _app
+
+    _app(request)
+    u = db.get(User, uuid.UUID(user))
+    return {"theme": u.theme if u else "light"}
+
+
+@router.put("/internal/theme")
+def set_theme_for_app(data: ThemeIn, request: Request, user: str, db: Session = Depends(get_db)):
+    import uuid
+
+    from ..models import User
+    from .calendar import _app
+
+    _app(request)
+    u = db.get(User, uuid.UUID(user))
+    if u is None:
+        raise HTTPException(status_code=404)
+    u.theme = data.theme
+    db.commit()
+    return {"theme": u.theme}

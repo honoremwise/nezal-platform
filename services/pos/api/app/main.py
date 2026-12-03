@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from . import auth, monitoring
 from .config import get_settings
 from .routes import (attention, calendar, api, business, catalog, coupons, customers, dashboard, deliveries, held, insurance, purchases,
-                     reports, restaurant, returns, sales, signin, stock)
+                     reports, restaurant, returns, sales, signin, stock, theme)
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("pos-api", "POS_")
@@ -32,6 +32,7 @@ async def csrf(request: Request, call_next):
 
 
 app.include_router(signin.router)
+app.include_router(theme.router)
 app.include_router(api.router)
 app.include_router(calendar.router)
 app.include_router(attention.router)

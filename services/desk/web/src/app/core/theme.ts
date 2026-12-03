@@ -2,17 +2,16 @@ import { Injectable, signal } from '@angular/core';
 
 const KEY = 'nezal_theme';
 
-/** The Nezal account site of this address: hr.kasha.nezal.com -> account.nezal.com. */
-export function accountOrigin(): string {
-  const labels = location.hostname.split('.');
-  const base = labels.length > 2 ? labels.slice(2).join('.') : labels[labels.length - 1];
-  return `${location.protocol}//account.${base}${location.port ? ':' + location.port : ''}`;
+/** The app's own change token (the <app>_csrf cookie), which its API asks for on every change. */
+function csrf(): string {
+  const m = document.cookie.match(/(?:^|; )[a-z]+_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
 }
 
 /**
  * Light or dark, the same in every Nezal application (the same file in each app). The choice is kept on the
- * person's Nezal account, so it follows them to every app and device; this device remembers it too, so pages
- * open in it at once (index.html) and without internet.
+ * person's Nezal account (the app's /api/theme asks the account service), so it follows them to every app and
+ * device; this device remembers it too, so pages open in it at once (index.html) and without internet.
  */
 @Injectable({ providedIn: 'root' })
 export class Theme {
@@ -21,17 +20,17 @@ export class Theme {
   constructor() {
     if (typeof window === 'undefined') return;
     this.apply(this.dark());
-    fetch(`${accountOrigin()}/theme`, { credentials: 'include' })
+    fetch('/api/theme', { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { theme?: string } | null) => { if (d?.theme) this.apply(d.theme === 'dark'); })
-      .catch(() => undefined);  // offline: as this device remembers it
+      .catch(() => undefined);  // signed out or offline: as this device remembers it
   }
 
   toggle(): void {
     const dark = !this.dark();
     this.apply(dark);
-    fetch(`${accountOrigin()}/theme`, {
-      method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+    fetch('/api/theme', {
+      method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
       body: JSON.stringify({ theme: dark ? 'dark' : 'light' }),
     }).catch(() => undefined);
   }

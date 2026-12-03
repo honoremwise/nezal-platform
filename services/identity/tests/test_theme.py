@@ -28,3 +28,16 @@ def test_the_choice_is_kept_on_the_account_and_shared_with_the_apps(client, db):
     assert client.put("/theme", json={"theme": "light"}, headers={"Origin": "https://evil.example"}).status_code == 403
     assert "access-control-allow-origin" not in client.get("/theme", headers={"Origin": "https://evil.example"}).headers
     assert client.put("/theme", json={"theme": "blue"}).status_code == 422
+
+
+def test_the_applications_servers_read_and_change_it_with_the_internal_key(client, db, monkeypatch):
+    from app.config import get_settings
+
+    user = make_user(db)
+    monkeypatch.setattr(get_settings(), "internal_key", "k" * 32)
+    key = {"X-Nezal-Key": "k" * 32}
+    assert client.get("/internal/theme", params={"user": str(user.id)}, headers=key).json() == {"theme": "light"}
+    assert client.put("/internal/theme", params={"user": str(user.id)}, json={"theme": "dark"}, headers=key).json() == {"theme": "dark"}
+    db.expire_all()
+    assert db.get(User, user.id).theme == "dark"
+    assert client.get("/internal/theme", params={"user": str(user.id)}, headers={"X-Nezal-Key": "wrong"}).status_code == 404
