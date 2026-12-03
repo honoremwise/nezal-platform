@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import api, articles, calendar, desks, files, notices, payees, public, reports, signin, theme, tickets
+from .routes import api, articles, calendar, desks, files, notices, payees, payments, public, reports, signin, theme, tickets
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("desk-api", "DESK_")
@@ -45,3 +45,4 @@ app.include_router(public.router)
 app.include_router(files.router)
 app.include_router(notices.router)
 app.include_router(payees.router)
+app.include_router(payments.router)

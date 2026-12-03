@@ -34,11 +34,19 @@ def test_suppliers_are_added_uploaded_and_picked(kasha):
              ";supplier;;;;;\n"
              "Bad Mail Ltd;supplier;;;;;nope\n").encode()
     done = upload(c, "suppliers.csv", sheet, "/api/suppliers/import").json()
-    assert (done["added"], done["updated"], done["skipped_count"]) == (1, 1, 2)
+    assert (done["added"], done["updated"], done["waiting"], done["skipped_count"]) == (1, 1, 1, 2)
     assert [s["reason"] for s in done["skipped"]] == ["name_missing", "invalid_email"]
     listed = {s["name"]: s for s in c.get("/api/suppliers").json()}
-    assert listed["Kigali Office Supplies"]["pay_to"] == "Bank of Kigali 000400012345 · MoMo 0788000111"
+    # New payment details of a supplier already paid somewhere wait for a second person.
+    office = listed["Kigali Office Supplies"]
+    assert office["pay_to"] == "Bank of Kigali 000400012345" and office["pending"]["momo_number"] == "0788000111"
+    assert c.post(f"/api/suppliers/{office['id']}/confirm", json={"confirm": True}).json()["detail"]["code"] == "confirm_other_person"
+    second = client_for(kasha, role="admin", email="finance@kasha.rw", name="Fiona Finance")
+    confirmed = second.post(f"/api/suppliers/{office['id']}/confirm", json={"confirm": True}).json()
+    assert confirmed["pay_to"] == "Bank of Kigali 000400012345 · MoMo 0788000111" and "pending" not in confirmed
     assert listed["Jean Uwimana"]["kind"] == "beneficiary"
+    history = [e["action"] for e in c.get("/api/audit").json()]
+    assert history[:3] == ["supplier.payment_details_confirmed", "supplier.imported", "supplier.added"]
 
     from openpyxl import Workbook
     wb = Workbook()
@@ -115,3 +123,38 @@ def test_a_payment_request_with_its_total_and_changes_asked(kasha, outbox):
     ceo = client_for(kasha, role="member", email=CEO, name="Patrick")
     done = ceo.post(f"/api/tickets/{t['id']}/decide", json={"approve": True}).json()
     assert done["status"] == "new"
+
+
+def test_finance_pays_approved_requests_with_a_bank_file_budgets_and_duplicates(kasha, outbox):
+    c, finance, payment = _setup(kasha)
+    c.post(f"/api/desks/{finance['id']}/agents", json={"email": "finance@kasha.rw", "name": "Fiona Finance", "role": "lead"})
+    main = c.post("/api/funding-accounts", json={"name": "Main account", "budget": 1_000_000}).json()
+    assert (main["budget"], main["spent"], main["committed"], main["left"]) == (1_000_000, 0, 0, 1_000_000)
+    office = c.post("/api/suppliers", json={"name": "Kigali Office Supplies", "bank_name": "BK", "account_number": "0004"}).json()
+    staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
+    answers = {"payment_kind": "Paying someone", "source_of_funds": main["id"], "motif": "Paper", "payee": {"id": office["id"]},
+               "destination": "BK 0004", "amounts": [{"description": "Paper", "amount": 300000}]}
+    first = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": payment["id"], "answers": answers}).json()
+    again = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": payment["id"], "answers": answers}).json()
+    assert first["payment"] == {} and again["payment"]["duplicates"] == [first["number"]]
+    assert any("same payment as" in m["body"] for m in again["messages"])
+    assert {a["id"]: a for a in c.get("/api/funding-accounts").json()}[main["id"]]["committed"] == 600_000
+
+    fiona = client_for(kasha, role="member", email="finance@kasha.rw", name="Fiona Finance")
+    todo = fiona.get("/api/payments").json()
+    assert todo["counts"] == {"to_pay": 2, "waiting": 0, "paid": 0} and todo["total"] == 600_000
+    row = next(p for p in todo["payments"] if p["id"] == first["id"])
+    assert (row["payee"], row["pay_to"], row["account"], row["total"]) == ("Kigali Office Supplies", "BK 0004", "Main account", 300000)
+    batch = fiona.get(f"/api/payments/batch.csv?ids={first['id']},{again['id']}")
+    lines = batch.text.lstrip("\ufeff").strip().splitlines()
+    assert lines[0].startswith("Reference,Beneficiary,Bank") and lines[1].startswith(f"#{first['number']},Kigali Office Supplies,BK,0004,,300000,RWF,Paper")
+    assert staff.get("/api/payments").status_code == 403
+
+    paid = fiona.post(f"/api/tickets/{first['id']}/paid", json={"paid_on": "2026-12-01", "method": "bank", "reference": "TRX-889"}).json()
+    assert paid["status"] == "resolved" and paid["payment"]["paid"]["reference"] == "TRX-889"
+    assert any("Reference: TRX-889" in m.get_content() and m["To"] == STAFF for m in outbox)
+    assert fiona.post(f"/api/tickets/{first['id']}/paid", json={"paid_on": "2026-12-01", "method": "bank", "reference": "X"}).json()["detail"]["code"] == "already_paid"
+    money = {a["id"]: a for a in c.get("/api/funding-accounts").json()}[main["id"]]
+    assert (money["spent"], money["committed"], money["left"]) == (300_000, 300_000, 400_000)
+    assert fiona.get("/api/payments?state=paid").json()["payments"][0]["paid"]["method"] == "bank"
+    assert [e["action"] for e in c.get("/api/audit").json()][:2] == ["payment.paid", "payment.batch_downloaded"]

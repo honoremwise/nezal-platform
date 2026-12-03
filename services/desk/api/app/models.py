@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -43,7 +44,7 @@ NAMING = {
 }
 
 TENANT_TABLES = ("desks", "categories", "agents", "request_types", "tickets", "messages", "articles", "email_log", "attachments",
-                 "suppliers", "funding_accounts")
+                 "suppliers", "funding_accounts", "audit_log")
 DESK_KINDS = ("staff", "customers")
 # approval: waiting for the request type's approvers before the desk works on it; declined: an approver said no;
 # changes: an approver asked the requester to change the request, which then goes through the approvals again.
@@ -229,6 +230,9 @@ class Ticket(Base):
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     rating: Mapped[int | None] = mapped_column(Integer)
     rating_comment: Mapped[str | None] = mapped_column(String(500))
+    # Payment requests: {"duplicates": [numbers of requests that look like the same payment],
+    #  "paid": {"on", "reference", "method", "by", "at"}} once finance paid it.
+    payment: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -365,6 +369,10 @@ class Supplier(Base):
     email: Mapped[str | None] = mapped_column(String(254))
     notes: Mapped[str | None] = mapped_column(String(300))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # New payment details waiting for a second person ({"bank_name", "account_number", "momo_number"}): until then
+    # payments go to the details already confirmed. pending_by: who asked for the change (cannot confirm it).
+    pending: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    pending_by: Mapped[str | None] = mapped_column(String(254))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -380,5 +388,24 @@ class FundingAccount(Base):
     name: Mapped[str] = mapped_column(String(120))
     number: Mapped[str | None] = mapped_column(String(60))
     currency: Mapped[str] = mapped_column(String(3), default="RWF")
+    # The year's budget of this account (empty: none): spent and committed payments are counted against it.
+    budget: Mapped[int | None] = mapped_column(BigInteger)
+    budget_year: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AuditEntry(Base):
+    """Who changed what, when: suppliers and their payment details, funding accounts, payments made, forms and
+    approval workflows. Only added to, never changed."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    who_email: Mapped[str] = mapped_column(String(254))
+    who_name: Mapped[str] = mapped_column(String(120))
+    action: Mapped[str] = mapped_column(String(60))
+    target: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")

@@ -252,3 +252,57 @@ test('finance uploads its list of suppliers', async ({ page }) => {
   await expect(page.getByText('Nyabugogo Hardware (test)').first()).toBeVisible();
   await shot(page, 'desk-suppliers', true);
 });
+
+test('finance pays an approved request: budget, bank file, paid with its reference', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const me = await (await browser.newContext()).newPage();
+  await signIn(me, who('employee'));
+  const catalog = (await api(me, 'GET', '/api/catalog')).body as any[];
+  const finance = catalog.find((d) => d.name === 'Finance and travel');
+  const payment = finance.types.find((t: any) => t.name === 'Payment request');
+  const accounts = (await api(me, 'GET', '/api/funding-accounts')).body as any[];
+  const suppliers = (await api(me, 'GET', '/api/suppliers')).body as any[];
+  const office = suppliers.find((s) => s.name === 'Kigali Office Supplies Ltd');
+  const made = await api(me, 'POST', '/api/tickets', { desk_id: finance.id, type_id: payment.id, subject: 'Toner (test)', answers: {
+    payment_kind: 'Paying someone', source_of_funds: accounts.find((a) => a.name === 'Main account').id, motif: 'Toner for the office',
+    payee: { id: office.id }, destination: office.pay_to, amounts: [{ description: 'Toner', amount: 64000 }] } });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(page, who('hr-manager'));
+  const ok = await api(page, 'POST', `/api/tickets/${made.body.id}/decide`, { approve: true });
+  expect(ok.body.status, JSON.stringify(ok.body)).toBe('new');  // under 200,000: the HR manager alone approves
+  await page.goto(desk('/payments'));
+  await expect(page.locator('[data-test=budget]').first()).toBeVisible();
+  const row = page.locator('tr', { hasText: 'Toner (test)' });
+  await row.locator('input[type=checkbox]').check();
+  await expect(page.locator('[data-test=batch]')).toHaveAttribute('href', new RegExp(made.body.id));
+  await shot(page, 'desk-payments', true);
+  await row.getByRole('button', { name: 'Mark as paid' }).click();
+  await page.locator('[data-field=reference]').fill('BK-TRX-55120');
+  await page.getByRole('button', { name: /^Paid: 64,000 RWF/ }).click();
+  await expect(page.getByText(/is marked as paid/)).toBeVisible();
+  await page.goto(desk(`/tickets/${made.body.id}`));
+  await expect(page.locator('[data-test=paid]')).toContainText('BK-TRX-55120');
+});
+
+test('finance sees the history and confirms new bank details asked by someone else', async ({ browser }) => {
+  const owner = await (await browser.newContext()).newPage();
+  await signIn(owner, who('owner'));
+  const list = (await api(owner, 'GET', '/api/suppliers?everyone=true')).body as any[];
+  const hire = list.find((s) => s.name === 'Musanze Car Hire');
+  const asked = await owner.request.fetch(desk(`/api/suppliers/${hire.id}`), { method: 'PUT',
+    data: { ...hire, momo_number: '0788999000' },
+    headers: { 'X-CSRF-Token': (await owner.context().cookies(desk('/'))).find((c) => c.name === 'desk_csrf')?.value ?? '' } });
+  expect((await asked.json()).pending.momo_number).toBe('0788999000');
+
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(page, who('hr-manager'));
+  await page.goto(desk('/suppliers'));
+  const box = page.locator('[data-test=pending-changes]');
+  await expect(box).toContainText('Musanze Car Hire');
+  await shot(page, 'desk-supplier-pending', false);
+  await box.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.locator('[data-test=pending-changes]')).toHaveCount(0);
+  await expect(page.locator('[data-test=audit]')).toContainText('confirmed the new payment details of');
+});

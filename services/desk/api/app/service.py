@@ -15,8 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import notify, richtext
-from .models import (DEFAULT_TARGETS, FIELD_KINDS, PRIORITIES, Agent, Business, Desk, FundingAccount, Message, RequestType,
-                     Supplier, Ticket, utcnow)
+from .models import (DEFAULT_TARGETS, FIELD_KINDS, PRIORITIES, Agent, AuditEntry, Business, Desk, FundingAccount, Message,
+                     RequestType, Supplier, Ticket, utcnow)
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE = re.compile(r"^\+?[0-9 ]{7,20}$")
@@ -31,6 +31,57 @@ def problem(status: int, code: str, field: str | None = None) -> HTTPException:
 def clean(value: str | None) -> str | None:
     value = (value or "").strip()
     return value or None
+
+
+def audit(db: Session, org_id: uuid.UUID, email: str, name: str, action: str, target: str, **detail) -> None:
+    """One line of the audit history (who changed what, when)."""
+    db.add(AuditEntry(org_id=org_id, who_email=(email or "").lower()[:254], who_name=(name or email or "Nezal")[:120],
+                      action=action[:60], target=target[:200], detail=detail))
+
+
+# ---------- payment requests ----------
+
+def answer(t: Ticket, kind: str) -> dict | None:
+    return next((a for a in t.answers or [] if a["kind"] == kind), None)
+
+
+def total_of(t: Ticket) -> int | None:
+    """A payment request's total (its lines of amounts), if it has one."""
+    a = answer(t, "items")
+    return a["value"]["total"] if a else None
+
+
+def is_paid(t: Ticket) -> bool:
+    return bool((t.payment or {}).get("paid"))
+
+
+DUPLICATE_DAYS = 60
+
+
+def look_for_duplicates(db: Session, t: Ticket) -> list[int]:
+    """Other payment requests of the last two months to the same supplier for the same total: perhaps the same invoice
+    sent twice. Noted on the request for the approvers and finance to check; never blocks it."""
+    total, payee = total_of(t), answer(t, "supplier")
+    if total is None or payee is None:
+        return []
+    since = utcnow() - timedelta(days=DUPLICATE_DAYS)
+    found = []
+    for other in db.scalars(select(Ticket).where(Ticket.org_id == t.org_id, Ticket.id != t.id, Ticket.created_at >= since,
+                                                 Ticket.status != "declined", Ticket.answers.contains([{"kind": "items"}]))
+                            .order_by(Ticket.number).limit(1000)):
+        p = answer(other, "supplier")
+        same_payee = p is not None and ((p.get("ref") and p.get("ref") == payee.get("ref"))
+                                        or str(p["value"]).strip().lower() == str(payee["value"]).strip().lower())
+        if same_payee and total_of(other) == total:
+            found.append(other.number)
+    payment = dict(t.payment or {})
+    if found:
+        payment["duplicates"] = found
+        event(t, "Looks like the same payment as " + ", ".join(f"#{n}" for n in found) + ": same supplier, same total.")
+    else:
+        payment.pop("duplicates", None)
+    t.payment = payment
+    return found
 
 
 # ---------- deadlines ----------
@@ -424,6 +475,7 @@ def new_ticket(db: Session, desk: Desk, *, subject: str, body: str | None, reque
     if by_agent:
         event(t, f"Raised by {by_agent} for {t.requester_name}.")
     db.flush()
+    look_for_duplicates(db, t)
     if files:
         from .files import join
         keys = {x["id"]: a["key"] for a in t.answers if a["kind"] == "file" for x in a["value"]}
@@ -556,6 +608,7 @@ def amend(db: Session, t: Ticket, answers: list[dict], name: str) -> list[str]:
     event(t, f"Changed by {name} and sent again for approval." + (f"\n{lines}" if lines else " Nothing was changed."), name)
     t.approvals = approval_steps(t.type, t.requester_email, answers, rounds)
     t.updated_at = now
+    look_for_duplicates(db, t)
     if t.approvals:
         t.status = "approval"
         ask_next_approver(db, business, t)

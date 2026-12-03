@@ -93,7 +93,7 @@ type Line = { description: string; amount: number | null };
               }
               @case ('select') {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
-                  <select [(ngModel)]="values[f.key]"><option [ngValue]="null">–</option>
+                  <select [(ngModel)]="values[f.key]" (ngModelChange)="choiceChanged($event)"><option [ngValue]="null">–</option>
                     @for (o of f.options ?? []; track o) { <option [value]="o">{{ o }}</option> }</select></label>
               }
               @case ('checkbox') {
@@ -135,7 +135,12 @@ type Line = { description: string; amount: number | null };
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
                   <select [(ngModel)]="values[f.key]" [attr.data-field]="f.key"><option [ngValue]="null">–</option>
                     @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.name }}@if (a.number) { · {{ a.number }} }</option> }</select>
-                  @if (!accounts().length) { <small class="muted">{{ i18n.t('pay.no_accounts') }}</small> }</label>
+                  @if (!accounts().length) { <small class="muted">{{ i18n.t('pay.no_accounts') }}</small> }
+                  @if (budgetOf(f.key); as a) {
+                    <small [class.danger]="(a.left ?? 0) < allLines()" [class.muted]="(a.left ?? 0) >= allLines()" data-test="budget-left">
+                      {{ i18n.t('pay.budget_left', { left: (a.left ?? 0).toLocaleString('en-US'), currency: a.currency }) }}
+                      @if ((a.left ?? 0) < allLines()) { · {{ i18n.t('pay.over_budget') }} }</small>
+                  }</label>
               }
               @case ('supplier') {
                 <label [class.bad]="bad === f.key"><span>{{ f.label }}@if (f.required) { * } @if (f.help) { <span class="tip" tabindex="0" [attr.data-tip]="f.help" [attr.aria-label]="f.help">i</span> }</span>
@@ -325,6 +330,27 @@ export class NewRequest implements OnInit {
   /** The lines' total as typed (the server works it out again). */
   lineTotal(key: string): number {
     return (this.lines[key] ?? []).reduce((n, l) => n + (Number(l.amount) > 0 ? Math.round(Number(l.amount)) : 0), 0);
+  }
+
+  /** A reimbursement is paid to the person asking: their own entry in the company's list (same email), or their name. */
+  choiceChanged(value: unknown): void {
+    if (!/^reimburs/i.test(String(value ?? ''))) return;
+    const me = this.session.me()?.user;
+    const payee = this.fields().find((f) => f.kind === 'supplier');
+    if (!me || !payee || this.values[payee.key]) return;
+    const own = this.suppliers().find((x) => x.email?.toLowerCase() === me.email.toLowerCase());
+    this.values[payee.key] = own?.name ?? me.name;
+    this.payeeChanged(payee.key);
+  }
+
+  /** The chosen funding account, when it has a budget. */
+  budgetOf(key: string): FundingAccount | null {
+    const a = this.accounts().find((x) => x.id === this.values[key]);
+    return a && a.budget !== null ? a : null;
+  }
+
+  allLines(): number {
+    return Object.keys(this.lines).reduce((n, k) => n + this.lineTotal(k), 0);
   }
 
   dropKept(key: string, id: string): void {

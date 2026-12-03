@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from ..auth import Person, current_person, manager
 from ..config import get_settings
 from ..models import PRIORITIES, Agent, Business, Category, Desk, RequestType, Ticket
-from ..service import EMAIL, check_approvers, check_fields, clean, targets_of
-from .api import my_desks, problem, tenant_db
+from ..service import EMAIL, audit, check_approvers, check_fields, clean, targets_of
+from .api import my_desks, problem, tenant_db, who
 
 router = APIRouter(prefix="/api")
 
@@ -261,9 +261,13 @@ def _apply_type(db: Session, person: Person, t: RequestType, data: TypeIn) -> No
                                                                     Category.desk_id == t.desk_id)):
         raise problem(422, "invalid", "category_id")
     t.name, t.description, t.category_id, t.priority = name, clean(data.description), data.category_id, data.priority
+    before = [a["email"] for a in t.approvers or []]
     t.fields = check_fields(data.fields)
     t.approvers = check_approvers(data.approvers, t.fields)
     t.is_active, t.position = data.is_active, data.position
+    after = [a["email"] for a in t.approvers]
+    audit(db, person.org_id, person.email, who(person), "type.saved", name,
+          **({"approvers": after, "approvers_before": before} if after != before else {}))
 
 
 @router.post("/desks/{desk_id}/types", status_code=201)

@@ -589,3 +589,32 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .accounts-table td { vertical-align: middle; }
 .accounts-table td.acts { white-space: nowrap; }
 .accounts-table td.acts .link + .link { margin-left: 12px; }
+/* Payments: budgets of the funding accounts, requests to pay. */
+.budget-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.panel.budget { gap: 8px; }
+.panel.budget h3 { margin: 0; font-size: 15px; }
+.panel.budget .left { margin: 0; font-size: 22px; }
+.panel.budget .bar { display: flex; height: 8px; border-radius: 999px; background: var(--card-2); overflow: hidden; gap: 2px; }
+.panel.budget .bar span { display: block; height: 100%; }
+.panel.budget .bar .spent, .key.spent { background: var(--accent); }
+.panel.budget .bar .committed, .key.committed { background: var(--link); opacity: .55; }
+.panel.budget[data-tone="near"] .left strong { color: var(--amber); }
+.panel.budget[data-tone="over"] .left strong { color: var(--danger); }
+.panel.budget[data-tone="over"] .bar .spent { background: var(--danger); }
+.key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.tabs .count { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--card-2); }
+.payments-table td small { display: block; }
+.payments-table td.num { text-align: right; white-space: nowrap; }
+.payments-table tr.on td { background: var(--accent-soft); }
+.payments-table tr.pay-form td { background: var(--card-2); padding: 16px; }
+.payments-table tfoot td { font-weight: 700; border-top: 1px solid var(--line); padding: 10px; }
+.tag.warn-tag { display: inline-block; margin: 4px 0 0; }
+a.btn.disabled { opacity: .5; pointer-events: none; }
+.pending-list { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.pending-list li small { margin: 0 6px; }
+.audit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.audit-list li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.audit-list li small { display: block; margin-top: 2px; }
+.accounts-table td.num { text-align: right; white-space: nowrap; }
+.accounts-table .danger { color: var(--danger); font-weight: 700; }
+label small.danger, small.danger { color: var(--danger); font-weight: 600; }

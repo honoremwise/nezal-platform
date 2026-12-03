@@ -8,6 +8,7 @@ import { Reports } from './pages/reports';
 import { Requests } from './pages/requests';
 import { SettingsPage } from './pages/settings';
 import { SuppliersPage } from './pages/suppliers';
+import { PaymentsPage } from './pages/payments';
 import { TicketPage } from './pages/ticket';
 import { Tickets } from './pages/tickets';
 import { TokenPage } from './pages/token';
@@ -25,6 +26,7 @@ export const routes: Routes = [
   { path: 'kb', component: Articles },
   { path: 'reports', component: Reports, canActivate: [leadsOnly] },
   { path: 'suppliers', component: SuppliersPage, canActivate: [agentsOnly] },
+  { path: 'payments', component: PaymentsPage, canActivate: [agentsOnly] },
   { path: 'settings', component: SettingsPage, canActivate: [adminsOnly] },
   // Public: no sign-in.
   { path: 'help', component: HelpCentre },

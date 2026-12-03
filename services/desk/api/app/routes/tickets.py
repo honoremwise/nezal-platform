@@ -67,6 +67,7 @@ def detail(t: Ticket, agent: bool, person: Person) -> dict:
             "waiting_for": waiting, "can_decide": bool(waiting and waiting["email"] == person.email.lower()
                                                        and person.email.lower() != t.requester_email),
             "is_agent": agent, "is_requester": t.requester_email == person.email.lower(),
+            "payment": t.payment or {},
             # Asked to change it: the requester gets the form back, to change and send again.
             "form": (t.type.fields or []) if t.status == "changes" and t.type and t.requester_email == person.email.lower() else None,
             "messages": with_files([{"id": str(m.id), "kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name,

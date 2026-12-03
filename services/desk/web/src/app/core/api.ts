@@ -62,11 +62,26 @@ export interface Supplier {
   id: string; name: string; kind: 'supplier' | 'beneficiary'; bank_name: string | null; account_number: string | null;
   momo_number: string | null; tin: string | null; phone: string | null; email: string | null; notes: string | null;
   is_active: boolean; pay_to: string | null;
+  /** New payment details waiting for a second person (payments still go to pay_to). */
+  pending?: { bank_name: string | null; account_number: string | null; momo_number: string | null; by: string; pay_to: string | null; can_confirm: boolean };
 }
-export type SupplierInput = Omit<Supplier, 'id' | 'pay_to'>;
+export type SupplierInput = Omit<Supplier, 'id' | 'pay_to' | 'pending'>;
 /** Where money is paid from: the source of funds. */
-export interface FundingAccount { id: string; name: string; number: string | null; currency: string; is_active: boolean }
-export interface ImportResult { added: number; updated: number; skipped: { row: number; reason: string }[]; skipped_count: number }
+export interface FundingAccount {
+  id: string; name: string; number: string | null; currency: string; is_active: boolean;
+  /** The year's budget (none: no budget), and what payment requests use of it. */
+  budget: number | null; budget_year: number | null; year?: number; spent?: number; committed?: number; left?: number | null;
+}
+export type FundingAccountInput = Pick<FundingAccount, 'name' | 'number' | 'currency' | 'is_active' | 'budget' | 'budget_year'>;
+export interface PaymentPaid { on: string; method: 'bank' | 'momo' | 'cash' | 'cheque'; reference: string; by: string; at: string }
+export interface PaymentInfo { duplicates?: number[]; paid?: PaymentPaid }
+export interface PaymentRow {
+  id: string; number: number; subject: string; status: Status; desk: string; requester_name: string; created_at: string;
+  payee: string | null; payee_id: string | null; pay_to: string | null; destination: string | null; account: string | null;
+  account_id: string | null; total: number; currency: string; duplicates: number[]; paid: PaymentPaid | null;
+}
+export interface AuditEntry { at: string; who: string; email: string; action: string; target: string; detail: Record<string, unknown> }
+export interface ImportResult { added: number; updated: number; waiting?: number; skipped: { row: number; reason: string }[]; skipped_count: number }
 export interface Clock {
   respond: { due: string; done: string | null; breached: boolean; minutes_left?: number };
   resolve: { due: string; done: string | null; breached: boolean; minutes_left?: number };
@@ -85,6 +100,7 @@ export interface Ticket extends TicketRow {
   waiting_for: Approval | null; can_decide: boolean; is_agent: boolean; is_requester: boolean; messages: Message[];
   /** Asked to change it: the form, for the requester to change and send again. */
   form?: Field[] | null;
+  payment?: PaymentInfo;
   agents?: { email: string; name: string; role: string }[]; categories?: { id: string; name: string }[];
 }
 export interface Queue { tickets: TicketRow[]; counts: Record<string, number> }
@@ -253,11 +269,21 @@ export class Api {
   accounts(everyone = false): Observable<FundingAccount[]> {
     return this.http.get<FundingAccount[]>('/api/funding-accounts', { params: params({ everyone: everyone ? 'true' : '' }) });
   }
-  addAccount(a: Omit<FundingAccount, 'id'>): Observable<FundingAccount> { return this.http.post<FundingAccount>('/api/funding-accounts', a); }
-  updateAccount(id: string, a: Omit<FundingAccount, 'id'>): Observable<FundingAccount> {
+  confirmSupplier(id: string, confirm: boolean): Observable<Supplier> {
+    return this.http.post<Supplier>(`/api/suppliers/${id}/confirm`, { confirm });
+  }
+  addAccount(a: FundingAccountInput): Observable<FundingAccount> { return this.http.post<FundingAccount>('/api/funding-accounts', a); }
+  updateAccount(id: string, a: FundingAccountInput): Observable<FundingAccount> {
     return this.http.put<FundingAccount>(`/api/funding-accounts/${id}`, a);
   }
   removeAccount(id: string): Observable<void> { return this.http.delete<void>(`/api/funding-accounts/${id}`); }
+  payments(state: 'to_pay' | 'waiting' | 'paid'): Observable<{ payments: PaymentRow[]; counts: Record<string, number>; total: number }> {
+    return this.http.get<{ payments: PaymentRow[]; counts: Record<string, number>; total: number }>('/api/payments', { params: params({ state }) });
+  }
+  markPaid(id: string, p: { paid_on: string; method: PaymentPaid['method']; reference: string; note: string | null; attachments: FileRef[] }): Observable<Ticket> {
+    return this.http.post<Ticket>(`/api/tickets/${id}/paid`, p);
+  }
+  audit(limit = 100): Observable<AuditEntry[]> { return this.http.get<AuditEntry[]>('/api/audit', { params: params({ limit }) }); }
   rate(id: string, rating: number, comment: string | null): Observable<Ticket> {
     return this.http.post<Ticket>(`/api/tickets/${id}/rate`, { rating, comment });
   }

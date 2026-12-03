@@ -37,6 +37,14 @@ import { deadline } from '../core/ui';
           <a class="btn" [routerLink]="['/requests', t.id, 'amend']">{{ i18n.t('amend.open') }}</a>
         </div>
       }
+      @if (t.payment?.duplicates?.length) {
+        <div class="alert warn" role="status" data-test="duplicate-warning">{{ i18n.t('payments.duplicate_long', { refs: refs(t.payment!.duplicates!) }) }}</div>
+      }
+      @if (t.payment?.paid; as paid) {
+        <div class="alert ok" role="status" data-test="paid">✓ {{ i18n.t('payments.paid_text', { date: paid.on, method: i18n.t('payments.method.' + paid.method), ref: paid.reference }) }} · {{ paid.by }}</div>
+      } @else if (t.is_agent && isPayment(t) && ['new', 'open', 'waiting'].includes(t.status)) {
+        <div class="alert ok" role="status"><a routerLink="/payments">{{ i18n.t('payments.go_pay') }} →</a></div>
+      }
       <div class="ticket-layout">
         <div class="col">
           @if (t.answers.length) {
@@ -280,6 +288,14 @@ export class TicketPage implements OnChanges {
 
   show(a: Ticket['answers'][number]): string {
     return showAnswer(a, this.i18n.t('common.yes'), this.i18n.t('common.no'));
+  }
+
+  isPayment(t: Ticket): boolean {
+    return t.answers.some((a) => a.kind === 'items');
+  }
+
+  refs(numbers: number[]): string {
+    return numbers.map((n) => '#' + n).join(', ');
   }
 
   linesOf(value: unknown): Lines {

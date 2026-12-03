@@ -18,9 +18,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..auth import Person, current_person
-from ..models import FundingAccount, Supplier
-from ..service import EMAIL, PHONE, clean, payee_detail
-from .api import my_desks, problem, tenant_db
+from ..models import FundingAccount, Supplier, Ticket, utcnow
+from ..service import EMAIL, PHONE, audit, clean, is_paid, payee_detail, total_of
+from .api import my_desks, problem, tenant_db, who
 
 router = APIRouter(prefix="/api")
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
@@ -54,14 +54,40 @@ def can_edit(db: Session, person: Person) -> bool:
     return person.can_manage or bool(my_desks(db, person))
 
 
-def supplier_out(s: Supplier) -> dict:
-    return {"id": str(s.id), "name": s.name, "kind": s.kind, "bank_name": s.bank_name, "account_number": s.account_number,
-            "momo_number": s.momo_number, "tin": s.tin, "phone": s.phone, "email": s.email, "notes": s.notes,
-            "is_active": s.is_active, "pay_to": payee_detail(s) or None}
+PAY_FIELDS = ("bank_name", "account_number", "momo_number")
 
 
-def account_out(a: FundingAccount) -> dict:
-    return {"id": str(a.id), "name": a.name, "number": a.number, "currency": a.currency, "is_active": a.is_active}
+def supplier_out(s: Supplier, me: str | None = None) -> dict:
+    out = {"id": str(s.id), "name": s.name, "kind": s.kind, "bank_name": s.bank_name, "account_number": s.account_number,
+           "momo_number": s.momo_number, "tin": s.tin, "phone": s.phone, "email": s.email, "notes": s.notes,
+           "is_active": s.is_active, "pay_to": payee_detail(s) or None}
+    if s.pending:
+        out["pending"] = {**s.pending, "by": s.pending_by, "pay_to": payee_detail(Supplier(**s.pending)) or None,
+                          "can_confirm": bool(me and me != s.pending_by)}
+    return out
+
+
+def spending(db: Session, a: FundingAccount) -> dict:
+    """What the account's payment requests use of its budget year: paid, and approved or waiting (committed)."""
+    year = a.budget_year or utcnow().year
+    spent = committed = 0
+    for t in db.scalars(select(Ticket).where(Ticket.org_id == a.org_id, Ticket.answers.contains([{"kind": "account", "ref": str(a.id)}]))):
+        total = total_of(t) or 0
+        if is_paid(t):
+            if str(t.payment["paid"]["on"])[:4] == str(year):
+                spent += total
+        elif t.status in ("approval", "changes", "new", "open", "waiting") and t.created_at.year == year:
+            committed += total
+    return {"year": year, "spent": spent, "committed": committed,
+            "left": (a.budget - spent - committed) if a.budget is not None else None}
+
+
+def account_out(a: FundingAccount, db: Session | None = None) -> dict:
+    out = {"id": str(a.id), "name": a.name, "number": a.number, "currency": a.currency, "is_active": a.is_active,
+           "budget": a.budget, "budget_year": a.budget_year}
+    if db is not None:
+        out.update(spending(db, a))
+    return out
 
 
 # ---------- suppliers and beneficiaries ----------
@@ -79,7 +105,9 @@ class SupplierIn(BaseModel):
     is_active: bool = True
 
 
-def _apply(s: Supplier, data: dict, where: str = "") -> None:
+def _apply(s: Supplier, data: dict, where: str = "", me: str | None = None) -> bool:
+    """Sets the supplier's details. A change to the bank or MoMo details of a supplier already paid somewhere waits for
+    a second person (returns True): until then payments go where they went."""
     name = clean(data.get("name"))
     if not name:
         raise problem(422, "invalid", f"{where}name")
@@ -91,9 +119,18 @@ def _apply(s: Supplier, data: dict, where: str = "") -> None:
         if value and not PHONE.match(value):
             raise problem(422, "invalid", f"{where}{key}")
     s.name, s.kind, s.email = name[:160], data.get("kind") or "supplier", email
-    for key, size in (("bank_name", 120), ("account_number", 60), ("momo_number", 20), ("tin", 30), ("phone", 30), ("notes", 300)):
-        setattr(s, key, (clean(data.get(key)) or None) and clean(data.get(key))[:size])
+    sizes = {"bank_name": 120, "account_number": 60, "momo_number": 20, "tin": 30, "phone": 30, "notes": 300}
+    value = {k: (clean(data.get(k)) or None) and clean(data.get(k))[:n] for k, n in sizes.items()}
+    had = any(getattr(s, k) for k in PAY_FIELDS)
+    new_pay = {k: value[k] for k in PAY_FIELDS}
+    waits = had and me is not None and new_pay != {k: getattr(s, k) for k in PAY_FIELDS}
+    for k in sizes:
+        if k not in PAY_FIELDS or not waits:
+            setattr(s, k, value[k])
+    if waits:
+        s.pending, s.pending_by = new_pay, me
     s.is_active = bool(data.get("is_active", True))
+    return waits
 
 
 def _same_name(db: Session, person: Person, name: str, but: uuid.UUID | None = None) -> Supplier | None:
@@ -113,7 +150,8 @@ def list_suppliers(q: str = "", everyone: bool = False, person: Person = Depends
     if q.strip():
         like = f"%{q.strip()[:80]}%"
         query = query.where(Supplier.name.ilike(like) | Supplier.account_number.ilike(like) | Supplier.momo_number.ilike(like))
-    return [supplier_out(s) for s in db.scalars(query.order_by(Supplier.name).limit(1000))]
+    me = person.email.lower()
+    return [supplier_out(s, me) for s in db.scalars(query.order_by(Supplier.name).limit(1000))]
 
 
 @router.post("/suppliers", status_code=201)
@@ -123,8 +161,9 @@ def add_supplier(data: SupplierIn, person: Person = Depends(finance), db: Sessio
     s = Supplier(id=uuid.uuid4(), org_id=person.org_id)
     _apply(s, data.model_dump())
     db.add(s)
+    audit(db, person.org_id, person.email, who(person), "supplier.added", s.name, pay_to=payee_detail(s))
     db.commit()
-    return supplier_out(s)
+    return supplier_out(s, person.email.lower())
 
 
 def _supplier(db: Session, person: Person, supplier_id: uuid.UUID) -> Supplier:
@@ -139,15 +178,46 @@ def update_supplier(supplier_id: uuid.UUID, data: SupplierIn, person: Person = D
     s = _supplier(db, person, supplier_id)
     if _same_name(db, person, data.name, s.id):
         raise problem(409, "duplicate_name", "name")
-    _apply(s, data.model_dump())
+    me = person.email.lower()
+    if _apply(s, data.model_dump(), me=me):
+        audit(db, person.org_id, me, who(person), "supplier.payment_details_asked", s.name,
+              before=payee_detail(s), after=payee_detail(Supplier(**s.pending)))
+    else:
+        audit(db, person.org_id, me, who(person), "supplier.changed", s.name)
     db.commit()
-    return supplier_out(s)
+    return supplier_out(s, me)
+
+
+class ConfirmIn(BaseModel):
+    confirm: bool
+
+
+@router.post("/suppliers/{supplier_id}/confirm")
+def confirm_details(supplier_id: uuid.UUID, data: ConfirmIn, person: Person = Depends(finance), db: Session = Depends(tenant_db)):
+    """A second person confirms (or refuses) new payment details: the one who asked for them cannot."""
+    s = _supplier(db, person, supplier_id)
+    me = person.email.lower()
+    if not s.pending:
+        raise problem(409, "nothing_to_confirm")
+    if s.pending_by == me:
+        raise problem(403, "confirm_other_person")
+    before = payee_detail(s)
+    if data.confirm:
+        for k in PAY_FIELDS:
+            setattr(s, k, s.pending.get(k))
+    audit(db, person.org_id, me, who(person), "supplier.payment_details_confirmed" if data.confirm else "supplier.payment_details_refused",
+          s.name, before=before, after=payee_detail(Supplier(**s.pending)), asked_by=s.pending_by)
+    s.pending, s.pending_by = {}, None
+    db.commit()
+    return supplier_out(s, me)
 
 
 @router.delete("/suppliers/{supplier_id}", status_code=204)
 def remove_supplier(supplier_id: uuid.UUID, person: Person = Depends(finance), db: Session = Depends(tenant_db)):
     """Requests already sent keep the name and payment details they had."""
-    db.delete(_supplier(db, person, supplier_id))
+    s = _supplier(db, person, supplier_id)
+    audit(db, person.org_id, person.email, who(person), "supplier.removed", s.name, pay_to=payee_detail(s))
+    db.delete(s)
     db.commit()
     return Response(status_code=204)
 
@@ -206,7 +276,7 @@ async def import_suppliers(request: Request, person: Person = Depends(finance), 
     at = {key: next((i for i, h in enumerate(heads) if h in names), None) for key, names in COLUMNS.items()}
     if at["name"] is None:
         raise problem(422, "name_column_missing")
-    added = updated = 0
+    added = updated = waiting = 0
     skipped: list[dict] = []
     seen: set[str] = set()
     for n, row in enumerate(rows[1:], start=2):
@@ -225,7 +295,8 @@ async def import_suppliers(request: Request, person: Person = Depends(finance), 
         else:
             got = {k: v or getattr(s, k) for k, v in got.items()}  # empty cells keep what was there
         try:
-            _apply(s, {**got, "name": got["name"][:160], "is_active": True})
+            if _apply(s, {**got, "name": got["name"][:160], "is_active": True}, me=None if fresh else person.email.lower()):
+                waiting += 1
         except HTTPException as e:  # a bad email or phone number (checked before anything changes): reported, the rest goes on
             skipped.append({"row": n, "reason": f"invalid_{(e.detail or {}).get('field', 'value')}"})
             continue
@@ -236,8 +307,10 @@ async def import_suppliers(request: Request, person: Person = Depends(finance), 
         else:
             updated += 1
         db.flush()
+    audit(db, person.org_id, person.email, who(person), "supplier.imported", unquote(request.headers.get("x-file-name") or "list")[:200],
+          added=added, updated=updated, skipped=len(skipped), waiting=waiting)
     db.commit()
-    return {"added": added, "updated": updated, "skipped": skipped[:100], "skipped_count": len(skipped)}
+    return {"added": added, "updated": updated, "waiting": waiting, "skipped": skipped[:100], "skipped_count": len(skipped)}
 
 
 # ---------- funding accounts (sources of funds) ----------
@@ -247,6 +320,8 @@ class AccountIn(BaseModel):
     number: str | None = Field(default=None, max_length=60)
     currency: str = Field(default="RWF", min_length=3, max_length=3)
     is_active: bool = True
+    budget: int | None = Field(default=None, ge=0, le=10**13)
+    budget_year: int | None = Field(default=None, ge=2020, le=2100)
 
 
 @router.get("/funding-accounts")
@@ -254,7 +329,7 @@ def list_accounts(everyone: bool = False, person: Person = Depends(current_perso
     query = select(FundingAccount).where(FundingAccount.org_id == person.org_id)
     if not (everyone and can_edit(db, person)):
         query = query.where(FundingAccount.is_active.is_(True))
-    return [account_out(a) for a in db.scalars(query.order_by(FundingAccount.name))]
+    return [account_out(a, db) for a in db.scalars(query.order_by(FundingAccount.name))]
 
 
 def _account(db: Session, person: Person, account_id: uuid.UUID) -> FundingAccount:
@@ -271,9 +346,14 @@ def _save_account(db: Session, person: Person, a: FundingAccount, data: AccountI
     if db.scalar(select(FundingAccount.id).where(FundingAccount.org_id == person.org_id, FundingAccount.name == name,
                                                  FundingAccount.id != a.id)):
         raise problem(409, "duplicate_name", "name")
+    before = (a.name, a.budget)
     a.name, a.number, a.currency, a.is_active = name, clean(data.number), data.currency.upper(), data.is_active
+    a.budget = data.budget
+    a.budget_year = (data.budget_year or utcnow().year) if data.budget is not None else None
+    audit(db, person.org_id, person.email, who(person), "account.saved", name,
+          **({"budget": a.budget, "budget_year": a.budget_year} if (before[1] != a.budget) else {}))
     db.commit()
-    return account_out(a)
+    return account_out(a, db)
 
 
 @router.post("/funding-accounts", status_code=201)
@@ -290,6 +370,8 @@ def update_account(account_id: uuid.UUID, data: AccountIn, person: Person = Depe
 
 @router.delete("/funding-accounts/{account_id}", status_code=204)
 def remove_account(account_id: uuid.UUID, person: Person = Depends(finance), db: Session = Depends(tenant_db)):
-    db.delete(_account(db, person, account_id))
+    a = _account(db, person, account_id)
+    audit(db, person.org_id, person.email, who(person), "account.removed", a.name)
+    db.delete(a)
     db.commit()
     return Response(status_code=204)

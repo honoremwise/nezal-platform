@@ -132,7 +132,8 @@ SUPPLIERS = [
     ("Jean Uwimana", "beneficiary", None, None, "0788123456", None),
     ("Aline Mukamana", "beneficiary", "Bank of Kigali", "000400098765", "0788654321", None),
 ]
-ACCOUNTS = [("Main account", "000400011111", "RWF"), ("Petty cash", None, "RWF"), ("Projects budget", "000400022222", "RWF")]
+ACCOUNTS = [("Main account", "000400011111", "RWF", 25_000_000), ("Petty cash", None, "RWF", 1_500_000),
+            ("Projects budget", "000400022222", "RWF", None)]
 
 
 def _payees(db, oid: uuid.UUID) -> None:
@@ -142,8 +143,9 @@ def _payees(db, oid: uuid.UUID) -> None:
             db.add(Supplier(org_id=oid, name=name, kind=kind, bank_name=bank, account_number=account, momo_number=momo,
                             tin=tin, is_active=True))
     if db.scalar(select(FundingAccount.id).limit(1)) is None:
-        for name, number, currency in ACCOUNTS:
-            db.add(FundingAccount(org_id=oid, name=name, number=number, currency=currency, is_active=True))
+        for name, number, currency, budget in ACCOUNTS:
+            db.add(FundingAccount(org_id=oid, name=name, number=number, currency=currency, is_active=True, budget=budget,
+                                  budget_year=utcnow().year if budget else None))
     db.flush()
 
 
@@ -258,6 +260,10 @@ def _payments(db, slug: str, people: dict, finance: Desk, requester: tuple[str, 
             if outcome == "paid":
                 service.decide(db, t, t.approvals[1]["email"], t.approvals[1]["name"], True, "Approved.")
                 _work(db, random.Random(supplier), t, finance.agents[0], days_ago, utcnow() - timedelta(days=days_ago), money=True)
+                paid_on = (utcnow() - timedelta(days=days_ago - 1)).date()
+                t.payment = {**(t.payment or {}), "paid": {"on": paid_on.isoformat(), "method": "bank", "reference": "BK-TRX-20418",
+                                                           "by": finance.agents[0].name, "by_email": finance.agents[0].email,
+                                                           "at": utcnow().isoformat()}}
         if t.id not in SHIFTS:
             _at(t, utcnow() - timedelta(days=days_ago, hours=2))
         made += 1

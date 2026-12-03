@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Api, FundingAccount, ImportResult, Supplier, SupplierInput, problemCode } from '../core/api';
+import { Api, AuditEntry, FundingAccount, ImportResult, Supplier, SupplierInput, problemCode, showWhen } from '../core/api';
 import { I18n } from '../core/i18n';
 
 const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, account_number: null, momo_number: null, tin: null,
@@ -22,9 +22,25 @@ const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, acco
       </div>
     </div>
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
+    @if (waiting().length) {
+      <div class="alert warn" role="status" data-test="pending-changes">
+        <strong>{{ i18n.t('suppliers.pending_title', { n: waiting().length }) }}</strong>
+        <ul class="pending-list">
+          @for (s of waiting(); track s.id) {
+            <li><strong>{{ s.name }}</strong>: {{ s.pay_to || '–' }} → <strong>{{ s.pending!.pay_to || '–' }}</strong>
+              <small class="muted">{{ i18n.t('suppliers.asked_by', { who: s.pending!.by }) }}</small>
+              @if (s.pending!.can_confirm) {
+                <button type="button" class="btn small" (click)="confirm(s, true)">{{ i18n.t('suppliers.confirm') }}</button>
+                <button type="button" class="btn ghost small danger" (click)="confirm(s, false)">{{ i18n.t('suppliers.refuse') }}</button>
+              } @else { <small class="muted">{{ i18n.t('suppliers.other_confirms') }}</small> }</li>
+          }
+        </ul>
+      </div>
+    }
     @if (result(); as r) {
       <div class="alert ok import-result" role="status" data-test="import-result">
         {{ i18n.t('suppliers.imported', { added: r.added, updated: r.updated }) }}
+        @if (r.waiting) { {{ i18n.t('suppliers.waiting_n', { n: r.waiting }) }} }
         @if (r.skipped_count) {
           {{ i18n.t('suppliers.skipped', { n: r.skipped_count }) }}
           <ul>@for (s of r.skipped; track s.row) { <li>{{ i18n.t('suppliers.row', { n: s.row }) }}: {{ i18n.t('suppliers.why.' + s.reason) }}</li> }</ul>
@@ -67,7 +83,7 @@ const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, acco
           <tbody>
             @for (s of shown(); track s.id) {
               <tr [class.muted]="!s.is_active">
-                <td><strong>{{ s.name }}</strong>@if (!s.is_active) { <span class="tag plain">{{ i18n.t('suppliers.off') }}</span> }@if (s.notes) { <small class="muted">{{ s.notes }}</small> }</td>
+                <td><strong>{{ s.name }}</strong>@if (s.pending) { <span class="tag">{{ i18n.t('suppliers.pending_tag') }}</span> }@if (!s.is_active) { <span class="tag plain">{{ i18n.t('suppliers.off') }}</span> }@if (s.notes) { <small class="muted">{{ s.notes }}</small> }</td>
                 <td>{{ i18n.t('suppliers.kind.' + s.kind) }}</td>
                 <td>{{ s.pay_to || '–' }}</td>
                 <td>{{ s.tin || '–' }}</td>
@@ -84,13 +100,16 @@ const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, acco
       <h2>{{ i18n.t('accounts.title') }}</h2>
       <p class="muted small">{{ i18n.t('accounts.lead') }}</p>
       <div class="table-wrap"><table class="data accounts-table">
-        <thead><tr><th>{{ i18n.t('accounts.name') }}</th><th>{{ i18n.t('accounts.number') }}</th><th>{{ i18n.t('settings.currency') }}</th><th>{{ i18n.t('suppliers.active') }}</th><th></th></tr></thead>
+        <thead><tr><th>{{ i18n.t('accounts.name') }}</th><th>{{ i18n.t('accounts.number') }}</th><th>{{ i18n.t('settings.currency') }}</th>
+          <th>{{ i18n.t('accounts.budget', { year: year }) }}</th><th>{{ i18n.t('payments.left') }}</th><th>{{ i18n.t('suppliers.active') }}</th><th></th></tr></thead>
         <tbody>
           @for (a of accounts(); track a.id) {
             <tr>
               <td><input [(ngModel)]="a.name" maxlength="120" [attr.aria-label]="i18n.t('accounts.name')"></td>
               <td><input [(ngModel)]="a.number" maxlength="60" [attr.aria-label]="i18n.t('accounts.number')"></td>
               <td><input class="currency" [(ngModel)]="a.currency" maxlength="3" [attr.aria-label]="i18n.t('settings.currency')"></td>
+              <td><input type="number" min="0" step="1" [(ngModel)]="a.budget" [placeholder]="i18n.t('accounts.no_budget')" [attr.aria-label]="i18n.t('accounts.budget', { year: year })"></td>
+              <td class="num">@if (a.left !== null && a.left !== undefined) { <span [class.danger]="a.left < 0">{{ a.left.toLocaleString('en-US') }}</span> } @else { – }</td>
               <td><input type="checkbox" [(ngModel)]="a.is_active" [attr.aria-label]="i18n.t('suppliers.active')"></td>
               <td class="acts"><button type="button" class="link" (click)="saveAccount(a)">{{ i18n.t('common.save') }}</button>
                 <button type="button" class="link danger" (click)="removeAccount(a)">{{ i18n.t('common.remove') }}</button></td>
@@ -100,11 +119,25 @@ const EMPTY: SupplierInput = { name: '', kind: 'supplier', bank_name: null, acco
             <td><input [(ngModel)]="newAccount.name" maxlength="120" [placeholder]="i18n.t('accounts.new')" [attr.aria-label]="i18n.t('accounts.new')" data-field="account-name"></td>
             <td><input [(ngModel)]="newAccount.number" maxlength="60" [attr.aria-label]="i18n.t('accounts.number')" data-field="account-number"></td>
             <td><input class="currency" [(ngModel)]="newAccount.currency" maxlength="3" [attr.aria-label]="i18n.t('settings.currency')"></td>
-            <td></td>
+            <td><input type="number" min="0" step="1" [(ngModel)]="newAccount.budget" [placeholder]="i18n.t('accounts.no_budget')" [attr.aria-label]="i18n.t('accounts.budget', { year: year })"></td>
+            <td></td><td></td>
             <td><button type="button" class="btn small" [disabled]="!newAccount.name.trim()" (click)="addAccount()">{{ i18n.t('accounts.add') }}</button></td>
           </tr>
         </tbody>
       </table></div>
+    </section>
+
+    <section class="panel">
+      <h2>{{ i18n.t('audit.title') }}</h2>
+      <p class="muted small">{{ i18n.t('audit.lead') }}</p>
+      @if (history().length) {
+        <ul class="audit-list" data-test="audit">
+          @for (e of history(); track $index) {
+            <li><span class="muted small">{{ when(e.at) }}</span> <strong>{{ e.who }}</strong> {{ i18n.t('audit.' + e.action) }} <em>{{ e.target }}</em>
+              @if (describe(e); as d) { <small class="muted">{{ d }}</small> }</li>
+          }
+        </ul>
+      } @else { <p class="muted">{{ i18n.t('audit.none') }}</p> }
     </section>
   `,
 })
@@ -123,7 +156,10 @@ export class SuppliersPage implements OnInit {
     return q ? this.suppliers().filter((s) => [s.name, s.pay_to, s.tin, s.phone, s.email].some((x) => x?.toLowerCase().includes(q)))
              : this.suppliers();
   });
-  newAccount = { name: '', number: '', currency: 'RWF' };
+  newAccount: { name: string; number: string; currency: string; budget: number | null } = { name: '', number: '', currency: 'RWF', budget: null };
+  readonly year = new Date().getFullYear();
+  readonly history = signal<AuditEntry[]>([]);
+  readonly waiting = computed(() => this.suppliers().filter((s) => s.pending));
 
   get q(): string { return this.query(); }
   set q(v: string) { this.query.set(v); }
@@ -135,6 +171,26 @@ export class SuppliersPage implements OnInit {
   private load(): void {
     this.api.suppliers('', true).subscribe((x) => this.suppliers.set(x));
     this.api.accounts(true).subscribe((x) => this.accounts.set(x));
+    this.api.audit(60).subscribe({ next: (x) => this.history.set(x), error: () => this.history.set([]) });
+  }
+
+  confirm(s: Supplier, yes: boolean): void {
+    this.api.confirmSupplier(s.id, yes).subscribe({ next: () => { this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+  }
+
+  /** The details of a history line worth showing: payment details before and after, amounts, budgets. */
+  describe(e: AuditEntry): string {
+    const d = e.detail as Record<string, unknown>;
+    if (d['before'] !== undefined || d['after'] !== undefined) return `${d['before'] || '–'} → ${d['after'] || '–'}`;
+    if (d['amount'] !== undefined) return `${Number(d['amount']).toLocaleString('en-US')} ${d['currency'] ?? ''} · ${d['reference'] ?? ''}`;
+    if (d['budget'] !== undefined) return `${this.i18n.t('accounts.budget', { year: String(d['budget_year'] ?? '') })}: ${d['budget'] === null ? '–' : Number(d['budget']).toLocaleString('en-US')}`;
+    if (d['added'] !== undefined) return this.i18n.t('suppliers.imported', { added: Number(d['added']), updated: Number(d['updated']) });
+    if (d['total'] !== undefined) return `${Number(d['total']).toLocaleString('en-US')}`;
+    return '';
+  }
+
+  when(iso: string): string {
+    return showWhen(iso, this.i18n.lang());
   }
 
   edit(s: Supplier | null): void {
@@ -174,14 +230,19 @@ export class SuppliersPage implements OnInit {
 
   addAccount(): void {
     const a = this.newAccount;
-    this.api.addAccount({ name: a.name.trim(), number: a.number.trim() || null, currency: (a.currency || 'RWF').toUpperCase(), is_active: true })
-      .subscribe({ next: () => { this.newAccount = { name: '', number: '', currency: 'RWF' }; this.error.set(''); this.load(); },
+    this.api.addAccount({ name: a.name.trim(), number: a.number.trim() || null, currency: (a.currency || 'RWF').toUpperCase(), is_active: true,
+                          budget: this.amount(a.budget), budget_year: this.year })
+      .subscribe({ next: () => { this.newAccount = { name: '', number: '', currency: 'RWF', budget: null }; this.error.set(''); this.load(); },
                    error: (e) => this.fail(e) });
   }
 
   saveAccount(a: FundingAccount): void {
     this.api.updateAccount(a.id, { name: a.name.trim(), number: a.number?.trim() || null, currency: (a.currency || 'RWF').toUpperCase(),
-                                   is_active: a.is_active }).subscribe({ next: () => { this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+                                   is_active: a.is_active, budget: this.amount(a.budget), budget_year: a.budget_year ?? this.year }).subscribe({ next: () => { this.error.set(''); this.load(); }, error: (e) => this.fail(e) });
+  }
+
+  private amount(v: unknown): number | null {
+    return v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.round(Number(v)));
   }
 
   removeAccount(a: FundingAccount): void {

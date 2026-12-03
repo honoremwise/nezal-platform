@@ -48,6 +48,9 @@ import { SyncStatus } from './core/sync-panel';
             <a routerLink="/tickets" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6Z"/><path d="M14 5v14"/></svg></span>{{ i18n.t('nav.tickets') }}
             </a>
+            <a routerLink="/payments" routerLinkActive="on">
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg></span>{{ i18n.t('nav.payments') }}
+            </a>
             <a routerLink="/suppliers" routerLinkActive="on">
               <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg></span>{{ i18n.t('nav.suppliers') }}
             </a>
