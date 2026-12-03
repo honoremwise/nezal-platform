@@ -19,6 +19,7 @@ APPLICATIONS = [
     ("campus", "Nezal Campus", True, "Universities: programmes and modules, admissions, students, registration, fees, marks and transcripts."),
     ("tasks", "Nezal Tasks", True, "Kanban boards with WIP limits, projects and OKRs, with flow analytics for every team."),
     ("projects", "Nezal Projects", True, "Tasks and projects the Asana way: My Tasks, Inbox, list, board, timeline and calendar, portfolios and goals."),
+    ("finance", "Nezal Finance", True, "Accounting: invoices and bills, banking and reconciliation, VAT, budgets, profit and loss and balance sheet."),
     ("assets", "Nezal Assets", False, "Track equipment, who holds it, and its maintenance."),
     ("procurement", "Nezal Procurement", False, "Purchase requests, approvals, suppliers and orders."),
     ("banking", "Nezal Banking", False, "Core banking and microfinance."),
@@ -36,6 +37,7 @@ CLIENTS = [
     ("campus-web", "campus", "{scheme}://campus.{org}.{domain}/auth/callback"),
     ("tasks-web", "tasks", "{scheme}://tasks.{org}.{domain}/auth/callback"),
     ("projects-web", "projects", "{scheme}://projects.{org}.{domain}/auth/callback"),
+    ("finance-web", "finance", "{scheme}://finance.{org}.{domain}/auth/callback"),
 ]
 
 RESERVED_SLUGS = {

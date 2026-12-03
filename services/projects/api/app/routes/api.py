@@ -17,7 +17,7 @@ from ..service import clean, counts_of, me as me_email, problem, task_out, visib
 router = APIRouter(prefix="/api")
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects", "finance")
 
 
 def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:

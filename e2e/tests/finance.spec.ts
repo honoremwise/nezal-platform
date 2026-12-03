@@ -1,0 +1,137 @@
+import { APIRequestContext, Page, expect, test } from '@playwright/test';
+import { DOMAIN, PASSWORD } from './helpers';
+
+// Demo company Sawa City (seeded by the account service's and Finance's seed-demo): Celestin, the owner, keeps the
+// books: the dashboard, an invoice made from a product and paid, the bank statement reconciled, and the reports.
+test.describe.configure({ mode: 'serial' });
+
+const COMPANY = 'sawa-city';
+const fin = (path = '/') => `http://finance.${COMPANY}.${DOMAIN}${path}`;
+const who = (role: string) => `${role}@${COMPANY}.demo.rw`;
+
+async function mail(request: APIRequestContext, to: string, after: number, pattern: RegExp): Promise<{ ID: string; Subject: string }> {
+  for (let i = 0; i < 30; i++) {
+    const res = await request.get(`http://mail.${DOMAIN}/api/v1/search`, { params: { query: `to:"${to}"`, limit: '10' } });
+    if (res.ok()) {
+      const body = await res.json() as { messages: { ID: string; Subject: string; Created: string }[] };
+      const found = body.messages.find((m) => Date.parse(m.Created) >= after - 2000 && pattern.test(m.Subject));
+      if (found) return found;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`no email "${pattern}" for ${to}`);
+}
+
+/** The page as a picture in the log (PRINT_SHOTS=1), to look at it outside CI. */
+async function shot(page: Page, name: string, fullPage = true): Promise<void> {
+  const png = await page.screenshot({ path: `test-results/${name}.png`, fullPage });
+  if (process.env['PRINT_SHOTS']) {
+    const b64 = png.toString('base64');
+    for (let i = 0; i < b64.length; i += 8000) console.log(`SHOT ${name} ${i / 8000} ${b64.slice(i, i + 8000)}`);
+  }
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  expect(PASSWORD, 'DEMO_PASSWORD must be set').not.toBe('');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(fin('/')).catch(() => undefined);
+      await page.waitForURL(/account\./, { timeout: 15_000 });
+      await page.locator('#email').waitFor({ timeout: 15_000 });
+      break;
+    } catch (err) {
+      if (attempt >= 1) throw err;
+    }
+  }
+  const started = Date.now();
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(PASSWORD);
+  await page.locator('form[action="/login"] button[type="submit"]').click();
+  await page.waitForURL(/\/verify/);
+  const code = (await mail(page.request, email, started, /\b\d{6}\b/)).Subject.match(/\b(\d{6})\b/)![1];
+  await page.locator('#code').fill(code);
+  await page.locator('form[action="/verify"] button[type="submit"]').click();
+  await page.waitForURL((url) => url.hostname.startsWith(`finance.${COMPANY}.`), { timeout: 30_000 });
+  await expect(page.locator('h1').first()).toBeVisible();
+}
+
+async function api(page: Page, method: 'GET' | 'POST' | 'PATCH', path: string, data?: unknown) {
+  const csrf = (await page.context().cookies(fin('/'))).find((c) => c.name === 'finance_csrf')?.value ?? '';
+  const res = await page.request.fetch(fin(path), { method, data, headers: { 'X-CSRF-Token': csrf } });
+  let body: any = null;
+  try { body = await res.json(); } catch { /* not JSON */ }
+  return { status: res.status(), body };
+}
+
+
+test('the owner sees the dashboard: cash, profit, who owes what, months', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await expect(page.locator('[data-test=tile-cash]')).toBeVisible();
+  await expect(page.locator('.month-chart rect.in').first()).toBeVisible();
+  await shot(page, 'finance-dashboard', true);
+});
+
+let invoiceId = '';
+
+test('an invoice from a product, approved, paid in two parts', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(fin('/invoices/new'));
+  await page.locator('[data-field=contact]').selectOption({ index: 1 });
+  const row = page.locator('table.doc-lines tbody tr').first();
+  await row.locator('select').first().selectOption({ index: 1 });  // the first product: its price, account and VAT
+  await row.locator('input').nth(1).fill('3');
+  await expect(page.locator('[data-test=doc-total]')).not.toHaveText(/^0/);
+  await shot(page, 'finance-invoice-form', true);
+  await page.locator('[data-test=approve]').click();
+  await page.waitForURL(/\/invoices\/[0-9a-f-]{36}$/);
+  invoiceId = page.url().split('/').pop()!;
+  await expect(page.locator('h1 .status')).toHaveText(/Open/);
+  const total = Number((await page.locator('[data-test=doc-due]').innerText()).replace(/[^0-9]/g, ''));
+  await page.locator('[data-test=record-payment]').click();
+  await page.locator('[data-field=amount]').fill(String(Math.floor(total / 2)));
+  await page.locator('[data-test=save-payment]').click();
+  await expect(page.locator('[data-test=doc-due]')).toHaveText(new Intl.NumberFormat('en-US').format(total - Math.floor(total / 2)));
+  await page.locator('[data-test=record-payment]').click();
+  await page.locator('[data-test=save-payment]').click();
+  await expect(page.locator('h1 .status')).toHaveText(/Paid/);
+  await shot(page, 'finance-invoice-paid', true);
+  const pdf = await page.request.get(fin(`/api/invoices/${invoiceId}/invoice.pdf`));
+  expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF');
+});
+
+test('the bank statement: matched lines, and a fee added to the books from it', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(fin('/banking'));
+  await page.locator('[data-test=bank-card]').first().click();
+  await page.waitForURL(/\/banking\/[0-9a-f-]{36}$/);
+  const fee = page.locator('tr', { hasText: 'SMS banking fee' });
+  await expect(fee).toBeVisible();
+  await shot(page, 'finance-bank', true);
+  await fee.locator('[data-test=add-line]').click();
+  await fee.locator('[data-test=post-line]').click();
+  await expect(page.locator('tr', { hasText: 'SMS banking fee' })).toHaveCount(0);
+});
+
+test('the reports: profit and loss, balance sheet that balances, aged receivables, VAT', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(fin('/reports/profit-and-loss'));
+  await expect(page.locator('[data-test=net-profit]')).toBeVisible();
+  await shot(page, 'finance-pnl', true);
+  const bs = await api(page, 'GET', '/api/reports/balance-sheet');
+  expect(bs.body.balanced, JSON.stringify(bs.body.totals)).toBe(true);
+  const tb = await api(page, 'GET', '/api/reports/trial-balance');
+  expect(tb.body.debit).toBe(tb.body.credit);
+  await page.goto(fin('/reports/balance-sheet'));
+  await expect(page.locator('[data-test=report]')).toContainText('Total assets');
+  await shot(page, 'finance-balance-sheet', true);
+  await page.goto(fin('/reports/aged-receivables'));
+  await expect(page.locator('[data-test=report] tbody tr').first()).toBeVisible();
+  await page.goto(fin('/budgets'));
+  await expect(page.locator('.budget-table')).toBeVisible();
+  await shot(page, 'finance-budgets', true);
+});

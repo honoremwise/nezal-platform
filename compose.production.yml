@@ -133,6 +133,19 @@ services:
   projects-worker:
     environment: *projects_prod
 
+  finance-api:
+    environment:
+      FINANCE_IDENTITY_PUBLIC_URL: https://account.${NEZAL_DOMAIN}
+      FINANCE_PUBLIC_SCHEME: https
+      FINANCE_COOKIE_SECURE: "true"
+      FINANCE_ENVIRONMENT: production
+      FINANCE_SMTP_HOST: ${SMTP_HOST}
+      FINANCE_SMTP_PORT: ${SMTP_PORT:-587}
+      FINANCE_SMTP_USER: ${SMTP_USER}
+      FINANCE_SMTP_PASSWORD: ${SMTP_PASSWORD}
+      FINANCE_SMTP_STARTTLS: "true"
+      FINANCE_MAIL_FROM: ${FINANCE_MAIL_FROM:-Nezal Finance <no-reply@${NEZAL_DOMAIN}>}
+
 volumes:
   caddy-data:
   caddy-config:

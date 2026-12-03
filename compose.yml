@@ -584,6 +584,61 @@ services:
     depends_on:
       projects-db:
         condition: service_healthy
+  finance-api:
+    build: ./services/finance/api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    environment:
+      FINANCE_DATABASE_URL: postgresql+psycopg://finance:${FINANCE_DB_PASSWORD:-change-me}@finance-db:5432/finance
+      FINANCE_SECRET_KEY: ${FINANCE_SECRET_KEY}
+      FINANCE_SENTRY_DSN: ${FINANCE_SENTRY_DSN:-}
+      FINANCE_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      FINANCE_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      FINANCE_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      FINANCE_IDENTITY_INTERNAL_URL: http://identity:8000
+      FINANCE_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+    depends_on:
+      finance-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  finance-web:
+    build: ./services/finance/web
+
+  finance-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: finance
+      POSTGRES_USER: finance
+      POSTGRES_PASSWORD: ${FINANCE_DB_PASSWORD:-change-me}
+    volumes:
+      - finance-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finance -d finance"]
+      interval: 5s
+      retries: 10
+
+  # Runs the Finance API tests against PostgreSQL, in a separate finance_test database:
+  #   docker compose run --rm finance-tests
+  finance-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/finance/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      FINANCE_TEST_DATABASE_URL: postgresql+psycopg://finance:${FINANCE_DB_PASSWORD:-change-me}@finance-db:5432/finance_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      finance-db:
+        condition: service_healthy
   # Backups of the databases, once a day, each one test-restored right after (deploy/backup.sh and
   # deploy/restore-test.sh). Dumps go to ./backups (BACKUP_DIR); copy that folder to another machine too.
   backup:
@@ -596,6 +651,7 @@ services:
       CAMPUS_DB_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
       TASKS_DB_PASSWORD: ${TASKS_DB_PASSWORD:-change-me}
       PROJECTS_DB_PASSWORD: ${PROJECTS_DB_PASSWORD:-change-me}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:-change-me}
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
@@ -616,6 +672,8 @@ services:
       tasks-db:
         condition: service_healthy
       projects-db:
+        condition: service_healthy
+      finance-db:
         condition: service_healthy
 
   # Catches every email locally (codes, reset links): mail.<domain>
@@ -646,5 +704,6 @@ volumes:
   campus-db:
   tasks-db:
   projects-db:
+  finance-db:
   broker:
   pip-cache:

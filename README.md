@@ -28,6 +28,7 @@ Then open:
 | http://servicedesk.&lt;business&gt;.localhost | Nezal Service Desk; `/help` is the public help centre |
 | http://tasks.&lt;business&gt;.localhost | Nezal Tasks: Kanban boards, projects (portfolio) and OKRs |
 | http://projects.&lt;business&gt;.localhost | Nezal Projects: tasks the Asana way, portfolios and goals |
+| http://finance.&lt;business&gt;.localhost | Nezal Finance: accounting, invoices and bills, banking, VAT, budgets and reports |
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
@@ -182,4 +183,31 @@ docker compose exec projects-api python -m app.cli seed-demo
 ```
 
 Tests: `docker compose run --rm projects-tests`.
+
+## Nezal Finance
+
+Accounting for small businesses at `finance.<business>.<domain>`, double-entry underneath, plain words on top:
+
+- **Dashboard**: cash in the bank and at hand, profit this financial year, what customers owe and what is owed
+  to vendors (and how much is late), income and expenses month by month.
+- **Sales**: invoices written from products and services (prices, accounts and VAT filled in), approved into the
+  books, sent by email with the PDF, paid in one or more payments, voided (reversed, never deleted); customers
+  with what each owes.
+- **Purchases**: bills from vendors, paid in parts or at once; expenses paid straight away (cash, MoMo, bank).
+- **Banking**: bank, mobile money and cash accounts; the bank's statement uploaded (CSV or Excel), lines
+  matched with the books by themselves, the rest matched, added to the books from the statement, or set aside;
+  transfers between accounts.
+- **Books**: a chart of accounts for a Rwandan small business (VAT 18%, PAYE and RSSB, ...), each account's
+  ledger, manual and opening journals, books closed until a date.
+- **Reports**: profit and loss (compared with the period before), balance sheet, cash flow, trial balance, aged
+  receivables and payables, VAT; printable and downloadable as CSV. **Budgets** per account and month, against
+  what was booked. Every change in the history.
+
+Owners, administrators and people made manager of Finance keep the books; others who may open it read them.
+
+```
+docker compose exec finance-api python -m app.cli seed-demo
+```
+
+Tests: `docker compose run --rm finance-tests`.
 

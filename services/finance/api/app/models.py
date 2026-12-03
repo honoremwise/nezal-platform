@@ -1,0 +1,400 @@
+"""Nezal Finance data: double-entry bookkeeping for every business (its rows carry its Nezal organization id).
+
+Row-level security in PostgreSQL makes each request see only its own business's rows, in addition to the org_id
+filter every query adds.
+
+Everything that moves money ends in a journal: a dated entry with lines that debit and credit accounts of the chart
+of accounts, always balanced. Invoices (sales), bills (purchases), payments, expenses and manual journals each make
+one when they are posted; voiding one reverses it. Reports (profit and loss, balance sheet, cash flow, aged
+receivables and payables, VAT) are worked out from the journal lines. Amounts are whole units of the business's
+currency (Rwandan francs have no cents).
+"""
+
+import uuid
+from datetime import date, datetime, timezone
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    TypeDecorator,
+    UniqueConstraint,
+    Uuid,
+    true,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+NAMING = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+TENANT_TABLES = ("accounts", "tax_rates", "contacts", "items", "journals", "journal_lines", "invoices", "invoice_lines",
+                 "bills", "bill_lines", "payments", "bank_lines", "budgets", "audit_log", "email_log")
+
+ACCOUNT_TYPES = ("asset", "liability", "equity", "income", "expense")
+# What an account is for, within its type: reports group by it, and some accounts are found by it (bank, receivable...).
+DETAILS = {
+    "asset": ("bank", "cash", "receivable", "vat_in", "current_asset", "fixed_asset"),
+    "liability": ("payable", "vat_out", "payroll", "current_liability", "long_term_liability"),
+    "equity": ("equity", "retained"),
+    "income": ("income", "other_income"),
+    "expense": ("cost_of_sales", "expense", "other_expense"),
+}
+CONTACT_KINDS = ("customer", "vendor", "both")
+DOC_STATUSES = ("draft", "open", "paid", "void")
+SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "void")
+
+
+class UTCDateTime(TypeDecorator):
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+class Business(Base):
+    """This product's copy of a Nezal business, with its bookkeeping settings and what its invoices show."""
+
+    __tablename__ = "businesses"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    currency: Mapped[str] = mapped_column(String(3), default="RWF", server_default="RWF")
+    fiscal_start_month: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # the first month of its year
+    vat_registered: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    tin: Mapped[str | None] = mapped_column(String(30))
+    address: Mapped[str | None] = mapped_column(String(300))
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
+    invoice_note: Mapped[str | None] = mapped_column(String(500))  # printed at the bottom of invoices (bank details...)
+    # Books closed up to this date: nothing dated on or before it can be added or changed.
+    closed_until: Mapped[date | None] = mapped_column(Date)
+    emails_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    invoice_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    bill_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    journal_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Account(Base):
+    """An account of the chart of accounts. key: the accounts the books use by themselves (receivables, payables,
+    VAT, retained earnings...); bank and cash accounts carry their bank account number."""
+
+    __tablename__ = "accounts"
+    __table_args__ = (
+        UniqueConstraint("org_id", "code", name="uq_accounts_org_code"),
+        UniqueConstraint("org_id", "key", name="uq_accounts_org_key"),
+        CheckConstraint("type IN ('asset', 'liability', 'equity', 'income', 'expense')", name="type_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(10))
+    name: Mapped[str] = mapped_column(String(120))
+    type: Mapped[str] = mapped_column(String(10))
+    detail: Mapped[str] = mapped_column(String(30))
+    key: Mapped[str | None] = mapped_column(String(30))
+    description: Mapped[str | None] = mapped_column(String(300))
+    bank_number: Mapped[str | None] = mapped_column(String(60))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class TaxRate(Base):
+    """A VAT rate: rate in hundredths of a percent (1800 is 18%)."""
+
+    __tablename__ = "tax_rates"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_tax_rates_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    rate: Mapped[int] = mapped_column(Integer)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Contact(Base):
+    """A customer (sent invoices) or vendor (sends bills), or both."""
+
+    __tablename__ = "contacts"
+    __table_args__ = (
+        UniqueConstraint("org_id", "name", name="uq_contacts_org_name"),
+        CheckConstraint("kind IN ('customer', 'vendor', 'both')", name="kind_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    name: Mapped[str] = mapped_column(String(160))
+    email: Mapped[str | None] = mapped_column(String(254))
+    phone: Mapped[str | None] = mapped_column(String(30))
+    tin: Mapped[str | None] = mapped_column(String(30))
+    address: Mapped[str | None] = mapped_column(String(300))
+    terms_days: Mapped[int] = mapped_column(Integer, default=30)  # days to pay
+    notes: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Item(Base):
+    """A product or service sold or bought, with its prices, accounts and VAT rate (filled on invoice and bill lines)."""
+
+    __tablename__ = "items"
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_items_org_name"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(8), default="service")
+    description: Mapped[str | None] = mapped_column(String(300))
+    sale_price: Mapped[int | None] = mapped_column(BigInteger)
+    purchase_price: Mapped[int | None] = mapped_column(BigInteger)
+    income_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    expense_account_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"))
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Journal(Base):
+    """A journal entry: lines that debit and credit accounts, always balanced. source says what made it (an invoice,
+    a payment, payroll...) and source_id which one; a voided document's journal is reversed by a "void" journal."""
+
+    __tablename__ = "journals"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_journals_org_number"),
+                      Index("ix_journals_org_date", "org_id", "date"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    date: Mapped[date] = mapped_column(Date)
+    memo: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10), default="manual")
+    source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
+    # Payments and expenses: who was paid or paid us (for the reports); external: the event that made it (once).
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"))
+    external_key: Mapped[str | None] = mapped_column(String(120))
+    reversed_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    lines: Mapped[list["JournalLine"]] = relationship(order_by="JournalLine.position", cascade="all, delete-orphan")
+
+
+class JournalLine(Base):
+    __tablename__ = "journal_lines"
+    __table_args__ = (
+        CheckConstraint("debit >= 0 AND credit >= 0 AND (debit = 0 OR credit = 0)", name="one_side"),
+        Index("ix_journal_lines_org_account", "org_id", "account_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("journals.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    debit: Mapped[int] = mapped_column(BigInteger, default=0)
+    credit: Mapped[int] = mapped_column(BigInteger, default=0)
+    description: Mapped[str | None] = mapped_column(String(300))
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"))
+    # Bank and cash lines: matched with a line of the bank statement (reconciled).
+    reconciled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    account: Mapped[Account] = relationship()
+
+
+class _Document:
+    """What invoices and bills share."""
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    number: Mapped[int] = mapped_column(Integer)
+    date: Mapped[date] = mapped_column(Date)
+    due_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(5), default="draft")
+    reference: Mapped[str | None] = mapped_column(String(80))  # the customer's order number, the vendor's invoice number
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    subtotal: Mapped[int] = mapped_column(BigInteger, default=0)
+    tax: Mapped[int] = mapped_column(BigInteger, default=0)
+    total: Mapped[int] = mapped_column(BigInteger, default=0)
+    paid: Mapped[int] = mapped_column(BigInteger, default=0)
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Invoice(_Document, Base):
+    """A sales invoice: a draft until it is approved (posted to the books), then open until paid; or voided."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_invoices_org_number"),
+                      CheckConstraint("status IN ('draft', 'open', 'paid', 'void')", name="status_known"))
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    contact: Mapped[Contact] = relationship()
+    lines: Mapped[list["InvoiceLine"]] = relationship(order_by="InvoiceLine.position", cascade="all, delete-orphan")
+
+
+class Bill(_Document, Base):
+    """A bill from a vendor (a purchase): a draft until approved (posted), then open until paid; or voided."""
+
+    __tablename__ = "bills"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_bills_org_number"),
+                      CheckConstraint("status IN ('draft', 'open', 'paid', 'void')", name="status_known"))
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+
+    contact: Mapped[Contact] = relationship()
+    lines: Mapped[list["BillLine"]] = relationship(order_by="BillLine.position", cascade="all, delete-orphan")
+
+
+class _Line:
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    description: Mapped[str] = mapped_column(String(300))
+    quantity: Mapped[float] = mapped_column(Numeric(14, 3), default=1)
+    unit_price: Mapped[int] = mapped_column(BigInteger, default=0)
+    amount: Mapped[int] = mapped_column(BigInteger, default=0)  # quantity x unit price, without VAT
+    tax: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class InvoiceLine(_Line, Base):
+    __tablename__ = "invoice_lines"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+
+
+class BillLine(_Line, Base):
+    __tablename__ = "bill_lines"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    bill_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+
+
+class Payment(Base):
+    """Money received for an invoice, or paid for a bill, into or out of a bank or cash account."""
+
+    __tablename__ = "payments"
+    __table_args__ = (CheckConstraint("kind IN ('received', 'made')", name="kind_known"),
+                      CheckConstraint("amount > 0", name="amount_positive"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    date: Mapped[date] = mapped_column(Date)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"))
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    bill_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bills.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="RESTRICT"))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    method: Mapped[str] = mapped_column(String(10), default="bank")
+    reference: Mapped[str | None] = mapped_column(String(80))
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class BankLine(Base):
+    """A line of a bank statement (imported from the bank's file): matched with the books' line for the same money
+    (reconciled), or added to the books from here (an expense, money received), or left aside."""
+
+    __tablename__ = "bank_lines"
+    __table_args__ = (CheckConstraint("status IN ('new', 'matched', 'ignored')", name="status_known"),
+                      UniqueConstraint("org_id", "account_id", "fingerprint", name="uq_bank_lines_org_account"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
+    date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(String(300))
+    reference: Mapped[str | None] = mapped_column(String(80))
+    amount: Mapped[int] = mapped_column(BigInteger)  # in (+) or out (-)
+    fingerprint: Mapped[str] = mapped_column(String(64))  # the same line imported twice is kept once
+    status: Mapped[str] = mapped_column(String(7), default="new")
+    journal_line_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("journal_lines.id", ondelete="SET NULL"))
+    imported_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Budget(Base):
+    """A year's budget for an account, month by month (amounts[0] is the first month of the business's year)."""
+
+    __tablename__ = "budgets"
+    __table_args__ = (UniqueConstraint("org_id", "year", "account_id", name="uq_budgets_org_year"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    year: Mapped[int] = mapped_column(Integer)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    amounts: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class AuditEntry(Base):
+    """Who did what, when: documents posted, paid and voided, journals, accounts and settings changed."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    who_email: Mapped[str] = mapped_column(String(254))
+    who_name: Mapped[str] = mapped_column(String(120))
+    action: Mapped[str] = mapped_column(String(60))
+    target: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class EmailLog(Base):
+    """Every email sent, by key: the same key never goes out twice."""
+
+    __tablename__ = "email_log"
+    __table_args__ = (UniqueConstraint("org_id", "key", name="uq_email_log_org_key"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40))
+    to: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+

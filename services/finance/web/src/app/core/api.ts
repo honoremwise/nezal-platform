@@ -1,0 +1,233 @@
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, throwError } from 'rxjs';
+
+export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+export const ACCOUNT_TYPES: AccountType[] = ['asset', 'liability', 'equity', 'income', 'expense'];
+export const DETAILS: Record<AccountType, string[]> = {
+  asset: ['bank', 'cash', 'receivable', 'vat_in', 'current_asset', 'fixed_asset'],
+  liability: ['payable', 'vat_out', 'payroll', 'current_liability', 'long_term_liability'],
+  equity: ['equity', 'retained'],
+  income: ['income', 'other_income'],
+  expense: ['cost_of_sales', 'expense', 'other_expense'],
+};
+export type DocKind = 'invoices' | 'bills';
+export type DocStatus = 'draft' | 'open' | 'paid' | 'void';
+
+export interface Company {
+  name: string; currency: string; fiscal_start_month: number; vat_registered: boolean; tin: string | null; address: string | null;
+  phone: string | null; email: string | null; invoice_note: string | null; closed_until: string | null; emails_enabled: boolean;
+}
+export interface Me {
+  user: { id: string; name: string; email: string; locale: string };
+  business: { id: string; name: string; slug: string };
+  role: string; is_admin: boolean; company: Company | null;
+  applications?: { code: string; url: string; current: boolean }[];
+}
+export interface Account {
+  id: string; code: string; name: string; type: AccountType; detail: string; key: string | null; description: string | null;
+  bank_number: string | null; is_active: boolean; balance: number;
+}
+export type AccountInput = Pick<Account, 'name' | 'type' | 'detail' | 'description' | 'bank_number' | 'is_active'> & { code: string | null };
+export interface Tax { id: string; name: string; rate: number; is_active: boolean }
+export interface Contact {
+  id: string; kind: 'customer' | 'vendor' | 'both'; name: string; email: string | null; phone: string | null; tin: string | null;
+  address: string | null; terms_days: number; notes: string | null; is_active: boolean; receivable: number; payable: number; overdue: number;
+}
+export type ContactInput = Omit<Contact, 'id' | 'receivable' | 'payable' | 'overdue'>;
+export interface Item {
+  id: string; name: string; kind: 'service' | 'product'; description: string | null; sale_price: number | null; purchase_price: number | null;
+  income_account_id: string | null; expense_account_id: string | null; tax_rate_id: string | null; is_active: boolean;
+}
+export type ItemInput = Omit<Item, 'id'>;
+export interface DocRow {
+  id: string; number: number; date: string; due_date: string; status: DocStatus; contact_id: string; contact: string; reference: string | null;
+  subtotal: number; tax: number; total: number; paid: number; due: number; overdue: boolean; days_late: number; sent_at: string | null;
+}
+export interface DocLine {
+  id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
+  tax_rate_id: string | null; amount?: number; tax?: number;
+}
+export interface PaymentRow { id: string; kind: 'received' | 'made'; date: string; amount: number; method: string; reference: string | null; account_id: string; journal_id: string | null }
+export interface Doc extends DocRow {
+  kind: 'invoice' | 'bill'; notes: string | null; created_by: string; contact_email: string | null; contact_tin: string | null;
+  contact_address: string | null; lines: DocLine[]; payments: PaymentRow[];
+}
+export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[] }
+export interface DocList { documents: DocRow[]; summary: { draft: number; open: number; overdue: number; paid: number } }
+export interface JournalLine { account_id: string; account?: string; debit: number; credit: number; description: string | null }
+export interface Journal {
+  id: string; number: number; date: string; memo: string; source: string; source_id: string | null; created_by: string;
+  reversed: boolean; total: number; lines: JournalLine[];
+}
+export interface Ledger {
+  account: { id: string; code: string; name: string; type: AccountType; detail: string }; since: string; until: string; opening: number; closing: number;
+  lines: { journal_id: string; number: number; date: string; memo: string; source: string; source_id: string | null; description: string | null;
+           debit: number; credit: number; balance: number; reconciled: boolean }[];
+}
+export interface BankAccount { id: string; code: string; name: string; detail: string; bank_number: string | null; balance: number; statement: number; to_review: number }
+export interface BankLine {
+  id: string; date: string; description: string; reference: string | null; amount: number; status: 'new' | 'matched' | 'ignored';
+  matched?: { journal_id: string; number: number; date: string; memo: string } | null;
+  suggestions?: { journal_line_id: string; journal_id: string; date: string; memo: string }[];
+}
+export interface Pnl {
+  since: string; until: string; groups: Record<string, { id: string; code: string; name: string; amount: number }[]>;
+  totals: Record<string, number>; gross_profit: number; operating_profit: number; net_profit: number; previous?: Pnl;
+}
+export interface BalanceSheet {
+  at: string; sections: Record<'asset' | 'liability' | 'equity', { id: string | null; code: string; name: string; detail: string; amount: number }[]>;
+  totals: Record<string, number>; balanced: boolean;
+}
+export interface CashFlow {
+  since: string; until: string; opening: number; closing: number; change: number;
+  sections: Record<'operating' | 'investing' | 'financing', { name: string; amount: number }[]>; totals: Record<string, number>;
+}
+export interface Aged { at: string; rows: ({ contact_id: string; contact: string; total: number } & Record<string, number | string>)[]; totals: Record<string, number> }
+export interface Vat { since: string; until: string; sales: number; purchases: number; output_vat: number; input_vat: number; due: number }
+export interface Dashboard {
+  cash: { id: string; name: string; balance: number }[]; cash_total: number; in_30: number; out_30: number;
+  months: { month: string; income: number; expenses: number; profit: number }[];
+  year: { since: string; income: number; expenses: number; profit: number };
+  receivables: { open: number; overdue: number; count: number; overdue_count: number };
+  payables: { open: number; overdue: number; count: number; overdue_count: number };
+  drafts: { invoices: number; bills: number };
+}
+export interface Budgets {
+  year: number; months: string[];
+  rows: { id: string; account_id: string; account: string; type: AccountType; budget: number[]; actual: number[]; budget_total: number; actual_total: number }[];
+}
+export interface AuditEntry { at: string; who: string; email: string; action: string; target: string; detail: Record<string, unknown> }
+export interface Found { kind: 'contact' | 'invoice' | 'bill'; id: string; title: string; sub: string }
+
+export function problemCode(err: unknown): { code: string; field?: string } {
+  if (err instanceof HttpErrorResponse) {
+    const detail = err.error?.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') {
+      return { code: detail.code, field: detail.field };
+    }
+    if (err.status === 422) return { code: 'invalid' };
+  }
+  return { code: 'unknown' };
+}
+
+export function isPublicPath(_path = window.location.pathname): boolean {
+  return false;
+}
+
+export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
+  next(req).pipe(
+    catchError((err: unknown) => {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        const here = window.location.pathname + window.location.search;
+        window.location.href = '/auth/login?next=' + encodeURIComponent(here);
+      }
+      return throwError(() => err);
+    }),
+  );
+
+function params(values: Record<string, string | number | boolean | null | undefined>): HttpParams {
+  let p = new HttpParams();
+  for (const [k, v] of Object.entries(values)) if (v !== null && v !== undefined && v !== '') p = p.set(k, String(v));
+  return p;
+}
+
+/** 1250000 -> "1,250,000" (whole francs). */
+export function money(n: number | null | undefined): string {
+  return (n ?? 0).toLocaleString('en-US');
+}
+
+export function showDate(iso: string | null | undefined, lang = 'en'): string {
+  if (!iso) return '–';
+  return new Date(iso.length === 10 ? iso + 'T00:00:00' : iso).toLocaleDateString(lang === 'en' ? 'en-GB' : lang, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+@Injectable({ providedIn: 'root' })
+export class Api {
+  private http = inject(HttpClient);
+
+  me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
+  saveCompany(c: Omit<Company, 'name' | 'currency'>): Observable<Company> { return this.http.put<Company>('/api/company', c); }
+  audit(limit = 100): Observable<AuditEntry[]> { return this.http.get<AuditEntry[]>('/api/audit', { params: params({ limit }) }); }
+  search(q: string): Observable<Found[]> { return this.http.get<Found[]>('/api/search', { params: params({ q }) }); }
+
+  accounts(): Observable<Account[]> { return this.http.get<Account[]>('/api/accounts'); }
+  addAccount(a: AccountInput): Observable<Account> { return this.http.post<Account>('/api/accounts', a); }
+  editAccount(id: string, a: AccountInput): Observable<Account> { return this.http.put<Account>(`/api/accounts/${id}`, a); }
+  removeAccount(id: string): Observable<void> { return this.http.delete<void>(`/api/accounts/${id}`); }
+  taxes(): Observable<Tax[]> { return this.http.get<Tax[]>('/api/taxes'); }
+  addTax(t: Omit<Tax, 'id'>): Observable<Tax> { return this.http.post<Tax>('/api/taxes', t); }
+  editTax(id: string, t: Omit<Tax, 'id'>): Observable<Tax> { return this.http.put<Tax>(`/api/taxes/${id}`, t); }
+  contacts(kind: 'customer' | 'vendor' | 'all' = 'all', q = ''): Observable<Contact[]> {
+    return this.http.get<Contact[]>('/api/contacts', { params: params({ kind, q }) });
+  }
+  contact(id: string): Observable<Contact & { invoices: DocRow[]; bills: DocRow[] }> {
+    return this.http.get<Contact & { invoices: DocRow[]; bills: DocRow[] }>(`/api/contacts/${id}`);
+  }
+  addContact(c: ContactInput): Observable<Contact> { return this.http.post<Contact>('/api/contacts', c); }
+  editContact(id: string, c: ContactInput): Observable<Contact> { return this.http.put<Contact>(`/api/contacts/${id}`, c); }
+  items(): Observable<Item[]> { return this.http.get<Item[]>('/api/items'); }
+  addItem(i: ItemInput): Observable<Item> { return this.http.post<Item>('/api/items', i); }
+  editItem(id: string, i: ItemInput): Observable<Item> { return this.http.put<Item>(`/api/items/${id}`, i); }
+
+  docs(kind: DocKind, status = 'all', q = ''): Observable<DocList> { return this.http.get<DocList>(`/api/${kind}`, { params: params({ status, q }) }); }
+  doc(kind: DocKind, id: string): Observable<Doc> { return this.http.get<Doc>(`/api/${kind}/${id}`); }
+  addDoc(kind: DocKind, d: DocInput, approve = false): Observable<Doc> {
+    return this.http.post<Doc>(`/api/${kind}`, d, { params: params({ approve: approve ? 'true' : '' }) });
+  }
+  editDoc(kind: DocKind, id: string, d: DocInput): Observable<Doc> { return this.http.put<Doc>(`/api/${kind}/${id}`, d); }
+  deleteDoc(kind: DocKind, id: string): Observable<void> { return this.http.delete<void>(`/api/${kind}/${id}`); }
+  approveDoc(kind: DocKind, id: string): Observable<Doc> { return this.http.post<Doc>(`/api/${kind}/${id}/approve`, {}); }
+  voidDoc(kind: DocKind, id: string, reason: string): Observable<Doc> { return this.http.post<Doc>(`/api/${kind}/${id}/void`, { reason }); }
+  pay(kind: DocKind, id: string, p: { date: string; amount: number; account_id: string; method: string; reference: string | null }): Observable<Doc> {
+    return this.http.post<Doc>(`/api/${kind}/${id}/payments`, p);
+  }
+  undoPayment(kind: DocKind, id: string, paymentId: string): Observable<Doc> { return this.http.delete<Doc>(`/api/${kind}/${id}/payments/${paymentId}`); }
+  sendInvoice(id: string): Observable<Doc> { return this.http.post<Doc>(`/api/invoices/${id}/send`, {}); }
+
+  journals(source = 'all'): Observable<Journal[]> { return this.http.get<Journal[]>('/api/journals', { params: params({ source }) }); }
+  journal(id: string): Observable<Journal> { return this.http.get<Journal>(`/api/journals/${id}`); }
+  addJournal(j: { date: string; memo: string; lines: JournalLine[]; opening: boolean }): Observable<Journal> { return this.http.post<Journal>('/api/journals', j); }
+  reverseJournal(id: string, reason: string): Observable<Journal> { return this.http.post<Journal>(`/api/journals/${id}/reverse`, { reason }); }
+  addExpense(e: { date: string; paid_from: string; contact_id: string | null; payee: string | null; reference: string | null;
+                  lines: { account_id: string; description: string; amount: number; tax_rate_id: string | null }[] }): Observable<Journal> {
+    return this.http.post<Journal>('/api/expenses', e);
+  }
+  transfer(t: { date: string; from_account: string; to_account: string; amount: number; memo: string | null }): Observable<Journal> {
+    return this.http.post<Journal>('/api/transfers', t);
+  }
+  ledger(id: string, since?: string, until?: string): Observable<Ledger> { return this.http.get<Ledger>(`/api/ledger/${id}`, { params: params({ since, until }) }); }
+
+  banking(): Observable<BankAccount[]> { return this.http.get<BankAccount[]>('/api/banking'); }
+  bankLines(id: string, status = 'new'): Observable<BankLine[]> { return this.http.get<BankLine[]>(`/api/banking/${id}/lines`, { params: params({ status }) }); }
+  importStatement(id: string, file: File): Observable<{ added: number; skipped: number; matched: number; unreadable_rows: number[] }> {
+    return this.http.post<{ added: number; skipped: number; matched: number; unreadable_rows: number[] }>(`/api/banking/${id}/import`, file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' } });
+  }
+  matchLine(id: string, journalLineId: string): Observable<BankLine> { return this.http.post<BankLine>(`/api/bank-lines/${id}/match`, { journal_line_id: journalLineId }); }
+  createFromLine(id: string, b: { account_id: string; description: string | null; contact_id: string | null; tax_rate_id: string | null }): Observable<BankLine> {
+    return this.http.post<BankLine>(`/api/bank-lines/${id}/create`, b);
+  }
+  ignoreLine(id: string): Observable<BankLine> { return this.http.post<BankLine>(`/api/bank-lines/${id}/ignore`, {}); }
+  undoLine(id: string): Observable<BankLine> { return this.http.post<BankLine>(`/api/bank-lines/${id}/undo`, {}); }
+
+  dashboard(): Observable<Dashboard> { return this.http.get<Dashboard>('/api/reports/dashboard'); }
+  pnl(since?: string, until?: string, compare = false): Observable<Pnl> {
+    return this.http.get<Pnl>('/api/reports/profit-and-loss', { params: params({ since, until, compare: compare ? 'true' : '' }) });
+  }
+  balanceSheet(at?: string): Observable<BalanceSheet> { return this.http.get<BalanceSheet>('/api/reports/balance-sheet', { params: params({ at }) }); }
+  cashFlow(since?: string, until?: string): Observable<CashFlow> { return this.http.get<CashFlow>('/api/reports/cash-flow', { params: params({ since, until }) }); }
+  trialBalance(at?: string): Observable<{ at: string; rows: { id: string; code: string; name: string; type: string; debit: number; credit: number }[]; debit: number; credit: number }> {
+    return this.http.get<{ at: string; rows: { id: string; code: string; name: string; type: string; debit: number; credit: number }[]; debit: number; credit: number }>('/api/reports/trial-balance', { params: params({ at }) });
+  }
+  aged(which: 'receivables' | 'payables', at?: string): Observable<Aged> { return this.http.get<Aged>(`/api/reports/aged-${which}`, { params: params({ at }) }); }
+  vat(since?: string, until?: string): Observable<Vat> { return this.http.get<Vat>('/api/reports/vat', { params: params({ since, until }) }); }
+  budgets(year?: number): Observable<Budgets> { return this.http.get<Budgets>('/api/reports/budgets', { params: params({ year }) }); }
+  saveBudget(b: { year: number; account_id: string; amounts: number[] }): Observable<Budgets> { return this.http.put<Budgets>('/api/reports/budgets', b); }
+  removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
+}
