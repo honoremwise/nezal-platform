@@ -7,10 +7,12 @@ import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Offline } from './core/offline';
 import { Session } from './core/session';
+import { Sync } from './core/sync';
+import { SyncStatus } from './core/sync-panel';
 
 @Component({
   selector: 'pos-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, Bell, DatePipe],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, InstallTip, GetApp, CalendarButton, Reminders, Bell, DatePipe, SyncStatus],
   template: `
     <div class="shell">
       <aside class="nav" [attr.aria-label]="'Nezal POS'">
@@ -108,7 +110,7 @@ import { Session } from './core/session';
           <div class="me">
             <span class="avatar">{{ initials(me.user.name) }}</span>
             <span class="who"><strong>{{ me.user.name }}</strong><small>{{ i18n.t(me.role === 'member' && me.can_manage ? 'role.app_manager' : 'role.' + me.role) }}</small></span>
-            <a class="out" href="/auth/logout" (click)="session.forget()" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
+            <a class="out" href="/auth/logout" (click)="signOut($event)" [title]="i18n.t('nav.signout')" [attr.aria-label]="i18n.t('nav.signout')">
               <svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
             </a>
           </div>
@@ -117,7 +119,7 @@ import { Session } from './core/session';
       <div class="content">
         <header class="top">
           @if (session.me(); as me) {
-            <nz-calendar /><pos-bell /><nz-reminders /><nz-install /><nz-get-app />
+            <nz-calendar /><pos-bell /><nz-reminders /><nz-sync /><nz-install /><nz-get-app />
             <div class="profile">
               <button type="button" class="profile-btn" (click)="profileOpen.set(!profileOpen())" [attr.aria-expanded]="profileOpen()"
                       [attr.aria-label]="i18n.t('profile.menu')" [title]="me.user.name">
@@ -134,7 +136,7 @@ import { Session } from './core/session';
                     <li><a class="profile-item" routerLink="/sales" (click)="profileOpen.set(false)">{{ i18n.t('nav.sales') }}</a></li>
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
-                    <li><a class="profile-item danger" href="/auth/logout" (click)="session.forget()">{{ i18n.t('nav.signout') }}</a></li>
+                    <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
                 </div>
               }
@@ -217,8 +219,18 @@ export class App implements OnInit {
     this.session.load();
   }
 
+  /** Signing out wipes what this device kept (after a warning when changes made offline are not sent yet). */
+  signOut(ev: Event): void {
+    if (!this.sync.signOut((n) => this.i18n.t('sync.signout_warn', { n }))) {
+      ev.preventDefault();
+      return;
+    }
+    this.session.forget();
+  }
+
   readonly profileOpen = signal(false);
   readonly installer = inject(Installer);
+  readonly sync = inject(Sync);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {

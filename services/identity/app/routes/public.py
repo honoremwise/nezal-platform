@@ -23,6 +23,74 @@ def landing_page(request: Request):
     return render(request, "landing.html", account=get_settings().public_url)
 
 
+# ---------- Nezal on the home screen, from the public page (before signing in) ----------
+
+@router.get("/landing.webmanifest")
+def landing_manifest():
+    """One app for all of Nezal, installed from the public page: it opens the person's applications
+    (signing in first when needed). Served at the main domain."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse({
+        "name": "Nezal", "short_name": "Nezal", "id": "/start", "start_url": "/start", "scope": "/", "display": "standalone",
+        "description": "HR, POS, Service Desk, Projects, Tasks and Campus in one app.",
+        "background_color": "#F5F6F8", "theme_color": "#13203B",
+        "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json")
+
+
+LANDING_SW = """// Nezal installed from the public page. Opening it goes to the person's applications on the account site;
+// without internet it goes there anyway, where the account site's own copy of the list opens, and each
+// application opens from its own copy. The public page itself is kept too.
+const CACHE = 'nezal-landing-v1';
+const ACCOUNT = %(account)s;
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/welcome', '/static/landing.css'])).catch(() => undefined)
+    .then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname === '/start') {
+    event.respondWith(fetch(event.request).catch(() => Response.redirect(ACCOUNT + '/home?stay=1', 302)));
+    return;
+  }
+  if (event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request).then((r) => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('/welcome', copy)); }
+      return r;
+    }).catch(() => caches.match('/welcome')));
+    return;
+  }
+  if (url.pathname.startsWith('/static/')) {
+    event.respondWith(caches.match(event.request).then((kept) => kept || fetch(event.request).then((r) => {
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(event.request, copy)); }
+      return r;
+    })));
+  }
+});
+"""
+
+
+@router.get("/landing-sw.js")
+def landing_service_worker():
+    import json
+
+    from fastapi import Response
+
+    body = LANDING_SW % {"account": json.dumps(get_settings().public_url.rstrip("/"))}
+    return Response(body, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/start")
+def start():
+    """Where the installed Nezal app opens (on the account site): the person's applications."""
+    return redirect("/home?stay=1")
+
+
 @router.get("/applications")
 def applications_page(request: Request, db: Session = Depends(get_db)):
     apps = catalog.available_applications(db)

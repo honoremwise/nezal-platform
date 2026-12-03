@@ -3,13 +3,14 @@ import { provideHttpClient, withInterceptors, withXsrfConfiguration } from '@ang
 import { provideRouter } from '@angular/router';
 import { routes } from './app.routes';
 import { signedOutInterceptor } from './core/api';
+import { offlineInterceptor } from './core/sync';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZonelessChangeDetection(),
     provideRouter(routes),
     provideHttpClient(
-      withInterceptors([signedOutInterceptor]),
+      withInterceptors([signedOutInterceptor, offlineInterceptor]),
       // The API refuses changes unless this header matches the hr_csrf cookie.
       withXsrfConfiguration({ cookieName: 'hr_csrf', headerName: 'X-CSRF-Token' }),
     ),

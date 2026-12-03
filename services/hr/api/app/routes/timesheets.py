@@ -154,6 +154,10 @@ def can_approve(db: Session, person: Person, e: Employee) -> bool:
 
 class ClockIn(BaseModel):
     action: str = Field(pattern="^(in|out)$")
+    at: datetime | None = None  # pressed on a phone offline: the time it was pressed (sent later)
+
+
+OFFLINE_CLOCK_DAYS = 3
 
 
 @router.post("/me/clock")
@@ -161,13 +165,23 @@ def clock(data: ClockIn, person: Person = Depends(current_person), db: Session =
     """Clock in or out now (Kigali time). A second clock-in the same day is refused; clocking out again moves it."""
     e = _me(db, person)
     now = datetime.now(TIMEZONE)
+    if data.at is not None:
+        # Clocked without internet: the time on the phone, if it is a believable one.
+        pressed = (data.at if data.at.tzinfo else data.at.replace(tzinfo=TIMEZONE)).astimezone(TIMEZONE)
+        if pressed > now + timedelta(minutes=5):
+            raise problem(422, "invalid", "at")
+        if pressed < now - timedelta(days=OFFLINE_CLOCK_DAYS):
+            raise problem(422, "clock_too_old", "at")
+        now = min(pressed, now)
     day, at = now.date(), now.time().replace(second=0, microsecond=0)
     a = db.scalar(select(Attendance).where(Attendance.employee_id == e.id, Attendance.day == day).with_for_update())
     sheet = _sheet(db, e, monday(day))
     if sheet is not None and sheet.status != "open":
         raise problem(409, "timesheet_submitted")
     if data.action == "in":
-        if a is not None and a.check_in is not None:
+        if a is not None and a.check_in == at and data.at is not None:
+            pass  # the same offline clock-in sent again
+        elif a is not None and a.check_in is not None:
             raise problem(409, "already_clocked_in")
         if a is None:
             a = Attendance(org_id=e.org_id, employee_id=e.id, day=day, status="present")

@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { Sync } from './sync';
 import { Observable, catchError, throwError } from 'rxjs';
 
 export interface Me {
@@ -354,6 +355,7 @@ export const signedOutInterceptor: HttpInterceptorFn = (req, next) =>
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
+  private sync = inject(Sync);
 
   me(): Observable<Me> {
     return this.http.get<Me>('/api/me');
@@ -710,6 +712,9 @@ export class Api {
   }
   count(data: { id: string; branch_id: string; product_id: string; lot_id: string | null; counted: string;
                 note?: string }): Observable<unknown> {
-    return this.http.post('/api/stock/count', data);
+    // Works offline: kept on this device with the time of counting, sent when the connection is back.
+    return this.sync.write({ method: 'POST', url: '/api/stock/count', body: data, later: { ...data, counted_at: new Date().toISOString() },
+                             label: { key: 'sync.do.count', values: { name: data.counted } } },
+      () => ({ id: data.id, offline: true }));
   }
 }

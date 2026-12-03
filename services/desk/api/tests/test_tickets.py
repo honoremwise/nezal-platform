@@ -112,3 +112,20 @@ def test_one_business_never_sees_another(kasha, simba):
     assert other.get(f"/api/tickets/{t['id']}").status_code == 404
     assert all(d["id"] != it["id"] for d in other.get("/api/desks").json())
     assert other.get("/api/tickets").json()["tickets"] == []
+
+
+def test_requests_and_replies_made_offline_are_recorded_once(kasha, outbox):
+    """A phone without internet sends a new request and replies later, each with its own id: if the answer was lost
+    and it is sent again, it is recorded (and announced) once."""
+    import uuid
+
+    c, it, staff, agent, _ = setup(kasha)
+    made = str(uuid.uuid4())
+    body = {"id": made, "desk_id": it["id"], "subject": "Printer jam", "body": "<p>Paper stuck</p>", "format": "html"}
+    first, again = staff.post("/api/tickets", json=body), staff.post("/api/tickets", json=body)
+    assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"] == made
+    assert [t["subject"] for t in staff.get("/api/my/tickets").json()].count("Printer jam") == 1
+    said = str(uuid.uuid4())
+    for _ in range(2):
+        staff.post(f"/api/tickets/{made}/messages", json={"id": said, "body": "Still stuck.", "format": "text"})
+    assert [m["body"] for m in staff.get(f"/api/tickets/{made}").json()["messages"]].count("Still stuck.") == 1

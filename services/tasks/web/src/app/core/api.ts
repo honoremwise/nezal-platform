@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
+import { Label, Sync, newId } from './sync';
 
 export type Stage = 'requested' | 'in_progress' | 'done';
 export type Health = 'on_track' | 'at_risk' | 'off_track' | 'on_hold';
@@ -142,9 +143,28 @@ function params(values: Record<string, string | number | boolean | null | undefi
   return p;
 }
 
+/** A waiting change's label with the card's title as last seen on this device. */
+function named(key: string): (seen: Record<string, unknown> | null) => Label {
+  return (seen) => ({ key, values: { name: String(seen?.['title'] ?? '…') } });
+}
+
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
+  private sync = inject(Sync);
+
+  /** What the page shows for a card changed offline: the version last seen here, with the change in it. */
+  private offlineCard(seen: Record<string, unknown> | null, extra: Partial<CardDetail>): CardDetail {
+    const blank = {
+      id: '', number: 0, board_id: '', column_id: '', lane_id: '', position: 0, title: '', type_key: 'task', priority: 'normal',
+      assignees: [], owner_email: null, tags: [], size: null, start_date: null, due_date: null, overdue: false, due_soon: false,
+      blocked_reason: null, checklist_done: 0, checklist_total: 0, parent_id: null, parent: null, children_done: 0, children_total: 0,
+      health: null, key_result_id: null, age_days: 0, created_at: new Date().toISOString(), started_at: null, done_at: null,
+      is_archived: false, description: null, checklist: [], my_role: 'member', board: { id: '', name: '', kind: 'team', workspace_id: '', card_types: [] },
+      children: [], events: [], comments: [], files: [],
+    } as CardDetail;
+    return { ...blank, ...(seen as Partial<CardDetail> | null), ...extra, offline: true } as CardDetail;
+  }
 
   me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
   people(): Observable<Person[]> { return this.http.get<Person[]>('/api/people'); }
@@ -180,17 +200,41 @@ export class Api {
 
   card(id: string): Observable<CardDetail> { return this.http.get<CardDetail>(`/api/cards/${id}`); }
   addCard(boardId: string, c: Partial<CardInput> & { title: string; column_id?: string; lane_id?: string; files?: FileRef[] }): Observable<CardDetail & { wip_over: string[] }> {
-    return this.http.post<CardDetail & { wip_over: string[] }>(`/api/boards/${boardId}/cards`, c);
+    const body = { ...c, id: newId() };
+    const made = this.offlineCard(null, { ...(c as unknown as Partial<CardDetail>), id: body.id, board_id: boardId, files: [],
+                                          column_id: c.column_id ?? '', lane_id: c.lane_id ?? '', position: 1e9 });
+    // A card made offline shows on its board at once (when the board was kept on this device).
+    return this.sync.write({ method: 'POST', url: `/api/boards/${boardId}/cards`, body,
+                             patch: { id: boardId, push: { cards: made as unknown as Record<string, unknown> } },
+                             label: { key: 'sync.do.add_task', values: { name: c.title } } },
+      () => {
+        void this.sync.keep(`/api/cards/${made.id}`, made);
+        return { ...made, wip_over: [] };
+      });
   }
-  editCard(id: string, c: CardInput): Observable<CardDetail> { return this.http.put<CardDetail>(`/api/cards/${id}`, c); }
+  editCard(id: string, c: CardInput): Observable<CardDetail> {
+    // The whole card is sent: the server keeps what others changed meanwhile in the fields left alone.
+    return this.sync.write({ method: 'PUT', url: `/api/cards/${id}`, body: c, compare: true,
+                             patch: { id, set: c as unknown as Record<string, unknown> }, label: named('sync.do.edit') },
+      (seen) => this.offlineCard(seen, { ...(c as unknown as Partial<CardDetail>), id }));
+  }
   move(id: string, m: { column_id: string; lane_id: string; index?: number | null; board_id?: string }): Observable<{ card: CardDetail; wip_over: string[] }> {
-    return this.http.post<{ card: CardDetail; wip_over: string[] }>(`/api/cards/${id}/move`, m);
+    const set = { column_id: m.column_id, lane_id: m.lane_id };
+    return this.sync.write({ method: 'POST', url: `/api/cards/${id}/move`, body: m, label: named('sync.do.move'),
+                             compare: !m.board_id, patch: { id, set } },
+      (seen) => ({ card: this.offlineCard(seen, { id, ...set }), wip_over: [] }));
   }
   block(id: string, reason: string | null): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/block`, { reason }); }
   archive(id: string): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/archive`, {}); }
   restore(id: string): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/restore`, {}); }
   comment(id: string, body: string, files: FileRef[] = []): Observable<CardDetail> {
-    return this.http.post<CardDetail>(`/api/cards/${id}/comments`, { body, files });
+    const said = { id: newId(), author: this.sync.who().name, author_email: this.sync.who().email, body, at: new Date().toISOString() };
+    return this.sync.write({ method: 'POST', url: `/api/cards/${id}/comments`, body: { id: said.id, body, files },
+                             patch: { id, push: { comments: said } }, label: named('sync.do.comment') },
+      (seen) => {
+        const c = this.offlineCard(seen, { id });
+        return c.comments.some((x) => x.id === said.id) ? c : { ...c, comments: [...c.comments, said] };
+      });
   }
   addFiles(id: string, files: FileRef[]): Observable<CardDetail> { return this.http.post<CardDetail>(`/api/cards/${id}/files`, { files }); }
   myCards(): Observable<CardRow[]> { return this.http.get<CardRow[]>('/api/my/cards'); }

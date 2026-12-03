@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
+import { Label, Sync, newId } from './sync';
 
 export type Status = 'on_track' | 'at_risk' | 'off_track' | 'on_hold' | 'complete';
 export type Priority = 'low' | 'medium' | 'high';
@@ -127,9 +128,28 @@ function params(values: Record<string, string | number | boolean | null | undefi
   return p;
 }
 
+/** A waiting change's label with the task's name as last seen on this device. */
+function named(key: string): (seen: Record<string, unknown> | null) => Label {
+  return (seen) => ({ key, values: { name: String(seen?.['name'] ?? '…') } });
+}
+
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
+  private sync = inject(Sync);
+
+  /** What the page shows for a task changed offline: the version last seen here, with the change in it. */
+  private offlineTask(seen: Record<string, unknown> | null, extra: Partial<TaskDetail>): TaskDetail {
+    const blank: TaskDetail = {
+      id: '', name: '', completed: false, completed_at: null, assignee_email: null, start_date: null, due_date: null,
+      priority: null, is_milestone: false, project_id: null, section_id: null, parent_id: null, position: 0, project: null,
+      tags: [], likes: 0, liked: false, followers: [], my_bucket: 'recent', overdue: false, due_soon: false, subtask_count: 0,
+      subtasks_done: 0, comments: 0, blocked: false, created_at: new Date().toISOString(), description: null, my_role: 'editor',
+      created_by_name: this.sync.who().name, parents: [], sections: [], subtasks: [], blocked_by: [], blocking: [], liked_by: [],
+      followers_named: [], stories: [], files: [],
+    };
+    return { ...blank, ...(seen as Partial<TaskDetail> | null), ...extra, offline: true } as TaskDetail;
+  }
 
   me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
   people(): Observable<Person[]> { return this.http.get<Person[]>('/api/people'); }
@@ -163,21 +183,52 @@ export class Api {
   }
 
   task(id: string): Observable<TaskDetail> { return this.http.get<TaskDetail>(`/api/tasks/${id}`); }
-  addTask(t: TaskInput): Observable<TaskDetail> { return this.http.post<TaskDetail>('/api/tasks', t); }
-  editTask(id: string, t: TaskEdit): Observable<TaskDetail> { return this.http.patch<TaskDetail>(`/api/tasks/${id}`, t); }
-  complete(id: string, completed: boolean): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/complete`, { completed }); }
+  // Adding, changing, completing, moving and commenting on tasks also work offline (see Sync).
+  addTask(t: TaskInput): Observable<TaskDetail> {
+    const body = { ...t, id: newId() };
+    const made = this.offlineTask(null, { ...(t as unknown as Partial<TaskDetail>), id: body.id, files: [], my_bucket: t.my_bucket ?? 'recent',
+                                          assignee_email: t.assignee_email ?? (t.project_id || t.parent_id ? null : this.sync.who().email) });
+    // A subtask made offline shows under its parent at once.
+    const patch = t.parent_id ? { id: t.parent_id, push: { subtasks: made as unknown as Record<string, unknown> } } : undefined;
+    return this.sync.write({ method: 'POST', url: '/api/tasks', body, patch, label: { key: 'sync.do.add_task', values: { name: t.name } } },
+      () => {
+        void this.sync.keep(`/api/tasks/${made.id}`, made);  // opens offline too
+        return made;
+      });
+  }
+  editTask(id: string, t: TaskEdit): Observable<TaskDetail> {
+    return this.sync.write({ method: 'PATCH', url: `/api/tasks/${id}`, body: t, compare: true, patch: { id, set: t },
+                             label: named('sync.do.edit') },
+      (seen) => this.offlineTask(seen, { ...(t as unknown as Partial<TaskDetail>), id }));
+  }
+  complete(id: string, completed: boolean): Observable<TaskDetail> {
+    return this.sync.write({ method: 'POST', url: `/api/tasks/${id}/complete`, body: { completed }, compare: true,
+                             patch: { id, set: { completed } }, label: named(completed ? 'sync.do.complete' : 'sync.do.reopen') },
+      (seen) => this.offlineTask(seen, { id, completed }));
+  }
   move(id: string, section_id: string | null, index: number | null): Observable<TaskDetail> {
-    return this.http.post<TaskDetail>(`/api/tasks/${id}/move`, { section_id, index });
+    return this.sync.write({ method: 'POST', url: `/api/tasks/${id}/move`, body: { section_id, index },
+                             patch: { id, set: { section_id } }, label: named('sync.do.move') },
+      (seen) => this.offlineTask(seen, { id, section_id }));
   }
   myMove(id: string, bucket: Bucket, index: number | null): Observable<TaskDetail> {
-    return this.http.post<TaskDetail>(`/api/tasks/${id}/my-move`, { bucket, index });
+    return this.sync.write({ method: 'POST', url: `/api/tasks/${id}/my-move`, body: { bucket, index },
+                             patch: { id, set: { my_bucket: bucket } }, label: named('sync.do.move') },
+      (seen) => this.offlineTask(seen, { id, my_bucket: bucket }));
   }
   like(id: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/like`, {}); }
   likeStory(id: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/stories/${id}/like`, {}); }
   follow(id: string, follow: boolean): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/follow`, { follow }); }
   addFollower(id: string, email: string): Observable<TaskDetail> { return this.http.post<TaskDetail>(`/api/tasks/${id}/followers`, { email }); }
   comment(id: string, text: string, files: FileRef[] = []): Observable<TaskDetail> {
-    return this.http.post<TaskDetail>(`/api/tasks/${id}/comments`, { text, files });
+    const story = { id: newId(), kind: 'comment' as const, text, by: this.sync.who().name, by_email: this.sync.who().email,
+                    at: new Date().toISOString(), likes: 0, liked: false };
+    return this.sync.write({ method: 'POST', url: `/api/tasks/${id}/comments`, body: { id: story.id, text, files },
+                             patch: { id, push: { stories: story } }, label: named('sync.do.comment') },
+      (seen) => {
+        const t = this.offlineTask(seen, { id });
+        return t.stories.some((s) => s.id === story.id) ? t : { ...t, stories: [...t.stories, story] };
+      });
   }
   addDependency(id: string, blocked_by_id: string): Observable<TaskDetail> {
     return this.http.post<TaskDetail>(`/api/tasks/${id}/dependencies`, { blocked_by_id });

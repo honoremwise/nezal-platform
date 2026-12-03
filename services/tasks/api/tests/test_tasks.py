@@ -281,3 +281,51 @@ def test_people_on_a_card_hear_when_it_moves_or_changes(kasha, outbox):
     assert sorted(m["To"] for m in outbox) == [OTHER, STAFF]
     body = outbox[0].get_content()
     assert "Due date: none → 15 Jan 2027" in body and "Priority: normal → high" in body
+
+
+def test_changes_made_offline_merge_or_ask(kasha):
+    """A phone without internet sends its changes later: a card or comment sent twice is recorded once; an edit
+    keeps what someone else changed meanwhile in other fields, and a field both changed is returned with the
+    version on the server now, so the person chooses."""
+    import uuid
+
+    owner = client_for(kasha)
+    staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
+    _, mine = boards(owner)
+    board = owner.get(f"/api/boards/{mine['Team board']['id']}").json()
+    made = str(uuid.uuid4())
+    for _ in range(2):
+        card = owner.post(f"/api/boards/{board['id']}/cards", json={"id": made, "title": "Paint the shop"}).json()
+    assert card["id"] == made
+    assert [c["title"] for c in owner.get(f"/api/boards/{board['id']}").json()["cards"]].count("Paint the shop") == 1
+    said = str(uuid.uuid4())
+    for _ in range(2):
+        owner.post(f"/api/cards/{made}/comments", json={"id": said, "body": "<p>Blue</p>"})
+    assert len(owner.get(f"/api/cards/{made}").json()["comments"]) == 1
+
+    seen = owner.get(f"/api/cards/{made}").json()
+    fields = ["title", "description", "type_key", "priority", "assignees", "owner_email", "tags", "size", "start_date",
+              "due_date", "checklist", "parent_id", "health", "key_result_id"]
+    was = {k: seen[k] for k in fields}
+    # Meanwhile Olivier sets the priority; offline, the owner changes the title (the whole card is sent).
+    staff.put(f"/api/cards/{made}", json={**was, "priority": "high"})
+    merged = owner.put(f"/api/cards/{made}", json={**was, "title": "Paint the shop blue", "was": was})
+    assert merged.status_code == 200 and merged.json()["title"] == "Paint the shop blue" and merged.json()["priority"] == "high"
+    # Both changed the due date: the owner is asked.
+    now = owner.get(f"/api/cards/{made}").json()
+    was = {k: now[k] for k in fields}
+    staff.put(f"/api/cards/{made}", json={**was, "due_date": "2027-02-01"})
+    clash = owner.put(f"/api/cards/{made}", json={**was, "due_date": "2027-03-01", "was": was})
+    assert clash.status_code == 409
+    d = clash.json()["detail"]
+    assert d["code"] == "changed_meanwhile" and d["fields"] == ["due_date"] and d["current"]["due_date"] == "2027-02-01"
+
+    # Moved offline to Doing while Olivier moved it to Review: asked; moved by nobody else: fine.
+    lane = board["lanes"][0]["id"]
+    backlog, doing, review = leaf(board, "Backlog")["id"], leaf(board, "Doing")["id"], leaf(board, "Review")["id"]
+    staff.post(f"/api/cards/{made}/move", json={"column_id": review, "lane_id": lane})
+    moved = owner.post(f"/api/cards/{made}/move", json={"column_id": doing, "lane_id": lane,
+                                                         "was": {"column_id": backlog, "lane_id": lane}})
+    assert moved.status_code == 409 and moved.json()["detail"]["fields"] == ["column_id"]
+    ok = owner.post(f"/api/cards/{made}/move", json={"column_id": doing, "lane_id": lane, "was": {"column_id": review, "lane_id": lane}})
+    assert ok.status_code == 200 and ok.json()["card"]["column_id"] == doing

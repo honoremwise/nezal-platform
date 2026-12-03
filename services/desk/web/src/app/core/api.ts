@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
+import { Sync, newId } from './sync';
 
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 export type Status = 'approval' | 'new' | 'open' | 'waiting' | 'resolved' | 'closed' | 'declined';
@@ -131,6 +132,7 @@ function params(values: Record<string, string | number | boolean | null | undefi
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
+  private sync = inject(Sync);
 
   me(): Observable<Me> { return this.http.get<Me>('/api/me'); }
 
@@ -160,9 +162,40 @@ export class Api {
   }
   myTickets(): Observable<TicketRow[]> { return this.http.get<TicketRow[]>('/api/my/tickets'); }
   ticket(id: string): Observable<Ticket> { return this.http.get<Ticket>(`/api/tickets/${id}`); }
-  raise(t: NewTicket): Observable<Ticket> { return this.http.post<Ticket>('/api/tickets', t); }
+  /** A new request: without internet it waits on this device (with its own id) and is sent when the connection is back. */
+  raise(t: NewTicket): Observable<Ticket> {
+    const body = { ...t, id: newId() };
+    const now = new Date().toISOString();
+    const who = this.sync.who();
+    const made = {
+      id: body.id, number: 0, subject: t.subject || '…', status: 'new', priority: t.priority ?? 'normal', desk_id: t.desk_id, desk: '',
+      desk_kind: 'staff', type: null, category: null, requester_name: who.name, requester_email: who.email, assignee_email: null,
+      assignee_name: null, source: 'portal', created_at: now, updated_at: now, clock: null, rating: null, answers: [], approvals: [],
+      context: t.context ?? {}, category_id: null, rating_comment: null, waiting_for: null, can_decide: false, is_agent: false,
+      is_requester: true, offline: true,
+      messages: t.body ? [{ id: newId(), kind: 'reply', author_kind: 'requester', author_name: who.name, body: t.body,
+                            format: t.format ?? 'html', created_at: now }] : [],
+    } as unknown as Ticket;
+    const row = { ...made } as unknown as Record<string, unknown>;
+    return this.sync.write({ method: 'POST', url: '/api/tickets', body, patch: { list: { url: '/api/my/tickets', item: row } },
+                             label: { key: 'sync.do.ticket', values: { name: t.subject || '…' } } },
+      async () => {
+        await this.sync.keep(`/api/tickets/${made.id}`, made);  // opens offline too
+        return made;
+      });
+  }
+  /** A reply: without internet it waits on this device and is sent when the connection is back. */
   write(id: string, body: string, internal = false, attachments: FileRef[] = [], format: 'text' | 'html' = 'html'): Observable<Ticket> {
-    return this.http.post<Ticket>(`/api/tickets/${id}/messages`, { body, internal, attachments, format });
+    const who = this.sync.who();
+    const said = { id: newId(), kind: internal ? 'note' : 'reply', author_kind: 'requester', author_name: who.name, body, format,
+                   created_at: new Date().toISOString() };
+    return this.sync.write({ method: 'POST', url: `/api/tickets/${id}/messages`, body: { id: said.id, body, internal, attachments, format },
+                             patch: { id, push: { messages: said } },
+                             label: (seen) => ({ key: 'sync.do.reply', values: { name: String(seen?.['subject'] ?? '…') } }) },
+      (seen) => {
+        const t = { messages: [], ...(seen ?? {}), id, offline: true } as unknown as Ticket;
+        return t.messages.some((m) => m.id === said.id) ? t : { ...t, messages: [...t.messages, said as Message] };
+      });
   }
   /** The file as it is, its name in a header; public: from the help centre or a ticket link (no sign-in). */
   upload(file: File, isPublic = false): Observable<Upload> {

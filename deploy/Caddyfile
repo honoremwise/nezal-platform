@@ -7,7 +7,7 @@
 # Nezal's public page at the main domain (locally http://localhost); everything else is on account.<domain>.
 http://{$NEZAL_DOMAIN} {
 	rewrite / /welcome
-	@page path /welcome /static/*
+	@page path /welcome /static/* /landing.webmanifest /landing-sw.js
 	handle @page {
 		reverse_proxy identity:8000
 	}

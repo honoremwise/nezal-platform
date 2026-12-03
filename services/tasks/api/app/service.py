@@ -2,6 +2,7 @@
 cards and their moves, initiatives' progress, OKR progress and health, and the board analytics (cumulative
 flow, cycle time, throughput, aging work in progress)."""
 
+import json
 import statistics
 import uuid
 from collections import defaultdict
@@ -28,6 +29,31 @@ from .models import (
     Workspace,
     utcnow,
 )
+
+
+def _same(a, b) -> bool:
+    norm = lambda v: None if v in ("", [], None) else json.dumps(v, sort_keys=True, default=str)  # noqa: E731
+    return norm(a) == norm(b)
+
+
+def three_way(current: dict, was: dict | None, wanted: dict, names: dict | None = None) -> dict:
+    """A change made offline, with the fields as the person saw them (`was`). Fields only they changed are
+    applied; fields only someone else changed keep the value on the server now; a field both changed (to
+    different values) refuses the change (409, with the version on the server now) so the person can choose."""
+    if not was:
+        return wanted
+    out, clashes = dict(wanted), []
+    for k, before in was.items():
+        if k not in current or k not in wanted or _same(current[k], before):
+            continue
+        if _same(wanted[k], before):
+            out[k] = current[k]
+        elif not _same(wanted[k], current[k]):
+            clashes.append(k)
+    if clashes:
+        raise HTTPException(status_code=409, detail={"code": "changed_meanwhile", "fields": clashes, "current": current,
+                                                     "names": names or {}})
+    return out
 
 
 def problem(status: int, code: str, field: str | None = None) -> HTTPException:

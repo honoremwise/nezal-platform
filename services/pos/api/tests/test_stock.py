@@ -148,3 +148,32 @@ def test_the_history_cannot_be_changed(kasha, shop):
             with pytest.raises(DBAPIError):
                 db.execute(text(statement))
     assert on_hand(c, shop["main"], shop["sugar"])["quantity"] == "5"
+
+
+def test_a_count_made_offline_compares_with_the_shelf_at_that_time(shop):
+    """Counted on a device without internet, sent later: stock received after the count is not mistaken for a
+    difference, a matching count records nothing, and a count older than 3 days is refused."""
+    import time
+    from datetime import datetime, timedelta, timezone
+
+    c = shop["client"]
+    c.post("/api/stock/receive", json={"id": new_id(), "branch_id": shop["main"],
+                                        "lines": [{"product_id": shop["sugar"], "quantity": 10}]})
+    time.sleep(0.05)
+    counted_at = datetime.now(timezone.utc).isoformat()
+    time.sleep(0.05)
+    # After the count (still offline at the shop), 6 more arrive and are recorded first.
+    c.post("/api/stock/receive", json={"id": new_id(), "branch_id": shop["main"],
+                                        "lines": [{"product_id": shop["sugar"], "quantity": 6}]})
+    body = {"id": new_id(), "branch_id": shop["main"], "product_id": shop["sugar"], "counted": 9, "counted_at": counted_at}
+    late = c.post("/api/stock/count", json=body)
+    assert late.status_code == 201, late.text
+    assert late.json()["expected"] == "10" and late.json()["lines"][0]["quantity"] == "-1"
+    assert on_hand(c, shop["main"], shop["sugar"])["quantity"] == "15"
+    assert c.post("/api/stock/count", json=body).json()["id"] == late.json()["id"]  # sent twice: once
+
+    same = c.post("/api/stock/count", json={**body, "id": new_id(), "counted": 15,
+                                            "counted_at": datetime.now(timezone.utc).isoformat()})
+    assert same.status_code == 201 and same.json()["unchanged"] is True
+    old = c.post("/api/stock/count", json={**body, "id": new_id(), "counted_at": (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()})
+    assert old.json()["detail"]["code"] == "count_too_old"

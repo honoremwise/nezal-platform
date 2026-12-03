@@ -6,7 +6,9 @@
 <title>Nezal: HR and payroll, point of sale, service desk and university records, made in Rwanda</title>
 <meta name="description" content="Nezal is business software made in Rwanda: HR and payroll, a point of sale for shops, a service desk, and a student records system for universities. One sign-in, in Kinyarwanda, English, French and Swahili.">
 <meta name="theme-color" content="#13203B">
-<link rel="manifest" href="{{ account }}/manifest.webmanifest">
+<link rel="manifest" href="/landing.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nezal">
 <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,6 +25,7 @@
     </a>
     <nav aria-label="Main">
       <a href="#applications">Applications</a>
+      <a href="#download">Get the app</a>
       <a href="#account">How it works</a>
       <a href="#questions">Questions</a>
       <a href="{{ account }}/applications">Prices</a>
@@ -42,8 +45,9 @@
         <p class="lead">Nezal is business software made in Rwanda. Choose the applications you need; your team signs in once, on a computer or a phone, in Kinyarwanda, English, French or Swahili.</p>
         <div class="actions">
           <a class="button big" href="{{ account }}/request-access">Request access</a>
-          <a class="button ghost big" href="#applications">See the applications</a>
+          <button type="button" class="button ghost big" data-install><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Nezal</button>
         </div>
+        <p class="small platforms">One app with all the applications, for Android, iPhone, Windows, Mac and Linux. Works without internet.</p>
       </div>
 
       <div class="hero-art" aria-label="Examples of what Nezal produces">
@@ -139,6 +143,32 @@
     </div>
   </section>
 
+
+  <section class="download" id="download" aria-labelledby="download-title">
+    <div class="wrap download-row">
+      <div>
+        <h2 id="download-title">Get the Nezal app</h2>
+        <p class="intro">One download with all the applications: its own icon, full screen, and it keeps working when the
+          internet drops. What you do offline is sent as soon as you are back online. Install it now and sign in when
+          you open it.</p>
+        <ul class="included" aria-label="In the app">
+          <li>Nezal HR</li><li>Nezal POS</li><li>Nezal Service Desk</li><li>Nezal Projects</li><li>Nezal Tasks</li><li>Nezal Campus</li>
+        </ul>
+      </div>
+      <div class="download-box">
+        <button type="button" class="button big download-main" data-install><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download Nezal</button>
+        <p class="small" id="install-note" role="status" aria-live="polite">Free to install. No app store needed; it updates itself.</p>
+      </div>
+    </div>
+    <div class="wrap devices">
+      <div data-device="android"><h3>Android</h3><p>Tap <strong>Download Nezal</strong>, then <strong>Install</strong>. Or in Chrome's menu (⋮), <strong>Install app</strong>.</p></div>
+      <div data-device="ios"><h3>iPhone and iPad</h3><p>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p></div>
+      <div data-device="windows"><h3>Windows</h3><p>In Chrome or Edge, click <strong>Download Nezal</strong>, then <strong>Install</strong>.</p></div>
+      <div data-device="linux"><h3>Linux (Ubuntu)</h3><p>In Chrome, Chromium or Edge, click <strong>Download Nezal</strong>, then <strong>Install</strong>. Nezal joins your apps.</p></div>
+      <div data-device="mac"><h3>Mac</h3><p>In Chrome, click <strong>Download Nezal</strong>; in Safari, <strong>File</strong>, then <strong>Add to Dock</strong>.</p></div>
+    </div>
+  </section>
+
   <section class="account" id="account" aria-labelledby="account-title">
     <div class="wrap">
       <h2 id="account-title">One account for all of it</h2>
@@ -165,7 +195,7 @@
       <details><summary>How much does it cost?</summary><p>Each application has its own plans, paid monthly by the number of people using it. <a href="{{ account }}/applications">See the prices</a>.</p></details>
       <details><summary>Can I use only one application?</summary><p>Yes. Start with one and add others when you need them; your people keep the same sign-in.</p></details>
       <details><summary>Does Nezal file my taxes with RRA?</summary><p>Not yet. Payroll shows every tax and contribution per person and in one export, so your declarations take minutes.</p></details>
-      <details><summary>Does it work on phones?</summary><p>Yes, in any modern browser. On Android choose Install; on iPhone, in Safari, tap Share and then Add to Home Screen.</p></details>
+      <details><summary>Does it work on phones?</summary><p>Yes. <a href="#download">Download Nezal</a> on Android, iPhone, Windows, Mac or Linux; they keep working without internet and send your changes when you are back online.</p></details>
       <details><summary>How is our data protected?</summary><p>Every organisation's data is separated in the database, connections are encrypted, sign-in needs a password and an emailed code, and backups are made every night.</p></details>
       <details><summary>How do we start?</summary><p>Request access with your organisation's details. We set it up, and you invite your team from your account.</p></details>
     </div>
@@ -189,9 +219,48 @@
       <p class="small">Business software made in Kigali.</p>
     </div>
     <div><h3>Applications</h3><a href="#hr">Nezal HR</a><a href="#pos">Nezal POS</a><a href="#desk">Nezal Service Desk</a><a href="#campus">Nezal Campus</a></div>
+    <div><h3>App</h3><a href="#download">Download Nezal</a></div>
     <div><h3>Account</h3><a href="{{ account }}/login">Sign in</a><a href="{{ account }}/request-access">Request access</a><a href="{{ account }}/applications">Prices</a></div>
   </div>
   <p class="wrap small copy">© 2026 Nezal</p>
 </footer>
+<script>
+  // Download Nezal: installs this page as the Nezal app (all applications; it opens them after signing in).
+  (function () {
+    var ua = navigator.userAgent;
+    var ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && 'ontouchend' in document);
+    var d = /android/i.test(ua) ? 'android' : ios ? 'ios' : /windows/i.test(ua) ? 'windows' : /macintosh/i.test(ua) ? 'mac'
+      : /linux|x11|ubuntu/i.test(ua) ? 'linux' : '';
+    // Firefox cannot install web apps: it is told to use Chrome, Chromium or Edge.
+    var firefox = /firefox|fxios/i.test(ua);
+    var here = d && document.querySelector('[data-device="' + d + '"]');
+    if (here) { here.classList.add('here'); here.parentNode.insertBefore(here, here.parentNode.firstChild); }
+    var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    var prompt = null;
+    var note = document.getElementById('install-note');
+    function say(text) { note.textContent = text; note.classList.add('said'); }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/landing-sw.js').catch(function () {});
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); prompt = e; });
+    window.addEventListener('appinstalled', function () { prompt = null; say('Nezal is installed: open it from your home screen or apps, and sign in.'); });
+    document.querySelectorAll('[data-install]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (standalone) { location.href = '/start'; return; }
+        if (prompt) {
+          prompt.prompt();
+          prompt.userChoice.then(function (c) {
+            if (c.outcome === 'accepted') say('Nezal is installed: open it from your home screen or apps, and sign in.');
+            prompt = null;
+          });
+          return;
+        }
+        document.getElementById('download').scrollIntoView({ block: 'start' });
+        if (here) here.classList.add('flash');
+        say(ios ? 'On iPhone and iPad: in Safari, tap Share, then Add to Home Screen.'
+          : firefox ? 'Firefox cannot install apps: open this page in Chrome, Chromium or Edge, then Download Nezal.'
+          : 'Your browser installs it from its menu: follow the steps for your device below.');
+      });
+    });
+  })();
+</script>
 </body>
 </html>

@@ -33,6 +33,22 @@ def problem(status: int, code: str, field: str | None = None) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, **({"field": field} if field else {})})
 
 
+def unchanged(current: dict, was: dict | None, wanted: dict) -> None:
+    """A change made offline: refuse it (409, with the version on the server now) when someone else changed one of
+    the same fields since the person saw it, so the person can choose which version to keep."""
+    if not was:
+        return
+
+    def same(a, b) -> bool:
+        norm = lambda v: None if v in ("", [], None) else (str(v) if not isinstance(v, (bool, list)) else v)  # noqa: E731
+        return norm(a) == norm(b)
+
+    clashes = [k for k, before in was.items()
+               if k in current and not same(current[k], before) and not same(current[k], wanted.get(k))]
+    if clashes:
+        raise HTTPException(status_code=409, detail={"code": "changed_meanwhile", "fields": clashes, "current": current})
+
+
 def clean(value: str | None) -> str | None:
     value = (value or "").strip()
     return value or None
@@ -116,8 +132,10 @@ def starter(db: Session, org_id: uuid.UUID, person: Signed) -> None:
     db.add(Team(org_id=org_id, name="Company", description="Everyone's projects.", color=COLORS[8], position=0))
 
 
-def story(db: Session, task: Task, kind: str, text: str, by_email: str, by_name: str) -> Story:
+def story(db: Session, task: Task, kind: str, text: str, by_email: str, by_name: str, id: uuid.UUID | None = None) -> Story:
     s = Story(org_id=task.org_id, task_id=task.id, kind=kind, text=text, by_email=by_email, by_name=by_name, likes=[])
+    if id is not None:
+        s.id = id
     db.add(s)
     return s
 

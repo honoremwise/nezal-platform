@@ -101,3 +101,40 @@ def test_clocking_in_and_out(kasha):
     left = me.post("/api/me/clock", json={"action": "out"}).json()
     assert left["check_out"]
     assert me.get("/api/me/clock").json()["hourly"] is True
+
+
+def test_clocking_and_leave_made_offline(kasha):
+    """A phone without internet sends clockings later with the time they were pressed (not older than 3 days),
+    and a leave request with its own id, so sending it twice records it once."""
+    import uuid
+    from datetime import date, datetime
+
+    from app.routes.api import TIMEZONE
+
+    c = client_for(kasha)
+    e = hire(c, "Eric", "Mugisha", email="eric@kasha.rw")
+    c.post(f"/api/employees/{e['id']}/contracts", json={"kind": "casual", "start_date": "2024-01-15", "pay_basis": "hourly",
+                                                       "hourly_rate": 2_000, "hours_per_week": 45})
+    me = client_for(kasha, role="member", email="eric@kasha.rw")
+    now = datetime.now(TIMEZONE)
+    pressed = (now - timedelta(minutes=40)).replace(second=0, microsecond=0)
+    for _ in range(2):  # sent again after a lost answer
+        came = me.post("/api/me/clock", json={"action": "in", "at": pressed.isoformat()})
+        assert came.status_code == 200, came.text
+    if pressed.date() == now.date():
+        assert came.json()["check_in"] == pressed.strftime("%H:%M")
+    old = me.post("/api/me/clock", json={"action": "out", "at": (now - timedelta(days=4)).isoformat()})
+    assert old.json()["detail"]["code"] == "clock_too_old"
+    later = me.post("/api/me/clock", json={"action": "out", "at": (now + timedelta(hours=2)).isoformat()})
+    assert later.json()["detail"]["field"] == "at"
+
+    from .test_hr import monday_after
+
+    c.put("/api/settings", json={"work_days": [1, 2, 3, 4, 5], "annual_leave_days": 18})
+    annual = next(t for t in c.get("/api/leave/types").json() if t["is_annual"])
+    start = monday_after(date(today().year + 1, 3, 1))
+    asked = str(uuid.uuid4())
+    body = {"id": asked, "leave_type_id": annual["id"], "start_date": str(start), "end_date": str(start + timedelta(days=1))}
+    first, again = me.post("/api/leave/requests", json=body), me.post("/api/leave/requests", json=body)
+    assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"] == asked
+    assert sum(1 for r in me.get("/api/leave/requests", params={"status": "all"}).json() if r["id"] == asked) == 1

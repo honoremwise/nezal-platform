@@ -29,6 +29,7 @@ from ..service import (
     project_progress,
     story,
     task_out,
+    unchanged,
     visible_projects,
     who,
 )
@@ -40,6 +41,7 @@ Bucket = Literal["recent", "today", "upcoming", "later"]
 
 
 class TaskIn(BaseModel):
+    id: uuid.UUID | None = None  # made on a device offline: sent again, it is recorded once
     name: str = Field(min_length=1, max_length=300)
     project_id: uuid.UUID | None = None
     section_id: uuid.UUID | None = None
@@ -67,10 +69,12 @@ class TaskEdit(BaseModel):
     tags: list[str] | None = Field(default=None, max_length=12)
     project_id: uuid.UUID | None = None
     section_id: uuid.UUID | None = None
+    was: dict | None = None  # made offline: the fields as the person saw them
 
 
 class CompleteIn(BaseModel):
     completed: bool = True
+    was: dict | None = None
 
 
 class MoveIn(BaseModel):
@@ -88,6 +92,7 @@ class FollowIn(BaseModel):
 
 
 class CommentIn(BaseModel):
+    id: uuid.UUID | None = None  # made on a device offline: sent again, it is recorded once
     text: str = Field(min_length=1, max_length=100_000)
     files: list[dict] = Field(default_factory=list, max_length=10)
 
@@ -174,6 +179,9 @@ def detail(db: Session, person: Person, t: Task, role: str) -> dict:
 
 @router.post("/tasks", status_code=201)
 def add_task(data: TaskIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    if data.id and (known := db.get(Task, data.id)) is not None:
+        t, role = get_task(db, person, known.id)
+        return detail(db, person, t, role)
     project = None
     parent = None
     if data.parent_id:
@@ -190,7 +198,7 @@ def add_task(data: TaskIn, person: Person = Depends(current_person), db: Session
         assignee = me(person)  # a private task is mine
     now = utcnow()
     section_id = None if parent else _section(db, project_id, data.section_id)
-    t = Task(org_id=person.org_id, project_id=project_id, section_id=section_id, parent_id=parent.id if parent else None,
+    t = Task(id=data.id or uuid.uuid4(), org_id=person.org_id, project_id=project_id, section_id=section_id, parent_id=parent.id if parent else None,
              name=data.name.strip(), description=richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None,
              assignee_email=assignee, assigned_at=now if assignee else None, start_date=data.start_date, due_date=data.due_date,
              priority=data.priority, completed=False, is_milestone=data.is_milestone, my_bucket=data.my_bucket or "recent",
@@ -219,7 +227,8 @@ def get_one(task_id: uuid.UUID, person: Person = Depends(current_person), db: Se
 @router.patch("/tasks/{task_id}")
 def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, role = get_task(db, person, task_id, "edit")
-    sent = data.model_fields_set
+    sent = data.model_fields_set - {"was"}
+    unchanged(detail(db, person, t, role), data.was, data.model_dump(mode="json", include=sent))
     project = db.get(Project, t.project_id) if t.project_id else None
     if "name" in sent and data.name and data.name.strip() != t.name:
         t.name = data.name.strip()
@@ -274,6 +283,7 @@ def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(curre
 @router.post("/tasks/{task_id}/complete")
 def complete(task_id: uuid.UUID, data: CompleteIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, role = get_task(db, person, task_id, "edit")
+    unchanged(detail(db, person, t, role), data.was, {"completed": data.completed})
     if t.completed != data.completed:
         t.completed = data.completed
         t.completed_at = utcnow() if data.completed else None
@@ -358,10 +368,12 @@ MENTION = re.compile(r"@([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 def comment(task_id: uuid.UUID, data: CommentIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     """A comment. @name or @email mentions tell those people and make them followers; the followers hear too."""
     t, role = get_task(db, person, task_id, "comment")
+    if data.id and db.get(Story, data.id) is not None:
+        return detail(db, person, t, role)
     body = richtext.clean(data.text)
     if richtext.is_empty(body):
         raise problem(422, "text_required", "text")
-    story(db, t, "comment", body, me(person), who(person))
+    story(db, t, "comment", body, me(person), who(person), data.id)
     if data.files:
         for a in files.claimable(db, data.files, me(person)).values():
             a.task_id = t.id

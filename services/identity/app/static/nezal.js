@@ -102,3 +102,6 @@ document.querySelectorAll("[data-toggle-password]").forEach(function (button) {
   check();
   setInterval(function () { if (document.visibilityState === "visible") check(); }, 30000);
 })();
+
+// The account site works as an app: reminders, and the list of applications opening without internet.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});

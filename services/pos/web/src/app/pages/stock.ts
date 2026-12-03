@@ -349,10 +349,10 @@ export class Stock implements OnInit {
     this.busy.set(true);
     this.error.set('');
     call.subscribe({
-      next: () => {
+      next: (r) => {
         this.busy.set(false);
         this.close();
-        this.notice.set(this.i18n.t('common.saved'));
+        this.notice.set(this.i18n.t((r as { offline?: boolean } | null)?.offline ? 'sync.count_kept' : 'common.saved'));
         this.reload();
       },
       error: (err) => {

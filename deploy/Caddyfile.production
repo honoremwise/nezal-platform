@@ -35,7 +35,7 @@
 {$NEZAL_DOMAIN} {
 	import secure
 	rewrite / /welcome
-	@page path /welcome /static/*
+	@page path /welcome /static/* /landing.webmanifest /landing-sw.js
 	handle @page {
 		reverse_proxy identity:8000
 	}
