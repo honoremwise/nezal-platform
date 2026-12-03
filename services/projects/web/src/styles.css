@@ -560,9 +560,9 @@ svg.chart, svg.spark { max-width: none; flex: none; }
    switch, the Inbox bell, the person and the language. The sidebar's top lines up with it. */
 .top { height: 64px; padding: 0 28px; gap: 12px; }
 .side-top { height: 64px; margin: -10px -8px 8px; padding: 0 14px; border-bottom: 1px solid var(--line); }
-.brand span { font: 700 21px "Space Grotesk", Inter, sans-serif; letter-spacing: -.4px; }
+.brand span { font: 700 19px "Space Grotesk", Inter, sans-serif; letter-spacing: -.4px; white-space: nowrap; }
 .brand b { font-weight: 700; color: var(--coral); }
-.brand svg { width: 30px; height: 30px; }
+.brand svg { width: 26px; height: 26px; }
 .search { height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); width: min(560px, 100%); max-width: none; }
 .search:focus-within { border-color: var(--accent); background: var(--card); }
 .search-results { top: 46px; }
