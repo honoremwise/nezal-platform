@@ -61,7 +61,6 @@ import { SyncStatus } from './core/sync-panel';
               <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
             </button>
           }
-          <np-create />
           <div class="search" [class.open]="results()">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             <input type="search" [placeholder]="i18n.t('nav.search')" [attr.aria-label]="i18n.t('nav.search')" [value]="q()"
@@ -83,12 +82,20 @@ import { SyncStatus } from './core/sync-panel';
             }
           </div>
           <span class="grow"></span>
+          <np-create />
           @if (session.me(); as me) {
             @if ((me.applications ?? []).length > 1) {
-              <select class="app-switch" [attr.aria-label]="i18n.t('nav.apps')" (change)="openApp($event)">
-                @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
-              </select>
+              <label class="switch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                <select [attr.aria-label]="i18n.t('nav.apps')" (change)="openApp($event)">
+                  @for (a of me.applications; track a.code) { <option [value]="a.url" [selected]="a.current">{{ appName(a.code) }}</option> }
+                </select>
+              </label>
             }
+            <a class="bell-btn" routerLink="/inbox" [attr.aria-label]="i18n.t('nav.inbox')" [title]="i18n.t('nav.inbox')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
+              @if (session.unread()) { <span class="bell-count">{{ session.unread() }}</span> }
+            </a>
             <nz-sync /><nz-install /><nz-get-app />
             <div class="profile">
               <button type="button" class="avatar-btn" [style.background]="session.color(me.user.email.toLowerCase())" (click)="profileOpen.set(!profileOpen())"
@@ -98,10 +105,6 @@ import { SyncStatus } from './core/sync-panel';
                   <div class="menu-head"><strong>{{ me.user.name }}</strong><small>{{ me.user.email }}</small></div>
                   <button type="button" role="menuitem" (click)="theme.toggle()">
                     {{ theme.dark() ? '☀ ' + i18n.t('profile.light') : '☾ ' + i18n.t('profile.dark') }}</button>
-                  <label class="menu-row">{{ i18n.t('nav.language') }}
-                    <select (change)="useLanguage($event)">
-                      @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
-                    </select></label>
                   @if (installer.offered()) { <button type="button" role="menuitem" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button> }
                   <a role="menuitem" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a>
                   <a role="menuitem" class="danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a>
@@ -109,6 +112,12 @@ import { SyncStatus } from './core/sync-panel';
               }
             </div>
           }
+                  <label class="switch lang">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+            <select [attr.aria-label]="i18n.t('nav.language')" (change)="useLanguage($event)">
+              @for (l of i18n.languages; track l.code) { <option [value]="l.code" [selected]="l.code === i18n.lang()">{{ languageName(l.code) }}</option> }
+            </select>
+          </label>
         </header>
         <main>
           @if (session.me()) { <router-outlet /> } @else { <p class="muted pad">{{ i18n.t('common.loading') }}</p> }

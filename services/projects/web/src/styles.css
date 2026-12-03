@@ -555,3 +555,26 @@ svg.chart, svg.spark { max-width: none; flex: none; }
 .page-head select { width: auto; max-width: 260px; }
 .big-progress .bar-track { flex: 1; width: auto; }
 .big-progress b { white-space: nowrap; }
+
+/* The top bar, the same as in the other Nezal applications: search on the left; then Create, the application
+   switch, the Inbox bell, the person and the language. The sidebar's top lines up with it. */
+.top { height: 64px; padding: 0 28px; gap: 12px; }
+.side-top { height: 64px; margin: -10px -8px 8px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.brand span { font: 700 21px "Space Grotesk", Inter, sans-serif; letter-spacing: -.4px; }
+.brand b { font-weight: 700; color: var(--coral); }
+.brand svg { width: 30px; height: 30px; }
+.search { height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); width: min(560px, 100%); max-width: none; }
+.search:focus-within { border-color: var(--accent); background: var(--card); }
+.search-results { top: 46px; }
+.switch { position: relative; display: inline-flex; align-items: center; }
+.switch svg { position: absolute; left: 10px; width: 16px; height: 16px; pointer-events: none; color: var(--muted); }
+.switch select { height: 40px; width: auto; padding: 0 30px 0 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  font: 500 14px Inter, sans-serif; color: var(--ink); cursor: pointer; }
+.bell-btn { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.bell-btn:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.bell-btn svg { width: 20px; height: 20px; }
+.bell-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--critical); color: #fff; font: 700 11px/18px Inter, sans-serif; text-align: center; }
+.avatar-btn { width: 40px; height: 40px; font-size: 13px; }
+@media (max-width: 900px) { .top { padding: 0 12px; height: auto; min-height: 64px; flex-wrap: wrap; } .switch.lang select { width: 110px; } }
