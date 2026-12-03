@@ -44,8 +44,8 @@ import { Session } from '../core/session';
             @for (b of bars(); track b.month) {
               <g class="bar-group" (mouseenter)="hover.set(b.month)" (mouseleave)="hover.set(null)">
                 <rect class="hit" [attr.x]="b.x - 4" y="0" [attr.width]="b.w * 2 + 10" [attr.height]="H - 20" />
-                <rect class="in" [attr.x]="b.x" [attr.y]="b.yIn" [attr.width]="b.w" [attr.height]="b.hIn" rx="3" />
-                <rect class="out" [attr.x]="b.x + b.w + 2" [attr.y]="b.yOut" [attr.width]="b.w" [attr.height]="b.hOut" rx="3" />
+                <rect class="bar-in" [attr.x]="b.x" [attr.y]="b.yIn" [attr.width]="b.w" [attr.height]="b.hIn" rx="3" />
+                <rect class="bar-out" [attr.x]="b.x + b.w + 2" [attr.y]="b.yOut" [attr.width]="b.w" [attr.height]="b.hOut" rx="3" />
                 <text class="axis" [attr.x]="b.x + b.w + 1" [attr.y]="H - 4" text-anchor="middle">{{ b.label }}</text>
               </g>
             }

@@ -649,8 +649,8 @@ td.late small, td small { display: block; }
 .month-chart .gridline { stroke: var(--line); stroke-width: 1; }
 .month-chart rect, .month-chart text { stroke: none; }
 .month-chart .axis { fill: var(--muted); font-size: 11px; }
-.month-chart rect.in { fill: var(--link); }
-.month-chart rect.out { fill: var(--coral); }
+.month-chart rect.bar-in { fill: var(--link); }
+.month-chart rect.bar-out { fill: var(--coral); }
 .month-chart rect.hit { fill: transparent; }
 .month-chart .bar-group:hover rect.hit { fill: var(--card-2); }
 .chart-tip { margin: 6px 0 0; min-height: 22px; }

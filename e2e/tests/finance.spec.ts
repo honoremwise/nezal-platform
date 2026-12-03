@@ -68,8 +68,8 @@ test('the owner sees the dashboard: cash, profit, who owes what, months', async 
   await page.setViewportSize({ width: 1400, height: 1000 });
   await signIn(page, who('owner'));
   await expect(page.locator('[data-test=tile-cash]')).toBeVisible();
-  await expect(page.locator('.month-chart rect.in')).toHaveCount(12);
-  const withIncome = await page.locator('.month-chart rect.in').evaluateAll((rs) => rs.filter((r) => Number(r.getAttribute('height')) > 0).length);
+  await expect(page.locator('.month-chart rect.bar-in')).toHaveCount(12);
+  const withIncome = await page.locator('.month-chart rect.bar-in').evaluateAll((rs) => rs.filter((r) => Number(r.getAttribute('height')) > 0).length);
   expect(withIncome).toBeGreaterThan(3);  // six months of demo invoices
   await shot(page, 'finance-dashboard', true);
 });
