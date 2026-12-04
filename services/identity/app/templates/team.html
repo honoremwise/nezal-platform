@@ -1,181 +1,208 @@
 {% extends "base.html" %}
 {% block title %}{{ t("team.title") }}{% endblock %}
+{% macro app_tiles(prefix, given=[], managed=[], allow_manager=True, fresh=False) %}
+<div class="tiles-apps">
+  {% for a in applications %}
+  {% set on = a.self_service or a.code in given or (fresh and applications|length == 1) %}
+  <div class="app-tile{% if a.self_service %} fixed{% endif %}">
+    {% if a.self_service %}
+    <label class="tile-main" title="{{ t('team.self_service') }}">
+      <input type="checkbox" checked disabled><input type="hidden" name="applications" value="{{ a.code }}">
+      <span class="tile-icon" data-app="{{ a.code }}">{{ a.name.replace("Nezal ", "")[:1] }}</span>
+      <span class="tile-name">{{ a.name }}</span><span class="switch" aria-hidden="true"></span>
+    </label>
+    {% else %}
+    <label class="tile-main">
+      <input type="checkbox" name="applications" value="{{ a.code }}" {% if on %}checked{% endif %}>
+      <span class="tile-icon" data-app="{{ a.code }}">{{ a.name.replace("Nezal ", "")[:1] }}</span>
+      <span class="tile-name">{{ a.name }}</span><span class="switch" aria-hidden="true"></span>
+    </label>
+    {% endif %}
+    {% if allow_manager %}
+    <label class="tile-manager"><input type="checkbox" name="managed" value="{{ a.code }}" {% if a.code in managed %}checked{% endif %}>
+      <span>{{ t("team.as_manager") }}</span></label>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
 {% block main %}
 <div class="wide-page team">
-  <div class="head left">
-    {% with small=True %}{% include "_brand.html" %}{% endwith %}
-    <div>
-      <h1>{{ t("team.title") }} · {{ org.name }}</h1>
-      <p class="lead">{{ t("team.lead") }}</p>
-      <p><a href="/home">← {{ t("access.home") }}</a></p>
+  <header class="team-head">
+    <div class="team-title">
+      {% with small=True %}{% include "_brand.html" %}{% endwith %}
+      <div>
+        <p class="crumb"><a href="/home">← {{ t("access.home") }}</a></p>
+        <h1>{{ t("team.title") }} <span class="team-org">· {{ org.name }}</span></h1>
+        <p class="lead">{{ t("team.lead") }}</p>
+      </div>
     </div>
-  </div>
+    <div class="team-stats">
+      <div><strong>{{ members|length }}</strong><span>{{ t("team.people") }}</span></div>
+      <div><strong>{{ applications|length }}</strong><span>{{ t("team.applications") }}</span></div>
+      {% if invitations %}<div><strong>{{ invitations|length }}</strong><span>{{ t("team.waiting") }}</span></div>{% endif %}
+    </div>
+  </header>
+  <nav class="team-nav" aria-label="{{ t('team.title') }}">
+    <a href="#people">{{ t("team.people") }}</a>
+    <a href="#invite">{{ t("team.invite") }}</a>
+    {% if invitations %}<a href="#waiting">{{ t("team.waiting") }}</a>{% endif %}
+    {% if me.role == "owner" %}<a href="#company">{{ t("team.company") }}</a>
+      {% if group_parents or group_children or org.group_parent_id %}<a href="#group">{{ t("team.group") }}</a>{% endif %}
+      <a href="#timezone">{{ t("team.timezone") }}</a>{% endif %}
+  </nav>
   {% if notice %}<div class="alert ok" role="status">{{ t("team.notice." + notice) }}</div>{% endif %}
   {% if error %}<div class="alert error" role="alert">{{ t(error) }}</div>{% endif %}
 
-  <section class="card wide-card">
-    <h2>{{ t("team.invite") }}</h2>
-    <p class="hint">{{ t("team.invite_hint") }}</p>
-    <form method="post" action="/team/invite" class="team-form">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="field"><label for="full_name">{{ t("field.full_name") }}</label><input id="full_name" name="full_name" type="text" maxlength="120" value="{{ form.full_name or '' }}" required></div>
-      <div class="field"><label for="email">{{ t("field.email") }}</label><input id="email" name="email" type="email" value="{{ form.email or '' }}" required></div>
-      <div class="field"><label for="role">{{ t("team.role") }}</label>
-        <select id="role" name="role">
-          <option value="member">{{ t("role.member") }}</option>
-          {% if me.role == "owner" %}
-          <option value="admin" {% if form.role == "admin" %}selected{% endif %}>{{ t("role.admin") }}</option>
-          <option value="owner" {% if form.role == "owner" %}selected{% endif %}>{{ t("role.owner") }}</option>
-          {% endif %}
-        </select>
-      </div>
-      <fieldset class="field apps-field">
-        <legend>{{ t("team.applications") }}</legend>
-        {% for a in applications %}
-        <span class="app-choice">
-          {% if a.self_service %}
-          <label class="check-inline" title="{{ t('team.self_service') }}"><input type="checkbox" checked disabled> {{ a.name }}<input type="hidden" name="applications" value="{{ a.code }}"></label>
-          {% else %}
-          <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}"
-            {% if a.code in (form.applications or []) or (not form and applications|length == 1) %}checked{% endif %}> {{ a.name }}</label>
-          {% endif %}
-          <label class="check-inline manager-choice"><input type="checkbox" name="managed" value="{{ a.code }}"> {{ t("team.as_manager") }}</label>
-        </span>
-        {% endfor %}
-        <p class="hint">{{ t("team.applications_hint") }} {{ t("team.manager_hint") }}{% if applications|selectattr("self_service")|list %} {{ t("team.self_service") }}{% endif %}</p>
-      </fieldset>
-      <button type="submit" class="btn">{{ t("team.send") }}</button>
-    </form>
-    <ul class="roles-help">
-      <li><strong>{{ t("role.member") }}</strong>: {{ t("team.help.member") }}</li>
-      <li><strong>{{ t("role.admin") }}</strong>: {{ t("team.help.admin") }}</li>
-      <li><strong>{{ t("role.owner") }}</strong>: {{ t("team.help.owner") }}</li>
-    </ul>
-  </section>
-
-  <section class="card wide-card">
-    <h2>{{ t("team.people") }}</h2>
-    <div class="table-scroll"><table class="team-table">
-      <thead><tr><th>{{ t("field.full_name") }}</th><th>{{ t("field.email") }}</th><th>{{ t("team.role") }}</th><th>{{ t("team.applications") }}</th><th></th></tr></thead>
-      <tbody>
+  <section class="card wide-card" id="people">
+    <div class="section-head"><h2>{{ t("team.people") }}</h2><p class="hint">{{ t("team.applications_hint") }}</p></div>
+    <ul class="people">
       {% for m in members %}
-      <tr>
-        <td>{{ m.user.full_name }}{% if m.id == me.id %} <span class="hint">({{ t("team.you") }})</span>{% endif %}</td>
-        <td>{{ m.user.email }}</td>
-        <td>
-          {% if me.role == "owner" and m.id != me.id %}
-          <form method="post" action="/team/{{ m.id }}/role" class="inline">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <select name="role" aria-label="{{ t('team.role') }}" onchange="this.form.submit()">
-              {% for r in ["member", "admin", "owner"] %}<option value="{{ r }}" {% if m.role == r %}selected{% endif %}>{{ t("role." + r) }}</option>{% endfor %}
-            </select>
-            <noscript><button type="submit" class="btn link-btn">{{ t("team.save") }}</button></noscript>
-          </form>
-          {% else %}{{ t("role." + m.role) }}{% endif %}
-        </td>
-        <td>
-          {% if m.role == "owner" %}<span class="hint">{{ t("team.all_applications") }}</span>
-          {% elif m.id != me.id and (me.role == "owner" or m.role == "member") %}
-          <form method="post" action="/team/{{ m.id }}/applications" class="inline apps-form">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            {% for a in applications %}
-            <span class="app-choice">
-              {% if a.self_service %}
-              <label class="check-inline" title="{{ t('team.self_service') }}"><input type="checkbox" checked disabled> {{ a.name }}<input type="hidden" name="applications" value="{{ a.code }}"></label>
-              {% else %}
-              <label class="check-inline"><input type="checkbox" name="applications" value="{{ a.code }}" {% if a.code in m.application_codes %}checked{% endif %}> {{ a.name }}</label>
-              {% endif %}
-              {% if m.role == "member" %}<label class="check-inline manager-choice"><input type="checkbox" name="managed" value="{{ a.code }}" {% if a.code in m.managed_codes %}checked{% endif %}> {{ t("team.as_manager") }}</label>{% endif %}
-            </span>
-            {% endfor %}
-            <button type="submit" class="btn link-btn">{{ t("team.save") }}</button>
-          </form>
-          {% else %}{% for a in applications %}{% if a.code in m.application_codes or a.self_service %}{{ a.name }}{% if a.code in m.managed_codes %} ({{ t("team.as_manager") }}){% endif %}{% if not loop.last %}, {% endif %}{% endif %}{% endfor %}{% endif %}
-        </td>
-        <td class="end">
+      <li class="person">
+        <div class="person-id">
+          {% set initials = (m.user.full_name or m.user.email).split()|map("first")|join("")|upper %}
+          <span class="avatar" aria-hidden="true" data-role="{{ m.role }}">{{ initials[:2] }}</span>
+          <div class="who">
+            <strong>{{ m.user.full_name }}{% if m.id == me.id %} <span class="you">{{ t("team.you") }}</span>{% endif %}</strong>
+            <span class="email">{{ m.user.email }}</span>
+          </div>
+          <div class="person-role">
+            {% if me.role == "owner" and m.id != me.id %}
+            <form method="post" action="/team/{{ m.id }}/role" class="inline">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <select name="role" aria-label="{{ t('team.role') }}" onchange="this.form.submit()" class="role-select" data-role="{{ m.role }}">
+                {% for r in ["member", "admin", "owner"] %}<option value="{{ r }}" {% if m.role == r %}selected{% endif %}>{{ t("role." + r) }}</option>{% endfor %}
+              </select>
+              <noscript><button type="submit" class="btn link-btn">{{ t("team.save") }}</button></noscript>
+            </form>
+            {% else %}<span class="role-badge" data-role="{{ m.role }}">{{ t("role." + m.role) }}</span>{% endif %}
+          </div>
           {% if m.id != me.id and (me.role == "owner" or m.role == "member") and not (m.role == "owner" and owners <= 1) %}
-          <form method="post" action="/team/{{ m.id }}/remove" class="inline">
+          <form method="post" action="/team/{{ m.id }}/remove" class="inline person-remove">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <button type="submit" class="btn link-btn danger-link">{{ t("team.remove") }}</button>
           </form>
           {% endif %}
-        </td>
-      </tr>
+        </div>
+        <div class="person-apps">
+          {% if m.role == "owner" %}<p class="all-apps">✓ {{ t("team.all_applications") }}</p>
+          {% elif m.id != me.id and (me.role == "owner" or m.role == "member") %}
+          <form method="post" action="/team/{{ m.id }}/applications" class="apps-form">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            {{ app_tiles("m" ~ loop.index, m.application_codes, m.managed_codes, m.role == "member") }}
+            <div class="apps-save"><button type="submit" class="btn small-btn">{{ t("team.save") }}</button></div>
+          </form>
+          {% else %}
+          <p class="chips">{% for a in applications %}{% if a.code in m.application_codes or a.self_service %}<span class="chip">{{ a.name }}{% if a.code in m.managed_codes %} ({{ t("team.as_manager") }}){% endif %}</span>{% endif %}{% endfor %}</p>
+          {% endif %}
+        </div>
+      </li>
       {% endfor %}
-      </tbody>
-    </table></div>
+    </ul>
   </section>
+
+  <section class="card wide-card" id="invite">
+    <div class="section-head"><h2>{{ t("team.invite") }}</h2><p class="hint">{{ t("team.invite_hint") }}</p></div>
+    <form method="post" action="/team/invite" class="invite-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="invite-fields">
+        <div class="field"><label for="full_name">{{ t("field.full_name") }}</label><input id="full_name" name="full_name" type="text" maxlength="120" value="{{ form.full_name or '' }}" required></div>
+        <div class="field"><label for="email">{{ t("field.email") }}</label><input id="email" name="email" type="email" value="{{ form.email or '' }}" required></div>
+        <div class="field"><label for="role">{{ t("team.role") }}</label>
+          <select id="role" name="role">
+            <option value="member">{{ t("role.member") }}</option>
+            {% if me.role == "owner" %}
+            <option value="admin" {% if form.role == "admin" %}selected{% endif %}>{{ t("role.admin") }}</option>
+            <option value="owner" {% if form.role == "owner" %}selected{% endif %}>{{ t("role.owner") }}</option>
+            {% endif %}
+          </select>
+        </div>
+      </div>
+      <fieldset class="apps-field">
+        <legend>{{ t("team.applications") }}</legend>
+        {{ app_tiles("new", form.applications or [], [], True, not form) }}
+        <p class="hint">{{ t("team.manager_hint") }}{% if applications|selectattr("self_service")|list %} {{ t("team.self_service") }}{% endif %}</p>
+      </fieldset>
+      <div class="invite-foot">
+        <button type="submit" class="btn">{{ t("team.send") }}</button>
+      </div>
+    </form>
+    <div class="roles-help">
+      <div data-role="member"><strong>{{ t("role.member") }}</strong><span>{{ t("team.help.member") }}</span></div>
+      <div data-role="admin"><strong>{{ t("role.admin") }}</strong><span>{{ t("team.help.admin") }}</span></div>
+      <div data-role="owner"><strong>{{ t("role.owner") }}</strong><span>{{ t("team.help.owner") }}</span></div>
+    </div>
+  </section>
+
+  {% if invitations %}
+  <section class="card wide-card" id="waiting">
+    <div class="section-head"><h2>{{ t("team.waiting") }}</h2></div>
+    <ul class="people waiting">
+      {% for i in invitations %}
+      <li class="person">
+        <div class="person-id">
+          <span class="avatar pending" aria-hidden="true">✉</span>
+          <div class="who"><strong>{{ i.full_name }}</strong><span class="email">{{ i.email }}</span></div>
+          <div class="person-role"><span class="role-badge" data-role="{{ i.role }}">{{ t("role." + i.role) }}</span></div>
+          {% if me.role == "owner" or i.role == "member" %}
+          <form method="post" action="/team/invitations/{{ i.id }}/revoke" class="inline person-remove">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="btn link-btn danger-link">{{ t("team.cancel_invite") }}</button>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 
   {% if me.role == "owner" %}
   <section class="card wide-card" id="company">
-    <h2>{{ t("team.company") }}</h2>
-    <p class="muted">{{ t("team.company_hint") }}</p>
-    <form method="post" action="/team/company" class="team-form company-form">
+    <div class="section-head"><h2>{{ t("team.company") }}</h2><p class="hint">{{ t("team.company_hint") }}</p></div>
+    <form method="post" action="/team/company" class="settings-form company-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <div class="field"><label for="c-name">{{ t("team.company_name") }}</label><input type="text" id="c-name" name="name" value="{{ org.name }}" maxlength="160" required></div>
       <div class="field"><label for="c-tin">{{ t("team.company_tin") }}</label><input type="text" id="c-tin" name="tin" value="{{ org.tin or '' }}" maxlength="20"></div>
       <div class="field"><label for="c-phone">{{ t("team.company_phone") }}</label><input type="tel" id="c-phone" name="phone" value="{{ org.phone or '' }}" maxlength="30"></div>
       <div class="field"><label for="c-email">{{ t("team.company_email") }}</label><input id="c-email" type="email" name="email" value="{{ org.email or '' }}" maxlength="254"></div>
-      <div class="field"><label for="c-address">{{ t("team.company_address") }}</label><input type="text" id="c-address" name="address" value="{{ org.billing_address or '' }}" maxlength="300"></div>
-      <div class="field"><label for="c-pay">{{ t("team.company_payment") }}</label><textarea id="c-pay" name="payment_details" rows="2" maxlength="500">{{ org.payment_details or '' }}</textarea></div>
-      <button type="submit" class="btn">{{ t("team.company_save") }}</button>
+      <div class="field span-2"><label for="c-address">{{ t("team.company_address") }}</label><input type="text" id="c-address" name="address" value="{{ org.billing_address or '' }}" maxlength="300"></div>
+      <div class="field span-all"><label for="c-pay">{{ t("team.company_payment") }}</label><textarea id="c-pay" name="payment_details" rows="2" maxlength="500">{{ org.payment_details or '' }}</textarea></div>
+      <div class="form-foot"><button type="submit" class="btn">{{ t("team.company_save") }}</button></div>
     </form>
   </section>
 
-  {% if group_parents or group_children or org.group_parent_id %}
-  <section class="card wide-card" id="group">
-    <h2>{{ t("team.group") }}</h2>
-    <p class="muted">{{ t("team.group_hint") }}</p>
-    {% if group_children %}
-      <p>{{ t("team.group_children") }}</p>
-      <ul>{% for c in group_children %}<li>{{ c.name }}</li>{% endfor %}</ul>
-    {% else %}
-    <form method="post" action="/team/group" class="team-form group-form">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="field"><label for="g-parent">{{ t("team.group_parent") }}</label>
-        <select id="g-parent" name="parent">
-          <option value="">{{ t("team.group_none") }}</option>
-          {% for p in group_parents %}<option value="{{ p.id }}" {% if org.group_parent_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
-        </select></div>
-      <button type="submit" class="btn">{{ t("team.group_save") }}</button>
-    </form>
+  <div class="team-pair">
+    {% if group_parents or group_children or org.group_parent_id %}
+    <section class="card wide-card" id="group">
+      <div class="section-head"><h2>{{ t("team.group") }}</h2><p class="hint">{{ t("team.group_hint") }}</p></div>
+      {% if group_children %}
+        <p>{{ t("team.group_children") }}</p>
+        <p class="chips">{% for c in group_children %}<span class="chip">{{ c.name }}</span>{% endfor %}</p>
+      {% else %}
+      <form method="post" action="/team/group" class="settings-form one">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="g-parent">{{ t("team.group_parent") }}</label>
+          <select id="g-parent" name="parent">
+            <option value="">{{ t("team.group_none") }}</option>
+            {% for p in group_parents %}<option value="{{ p.id }}" {% if org.group_parent_id == p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+          </select></div>
+        <div class="form-foot"><button type="submit" class="btn">{{ t("team.group_save") }}</button></div>
+      </form>
+      {% endif %}
+    </section>
     {% endif %}
-  </section>
-  {% endif %}
 
-  <section class="card wide-card">
-    <h2>{{ t("team.timezone") }}</h2>
-    <form method="post" action="/team/timezone" class="team-form">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="field"><label for="timezone">{{ t("team.timezone_hint") }}</label>
-        <select id="timezone" name="timezone">{% for z in zones %}<option value="{{ z }}" {% if z == org.timezone %}selected{% endif %}>{{ z }}</option>{% endfor %}</select></div>
-      <button type="submit" class="btn">{{ t("team.timezone_save") }}</button>
-    </form>
-  </section>
-  {% endif %}
-
-  {% if invitations %}
-  <section class="card wide-card">
-    <h2>{{ t("team.waiting") }}</h2>
-    <div class="table-scroll"><table class="team-table">
-      <thead><tr><th>{{ t("field.full_name") }}</th><th>{{ t("field.email") }}</th><th>{{ t("team.role") }}</th><th></th></tr></thead>
-      <tbody>
-      {% for i in invitations %}
-      <tr>
-        <td>{{ i.full_name }}</td><td>{{ i.email }}</td><td>{{ t("role." + i.role) }}</td>
-        <td class="end">
-          {% if me.role == "owner" or i.role == "member" %}
-          <form method="post" action="/team/invitations/{{ i.id }}/revoke" class="inline">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <button type="submit" class="btn link-btn danger-link">{{ t("team.cancel_invite") }}</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-  </section>
+    <section class="card wide-card" id="timezone">
+      <div class="section-head"><h2>{{ t("team.timezone") }}</h2><p class="hint">{{ t("team.timezone_hint") }}</p></div>
+      <form method="post" action="/team/timezone" class="settings-form one">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="field"><label for="timezone-select" class="sr-only">{{ t("team.timezone") }}</label>
+          <select id="timezone-select" name="timezone">{% for z in zones %}<option value="{{ z }}" {% if z == org.timezone %}selected{% endif %}>{{ z }}</option>{% endfor %}</select></div>
+        <div class="form-foot"><button type="submit" class="btn">{{ t("team.timezone_save") }}</button></div>
+      </form>
+    </section>
+  </div>
   {% endif %}
 </div>
 {% endblock %}

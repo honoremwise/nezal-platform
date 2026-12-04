@@ -109,27 +109,115 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); bord
 .prices th { text-align: left; font-weight: 400; color: var(--muted); padding: 4px 0; }
 .prices td { text-align: right; padding: 4px 0 4px 12px; white-space: nowrap; }
 
-/* Team page */
-.team { max-width: 880px; }
+/* Team page (redesigned 4 Dec 2026): people as cards, each application a tile with a switch and a "manager" option. */
+.team { max-width: 1080px; gap: 20px; }
+.team h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+.team h1 .team-org { color: var(--muted); font-weight: 500; }
 .team h2 { margin: 0; font-size: 18px; }
-.wide-card { max-width: none; padding: 28px; gap: 16px; }
-.team-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end; }
-.team-form .btn { width: auto; padding: 0 20px; }
-.roles-help { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.table-scroll { overflow-x: auto; }
-.team-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.team-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--faint); padding: 8px; border-bottom: 1px solid var(--line); }
-.team-table td { padding: 10px 8px; border-bottom: 1px solid var(--card-2); vertical-align: middle; }
-.team-table .end { text-align: right; }
-.team-table select { height: 36px; }
+.team .lead { margin: 6px 0 0; color: var(--muted); }
+.team .crumb { margin: 0 0 6px; font-size: 13px; }
+.team-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.team-title { display: flex; gap: 16px; align-items: flex-start; }
+.team-stats { display: flex; gap: 10px; }
+.team-stats > div { min-width: 104px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); display: flex; flex-direction: column; gap: 2px; }
+.team-stats strong { font-size: 22px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.team-stats span { font-size: 12px; color: var(--muted); }
+.team-nav { display: flex; gap: 6px; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--ground); }
+.team-nav a { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 13px; font-weight: 500; }
+.team-nav a:hover { border-color: var(--accent); color: var(--ink); text-decoration: none; }
+.team section[id] { scroll-margin-top: 64px; }
+.wide-card { max-width: none; padding: 24px 28px; gap: 18px; }
+.section-head { display: flex; flex-direction: column; gap: 4px; }
+.section-head .hint { margin: 0; color: var(--muted); font-size: 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* People */
+.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.person { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line-soft); }
+.person:first-child { border-top: 0; padding-top: 4px; }
+.person-id { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px;
+          background: var(--accent-soft); color: var(--ink); }
+.avatar[data-role="owner"] { background: var(--amber-soft); }
+.avatar[data-role="admin"] { background: var(--purple-soft); }
+.avatar.pending { background: var(--card-2); color: var(--muted); }
+.who { display: flex; flex-direction: column; min-width: 0; }
+.who strong { color: var(--ink); font-size: 15px; }
+.who .email { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.you { font-size: 11px; font-weight: 600; color: var(--green); background: var(--green-soft); border-radius: 999px; padding: 2px 8px; margin-left: 4px; vertical-align: 2px; }
+.role-select { height: 36px; min-width: 150px; }
+.role-badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--ink); }
+.role-badge[data-role="owner"] { background: var(--amber-soft); }
+.role-badge[data-role="admin"] { background: var(--purple-soft); }
+.person-remove .btn { height: 36px; }
+.person-apps { padding-left: 58px; }
+.all-apps { margin: 0; color: var(--green); font-size: 14px; font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.apps-form { display: flex; flex-direction: column; gap: 10px; }
+.apps-save { display: flex; justify-content: flex-end; }
+
+/* Application tiles: the switch gives access; "manager" appears once it is on. */
+.tiles-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
+.app-tile { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color .15s, background .15s; }
+.app-tile:has(.tile-main input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.app-tile.fixed { opacity: .9; }
+.tile-main { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--ink); }
+.tile-main input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tile-icon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #fff; background: var(--navy); }
+.tile-icon[data-app="hr"] { background: var(--green); }
+.tile-icon[data-app="pos"] { background: var(--coral); }
+.tile-icon[data-app="finance"] { background: #0a8f6a; }
+.tile-icon[data-app="servicedesk"] { background: var(--purple); }
+.tile-icon[data-app="tasks"] { background: #c2410c; }
+.tile-icon[data-app="projects"] { background: #2563eb; }
+.tile-icon[data-app="campus"] { background: #7c3aed; }
+.tile-name { flex: 1; min-width: 0; }
+.switch { width: 34px; height: 20px; flex: 0 0 34px; border-radius: 999px; background: var(--field); position: relative; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.tile-main input:checked ~ .switch { background: var(--accent); }
+.tile-main input:checked ~ .switch::after { left: 16px; }
+.tile-main input:focus-visible ~ .switch { outline: 2px solid var(--link); outline-offset: 2px; }
+.tile-main input:disabled ~ .switch { opacity: .6; }
+.tile-manager { display: none; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding-left: 38px; cursor: pointer; }
+.app-tile:has(.tile-main input:checked) .tile-manager { display: flex; }
+.tile-manager input { accent-color: var(--accent); }
+.tile-manager:has(input:checked) { color: var(--ink); font-weight: 600; }
+.invite-form:has(#role option[value="admin"]:checked) .tile-manager,
+.invite-form:has(#role option[value="owner"]:checked) .tile-manager { display: none; }
+.invite-form:has(#role option[value="owner"]:checked) .apps-field { opacity: .45; pointer-events: none; }
+
+/* Invite */
+.invite-form { display: flex; flex-direction: column; gap: 16px; }
+.invite-fields { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; gap: 14px; }
+.apps-field { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.apps-field legend { font-weight: 600; font-size: 14px; margin-bottom: 8px; color: var(--ink); }
+.apps-field .hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.invite-foot, .form-foot { display: flex; justify-content: flex-start; }
+.invite-foot .btn, .form-foot .btn { width: auto; padding: 0 22px; height: 44px; }
+.roles-help { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.roles-help > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--card-2); font-size: 13px; color: var(--muted); line-height: 1.45; }
+.roles-help strong { color: var(--ink); font-size: 13px; }
+
+/* Company, group, time zone */
+.settings-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.settings-form.one { grid-template-columns: minmax(0, 1fr); }
+.settings-form .span-2 { grid-column: span 2; }
+.settings-form .span-all, .settings-form .form-foot { grid-column: 1 / -1; }
+.team-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.team-pair .wide-card { height: 100%; }
+
+@media (max-width: 760px) {
+  .person-id { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .who { grid-column: 2 / -1; }
+  .person-role { grid-column: 2; }
+  .person-remove { grid-column: 3; }
+  .person-apps { padding-left: 0; }
+  .invite-fields, .settings-form, .roles-help { grid-template-columns: minmax(0, 1fr); }
+  .settings-form .span-2 { grid-column: auto; }
+  .team-stats > div { min-width: 0; flex: 1; }
+}
 form.inline { display: inline-flex; flex-direction: row; gap: 6px; margin: 0; }
 .btn.link-btn.danger-link { color: var(--danger); }
-.apps-field { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; }
-.apps-field legend { font-weight: 600; margin-bottom: 6px; }
-.check-inline { display: inline-flex; gap: 6px; align-items: center; margin-right: 16px; font-size: 14px; }
-.apps-form { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
-.app-choice { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 10px; margin: 2px 8px 2px 0; border: 1px solid var(--line); border-radius: 10px; }
-.manager-choice { color: var(--muted); font-size: 13px; margin-right: 0; }
 
 /* Calendar */
 .cal-page { max-width: 1240px; }
