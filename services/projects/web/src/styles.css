@@ -1,24 +1,31 @@
-/* Nezal Projects: calm white pages (Asana-like), or dark with the switch in the profile menu (html[data-theme=dark]).
-   Status and chart colours are validated on both surfaces. */
+/* Nezal Projects: the Nezal colours (dark navy by default, light with the switch in the profile menu). */
 :root {
-  color-scheme: light;
-  --ground: #ffffff; --surface: #ffffff; --side: #f6f5f4; --card: #ffffff; --card-2: #f3f2f1; --hover: #f5f4f3;
-  --line: #e8e6e4; --line-soft: #f0eeec; --ink: #1e1f21; --text: #4a4b4d; --muted: #6d6e6f; --field: #cfcbcb;
-  --accent: #4573d2; --accent-soft: rgba(69, 115, 210, .12); --coral: #f06a6a; --coral-ink: #ffffff;
-  --green: #2a9a5d; --green-soft: rgba(42, 154, 93, .14); --danger: #d1393e; --danger-soft: rgba(229, 72, 77, .12);
-  --amber: #b37a00; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06);
-}
-html[data-theme="dark"] {
+  /* Nezal colours, shared by every application: the dark navy workspace (the Nezal Tasks look) by default,
+     a light version under html[data-theme=light]. Chart colours are validated on both surfaces. */
   color-scheme: dark;
-  --ground: #1e1f21; --surface: #1e1f21; --side: #2a2b2d; --card: #2a2b2d; --card-2: #333436; --hover: #2f3032;
-  --line: #3a3b3d; --line-soft: #303133; --ink: #f5f4f3; --text: #d0cfcd; --muted: #a2a0a2; --field: #565557;
-  --accent: #6f95e8; --accent-soft: rgba(111, 149, 232, .18); --green: #3fbf7b; --green-soft: rgba(63, 191, 123, .18);
-  --danger: #ff7b7f; --danger-soft: rgba(229, 72, 77, .2); --amber: #f1bd6c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.35);
+  --ground: #0b1326; --surface: #0f1a33; --side: #0f1a33; --card: #152346; --card-2: #1b2b52; --hover: #1b2b52;
+  --line: #24345c; --line-soft: #1c2a4d; --field: #2b3d68; --ink: #eef2fb; --text: #c9d3e8; --muted: #8b9abb;
+  --navy: #0063cf; --accent: #0063cf; --accent-soft: rgba(0, 99, 207, .24); --link: #5c9ff0; --coral: #e76624; --coral-soft: rgba(231, 102, 36, .16);
+  --green: #00a888; --green-soft: rgba(0, 168, 136, .16); --danger: #ff6b6b; --danger-soft: rgba(220, 60, 61, .16);
+  --danger-line: rgba(220, 60, 61, .45); --amber: #fbb315; --amber-soft: rgba(251, 179, 21, .16); --amber-line: rgba(251, 179, 21, .4);
+  --purple: #9887ef; --purple-soft: rgba(152, 135, 239, .18); --shadow: 0 2px 6px rgba(0,0,0,.25), 0 12px 32px rgba(0,0,0,.3);
+  --requested: #0063cf; --in-progress: #e76624; --done: #00a888;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f4f6fb; --surface: #ffffff; --side: #ffffff; --card: #ffffff; --card-2: #eef2f9; --hover: #eef2f9;
+  --line: #dde3ee; --line-soft: #e9edf5; --field: #c3cde0; --ink: #0f1a33; --text: #34446b; --muted: #5f6f92;
+  --navy: #0063cf; --accent: #0063cf; --accent-soft: rgba(0, 99, 207, .12); --link: #0063cf; --coral: #d9541a; --coral-soft: rgba(217, 84, 26, .12);
+  --green: #00866d; --green-soft: rgba(0, 134, 109, .12); --danger: #c9302c; --danger-soft: rgba(201, 48, 44, .1);
+  --danger-line: rgba(201, 48, 44, .35); --amber: #a86b00; --amber-soft: rgba(251, 179, 21, .18); --amber-line: rgba(168, 107, 0, .35);
+  --purple: #6f5bd6; --purple-soft: rgba(111, 91, 214, .12); --shadow: 0 1px 2px rgba(15,26,51,.06), 0 6px 18px rgba(15,26,51,.08);
 }
 * { box-sizing: border-box; }
 html, body { background: var(--ground); }
+:root { --coral-ink: #ffffff; }
 body { margin: 0; color: var(--ink); font: 400 14px/1.5 Inter, "Helvetica Neue", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--link); text-decoration: none; }
 h1 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -.2px; }
 h2 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
 h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
@@ -53,7 +60,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; margin-right: 6px; vertical-align: -1px; }
 .projects-nav a .swatch { margin-right: 0; }
 .side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid var(--line); }
-.org-chip { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; }
+.org-chip { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); font-weight: 700; font-size: 12px; }
 .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .who strong { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who small { font-size: 11.5px; color: var(--muted); }
@@ -66,7 +73,7 @@ main { padding: 20px 28px 48px; display: flex; flex-direction: column; gap: 16px
 .icon-btn { min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 14px; }
 .icon-btn:hover { background: var(--hover); color: var(--ink); }
-.icon-btn.on { color: var(--accent); }
+.icon-btn.on { color: var(--link); }
 .icon-btn small { font-size: 11px; }
 .icon-btn.sm { min-width: 24px; height: 24px; font-size: 13px; }
 .icon-btn.xs { min-width: 18px; height: 18px; padding: 0; font-size: 12px; }
@@ -118,7 +125,7 @@ main { padding: 20px 28px 48px; display: flex; flex-direction: column; gap: 16px
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--field); }
 .btn.ghost:hover { background: var(--hover); }
 .btn.danger, .btn.ghost.danger { color: var(--danger); }
-.link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+.link { background: none; border: 0; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-align: left; }
 input, select, textarea { height: 34px; padding: 0 10px; border: 1px solid var(--field); border-radius: 6px; background: var(--surface); color: var(--ink);
   font: 400 14px Inter, sans-serif; width: 100%; }
 textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.45; }
@@ -152,7 +159,7 @@ input[readonly] { opacity: .8; }
 .seg.wrap { flex-wrap: wrap; }
 .seg button { border: 0; background: var(--surface); color: var(--text); height: 30px; padding: 0 12px; font: 13px Inter, sans-serif; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--field); }
-.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--link); font-weight: 500; }
 .avatar { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font: 600 11.5px Inter, sans-serif; flex: none; }
 .avatar.sm { width: 26px; height: 26px; font-size: 10.5px; }
 .avatar.xs { width: 22px; height: 22px; font-size: 9.5px; }
@@ -200,7 +207,7 @@ input[readonly] { opacity: .8; }
 .tile-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: #fff; flex: none; }
 .tile-icon svg { width: 22px; height: 22px; stroke-width: 2.2; }
 .tile-icon.dashed { background: transparent; border: 1.5px dashed var(--field); color: var(--muted); font-size: 22px; }
-.tile-icon.goal { background: var(--accent-soft); color: var(--accent); font-size: 22px; }
+.tile-icon.goal { background: var(--accent-soft); color: var(--link); font-size: 22px; }
 
 /* Home */
 .home { max-width: 1100px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
@@ -419,7 +426,7 @@ table.data a { color: var(--ink); }
 .goal-row:hover { background: var(--hover); }
 .goal-row.head { font-size: 12px; color: var(--muted); }
 .goal-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.target-ico { color: var(--accent); }
+.target-ico { color: var(--link); }
 .goal-progress { display: flex; align-items: center; gap: 8px; }
 .goal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .goal-main, .goal-side { display: flex; flex-direction: column; gap: 16px; }
@@ -548,3 +555,62 @@ svg.chart, svg.spark { max-width: none; flex: none; }
 .page-head select { width: auto; max-width: 260px; }
 .big-progress .bar-track { flex: 1; width: auto; }
 .big-progress b { white-space: nowrap; }
+
+/* The top bar, the same as in the other Nezal applications: search on the left; then Create, the application
+   switch, the Inbox bell, the person and the language. The sidebar's top lines up with it. */
+.top { height: 64px; padding: 0 28px; gap: 12px; }
+.side-top { height: 64px; margin: -10px -8px 8px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.brand span { font: 700 19px "Space Grotesk", Inter, sans-serif; letter-spacing: -.4px; white-space: nowrap; }
+.brand b { font-weight: 700; color: var(--coral); }
+.brand svg { width: 26px; height: 26px; }
+.search { height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); width: min(560px, 100%); max-width: none; }
+.search:focus-within { border-color: var(--accent); background: var(--card); }
+.search-results { top: 46px; }
+.switch { position: relative; display: inline-flex; align-items: center; }
+.switch svg { position: absolute; left: 10px; width: 16px; height: 16px; pointer-events: none; color: var(--muted); }
+.switch select { height: 40px; width: auto; padding: 0 30px 0 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  font: 500 14px Inter, sans-serif; color: var(--ink); cursor: pointer; }
+.bell-btn { position: relative; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); }
+.bell-btn:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.bell-btn svg { width: 20px; height: 20px; }
+.bell-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--critical); color: #fff; font: 700 11px/18px Inter, sans-serif; text-align: center; }
+.avatar-btn { width: 40px; height: 40px; font-size: 13px; }
+@media (max-width: 900px) { .top { padding: 0 12px; height: auto; min-height: 64px; flex-wrap: wrap; } .switch.lang select { width: 110px; } }
+
+/* The help icon: a request to the business's Service Desk, as in the other Nezal applications. */
+.help-btn { position: relative; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line, var(--line)); background: var(--card); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; }
+.help-btn:hover, .help-btn:focus-visible { background: var(--ground); color: var(--ink); outline: none; }
+.help-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.help-btn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  background: var(--navy); color: #fff; font: 500 12px Inter, sans-serif; padding: 5px 9px; border-radius: 6px; pointer-events: none; opacity: 0;
+  transition: opacity .12s; z-index: 50; }
+.help-btn:hover::after, .help-btn:focus-visible::after { opacity: 1; }
+.help-btn { display: grid; place-items: center; flex: none; width: 40px; height: 40px; }
+
+/* Dashboard and reporting */
+.dash-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.field.inline { display: flex; align-items: center; gap: 8px; }
+.field.inline select { width: auto; }
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.dash-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.dash-kpi strong { font: 700 26px "Space Grotesk", Inter, sans-serif; color: var(--ink); }
+.dash-kpi span { color: var(--muted); font-size: 13px; }
+.dash-kpi.bad strong { color: var(--danger); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+.hbars { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hbars li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.hb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.hb-track { display: flex; gap: 2px; height: 12px; background: var(--card-2); border-radius: 4px; overflow: hidden; }
+.hb-track i { display: block; height: 100%; }
+.hb-done { background: #00a888; } .hb-open { background: #0063cf; } .hb-late { background: #dc3c3d; }
+.hbars b { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.late { color: var(--danger); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.mini-track { display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--card-2); vertical-align: middle; overflow: hidden; }
+.mini-track i { display: block; height: 100%; background: #00a888; }

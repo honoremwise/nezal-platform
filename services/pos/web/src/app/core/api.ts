@@ -171,6 +171,8 @@ export interface BusinessProfile {
   insurance_enabled: boolean; restaurant_enabled: boolean; scale_enabled: boolean; scale_prefix: string;
   scale_mode: 'weight' | 'price';
   designs?: Record<DocKind, PrintDesign>; logo_url?: string | null;
+  /** The "Nezal POS" line at the bottom of documents: only a company that pays (not on trial) may hide it. */
+  plan_paid?: boolean; hide_tagline?: boolean; show_tagline?: boolean;
 }
 
 /** How a printed receipt or A4 invoice looks (designed in Business details → Receipt and invoice design). */
@@ -644,6 +646,9 @@ export class Api {
   }
   saveBusiness(data: Partial<BusinessProfile>): Observable<BusinessProfile> {
     return this.http.put<BusinessProfile>('/api/business', data);
+  }
+  setTagline(hidden: boolean): Observable<BusinessProfile> {
+    return this.http.put<BusinessProfile>('/api/business/tagline', { hidden });
   }
   saveDesign(kind: DocKind, design: PrintDesign): Observable<BusinessProfile> {
     return this.http.put<BusinessProfile>(`/api/business/designs/${kind}`, design);

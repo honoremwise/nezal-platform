@@ -70,7 +70,7 @@ def remember_business(person: auth.Person) -> None:
             if m is None:
                 db.add(Member(org_id=person.org_id, email=email, user_id=person.user_id, name=(person.name or email)[:160]))
             else:
-                m.name, m.user_id, m.last_seen = (person.name or m.name)[:160], person.user_id, utcnow()
+                m.name, m.user_id, m.last_seen, m.is_active = (person.name or m.name)[:160], person.user_id, utcnow(), True
         db.commit()
 
 

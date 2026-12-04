@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Api, Desk, FileMeta, FileRef, PRIORITIES, Ticket, looseFiles, problemCode, showAnswer, showWhen } from '../core/api';
+import { Api, Desk, FileMeta, FileRef, Lines, PRIORITIES, Ticket, looseFiles, problemCode, showAnswer, showWhen } from '../core/api';
 import { Editor, Rich } from '../core/editor';
 import { FileLinks, Files } from '../core/files';
 import { I18n } from '../core/i18n';
@@ -30,6 +30,21 @@ import { deadline } from '../core/ui';
         </div>
       </div>
 
+      @if (t.form) {
+        <div class="alert warn changes-asked" role="status" data-test="change-request">
+          <div><strong>{{ i18n.t('amend.asked_by', { name: changesBy(t) }) }}</strong>
+            @if (changesNote(t); as n) { <div class="rich" [innerHTML]="n"></div> }</div>
+          <a class="btn" [routerLink]="['/requests', t.id, 'amend']">{{ i18n.t('amend.open') }}</a>
+        </div>
+      }
+      @if (t.payment?.duplicates?.length) {
+        <div class="alert warn" role="status" data-test="duplicate-warning">{{ i18n.t('payments.duplicate_long', { refs: refs(t.payment!.duplicates!) }) }}</div>
+      }
+      @if (t.payment?.paid; as paid) {
+        <div class="alert ok" role="status" data-test="paid">✓ {{ i18n.t('payments.paid_text', { date: paid.on, method: i18n.t('payments.method.' + paid.method), ref: paid.reference }) }} · {{ paid.by }}</div>
+      } @else if (t.is_agent && isPayment(t) && ['new', 'open', 'waiting'].includes(t.status)) {
+        <div class="alert ok" role="status"><a routerLink="/payments">{{ i18n.t('payments.go_pay') }} →</a></div>
+      }
       <div class="ticket-layout">
         <div class="col">
           @if (t.answers.length) {
@@ -38,6 +53,12 @@ import { deadline } from '../core/ui';
               <dl class="answers">
                 @for (a of t.answers; track a.key) { <dt>{{ a.label }}</dt>
                   <dd>@if (a.kind === 'file') { <desk-file-links [files]="filesOf(a.value)" /> }
+                    @else if (a.kind === 'items') {
+                      <table class="lines" [attr.aria-label]="a.label"><tbody>
+                        @for (l of linesOf(a.value).lines; track $index) { <tr><td>{{ l.description }}</td><td class="num">{{ l.amount.toLocaleString('en-US') }} {{ a.currency || 'RWF' }}</td></tr> }
+                      </tbody><tfoot><tr><td>{{ i18n.t('pay.total') }}</td><td class="num" data-test="answer-total">{{ linesOf(a.value).total.toLocaleString('en-US') }} {{ a.currency || 'RWF' }}</td></tr></tfoot></table>
+                    }
+                    @else if (a.kind === 'account' || a.kind === 'supplier') { {{ a.value }} @if (a.detail) { <small class="muted detail">{{ a.detail }}</small> } }
                     @else if (a.format === 'html') { <desk-rich [body]="$any(a.value)" format="html" /> } @else { {{ show(a) }} }</dd> }
               </dl>
             </section>
@@ -53,6 +74,7 @@ import { deadline } from '../core/ui';
                     <span class="muted small">
                       @if (a.decision === 'approved') { {{ i18n.t('ticket.approved_on', { date: when(a.at!) }) }} }
                       @else if (a.decision === 'declined') { {{ i18n.t('ticket.declined_on', { date: when(a.at!) }) }} }
+                      @else if (a.decision === 'changes') { {{ i18n.t('ticket.changes_on', { date: when(a.at!) }) }} }
                       @else if (t.waiting_for?.email === a.email) { {{ i18n.t('ticket.waiting_for') }} }
                       @else { {{ i18n.t('ticket.after') }} }
                     </span>
@@ -65,9 +87,10 @@ import { deadline } from '../core/ui';
                   <desk-editor #noteEditor [label]="i18n.t('ticket.decision_note')" [rows]="2" [embedPictures]="true" (valueChange)="decisionNote = $event" /></div>
                 <div class="actions">
                   <button type="button" class="btn ok" (click)="decide(true)">{{ i18n.t('ticket.approve') }}</button>
+                  <button type="button" class="btn ghost" [disabled]="!decisionNote.trim()" (click)="decide(false, true)">{{ i18n.t('ticket.ask_changes') }}</button>
                   <button type="button" class="btn ghost danger" [disabled]="!decisionNote.trim()" (click)="decide(false)">{{ i18n.t('ticket.decline') }}</button>
                 </div>
-                <p class="muted small">{{ i18n.t('ticket.decline_hint') }}</p>
+                <p class="muted small">{{ i18n.t('ticket.changes_hint') }}</p>
               }
             </section>
           }
@@ -100,7 +123,7 @@ import { deadline } from '../core/ui';
                 <span class="grow"></span>
                 <button type="button" class="btn" [disabled]="!reply.trim() && !attachments.length" (click)="send()">{{ i18n.t(internal ? 'ticket.add_note' : 'ticket.send') }}</button>
               </div>
-              @if (t.is_agent && t.status === 'approval' && !internal) { <p class="muted small">{{ i18n.t('ticket.approval_first') }}</p> }
+              @if (t.is_agent && (t.status === 'approval' || t.status === 'changes') && !internal) { <p class="muted small">{{ i18n.t('ticket.approval_first') }}</p> }
             }
           </section>
 
@@ -137,7 +160,7 @@ import { deadline } from '../core/ui';
           @if (t.is_agent) {
             <section class="panel">
               <h2>{{ i18n.t('ticket.work') }}</h2>
-              @if (t.status !== 'approval' && t.status !== 'declined') {
+              @if (t.status !== 'approval' && t.status !== 'changes' && t.status !== 'declined') {
                 <label class="field">{{ i18n.t('tickets.status') }}
                   <select [ngModel]="t.status" (ngModelChange)="change({ status: $event })">
                     @for (s of statuses; track s) { <option [value]="s">{{ i18n.t('status.' + s) }}</option> }
@@ -237,11 +260,12 @@ export class TicketPage implements OnChanges {
     if (t) this.api.take(t.id).subscribe({ next: (x) => this.use(x), error: (e) => this.fail(e) });
   }
 
-  decide(approve: boolean): void {
+  decide(approve: boolean, changes = false): void {
     const t = this.t();
     if (!t) return;
-    this.api.decide(t.id, approve, this.decisionNote.trim() || null).subscribe({
-      next: (x) => { this.use(x); this.decisionNote = ''; this.noteEditor?.reset(); this.say(approve ? 'ticket.approved' : 'ticket.declined'); },
+    this.api.decide(t.id, approve, this.decisionNote.trim() || null, changes).subscribe({
+      next: (x) => { this.use(x); this.decisionNote = ''; this.noteEditor?.reset();
+                     this.say(changes ? 'ticket.changes_asked' : approve ? 'ticket.approved' : 'ticket.declined'); },
       error: (e) => this.fail(e),
     });
   }
@@ -254,7 +278,7 @@ export class TicketPage implements OnChanges {
   }
 
   dl(t: Ticket) {
-    return ['closed', 'declined', 'approval'].includes(t.status) || !t.clock ? null : deadline(t.clock, this.i18n);
+    return ['closed', 'declined', 'approval', 'changes'].includes(t.status) || !t.clock ? null : deadline(t.clock, this.i18n);
   }
 
   /** Made without internet: on this device only, until the connection is back. */
@@ -264,6 +288,31 @@ export class TicketPage implements OnChanges {
 
   show(a: Ticket['answers'][number]): string {
     return showAnswer(a, this.i18n.t('common.yes'), this.i18n.t('common.no'));
+  }
+
+  isPayment(t: Ticket): boolean {
+    return t.answers.some((a) => a.kind === 'items');
+  }
+
+  refs(numbers: number[]): string {
+    return numbers.map((n) => '#' + n).join(', ');
+  }
+
+  linesOf(value: unknown): Lines {
+    return (value as Lines) ?? { lines: [], total: 0 };
+  }
+
+  /** The last approver who asked for changes, and what they asked. */
+  private lastChanges(t: Ticket) {
+    return [...t.approvals].reverse().find((a) => a.decision === 'changes') ?? null;
+  }
+
+  changesBy(t: Ticket): string {
+    return this.lastChanges(t)?.name ?? '';
+  }
+
+  changesNote(t: Ticket): string | null {
+    return this.lastChanges(t)?.note ?? null;
   }
 
   filesOf(value: unknown): FileMeta[] {

@@ -47,7 +47,7 @@ def _plain(value):
     return value
 
 
-def record(db: Session, kind: str, org_id, **data) -> None:
+def record(db: Session, kind: str, org_id, /, **data) -> None:
     """Saves an event with the change being made (sent when the transaction is committed)."""
     db.add(OutboxEvent(kind=kind, org_id=org_id, payload=_plain(data)))
 
@@ -160,7 +160,20 @@ def tell_access(db: Session, membership, removed: bool = False) -> None:
 
     org = membership.organization or db.get(Organization, membership.organization_id)
     apps = [] if removed else [code for code in org.current_applications() if membership.allows(code)]
-    record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps)
+    from .models import User
+
+    user = membership.user or db.get(User, membership.user_id)
+    record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps,
+           email=user.email if user else None, name=user.full_name if user else None, role=None if removed else membership.role,
+           managed=[] if removed else sorted(membership.managed_codes))
+
+
+def tell_company(db: Session, org) -> None:
+    """The company profile changed (or is shared for the first time): every application shows the same name, TIN,
+    address, phone, email and how to pay, on its invoices, payslips and receipts. apps: those the company uses."""
+    record(db, "identity.company.changed", org.id, slug=org.slug, name=org.name, tin=org.tin, address=org.billing_address,
+           phone=org.phone, email=org.email, payment_details=org.payment_details, country=org.country, timezone=org.timezone,
+           apps=org.current_applications())
 
 
 @handles("hr.employee.left")
@@ -186,3 +199,50 @@ def _employee_left(event: dict, db: Session) -> None:
         audit(db, None, "team.applications", membership.organization.slug, email=email,
               applications=membership.applications, reason="left the business (Nezal HR)")
     tell_access(db, membership)
+
+
+# ---------- company details changed inside an application ----------
+# An owner or administrator may also change the company details where they work (Finance settings, the payslip design
+# in HR, the receipt settings in POS). The change comes here, to the Nezal account, and goes on to every application.
+
+SHARED_COMPANY = {"tin": ("tin", 20), "address": ("billing_address", 300), "phone": ("phone", 30), "email": ("email", 254),
+                  "payment_details": ("payment_details", 500)}
+
+
+def _company_from_app(event: dict, db: Session) -> None:
+    from .models import Membership, Organization, User
+    from .services import audit
+
+    d = event["data"]
+    org = db.get(Organization, uuid.UUID(event["org_id"]))
+    user = db.scalar(select(User).where(func.lower(User.email) == (d.get("by") or "").strip().lower()))
+    if org is None or user is None:
+        return
+    member = db.scalar(select(Membership).where(Membership.user_id == user.id, Membership.organization_id == org.id))
+    if member is None or member.role not in ("owner", "admin"):
+        return  # only those who may change the company here
+    changed = {}
+    for key, (attr, most) in SHARED_COMPANY.items():
+        if key in d:
+            value = (str(d[key]).strip()[:most] or None) if d[key] is not None else None
+            if key == "email" and value:
+                value = value.lower()
+            if getattr(org, attr) != value:
+                setattr(org, attr, value)
+                changed[key] = value
+    if changed:
+        audit(db, user, "team.company", org.slug, name=org.name, source=event["kind"].split(".")[0])
+        tell_company(db, org)
+
+
+for _kind in ("finance.company.changed", "hr.company.changed", "pos.company.changed"):
+    handles(_kind)(_company_from_app)
+
+
+def tell_group(db: Session, parent) -> None:
+    """A company group changed: its parent company's applications (Nezal Finance) get the companies it consolidates."""
+    from .models import Organization
+
+    members = db.scalars(select(Organization).where(Organization.group_parent_id == parent.id).order_by(Organization.name)).all()
+    record(db, "identity.group.changed", parent.id, parent_slug=parent.slug,
+           members=[{"org_id": m.id, "slug": m.slug, "name": m.name} for m in members])

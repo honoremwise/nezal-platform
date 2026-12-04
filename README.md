@@ -28,6 +28,7 @@ Then open:
 | http://servicedesk.&lt;business&gt;.localhost | Nezal Service Desk; `/help` is the public help centre |
 | http://tasks.&lt;business&gt;.localhost | Nezal Tasks: Kanban boards, projects (portfolio) and OKRs |
 | http://projects.&lt;business&gt;.localhost | Nezal Projects: tasks the Asana way, portfolios and goals |
+| http://finance.&lt;business&gt;.localhost | Nezal Finance: accounting, invoices and bills, banking, VAT, budgets and reports |
 
 `*.localhost` points at your own machine in modern browsers, so nothing needs to change in `/etc/hosts`.
 
@@ -182,4 +183,60 @@ docker compose exec projects-api python -m app.cli seed-demo
 ```
 
 Tests: `docker compose run --rm projects-tests`.
+
+## Nezal Finance
+
+Accounting for small businesses at `finance.<business>.<domain>`, double-entry underneath, plain words on top:
+
+- **Dashboard**: cash in the bank and at hand, profit this financial year, what customers owe and what is owed
+  to vendors (and how much is late), income and expenses month by month.
+- **Sales**: invoices written from products and services (prices, accounts and VAT filled in), approved into the
+  books, sent by email with the PDF, paid in one or more payments, voided (reversed, never deleted); customers
+  with what each owes.
+- **Purchases**: bills from vendors, paid in parts or at once; expenses paid straight away (cash, MoMo, bank).
+- **Banking**: bank, mobile money and cash accounts; the bank's statement uploaded (CSV or Excel), lines
+  matched with the books by themselves, the rest matched, added to the books from the statement, or set aside;
+  transfers between accounts.
+- **Books**: a chart of accounts for a Rwandan small business (VAT 18%, PAYE and RSSB, ...), each account's
+  ledger, manual and opening journals, books closed until a date.
+- **Reports**: profit and loss (compared with the period before), balance sheet, cash flow, trial balance, aged
+  receivables and payables, VAT; printable and downloadable as CSV. **Budgets** per account and month, against
+  what was booked. Every change in the history. **Trends** month by month or by quarter (profit, margins, cash and
+  how long it lasts, last year, where money comes from, customers and suppliers), also as Excel. **Group reports**
+  for companies an owner puts in a group (in the Nezal account), side by side and added up, with what the companies
+  sold to and owe each other taken out (eliminations).
+- **Stock and orders**: products whose stock is kept here (not those of a Nezal POS till), at average cost; quotes
+  made into sales orders or invoices; purchase orders approved, received into stock, then billed; counts and opening
+  stock; the Stock account always equals the products' value. Orders in other currencies (goods received at the
+  order's rate).
+- **Warehouses**: locations (a warehouse, a shop, a van) and their bins; stock per location and bin; goods received
+  into, sold from and counted at a location; transfers between them; a planning list of what to buy or make.
+- **Manufacturing**: bills of materials (components with scrap, labour and overhead per batch) and production orders:
+  planned, released, finished (components out at average cost, the product in at that cost plus labour and overhead,
+  in one journal), or taken back.
+- **Service**: customers' equipment with its warranty; service contracts invoiced each period (as drafts) and covering
+  labour and/or parts; service orders (priority, technician, labour and parts) finished (parts out of stock) and
+  invoiced (what the warranty or contract does not cover).
+- **Approvals**: rules for bills, purchase orders, bill payments and expenses from an amount up, step by step (a
+  role or a named person, each emailed when it is their turn); the one who asks never approves; sent back with a
+  reason; the number waiting shown beside Approvals.
+- **Fixed assets** depreciated each month (straight line or declining), sold or thrown away with the gain or loss;
+  **accruals** that reverse by themselves; **month-end**: a checklist, then the month closed.
+- **Currencies**: invoices, bills and payments in USD, EUR and others at the day's rate, exchange gains and losses,
+  month-end revaluation.
+- **Moving in and connecting**: imports from QuickBooks or any spreadsheet (accounts, customers and vendors, products
+  with stock, the opening trial balance, open invoices and bills), previewed first; API keys for other programs
+  (described at `/api/docs`); signed **webhooks** telling other systems about changes as they happen (retried, with
+  a delivery log); **feeds** that bring bank and MoMo lines by themselves (pushed lines, MTN MoMo
+  callbacks, statement emails); the whole books exported as CSV files.
+
+Owners, administrators and people made manager of Finance keep the books; others who may open it read them.
+Running Nezal as a business (privacy, contracts, service levels, incidents, support, getting started):
+`docs/business/`.
+
+```
+docker compose exec finance-api python -m app.cli seed-demo
+```
+
+Tests: `docker compose run --rm finance-tests`.
 

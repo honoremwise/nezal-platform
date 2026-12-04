@@ -1,3 +1,4 @@
+import { Dashboard } from './pages/dashboard';
 import { Routes } from '@angular/router';
 import { GoalPage, Goals } from './pages/goals';
 import { HomePage } from './pages/home';
@@ -18,6 +19,7 @@ export const routes: Routes = [
   { path: 'portfolios', component: Portfolios },
   { path: 'portfolios/:id', component: PortfolioPage },
   { path: 'goals', component: Goals },
+  { path: 'reporting', component: Dashboard },
   { path: 'goals/:id', component: GoalPage },
   { path: '**', redirectTo: 'home' },
 ];

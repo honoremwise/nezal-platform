@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import files, notify, richtext
 from ..auth import Person, current_person
-from ..models import Attachment, Person as Member, Project, Section, Story, Task, TaskDependency, utcnow
+from ..models import Attachment, Notice, Person as Member, Project, ProjectMember, Section, Story, Task, TaskDependency, utcnow
 from ..service import (
     activity,
     counts_of,
@@ -132,6 +132,20 @@ def _tell_followers(db: Session, person: Person, t: Task, kind: str, subject: st
                     task_id=t.id, project_id=t.project_id, by=who(person))
 
 
+def _tell_people(db: Session, person: Person, t: Task, kind: str, subject: str, lines: list[str],
+                 skip: set[str] = frozenset()) -> None:
+    """The task's people (its assignee and followers) hear what changed, in their Inbox and by email."""
+    people = (set(t.followers or []) | ({t.assignee_email} if t.assignee_email else set())) - {me(person)} - set(skip)
+    text = "\n".join(lines)
+    for email in people:
+        notify.tell(db, t.org_id, email, subject, f"{text}\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}", kind,
+                    task_id=t.id, project_id=t.project_id, by=who(person))
+
+
+def _section_name(db: Session, section_id: uuid.UUID | None) -> str:
+    return (db.scalar(select(Section.name).where(Section.id == section_id)) if section_id else None) or "no section"
+
+
 def _section(db: Session, project_id: uuid.UUID | None, section_id: uuid.UUID | None) -> uuid.UUID | None:
     """The section asked for (it must be the project's), else the project's first section."""
     if project_id is None:
@@ -230,33 +244,56 @@ def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(curre
     sent = data.model_fields_set - {"was"}
     unchanged(detail(db, person, t, role), data.was, data.model_dump(mode="json", include=sent))
     project = db.get(Project, t.project_id) if t.project_id else None
+    changes: list[str] = []
+    told: set[str] = set()  # already told in their own words
+    old_name = t.name
     if "name" in sent and data.name and data.name.strip() != t.name:
+        changes.append(f"Name: {t.name} → {data.name.strip()}")
         t.name = data.name.strip()
     if "description" in sent:
-        t.description = richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None
+        new_description = richtext.clean(data.description) if data.description and not richtext.is_empty(data.description) else None
+        if new_description != t.description:
+            changes.append("The description was changed.")
+        t.description = new_description
     start = data.start_date if "start_date" in sent else t.start_date
     due = data.due_date if "due_date" in sent else t.due_date
     if start and due and due < start:
         raise problem(422, "due_before_start", "due_date")
     if "due_date" in sent and due != t.due_date:
         activity(db, t, person, f"changed the due date to {_day(due)}" if due else "removed the due date")
-        if t.assignee_email and t.assignee_email != me(person):
-            notify.tell(db, t.org_id, t.assignee_email, f"{who(person)} changed the due date of {t.name}",
-                        f"{who(person)} changed the due date of {t.name} to {_day(due)}.\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}",
-                        "due_changed", task_id=t.id, project_id=t.project_id, by=who(person))
+        changes.append(f"Due date: {_day(t.due_date)} → {_day(due)}")
+    if "start_date" in sent and start != t.start_date:
+        changes.append(f"Start date: {_day(t.start_date)} → {_day(start)}")
     t.start_date, t.due_date = start, due
     if "assignee_email" in sent:
         assignee = _email(data.assignee_email)
         if assignee != t.assignee_email:
+            before = t.assignee_email
+            def name_of(e: str | None) -> str:  # a person's name: as Nezal knows them, else as the project lists them
+                if not e:
+                    return "nobody"
+                return (db.scalar(select(Member.name).where(Member.email == e))
+                        or db.scalar(select(ProjectMember.name).where(ProjectMember.project_id == t.project_id,
+                                                                      ProjectMember.email == e)) or e)
+            changes.append(f"Assignee: {name_of(before)} → {name_of(assignee)}")
+            if before and before != me(person):  # the one it was taken from hears too
+                notify.tell(db, t.org_id, before, f"{who(person)} gave {t.name} to {name_of(assignee)}",
+                            f"{who(person)} gave the task {t.name} to {name_of(assignee)}.\n\n{notify.link(person.org_slug, f'/tasks/{t.id}')}",
+                            "task_unassigned", task_id=t.id, project_id=t.project_id, by=who(person))
+                told.add(before)
             t.assignee_email, t.assigned_at, t.my_bucket = assignee, (utcnow() if assignee else None), "recent"
             t.my_position = -utcnow().timestamp()
             activity(db, t, person, f"assigned to {db.scalar(select(Member.name).where(Member.email == assignee)) or assignee}"
                      if assignee else "unassigned this task")
             follow(t, assignee)
             _tell_assignee(db, person, t, project)
-    if "priority" in sent:
+            if assignee:
+                told.add(assignee)
+    if "priority" in sent and data.priority != t.priority:
+        changes.append(f"Priority: {t.priority or 'none'} → {data.priority or 'none'}")
         t.priority = data.priority
-    if "is_milestone" in sent and data.is_milestone is not None:
+    if "is_milestone" in sent and data.is_milestone is not None and data.is_milestone != t.is_milestone:
+        changes.append("It is now a milestone." if data.is_milestone else "It is no longer a milestone.")
         t.is_milestone = data.is_milestone
     if "tags" in sent and data.tags is not None:
         t.tags = list(dict.fromkeys(x.strip()[:30] for x in data.tags if x.strip()))
@@ -267,6 +304,7 @@ def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(curre
             t.section_id = _section(db, target.id, data.section_id if "section_id" in sent else None)
             t.position = next_position(db, target.id, t.section_id)
             activity(db, t, person, f"moved this task to {target.name}")
+            changes.append(f"Project: {project.name if project else 'none'} → {target.name}")
             for sub in db.scalars(select(Task).where(Task.parent_id == t.id)):
                 sub.project_id = target.id
         else:
@@ -274,8 +312,15 @@ def edit_task(task_id: uuid.UUID, data: TaskEdit, person: Person = Depends(curre
             if not t.assignee_email:
                 t.assignee_email = me(person)
             activity(db, t, person, "removed this task from its project")
+            changes.append(f"Removed from the project {project.name if project else ''}".strip())
     elif "section_id" in sent and data.section_id != t.section_id and t.project_id:
-        place(db, t, _section(db, t.project_id, data.section_id), None)
+        target_section = _section(db, t.project_id, data.section_id)
+        if target_section != t.section_id:
+            changes.append(f"Section: {_section_name(db, t.section_id)} → {_section_name(db, target_section)}")
+        place(db, t, target_section, None)
+    if changes:
+        _tell_people(db, person, t, "task_changed", f"{who(person)} changed {old_name}",
+                     [f"{who(person)} changed the task {old_name}:", *changes], skip=told)
     db.commit()
     return detail(db, person, t, role)
 
@@ -290,7 +335,10 @@ def complete(task_id: uuid.UUID, data: CompleteIn, person: Person = Depends(curr
         t.completed_by = who(person) if data.completed else None
         activity(db, t, person, "completed this task" if data.completed else "marked this task incomplete")
         if data.completed:
-            _tell_followers(db, person, t, "task_completed", f"{who(person)} completed {t.name}", f"{who(person)} completed {t.name}.")
+            _tell_people(db, person, t, "task_completed", f"{who(person)} completed {t.name}", [f"{who(person)} completed {t.name}."])
+        else:
+            _tell_people(db, person, t, "task_reopened", f"{who(person)} reopened {t.name}",
+                         [f"{who(person)} marked {t.name} as not done."])
     db.commit()
     return detail(db, person, t, role)
 
@@ -305,6 +353,10 @@ def move(task_id: uuid.UUID, data: MoveIn, person: Person = Depends(current_pers
     if section_id != t.section_id:
         name = db.scalar(select(Section.name).where(Section.id == section_id))
         activity(db, t, person, f"moved this task to {name}")
+        project = db.get(Project, t.project_id)
+        _tell_people(db, person, t, "task_moved", f"{who(person)} moved {t.name} to {name}",
+                     [f"{who(person)} moved {t.name} from {_section_name(db, t.section_id)} to {name}"
+                      + (f" in {project.name}." if project else ".")])
     place(db, t, section_id, data.index)
     db.commit()
     return detail(db, person, t, role)
@@ -454,6 +506,10 @@ def add_files(task_id: uuid.UUID, data: FilesIn, person: Person = Depends(curren
 @router.delete("/tasks/{task_id}", status_code=204)
 def delete_task(task_id: uuid.UUID, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, _ = get_task(db, person, task_id, "edit")
+    _tell_people(db, person, t, "task_deleted", f"{who(person)} deleted {t.name}", [f"{who(person)} deleted the task {t.name}."])
+    db.flush()
+    for n in db.scalars(select(Notice).where(Notice.task_id == t.id, Notice.kind == "task_deleted")):
+        n.task_id = None  # the notice stays after the task is gone
     db.delete(t)
     db.commit()
 

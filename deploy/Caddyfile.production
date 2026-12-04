@@ -85,6 +85,10 @@ https:// {
 	handle @projects {
 		import routes projects
 	}
+	@finance host finance.*.{$NEZAL_DOMAIN}
+	handle @finance {
+		import routes finance
+	}
 	handle {
 		respond 404
 	}

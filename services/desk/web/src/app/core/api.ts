@@ -4,10 +4,12 @@ import { Observable, catchError, throwError } from 'rxjs';
 import { Sync, newId } from './sync';
 
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
-export type Status = 'approval' | 'new' | 'open' | 'waiting' | 'resolved' | 'closed' | 'declined';
-export type FieldKind = 'text' | 'textarea' | 'number' | 'money' | 'date' | 'daterange' | 'select' | 'checkbox' | 'email' | 'phone' | 'file';
+export type Status = 'approval' | 'changes' | 'new' | 'open' | 'waiting' | 'resolved' | 'closed' | 'declined';
+export type FieldKind = 'text' | 'textarea' | 'number' | 'money' | 'date' | 'daterange' | 'select' | 'checkbox' | 'email' | 'phone' | 'file'
+  | 'account' | 'supplier' | 'items';
 export const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent'];
-export const FIELD_KINDS: FieldKind[] = ['text', 'textarea', 'number', 'money', 'date', 'daterange', 'select', 'checkbox', 'email', 'phone', 'file'];
+export const FIELD_KINDS: FieldKind[] = ['text', 'textarea', 'number', 'money', 'date', 'daterange', 'select', 'checkbox', 'email', 'phone', 'file',
+  'account', 'supplier', 'items'];
 /** A file sent with a request or an answer. */
 export interface FileMeta { id: string; name: string; size: number; type?: string }
 /** Uploaded, not sent yet: the claim proves it is mine when I send it. */
@@ -31,7 +33,9 @@ export interface Field {
   /** money: worked out as the product of these two fields (e.g. days x daily allowance); never typed. */
   total_of?: string[];
 }
-export interface Approver { email: string; name: string }
+export type ConditionOp = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'ne';
+/** One step of a request type's approval workflow; `when`: only when an answer of the form meets it. */
+export interface Approver { email: string; name: string; when?: { field: string; op: ConditionOp; value: string } | null }
 export interface RequestType {
   id: string; desk_id: string; name: string; description: string | null; category_id: string | null; priority: Priority;
   fields: Field[]; approvers: Approver[]; is_active: boolean; position: number;
@@ -46,7 +50,38 @@ export interface Desk {
 }
 export interface DeskInput { name: string; kind: 'staff' | 'customers'; description: string | null; is_active: boolean; targets?: Record<Priority, Target> }
 
-export interface Answer { key: string; label: string; kind: FieldKind; value: unknown; currency?: string; format?: 'text' | 'html' }
+export interface Answer {
+  key: string; label: string; kind: FieldKind; value: unknown; currency?: string; format?: 'text' | 'html';
+  /** account and supplier: the id of the company's own (none for a name typed) and where it is paid. */
+  ref?: string | null; detail?: string | null;
+}
+/** The answer to an items field: lines of a description and an amount, and their total (worked out by the server). */
+export interface Lines { lines: { description: string; amount: number }[]; total: number }
+/** Someone the company pays, with where they are paid. */
+export interface Supplier {
+  id: string; name: string; kind: 'supplier' | 'beneficiary'; bank_name: string | null; account_number: string | null;
+  momo_number: string | null; tin: string | null; phone: string | null; email: string | null; notes: string | null;
+  is_active: boolean; pay_to: string | null;
+  /** New payment details waiting for a second person (payments still go to pay_to). */
+  pending?: { bank_name: string | null; account_number: string | null; momo_number: string | null; by: string; pay_to: string | null; can_confirm: boolean };
+}
+export type SupplierInput = Omit<Supplier, 'id' | 'pay_to' | 'pending'>;
+/** Where money is paid from: the source of funds. */
+export interface FundingAccount {
+  id: string; name: string; number: string | null; currency: string; is_active: boolean;
+  /** The year's budget (none: no budget), and what payment requests use of it. */
+  budget: number | null; budget_year: number | null; year?: number; spent?: number; committed?: number; left?: number | null;
+}
+export type FundingAccountInput = Pick<FundingAccount, 'name' | 'number' | 'currency' | 'is_active' | 'budget' | 'budget_year'>;
+export interface PaymentPaid { on: string; method: 'bank' | 'momo' | 'cash' | 'cheque'; reference: string; by: string; at: string }
+export interface PaymentInfo { duplicates?: number[]; paid?: PaymentPaid }
+export interface PaymentRow {
+  id: string; number: number; subject: string; status: Status; desk: string; requester_name: string; created_at: string;
+  payee: string | null; payee_id: string | null; pay_to: string | null; destination: string | null; account: string | null;
+  account_id: string | null; total: number; currency: string; duplicates: number[]; paid: PaymentPaid | null;
+}
+export interface AuditEntry { at: string; who: string; email: string; action: string; target: string; detail: Record<string, unknown> }
+export interface ImportResult { added: number; updated: number; waiting?: number; skipped: { row: number; reason: string }[]; skipped_count: number }
 export interface Clock {
   respond: { due: string; done: string | null; breached: boolean; minutes_left?: number };
   resolve: { due: string; done: string | null; breached: boolean; minutes_left?: number };
@@ -58,11 +93,14 @@ export interface TicketRow {
   assignee_email: string | null; assignee_name: string | null; source: string; created_at: string; updated_at: string;
   clock: Clock; rating: number | null; answers?: Answer[];
 }
-export interface Approval { email: string; name: string; decision: 'approved' | 'declined' | null; at: string | null; note: string | null }
+export interface Approval { email: string; name: string; decision: 'approved' | 'declined' | 'changes' | null; at: string | null; note: string | null }
 export interface Message { id?: string; kind: 'reply' | 'note' | 'event'; author_kind: 'requester' | 'agent' | 'system'; author_name: string; body: string; format?: 'text' | 'html'; via?: string; created_at: string; files?: FileMeta[] }
 export interface Ticket extends TicketRow {
   answers: Answer[]; approvals: Approval[]; context: Record<string, string>; category_id: string | null; rating_comment: string | null;
   waiting_for: Approval | null; can_decide: boolean; is_agent: boolean; is_requester: boolean; messages: Message[];
+  /** Asked to change it: the form, for the requester to change and send again. */
+  form?: Field[] | null;
+  payment?: PaymentInfo;
   agents?: { email: string; name: string; role: string }[]; categories?: { id: string; name: string }[];
 }
 export interface Queue { tickets: TicketRow[]; counts: Record<string, number> }
@@ -207,9 +245,45 @@ export class Api {
     return this.http.patch<Ticket>(`/api/tickets/${id}`, c);
   }
   take(id: string): Observable<Ticket> { return this.http.post<Ticket>(`/api/tickets/${id}/take`, {}); }
-  decide(id: string, approve: boolean, note: string | null): Observable<Ticket> {
-    return this.http.post<Ticket>(`/api/tickets/${id}/decide`, { approve, note });
+  /** changes: neither approve nor decline, but ask the requester to change the request (the note says what). */
+  decide(id: string, approve: boolean, note: string | null, changes = false): Observable<Ticket> {
+    return this.http.post<Ticket>(`/api/tickets/${id}/decide`, { approve, note, changes });
   }
+  /** The form changed as an approver asked, sent again: it goes through the approvals again. */
+  amend(id: string, answers: Record<string, unknown>): Observable<Ticket> {
+    return this.http.put<Ticket>(`/api/tickets/${id}/answers`, { answers, format: 'html' });
+  }
+
+  // who the company pays, and from where
+  suppliers(q = '', everyone = false): Observable<Supplier[]> {
+    return this.http.get<Supplier[]>('/api/suppliers', { params: params({ q, everyone: everyone ? 'true' : '' }) });
+  }
+  addSupplier(s: SupplierInput): Observable<Supplier> { return this.http.post<Supplier>('/api/suppliers', s); }
+  updateSupplier(id: string, s: SupplierInput): Observable<Supplier> { return this.http.put<Supplier>(`/api/suppliers/${id}`, s); }
+  removeSupplier(id: string): Observable<void> { return this.http.delete<void>(`/api/suppliers/${id}`); }
+  importSuppliers(file: File): Observable<ImportResult> {
+    return this.http.post<ImportResult>('/api/suppliers/import', file, {
+      headers: { 'X-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+    });
+  }
+  accounts(everyone = false): Observable<FundingAccount[]> {
+    return this.http.get<FundingAccount[]>('/api/funding-accounts', { params: params({ everyone: everyone ? 'true' : '' }) });
+  }
+  confirmSupplier(id: string, confirm: boolean): Observable<Supplier> {
+    return this.http.post<Supplier>(`/api/suppliers/${id}/confirm`, { confirm });
+  }
+  addAccount(a: FundingAccountInput): Observable<FundingAccount> { return this.http.post<FundingAccount>('/api/funding-accounts', a); }
+  updateAccount(id: string, a: FundingAccountInput): Observable<FundingAccount> {
+    return this.http.put<FundingAccount>(`/api/funding-accounts/${id}`, a);
+  }
+  removeAccount(id: string): Observable<void> { return this.http.delete<void>(`/api/funding-accounts/${id}`); }
+  payments(state: 'to_pay' | 'waiting' | 'paid'): Observable<{ payments: PaymentRow[]; counts: Record<string, number>; total: number }> {
+    return this.http.get<{ payments: PaymentRow[]; counts: Record<string, number>; total: number }>('/api/payments', { params: params({ state }) });
+  }
+  markPaid(id: string, p: { paid_on: string; method: PaymentPaid['method']; reference: string; note: string | null; attachments: FileRef[] }): Observable<Ticket> {
+    return this.http.post<Ticket>(`/api/tickets/${id}/paid`, p);
+  }
+  audit(limit = 100): Observable<AuditEntry[]> { return this.http.get<AuditEntry[]>('/api/audit', { params: params({ limit }) }); }
   rate(id: string, rating: number, comment: string | null): Observable<Ticket> {
     return this.http.post<Ticket>(`/api/tickets/${id}/rate`, { rating, comment });
   }
@@ -255,6 +329,8 @@ export function showAnswer(a: Answer, yes = 'Yes', no = 'No'): string {
   if (a.kind === 'daterange') return `${(v as { from: string }).from} → ${(v as { to: string }).to}`;
   if (a.kind === 'checkbox') return v ? yes : no;
   if (a.kind === 'file') return (v as FileMeta[]).map((f) => f.name).join(', ');
+  if (a.kind === 'items') return `${Number((v as Lines).total).toLocaleString('en-US')} ${a.currency ?? 'RWF'}`;
+  if (a.kind === 'account' || a.kind === 'supplier') return a.detail ? `${v} (${a.detail})` : String(v);
   return String(v);
 }
 

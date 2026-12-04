@@ -72,6 +72,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     password_hash: Mapped[str] = mapped_column(String(255))
     locale: Mapped[str] = mapped_column(String(5), default="en")
+    theme: Mapped[str] = mapped_column(String(5), default="dark", server_default="dark")  # dark or light, in every app
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Nezal staff who set up companies, applications and prices.
@@ -117,6 +118,13 @@ class Organization(Base):
     # Printed on its invoices ("Bill to"); set by a super admin.
     tin: Mapped[str | None] = mapped_column(String(20))
     billing_address: Mapped[str | None] = mapped_column(String(300))
+    # The company profile, shared with every application (invoices, payslips, receipts): edited here only.
+    phone: Mapped[str | None] = mapped_column(String(30))
+    email: Mapped[str | None] = mapped_column(String(254))
+    payment_details: Mapped[str | None] = mapped_column(String(500))  # how to pay the company: bank account, MoMo code
+    # A company group: this company's figures are consolidated in the parent company's reports (Nezal Finance). Set by
+    # someone who owns both; one level only.
+    group_parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(back_populates="organization")
@@ -141,6 +149,13 @@ class Organization(Base):
         if not self.is_open:
             return []
         return sorted(s.application_code for s in self.subscriptions if s.is_current(now))
+
+    def paid_for(self, application_code: str, now: datetime | None = None) -> bool:
+        """Whether the company pays for this application: subscribed, past any free trial, and not behind on payment.
+        (POS lets paying customers hide the "Nezal POS" line at the bottom of their documents.)"""
+        now = now or utcnow()
+        return any(s.application_code == application_code and s.status == "active"
+                   and (s.free_until is None or s.free_until <= now) for s in self.subscriptions)
 
 
 class Application(Base):

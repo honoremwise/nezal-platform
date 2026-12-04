@@ -114,8 +114,17 @@ class Business(Base):
     logo: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     logo_type: Mapped[str | None] = mapped_column(String(10))
     logo_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The line "Nezal POS: sell, track stock and stay compliant, even offline." at the very bottom of receipts,
+    # invoices and reports. Only a company that pays for Nezal POS (not on a trial) may hide it; plan_paid is kept
+    # from the Nezal account each time someone signs in.
+    plan_paid: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    hide_tagline: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    @property
+    def show_tagline(self) -> bool:
+        return not (self.plan_paid and self.hide_tagline)
 
 
 class Branch(Base):

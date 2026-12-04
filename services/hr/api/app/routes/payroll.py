@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import extract, func, or_, select
 from sqlalchemy.orm import Session
 
+import re
+
 from .. import checklists
 from ..auth import Person, current_person, manager
 from ..models import Business, Employee, EmployeeCharge, Overtime, PayGroup, PayItem, PayrollRun, Payslip, Position, PositionItem, ScaleValue, monthly_salary, utcnow
@@ -494,19 +496,66 @@ def can_take(person: Person, step: str) -> bool:
     return person.can("pay")  # payroll officers
 
 
+INITIATE = "initiate"
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAX_INITIATORS, MAX_NAMED_STEPS = 10, 5
+
+
+def named(b: Business) -> dict | None:
+    """The company's payroll approvers by name, if it set them."""
+    p = b.payroll_people or {}
+    return p if p.get("initiators") or p.get("steps") else None
+
+
+def run_steps(b: Business) -> list[str]:
+    """A payroll's steps: by name ("initiate", then "named:0", "named:1"...) when the company set people, else by role."""
+    p = named(b)
+    if p is None:
+        return steps_of(b)
+    return ([INITIATE] if p.get("initiators") else []) + [f"named:{i}" for i in range(len(p.get("steps") or []))]
+
+
+def people_of(b: Business, step: str) -> list[str]:
+    p = named(b) or {}
+    if step == INITIATE:
+        return list(p.get("initiators") or [])
+    if step.startswith("named:"):
+        steps = p.get("steps") or []
+        i = int(step.split(":")[1])
+        return list(steps[i]["emails"]) if i < len(steps) else []
+    return []
+
+
+def step_names(b: Business) -> dict[str, str]:
+    """The names of the named steps, for the screens (role steps are named by the screens)."""
+    p = named(b) or {}
+    return {f"named:{i}": x["name"] for i, x in enumerate(p.get("steps") or [])}
+
+
+def can_take_run(person: Person, step: str, b: Business) -> bool:
+    if step == INITIATE or step.startswith("named:"):
+        return person.email.lower() in people_of(b, step)
+    return can_take(person, step)
+
+
 def waiting_for(run: PayrollRun, steps: list[str]) -> str | None:
     done = len(run.approvals or [])
     return steps[done] if run.status == "draft" and done < len(steps) else None
 
 
 def with_steps(db: Session, person: Person, run: PayrollRun, out: dict) -> dict:
-    steps = steps_of(db.get(Business, run.org_id))
+    b = db.get(Business, run.org_id)
+    steps = run_steps(b)
     step = waiting_for(run, steps)
     mine = str(person.user_id)
-    out.update(steps=steps, waiting_for=step, prepared_by_me=run.prepared_by_id == mine,
+    out.update(steps=steps, step_names=step_names(b), waiting_for=step, prepared_by_me=run.prepared_by_id == mine,
                hours_waiting=waiting_in(db, run) if run.status == "draft" else [],
-               can_approve=bool(step and run.slips and can_take(person, step) and run.prepared_by_id != mine
-                                and all(a["user_id"] != mine for a in run.approvals or [])))
+               # An initiator submits the payroll they checked (or changed); the others never approve their own.
+               can_approve=bool(step and run.slips and can_take_run(person, step, b)
+                                and (step == INITIATE or run.prepared_by_id != mine)
+                                and all(a["user_id"] != mine for a in run.approvals or [])),
+               can_send_back=bool(step and step != INITIATE and run.slips and can_take_run(person, step, b)
+                                  and run.prepared_by_id != mine))
     return out
 
 
@@ -523,10 +572,20 @@ def _tell_approvers(db: Session, run: PayrollRun, step: str) -> None:
 
     b = db.get(Business, run.org_id)
     label = f"{run.pay_group.name} {run.period_start:%B %Y}"
+    key = f"payroll-approve:{run.id}:{len(run.approvals or [])}:{run.prepared_by_id}"
+    if step == INITIATE or step.startswith("named:"):
+        role = "the one who checks and submits it" if step == INITIATE else step_names(b).get(step, "approver")
+        title = f"Payroll to check and submit: {label}" if step == INITIATE else f"Payroll to approve: {label}"
+        body = (f"The payroll {label} ({len(run.slips)} people) waits for you as {role}.\n"
+                f"{'Check it, correct it if needed, and submit it' if step == INITIATE else 'Check and approve it'} here: "
+                f"{notify.link(b.slug, f'/payroll/{run.id}')}")
+        for email in people_of(b, step):
+            notify.bell(db, run.org_id, email, title, body, "payroll_approve", f"{key}:{email}")
+            notify.queue(db, run.org_id, email, title, body, "payroll_approve", f"{key}:{email}")
+        return
     body = (f"The payroll {label} ({len(run.slips)} people) waits for your approval as "
             f"{'CEO' if step == 'owner' else 'HR manager' if step == 'hr' else 'payroll'}.\n"
             f"Check and approve it here: {notify.link(b.slug, f'/payroll/{run.id}')}")
-    key = f"payroll-approve:{run.id}:{len(run.approvals or [])}:{run.prepared_by_id}"
     if step == "owner":
         notify.bell(db, run.org_id, notify.ROLE_OWNER, f"Payroll to approve: {label}", body, "payroll_approve", key)
         owners = set(db.scalars(select(HrSession.email).where(HrSession.org_id == run.org_id, HrSession.role == "owner")))
@@ -558,13 +617,54 @@ def auto_payroll(db: Session, b: Business, day: date) -> int:
             db.expunge(run)
             continue
         db.flush()
-        _tell_approvers(db, run, steps_of(b)[0])
+        _tell_approvers(db, run, run_steps(b)[0])
         made += 1
     return made
 
 
+class NamedStepIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    emails: list[str] = Field(min_length=1, max_length=10)
+
+
+class PayrollPeopleIn(BaseModel):
+    initiators: list[str] = Field(default_factory=list, max_length=MAX_INITIATORS)
+    steps: list[NamedStepIn] = Field(default_factory=list, max_length=MAX_NAMED_STEPS)
+
+
+def check_people(data: PayrollPeopleIn | None) -> dict:
+    """Named payroll approvers: valid emails, and nobody in two places (the one who submits never approves too)."""
+    if data is None or (not data.initiators and not data.steps):
+        return {}
+    seen: set[str] = set()
+
+    def emails(raw: list[str], where: str) -> list[str]:
+        out = []
+        for i, e in enumerate(raw):
+            e = e.strip().lower()
+            if not EMAIL.match(e):
+                raise problem(422, "invalid_email", f"{where}.{i}")
+            if e in seen:
+                raise problem(422, "same_person_twice", f"{where}.{i}")
+            seen.add(e)
+            out.append(e)
+        return out
+
+    initiators = emails(data.initiators, "people.initiators")
+    steps = [{"name": s.name.strip()[:60], "emails": emails(s.emails, f"people.steps.{i}.emails")} for i, s in enumerate(data.steps)]
+    if not steps:
+        raise problem(422, "approver_needed", "people.steps")  # someone other than the initiators approves
+    return {"initiators": initiators, "steps": steps}
+
+
+def payroll_settings_out(b: Business) -> dict:
+    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day, "break_minutes": b.break_minutes,
+            "people": named(b) or {"initiators": [], "steps": []}}
+
+
 class PayrollSettingsIn(BaseModel):
     steps: list[Literal["payroll", "hr", "owner"]] = Field(min_length=1, max_length=3)
+    people: PayrollPeopleIn | None = None  # set: approved by these people instead of by role
     auto_day: int | None = Field(default=None, ge=1, le=28)
     break_minutes: int | None = Field(default=None, ge=0, le=180)  # empty: unchanged
 
@@ -572,7 +672,7 @@ class PayrollSettingsIn(BaseModel):
 @router.get("/settings/payroll")
 def get_payroll_settings(person: Person = Depends(manager), db: Session = Depends(tenant_db)):
     b = db.get(Business, person.org_id)
-    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day, "break_minutes": b.break_minutes}
+    return payroll_settings_out(b)
 
 
 @router.put("/settings/payroll")
@@ -580,11 +680,17 @@ def set_payroll_settings(data: PayrollSettingsIn, person: Person = Depends(manag
     """Who approves payrolls (in the order payroll officer, HR manager, CEO) and the day each month's is made."""
     b = db.get(Business, person.org_id)
     b.payroll_steps = [s for s in PAYROLL_STEPS if s in data.steps]
+    people = check_people(data.people)
+    if people != (b.payroll_people or {}):
+        # Payrolls waiting for approval start again with the new approvers.
+        for run in db.scalars(select(PayrollRun).where(PayrollRun.org_id == b.id, PayrollRun.status == "draft")):
+            run.approvals = []
+    b.payroll_people = people
     b.payroll_auto_day = data.auto_day
     if data.break_minutes is not None:
         b.break_minutes = data.break_minutes
     db.commit()
-    return {"steps": steps_of(b), "auto_day": b.payroll_auto_day, "break_minutes": b.break_minutes}
+    return payroll_settings_out(b)
 
 
 @router.post("/payroll/runs", status_code=201)
@@ -608,7 +714,7 @@ def start_run(data: RunIn, person: Person = Depends(manager), db: Session = Depe
     run, skipped = new_run(db, person.org_id, g, start, who(person), str(person.user_id))
     db.flush()
     if run.slips:
-        _tell_approvers(db, run, steps_of(db.get(Business, person.org_id))[0])
+        _tell_approvers(db, run, run_steps(db.get(Business, person.org_id))[0])
     db.commit()
     return with_steps(db, person, run, {**run_out(run), "without_contract": skipped})
 
@@ -654,13 +760,14 @@ def approve_run(run_id: uuid.UUID, data: ApproveIn | None = None, person: Person
     if not run.slips:
         raise problem(409, "payroll_empty")
     mine = str(person.user_id)
-    if run.prepared_by_id == mine:
+    b = db.get(Business, person.org_id)
+    steps = run_steps(b)
+    step = waiting_for(run, steps)
+    if run.prepared_by_id == mine and step != INITIATE:
         raise problem(409, "approve_other_person")  # whoever made or changed it does not approve it
     if any(a["user_id"] == mine for a in run.approvals or []):
         raise problem(409, "approved_one_step")  # each step is a different person
-    steps = steps_of(db.get(Business, person.org_id))
-    step = waiting_for(run, steps)
-    if step is None or not can_take(person, step):
+    if step is None or not can_take_run(person, step, b):
         raise problem(403, "not_your_step")
     if any(s.net < 0 for s in run.slips):
         raise problem(409, "negative_net")
@@ -685,6 +792,9 @@ def approve_run(run_id: uuid.UUID, data: ApproveIn | None = None, person: Person
         recompute(db, s, items)
     run.status, run.approved_at = "approved", utcnow()
     run.approved_by = " · ".join(a["name"] for a in run.approvals)[:120]
+    from ..events import tell_payroll
+
+    tell_payroll(db, run, "approved")  # for Nezal Finance: the payroll's cost and what is owed
     db.commit()
     return with_steps(db, person, run, run_out(run))
 
@@ -700,8 +810,9 @@ def reject_run(run_id: uuid.UUID, data: RejectIn, person: Person = Depends(manag
 
     run = _run(db, person, run_id, lock=True)
     _draft(run)
-    step = waiting_for(run, steps_of(db.get(Business, person.org_id)))
-    if step is None or not can_take(person, step) or run.prepared_by_id == str(person.user_id):
+    b = db.get(Business, person.org_id)
+    step = waiting_for(run, run_steps(b))
+    if step is None or step == INITIATE or not can_take_run(person, step, b) or run.prepared_by_id == str(person.user_id):
         raise problem(403, "not_your_step")
     run.approvals = []
     b = db.get(Business, person.org_id)
@@ -718,6 +829,9 @@ def mark_paid(run_id: uuid.UUID, person: Person = Depends(manager), db: Session 
     if run.status != "approved":
         raise problem(409, "approve_first")
     run.status, run.paid_at = "paid", utcnow()
+    from ..events import tell_payroll
+
+    tell_payroll(db, run, "paid")  # for Nezal Finance: net pay out of the bank
     db.commit()
     return run_out(run)
 

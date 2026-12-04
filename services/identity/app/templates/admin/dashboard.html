@@ -30,6 +30,11 @@
     <a class="kpi" href="/admin/applications"><div class="kpi-top"><span class="kpi-icon amber">{{ icon("money", "#B54708", 20) }}</span><span class="trend muted">paid only</span></div>
       <strong>{% if revenue %}{% for cur, amount in revenue.items() %}{{ "{:,}".format(amount) }} <small>{{ cur }}</small>{% if not loop.last %} · {% endif %}{% endfor %}{% else %}0 <small>RWF</small>{% endif %}</strong><span>Monthly revenue</span></a>
   </div>
+  <div class="owed-strip">
+    <a href="/admin/invoices?show=open"><strong>{% if owed.amounts %}{% for cur, amount in owed.amounts.items() %}{{ "{:,}".format(amount) }} {{ cur }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}Nothing{% endif %}</strong>
+      unpaid in {{ owed.count }} subscription invoice{{ "" if owed.count == 1 else "s" }}{% if owed.late %}, <span class="pink-text">{{ owed.late }} past due</span>{% endif %}</a>
+    {% if books %}<a href="{{ books }}/" target="_blank" rel="noopener" class="btn ghost-btn">Nezal's books in Nezal Finance</a>{% endif %}
+  </div>
 </section>
 
 <div class="three">

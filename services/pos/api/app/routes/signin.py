@@ -54,10 +54,11 @@ def remember_business(person: auth.Person) -> None:
     with tenant_session(person.org_id) as db:
         business = db.get(Business, person.org_id)
         if business is None:
-            db.add(Business(id=person.org_id, slug=person.org_slug, name=person.org_name))
+            db.add(Business(id=person.org_id, slug=person.org_slug, name=person.org_name, plan_paid=person.paid))
             db.flush()
         else:
             business.slug, business.name = person.org_slug, person.org_name
+            business.plan_paid = person.paid
         if db.scalar(select(Branch.id).where(Branch.org_id == person.org_id).limit(1)) is None:
             db.add(Branch(org_id=person.org_id, name="Main branch"))
         db.commit()

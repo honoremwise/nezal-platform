@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,6 +18,7 @@
 <div class="page">
 {% block topbar %}
 <header class="topbar">
+  <button type="button" class="theme-btn" data-theme-toggle data-light="{{ t('common.light') }}" data-dark="{{ t('common.dark') }}">{{ t('common.light') if theme == 'dark' else t('common.dark') }}</button>
   <span class="label">{{ t("common.language") }}</span>
   <nav class="langs" aria-label="{{ t('common.language') }}">
     {% for code, label in languages.items() %}

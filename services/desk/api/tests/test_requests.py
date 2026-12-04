@@ -23,7 +23,7 @@ def test_a_new_business_starts_with_three_desks(kasha):
     assert set(desks) == {"IT support", "Finance and travel", "Customer care"}
     assert desks["Customer care"]["kind"] == "customers"
     finance = desks["Finance and travel"]
-    assert [t["name"] for t in finance["types"]] == ["Mission money", "Transport booking", "Hotel booking", "Refund of expenses"]
+    assert [t["name"] for t in finance["types"]] == ["Mission money", "Transport booking", "Hotel booking", "Refund of expenses", "Payment request"]
     mission = rtype(finance, "Mission money")
     assert [(f["key"], f["kind"], f["required"]) for f in mission["fields"]][:5] == [
         ("destination", "text", True), ("purpose_of_the_mission", "textarea", True), ("dates", "daterange", True),
@@ -186,3 +186,37 @@ def test_days_come_from_the_dates_and_nobody_approves_their_own_request(kasha):
     assert (got["days_of_allowance"], got["total_amount"]) == (11, 220_000)  # 2 to 12 December; the typed total is ignored
     # The HR manager asked: her own step is skipped, the CEO decides.
     assert t["status"] == "approval" and t["waiting_for"]["email"] == CEO and [a["email"] for a in t["approvals"]] == [CEO]
+
+
+def test_a_workflow_of_four_approvers_in_order_with_a_condition(kasha):
+    """A request type's own approval workflow: up to 10 people in the order the company wants; a step can apply only
+    when an answer meets a condition (here the CEO, only above 500,000)."""
+    c = client_for(kasha)
+    finance = desk(c, "Finance and travel")
+    mission = rtype(finance, "Mission money")
+    steps = [{"email": "head@kasha.rw", "name": "Head of department"}, {"email": HR_MANAGER, "name": "HR manager"},
+             {"email": "finance@kasha.rw", "name": "Finance"},
+             {"email": CEO, "name": "CEO", "when": {"field": "amount_requested", "op": "gt", "value": "500000"}}]
+    saved = c.put(f"/api/types/{mission['id']}", json={**mission, "approvers": steps})
+    assert saved.status_code == 200 and [a["name"] for a in saved.json()["approvers"]] == ["Head of department", "HR manager", "Finance", "CEO"]
+    assert saved.json()["approvers"][3]["when"] == {"field": "amount_requested", "op": "gt", "value": "500000"}
+    bad = c.put(f"/api/types/{mission['id']}", json={**mission, "approvers": [{**steps[0], "when": {"field": "nope", "op": "gt", "value": "1"}}]})
+    assert bad.json()["detail"]["code"] == "invalid_condition"
+    eleven = [{"email": f"p{i}@kasha.rw", "name": f"P{i}"} for i in range(11)]
+    assert c.put(f"/api/types/{mission['id']}", json={**mission, "approvers": eleven}).status_code == 422
+    c.put(f"/api/types/{mission['id']}", json={**mission, "approvers": steps})
+
+    staff = client_for(kasha, role="member", email=STAFF, name="Olivier Niyonzima")
+    answers = {"destination": "Musanze", "purpose_of_the_mission": "Train", "dates": {"from": "2026-12-07", "to": "2026-12-09"},
+               "days_of_allowance": 3, "amount_requested": 45000, "transport": "Bus", "hotel_needed": True,
+               "paid_to_momo_or_bank_account": "MoMo 0788 000 000"}
+    small = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"], "subject": "Small", "answers": answers}).json()
+    assert [a["name"] for a in small["approvals"]] == ["Head of department", "HR manager", "Finance"]
+    big = staff.post("/api/tickets", json={"desk_id": finance["id"], "type_id": mission["id"], "subject": "Big",
+                                           "answers": {**answers, "amount_requested": 600000}}).json()
+    assert [a["name"] for a in big["approvals"]] == ["Head of department", "HR manager", "Finance", "CEO"]
+    # Each one in turn: the 2nd cannot approve before the 1st.
+    head, hr = client_for(kasha, role="member", email="head@kasha.rw"), client_for(kasha, role="member", email=HR_MANAGER)
+    assert hr.post(f"/api/tickets/{big['id']}/decide", json={"approve": True}).json()["detail"]["code"] == "not_your_approval"
+    after = head.post(f"/api/tickets/{big['id']}/decide", json={"approve": True}).json()
+    assert after["waiting_for"]["email"] == HR_MANAGER and after["status"] == "approval"

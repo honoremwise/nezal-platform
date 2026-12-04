@@ -67,6 +67,9 @@ def detail(t: Ticket, agent: bool, person: Person) -> dict:
             "waiting_for": waiting, "can_decide": bool(waiting and waiting["email"] == person.email.lower()
                                                        and person.email.lower() != t.requester_email),
             "is_agent": agent, "is_requester": t.requester_email == person.email.lower(),
+            "payment": t.payment or {},
+            # Asked to change it: the requester gets the form back, to change and send again.
+            "form": (t.type.fields or []) if t.status == "changes" and t.type and t.requester_email == person.email.lower() else None,
             "messages": with_files([{"id": str(m.id), "kind": m.kind, "author_kind": m.author_kind, "author_name": m.author_name,
                                      "body": m.body, "format": m.format, "via": m.via, "created_at": m.created_at.isoformat()}
                                     for m in messages], found)}
@@ -181,7 +184,7 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
     refs = (filestore.refs_in(data.answers, rtype.fields or []) if rtype else []) + list(data.attachments)
     uploads = filestore.claimable(db, refs, me) if refs else {}
     html = data.format == "html"
-    answers = service.check_answers(rtype, data.answers, uploads, html) if rtype else []
+    answers = service.check_answers(rtype, data.answers, uploads, html, db) if rtype else []
     body = richtext.clean(data.body or "") if html else clean(data.body)
     if html and richtext.is_empty(body or ""):
         body = None
@@ -203,7 +206,7 @@ def raise_ticket(data: TicketIn, person: Person = Depends(current_person), db: S
     else:
         requester = (person.email.lower(), who(person), person.user_id)
     context = {k: str(v)[:300] for k, v in (data.context or {}).items() if k in ("app", "page", "record")}
-    source = context.get("app") if context.get("app") in ("hr", "pos") else ("agent" if on_behalf else "portal")
+    source = context.get("app") if context.get("app") in ("hr", "pos", "campus", "tasks", "projects", "finance") else ("agent" if on_behalf else "portal")
     t = service.new_ticket(db, desk, subject=subject, body=body, requester_email=requester[0],
                            requester_name=requester[1], requester_user_id=requester[2], source=source,
                            priority=data.priority if agent else None, category_id=category_id, rtype=rtype,
@@ -336,16 +339,47 @@ def my_approvals(person: Person = Depends(current_person), db: Session = Depends
 
 class DecisionIn(BaseModel):
     approve: bool
+    changes: bool = False  # neither: ask the requester to change the request (the note says what)
     note: str | None = Field(default=None, max_length=6_000_000)  # formatted text, pictures inside; at most 500 characters of words
 
 
 @router.post("/tickets/{ticket_id}/decide")
 def decide(ticket_id: uuid.UUID, data: DecisionIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     t, agent = _ticket(db, person, ticket_id)
-    service.decide(db, t, person.email, who(person), data.approve, data.note)
+    service.decide(db, t, person.email, who(person), data.approve and not data.changes, data.note, data.changes)
     t.updated_at = utcnow()
     db.commit()
     service.to_calendar(db, t)
+    return detail(t, agent, person)
+
+
+class AmendIn(BaseModel):
+    answers: dict = Field(default_factory=dict)
+    format: Literal["text", "html"] = "html"
+
+
+@router.put("/tickets/{ticket_id}/answers")
+def amend(ticket_id: uuid.UUID, data: AmendIn, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """The requester sends the form again, changed as an approver asked. Files already on the request are kept by their
+    id alone; new ones come with their claim."""
+    t, agent = _ticket(db, person, ticket_id)
+    me = person.email.lower()
+    if t.requester_email != me:
+        raise problem(403, "not_your_ticket")
+    if t.status != "changes" or t.type is None:
+        raise problem(409, "no_changes_asked")
+    from ..models import Attachment
+
+    have = {str(a.id): a for a in db.scalars(select(Attachment).where(Attachment.ticket_id == t.id))}
+    refs = filestore.refs_in(data.answers, t.type.fields or [])
+    new = filestore.claimable(db, [r for r in refs if str(r.get("id")) not in have], me)
+    kept = {k: a for k, a in have.items() if any(str(r.get("id")) == k for r in refs)}
+    answers = service.check_answers(t.type, data.answers, {**kept, **new}, data.format == "html", db)
+    service.amend(db, t, answers, who(person))
+    if new:
+        db.flush()
+        filestore.join(new, t.id, t.messages[-1].id, {x["id"]: a["key"] for a in answers if a["kind"] == "file" for x in a["value"]})
+    db.commit()
     return detail(t, agent, person)
 
 

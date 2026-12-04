@@ -259,7 +259,7 @@ export class FlowChart extends Chart {
 export class BarChart extends Chart {
   @Input() labels: string[] = [];
   @Input() values: number[] = [];
-  @Input() color = '#338ced';
+  @Input() color = '#0063cf';
   @Input() height = 200;
   @Input() unit = '';
   @Input() label = '';
@@ -428,7 +428,7 @@ export class Donut extends Chart {
 })
 export class Spark {
   @Input() values: number[] = [];
-  @Input() color = '#338ced';
+  @Input() color = '#0063cf';
   @Input() w = 90;
   @Input() h = 26;
   @Input() label = '';

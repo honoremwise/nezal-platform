@@ -84,13 +84,13 @@ export class PortfolioPage {
 
   readonly months = computed(() => (this.p()?.finished_per_month ?? []).map((m) =>
     new Date(m.month + '-15').toLocaleDateString(this.i18n.lang() === 'en' ? 'en-GB' : this.i18n.lang(), { month: 'short', year: '2-digit' })));
-  readonly perMonth = computed<Series[]>(() => [{ name: this.i18n.t('portfolio.cards_finished'), color: '#338ced',
+  readonly perMonth = computed<Series[]>(() => [{ name: this.i18n.t('portfolio.cards_finished'), color: '#0063cf',
     values: (this.p()?.finished_per_month ?? []).map((m) => m.cards) }]);
   readonly slices = computed<Slice[]>(() => {
     const s = this.p()?.summary;
     if (!s) return [];
     // Done first, so the grey of "on hold" sits next to the blue (the reds and greens never touch).
-    return [{ label: this.i18n.t('stage.done'), value: s.done, color: '#338ced' },
+    return [{ label: this.i18n.t('stage.done'), value: s.done, color: '#0063cf' },
             ...this.healths.map((h) => ({ label: this.i18n.t('health.' + h), value: s[h], color: HEALTH_COLOR[h] }))];
   });
 

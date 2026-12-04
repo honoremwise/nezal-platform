@@ -116,3 +116,29 @@ test('HR manager shares an open job; the shared link opens on it', async ({ page
   await expect(page.getByRole('menuitem', { name: 'Facebook' })).toBeHidden();
   await api(page, 'PUT', `/api/jobs/${job.id}`, { title: 'Share test job', description: '<p>Closed.</p>', status: 'closed' });
 });
+
+test('the owner names the payroll approvers: initiators, a second approver, then the CEO', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  const before = await (await api(page, 'GET', '/api/settings/payroll')).json();
+  await page.goto(hr('/settings'));
+  await page.locator('[data-test=by-name]').click();
+  const flow = page.locator('[data-test=payroll-flow]');
+  await expect(flow.locator('li')).toHaveCount(4);  // initiators, second approver, CEO, add
+  await flow.locator('[data-field=initiators]').fill(`${who('hr-manager')}, ${who('sysadmin')}`);
+  await flow.locator('li').nth(1).locator('input').last().fill(who('finance'));
+  await flow.locator('li').nth(2).locator('input').last().fill(who('owner'));
+  await page.locator('[data-test=save-payroll]').click();
+  await expect(page.locator('[data-field=initiators]')).toHaveValue(`${who('hr-manager')}, ${who('sysadmin')}`);
+  const saved = await (await api(page, 'GET', '/api/settings/payroll')).json() as { people: { initiators: string[]; steps: { name: string }[] } };
+  expect(saved.people.initiators).toHaveLength(2);
+  expect(saved.people.steps.map((s) => s.name)).toEqual(['Second approver', 'CEO']);
+  await flow.scrollIntoViewIfNeeded();
+  const png = await page.screenshot({ path: 'test-results/hr-payroll-approvers.png', fullPage: false });
+  if (process.env['PRINT_SHOTS']) {
+    const b64 = png.toString('base64');
+    for (let i = 0; i < b64.length; i += 8000) console.log(`SHOT hr-payroll-approvers ${i / 8000} ${b64.slice(i, i + 8000)}`);
+  }
+  // Back to approval by role, as the other tests expect.
+  await api(page, 'PUT', '/api/settings/payroll', { ...before, people: { initiators: [], steps: [] } });
+});

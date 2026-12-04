@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import api, boards, cards, files, notices, okrs, signin
+from .routes import api, boards, cards, files, notices, okrs, signin, theme
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("tasks-api", "TASKS_")
@@ -33,6 +33,7 @@ async def csrf(request: Request, call_next):
 
 
 app.include_router(signin.router)
+app.include_router(theme.router)
 app.include_router(api.router)
 app.include_router(boards.router)
 app.include_router(cards.router)

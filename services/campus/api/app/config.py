@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     identity_internal_url: str = "http://identity:8000"
     # Reads the person's Nezal calendar from the account service (server to server). Empty: no calendar shown.
     internal_key: str = ""
+    # Events between Nezal applications (python -m app.cli events): empty = events wait in the outbox.
+    rabbitmq_url: str = ""
     client_id: str = "campus-web"
     application_code: str = "campus"
 

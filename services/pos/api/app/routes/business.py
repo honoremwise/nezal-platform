@@ -22,7 +22,8 @@ def business_out(b: Business) -> dict:
             "receipt_header": b.receipt_header, "receipt_footer": b.receipt_footer,
             "insurance_enabled": b.insurance_enabled, "restaurant_enabled": b.restaurant_enabled,
             "scale_enabled": b.scale_enabled, "scale_prefix": b.scale_prefix, "scale_mode": b.scale_mode,
-            "designs": designs.all_of(b), "logo_url": f"/api/business/logo?v={b.logo_version}" if b.logo_type else None}
+            "designs": designs.all_of(b), "logo_url": f"/api/business/logo?v={b.logo_version}" if b.logo_type else None,
+            "plan_paid": b.plan_paid, "hide_tagline": b.hide_tagline, "show_tagline": b.show_tagline}
 
 
 @router.get("")
@@ -55,11 +56,42 @@ def update_business(data: BusinessIn, person: Person = Depends(manager), db: Ses
     tin = "".join(ch for ch in (data.tin or "") if ch.isdigit()) or None
     if tin is not None and len(tin) != 9:
         raise problem(422, "tin_format", "tin")  # Rwanda TINs have 9 digits
+    # The TIN, address and phone are shared by every Nezal application: changed here by an owner or administrator
+    # only, and sent to the Nezal account, which passes them on.
+    shared = {"tin": tin, "address": _clean(data.address), "phone": _clean(data.phone)}
+    changed = {k: v for k, v in shared.items() if getattr(business, k) != v}
+    if changed:
+        if person.role not in ("owner", "admin"):
+            raise problem(403, "company_owners_only")
+        from ..events import record
+
+        record(db, "pos.company.changed", business.id, by=person.email, **changed)
     business.tin, business.vat_registered = tin, data.vat_registered
     business.address, business.phone = _clean(data.address), _clean(data.phone)
     business.receipt_header, business.receipt_footer = _clean(data.receipt_header), _clean(data.receipt_footer)
     business.insurance_enabled, business.restaurant_enabled = data.insurance_enabled, data.restaurant_enabled
     business.scale_enabled, business.scale_prefix, business.scale_mode = data.scale_enabled, data.scale_prefix, data.scale_mode
+    db.commit()
+    return business_out(business)
+
+
+class TaglineIn(BaseModel):
+    hidden: bool
+
+
+@router.put("/tagline")
+def set_tagline(data: TaglineIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Hide (or show again) the "Nezal POS" line at the bottom of documents: owners and administrators of a company
+    that pays for Nezal POS (a company on a trial always shows it)."""
+    business = db.get(Business, person.org_id)
+    if business is None:
+        raise problem(404, "not_found")
+    if person.role not in ("owner", "admin"):
+        raise problem(403, "company_owners_only")
+    business.plan_paid = person.paid  # as the Nezal account says now
+    if data.hidden and not business.plan_paid:
+        raise problem(409, "tagline_needs_paid_plan")
+    business.hide_tagline = data.hidden
     db.commit()
     return business_out(business)
 

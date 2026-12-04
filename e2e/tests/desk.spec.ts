@@ -157,3 +157,152 @@ test('without internet, an employee reads their request and replies; the reply g
   const t = await api(page, 'GET', `/api/tickets/${missionId}`);
   expect((t.body.messages as { body: string }[]).filter((m) => m.body.includes('The bus leaves at 6.'))).toHaveLength(1);
 });
+
+test('the owner sets a request type’s approval workflow, step by step', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+  await page.goto(desk('/settings'));
+  await page.locator('li', { hasText: 'Mission money' }).getByRole('button', { name: /design/i }).first().click();
+  await expect(page.locator('[data-test=approval-step]').first()).toBeVisible();
+  const before = await page.locator('[data-test=approval-step]').count();
+  await page.getByRole('button', { name: /add an approver/i }).click();
+  await expect(page.locator('[data-test=approval-step]')).toHaveCount(before + 1);
+  const last = page.locator('[data-test=approval-step]').last();
+  await last.locator('input[type=email]').fill(`sysadmin@sawa-city.demo.rw`);
+  await last.locator('input').nth(1).fill('Chief executive');
+  await last.locator('input[type=checkbox]').check();
+  await last.locator('select').first().selectOption({ index: 1 });  // the form's first answer
+  await last.locator('input.grow').last().fill('500000');
+  await expect(page.locator('ol.flow li')).toHaveCount(before + 2);  // the steps, then the desk
+  await shot(page, 'desk-workflow', true);
+});
+
+let paymentId = '';
+
+test('an employee asks for a payment: source of funds, a supplier from the list, lines with their total', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1400, height: 1100 });
+  await signIn(page, who('employee'));
+  await page.goto(desk('/new'));
+  await page.getByRole('button', { name: /^Finance and travel/ }).click();
+  await page.getByRole('button', { name: /^Payment request/ }).click();
+  await page.locator('label', { hasText: 'Kind of payment' }).locator('select').selectOption('Paying someone');
+  await page.locator('select[data-field=source_of_funds]').selectOption({ index: 1 });
+  await page.getByRole('textbox', { name: 'Motif' }).fill('Paper and ink for the quarter (test)');
+  await page.locator('input[data-field=payee]').fill('Kigali Office Supplies Ltd');
+  // Picked from the company's list: where they are paid is filled in.
+  await expect(page.locator('label', { hasText: 'Destination' }).locator('input')).toHaveValue('Bank of Kigali 000400012345');
+  const rows = page.locator('table.lines tbody tr');
+  await rows.nth(0).locator('input').nth(0).fill('Paper, 40 reams');
+  await rows.nth(0).locator('input').nth(1).fill('220000');
+  await page.getByRole('button', { name: /Add a line/ }).click();
+  await rows.nth(1).locator('input').nth(0).fill('Printer ink');
+  await rows.nth(1).locator('input').nth(1).fill('95000');
+  await expect(page.locator('[data-test=lines-total]')).toContainText('315,000');
+  await shot(page, 'desk-payment-form', true);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
+  paymentId = page.url().split('/').pop()!;
+  await expect(page.locator('[data-test=answer-total]')).toContainText('315,000 RWF');
+  await expect(page.getByText('Waiting for approval').first()).toBeVisible();
+});
+
+test('the HR manager asks for a change; the employee changes the lines and sends it again', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const hr = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(hr, who('hr-manager'));
+  await hr.goto(desk(`/approvals/${paymentId}`));
+  await hr.locator('desk-editor [contenteditable]').first().fill('Please add the VAT line.');
+  await hr.getByRole('button', { name: 'Ask for changes' }).click();
+  await expect(hr.getByText('Changes asked').first()).toBeVisible();
+
+  const me = await (await browser.newContext({ viewport: { width: 1400, height: 1100 } })).newPage();
+  await signIn(me, who('employee'));
+  await me.goto(desk(`/requests/${paymentId}`));
+  await expect(me.locator('[data-test=change-request]')).toContainText('Please add the VAT line.');
+  await shot(me, 'desk-payment-changes-asked', false);
+  await me.getByRole('link', { name: 'Change and send again' }).click();
+  await me.waitForURL(/\/amend$/);
+  await expect(me.locator('[data-test=changes-asked]')).toBeVisible();
+  const rows = me.locator('table.lines tbody tr');
+  await expect(rows).toHaveCount(2);
+  await me.getByRole('button', { name: /Add a line/ }).click();
+  await rows.nth(2).locator('input').nth(0).fill('VAT');
+  await rows.nth(2).locator('input').nth(1).fill('56700');
+  await expect(me.locator('[data-test=lines-total]')).toContainText('371,700');
+  await shot(me, 'desk-payment-amend', true);
+  await me.getByRole('button', { name: 'Send again for approval' }).click();
+  await me.waitForURL(/\/requests\/[0-9a-f-]{36}$/);
+  await expect(me.locator('[data-test=answer-total]')).toContainText('371,700 RWF');
+  await expect(me.getByText('Waiting for approval').first()).toBeVisible();
+  await expect(me.getByText(/Changed by/).first()).toBeVisible();
+});
+
+test('finance uploads its list of suppliers', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('hr-manager'));
+  await page.goto(desk('/suppliers'));
+  await expect(page.getByText('Kigali Office Supplies Ltd').first()).toBeVisible();
+  await page.locator('[data-test=supplier-upload]').setInputFiles({
+    name: 'suppliers.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('name,kind,bank_name,account_number,momo_number\nNyabugogo Hardware (test),supplier,BPR,4001234,\n,supplier,,,\n'),
+  });
+  await expect(page.locator('[data-test=import-result]')).toContainText('1 added');
+  await expect(page.getByText('Nyabugogo Hardware (test)').first()).toBeVisible();
+  await shot(page, 'desk-suppliers', true);
+});
+
+test('finance pays an approved request: budget, bank file, paid with its reference', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const me = await (await browser.newContext()).newPage();
+  await signIn(me, who('employee'));
+  const catalog = (await api(me, 'GET', '/api/catalog')).body as any[];
+  const finance = catalog.find((d) => d.name === 'Finance and travel');
+  const payment = finance.types.find((t: any) => t.name === 'Payment request');
+  const accounts = (await api(me, 'GET', '/api/funding-accounts')).body as any[];
+  const suppliers = (await api(me, 'GET', '/api/suppliers')).body as any[];
+  const office = suppliers.find((s) => s.name === 'Kigali Office Supplies Ltd');
+  const made = await api(me, 'POST', '/api/tickets', { desk_id: finance.id, type_id: payment.id, subject: 'Toner (test)', answers: {
+    payment_kind: 'Paying someone', source_of_funds: accounts.find((a) => a.name === 'Main account').id, motif: 'Toner for the office',
+    payee: { id: office.id }, destination: office.pay_to, amounts: [{ description: 'Toner', amount: 64000 }] } });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(page, who('hr-manager'));
+  const ok = await api(page, 'POST', `/api/tickets/${made.body.id}/decide`, { approve: true });
+  expect(ok.body.status, JSON.stringify(ok.body)).toBe('new');  // under 200,000: the HR manager alone approves
+  await page.goto(desk('/payments'));
+  await expect(page.locator('[data-test=budget]').first()).toBeVisible();
+  const row = page.locator('tr', { hasText: 'Toner (test)' });
+  await row.locator('input[type=checkbox]').check();
+  await expect(page.locator('[data-test=batch]')).toHaveAttribute('href', new RegExp(made.body.id));
+  await shot(page, 'desk-payments', true);
+  await row.getByRole('button', { name: 'Mark as paid' }).click();
+  await page.locator('[data-field=reference]').fill('BK-TRX-55120');
+  await page.getByRole('button', { name: /^Paid: 64,000 RWF/ }).click();
+  await expect(page.getByText(/is marked as paid/)).toBeVisible();
+  await page.goto(desk(`/tickets/${made.body.id}`));
+  await expect(page.locator('[data-test=paid]')).toContainText('BK-TRX-55120');
+});
+
+test('finance sees the history and confirms new bank details asked by someone else', async ({ browser }) => {
+  const owner = await (await browser.newContext()).newPage();
+  await signIn(owner, who('owner'));
+  const list = (await api(owner, 'GET', '/api/suppliers?everyone=true')).body as any[];
+  const hire = list.find((s) => s.name === 'Musanze Car Hire');
+  const asked = await owner.request.fetch(desk(`/api/suppliers/${hire.id}`), { method: 'PUT',
+    data: { ...hire, momo_number: '0788999000' },
+    headers: { 'X-CSRF-Token': (await owner.context().cookies(desk('/'))).find((c) => c.name === 'desk_csrf')?.value ?? '' } });
+  expect((await asked.json()).pending.momo_number).toBe('0788999000');
+
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 } })).newPage();
+  await signIn(page, who('hr-manager'));
+  await page.goto(desk('/suppliers'));
+  const box = page.locator('[data-test=pending-changes]');
+  await expect(box).toContainText('Musanze Car Hire');
+  await shot(page, 'desk-supplier-pending', false);
+  await box.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.locator('[data-test=pending-changes]')).toHaveCount(0);
+  await expect(page.locator('[data-test=audit]')).toContainText('confirmed the new payment details of');
+});

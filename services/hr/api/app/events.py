@@ -47,7 +47,7 @@ def _plain(value):
     return value
 
 
-def record(db: Session, kind: str, org_id, **data) -> None:
+def record(db: Session, kind: str, org_id, /, **data) -> None:
     """Saves an event with the change being made (sent when the transaction is committed)."""
     db.add(OutboxEvent(kind=kind, org_id=org_id, payload=_plain(data)))
 
@@ -161,6 +161,36 @@ def tell_left(db: Session, employee) -> None:
            left_on=employee.left_on)
 
 
+TAX_CODES = ("paye", "federal_income_tax")  # income tax; the other taxes on a payslip are social security
+
+
+def payroll_totals(run) -> dict:
+    """A payroll's money, as the books need it: wages, the employer's charges, income tax, social security (the
+    employee's and the employer's), other deductions (loans, advances) and net pay. gross + employer = tax + social +
+    other + net."""
+    t = {"gross": 0, "employer": 0, "tax": 0, "social": 0, "other": 0, "net": 0}
+    for s in run.slips:
+        t["gross"] += s.gross
+        t["net"] += s.net
+        for line in s.lines or []:
+            amount = int(line.get("amount") or 0)
+            if line["kind"] == "employer":
+                t["employer"] += amount
+                t["social"] += amount
+            elif line["kind"] == "tax":
+                t["tax" if line["code"] in TAX_CODES else "social"] += amount
+            elif line["kind"] == "deduction":
+                t["other"] += amount
+    return t
+
+
+def tell_payroll(db: Session, run, kind: str) -> None:
+    """For Nezal Finance: a payroll approved (its cost and what is owed: tax, social security, net pay), or paid."""
+    record(db, f"hr.payroll.{kind}", run.org_id, run_id=run.id, group=run.pay_group.name,
+           period_start=run.period_start, period_end=run.period_end, currency=run.pay_group.currency,
+           people=len(run.slips), paid_at=run.paid_at, **payroll_totals(run))
+
+
 @handles("pos.shift.closed")
 def _shift_closed(event: dict, db: Session) -> None:
     """A cashier closed a shift in Nezal POS: the day counts as worked in attendance (matched by email). A day
@@ -192,3 +222,60 @@ def _shift_closed(event: dict, db: Session) -> None:
         day.check_in = check_in
     if check_out is not None and (day.check_out is None or check_out > day.check_out):
         day.check_out = check_out
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: the name, and the address, TIN, phone and email on payslips."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = d.get("name") or b.name
+    design = dict(b.payslip_design or {})
+    for key, most in (("address", 160), ("tin", 20), ("phone", 40), ("email", 120)):  # the payslip design's limits
+        if key in d:
+            design[key] = str(d[key])[:most] if d[key] else None
+    b.payslip_design = design
+
+
+# ---------- shared data: people ----------
+# An employee's name, contacts and payment details, for the other applications (Service Desk pays them as a
+# beneficiary without typing them again). Sent whenever one of these changes.
+
+PERSON_FIELDS = ("first_name", "last_name", "email", "phone", "tin", "bank_name", "bank_account", "momo_number", "status")
+
+
+def _watch(db: Session, _context, _instances) -> None:
+    from .models import Employee
+
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, Employee) and _changed(db, obj, PERSON_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            record(db, "hr.employee.changed", obj.org_id, employee_id=obj.id, name=f"{obj.first_name} {obj.last_name}".strip(),
+                   email=(obj.email or "").lower() or None, phone=obj.phone, tin=obj.tin, bank_name=obj.bank_name,
+                   bank_account=obj.bank_account, momo_number=obj.momo_number, active=obj.status != "left")
+
+
+def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
+    """New, or one of these fields changed in this save."""
+    from sqlalchemy import inspect
+
+    if obj in db.new:
+        return True
+    state = inspect(obj)
+    return any(state.attrs[f].history.has_changes() for f in fields)
+
+
+def watch() -> None:
+    from sqlalchemy import event as sa_event
+
+    from .db import SessionLocal
+
+    if not sa_event.contains(SessionLocal, "before_flush", _watch):
+        sa_event.listen(SessionLocal, "before_flush", _watch)
+
+
+watch()

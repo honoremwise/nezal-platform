@@ -51,7 +51,7 @@ test('the registrar keeps student records', async ({ page }) => {
   await expect(page).toHaveURL(/\/students\/[0-9a-f-]{36}$/);
 
   await page.goto(campus('/students'));
-  await page.getByRole('searchbox').fill('Student');
+  await page.locator('main').getByRole('searchbox').fill('Student');
   await page.getByRole('button', { name: 'Find' }).click();
   await expect(page.getByRole('link', { name: 'Test Student' }).first()).toBeVisible();
 
@@ -126,7 +126,7 @@ test('an applicant applies, is offered a place, accepts it and is enrolled', asy
 
   await signIn(page, who('registrar'));
   await page.goto(campus('/admissions'));
-  await page.getByRole('searchbox').fill(email);
+  await page.locator('main').getByRole('searchbox').fill(email);
   await page.getByRole('button', { name: 'Find' }).click();
   await page.getByRole('link', { name: 'Test Applicant' }).click();
   await page.locator('select[name="decision"]').selectOption('admit');

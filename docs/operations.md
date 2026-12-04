@@ -51,6 +51,10 @@ Health checks: `account.<domain>/healthz`, `pos.<business>.<domain>/api/health` 
 Docker restarts nothing by itself, but `docker compose ps` shows `unhealthy`; point an uptime monitor
 (UptimeRobot, Better Stack, Uptime Kuma...) at these addresses to be told when one goes down.
 
+**One address for all of them:** `https://account.<domain>/status.json` checks every application from inside the
+platform and answers 503 when one does not answer; `https://account.<domain>/status` is the same for people. Point the
+uptime monitor at `/status.json` every minute; the incident procedure is in `docs/business/incidents-and-breaches.md`.
+
 ## Staging
 
 A second, separate copy for trying a release before production: its own containers, volumes, secrets and

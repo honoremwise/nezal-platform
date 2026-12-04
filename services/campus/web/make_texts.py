@@ -7,6 +7,14 @@ import json
 from pathlib import Path
 
 T = {
+    "nav.get_help": ["Get help", "Saba ubufasha", "Obtenir de l'aide", "Pata msaada"],
+    "search.none": ["Nothing found", "Nta cyabonetse", "Aucun résultat", "Hakuna kilichopatikana"],
+    "search.people": ["Search people (name, job or department)", "Shakisha abantu (izina, akazi cyangwa ishami)", "Rechercher des personnes (nom, poste ou service)", "Tafuta watu (jina, kazi au idara)"],
+    "search.products": ["Search products (name, SKU or barcode)", "Shakisha ibicuruzwa (izina, SKU cyangwa barcode)", "Rechercher des produits (nom, SKU ou code-barres)", "Tafuta bidhaa (jina, SKU au barcode)"],
+    "search.requests": ["Search requests (#12 or words)", "Shakisha ubusabe (#12 cyangwa amagambo)", "Rechercher des demandes (#12 ou mots)", "Tafuta maombi (#12 au maneno)"],
+    "search.students": ["Search students (name or registration number)", "Shakisha abanyeshuri (izina cyangwa nimero)", "Rechercher des étudiants (nom ou matricule)", "Tafuta wanafunzi (jina au namba ya usajili)"],
+    "theme.dark": ["Dark mode", "Umwijima", "Mode sombre", "Giza"],
+    "theme.light": ["Light mode", "Urumuri", "Mode clair", "Mwanga"],
     # installing the app
     "getapp.menu": ["Get the app", "Shyira porogaramu ku gikoresho", "Obtenir l'application", "Pata programu"],
     "getapp.title": ["Get {app}", "Shyiraho {app}", "Installer {app}", "Pata {app}"],

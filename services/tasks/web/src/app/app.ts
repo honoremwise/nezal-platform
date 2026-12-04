@@ -5,6 +5,7 @@ import { Bell, BellService } from './core/bell';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
+import { Theme } from './core/theme';
 import { Sync } from './core/sync';
 import { SyncStatus } from './core/sync-panel';
 
@@ -16,7 +17,7 @@ import { SyncStatus } from './core/sync-panel';
       <aside class="nav" aria-label="Nezal Tasks">
         <a class="brand" routerLink="/">
           <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1b2a4e"/>
-            <rect x="9" y="10" width="6" height="20" rx="2" fill="#338ced"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
+            <rect x="9" y="10" width="6" height="20" rx="2" fill="#0063cf"/><rect x="17" y="10" width="6" height="14" rx="2" fill="#e76624"/>
             <rect x="25" y="10" width="6" height="9" rx="2" fill="#00a888"/></svg>
           <span>Nezal <em>Tasks</em></span>
         </a>
@@ -68,6 +69,11 @@ import { SyncStatus } from './core/sync-panel';
           </div>
           <span class="grow"></span>
           @if (session.me(); as me) {
+            @if (helpUrl(me.applications ?? []); as help) {
+              <a class="help-btn" [href]="help" [attr.data-tip]="i18n.t('nav.get_help')" [attr.aria-label]="i18n.t('nav.get_help')" data-test="help">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17h.01"/></svg>
+              </a>
+            }
             @if ((me.applications ?? []).length > 1) {
               <label class="switch">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -91,6 +97,7 @@ import { SyncStatus } from './core/sync-panel';
                   </div>
                   <ul>
                     @if (installer.offered()) { <li><button type="button" class="profile-item" (click)="installer.open.set(true); profileOpen.set(false)">{{ i18n.t('getapp.menu') }}</button></li> }
+                    <li><button type="button" class="profile-item" (click)="theme.toggle()" data-test="theme-toggle">{{ theme.dark() ? '☀ ' + i18n.t('theme.light') : '☾ ' + i18n.t('theme.dark') }}</button></li>
                     <li><a class="profile-item" [href]="accountUrl()">{{ i18n.t('nav.account') }}</a></li>
                     <li><a class="profile-item danger" href="/auth/logout" (click)="signOut($event)">{{ i18n.t('nav.signout') }}</a></li>
                   </ul>
@@ -116,6 +123,7 @@ export class App implements OnInit {
   readonly i18n = inject(I18n);
   readonly session = inject(Session);
   readonly installer = inject(Installer);
+  readonly theme = inject(Theme);
   readonly sync = inject(Sync);
   private bell = inject(BellService);
   private api = inject(Api);
@@ -187,8 +195,16 @@ export class App implements OnInit {
     this.i18n.use((event.target as HTMLSelectElement).value as Parameters<I18n['use']>[0]);
   }
 
+  /** The help icon: a request to the business's Service Desk, saying which application and page it is about. */
+  helpUrl(apps: { code: string; url: string }[]): string | null {
+    const desk = apps.find((a) => a.code === 'servicedesk');
+    if (!desk) return null;
+    const page = window.location.pathname.slice(0, 200);
+    return `${desk.url.replace(/\/$/, '')}/new?app=tasks&page=${encodeURIComponent(page)}`;
+  }
+
   appName(code: string): string {
-    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks', projects: 'Nezal Projects' } as Record<string, string>)[code] ?? code.toUpperCase();
+    return ({ pos: 'Nezal POS', hr: 'Nezal HR', servicedesk: 'Nezal Service Desk', campus: 'Nezal Campus', tasks: 'Nezal Tasks', projects: 'Nezal Projects', finance: 'Nezal Finance' } as Record<string, string>)[code] ?? code.toUpperCase();
   }
 
   openApp(event: Event): void {

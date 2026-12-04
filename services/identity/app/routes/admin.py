@@ -184,6 +184,14 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         "people": db.scalar(select(func.count()).select_from(User)),
     }
     revenue = _monthly_revenue(orgs)
+    # What client companies still owe Nezal, and where Nezal's own books are kept (its company's Nezal Finance).
+    unpaid: dict[str, int] = {}
+    open_invoices = db.scalars(select(Invoice).where(Invoice.status == "open")).all()
+    for inv in open_invoices:
+        unpaid[inv.currency] = unpaid.get(inv.currency, 0) + inv.total
+    owed = {"amounts": unpaid, "count": len(open_invoices), "late": sum(1 for inv in open_invoices if inv.due_at <= now)}
+    platform = db.scalar(select(Organization).where(Organization.slug == get_settings().platform_slug))
+    books = app_url("finance", platform.slug) if platform is not None and "finance" in platform.current_applications() else None
     new_requests = db.scalars(
         select(AccessRequest).where(AccessRequest.status == "new").order_by(AccessRequest.created_at.desc()).limit(5)
     ).all()
@@ -191,7 +199,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         request, db, "dashboard.html", admin=session.user, counts=counts, greeting=greeting, today=local,
         first_name=session.user.full_name.split()[0] if session.user.full_name else "", requests=new_requests,
         revenue=revenue, by_app=by_app, quiet=quiet, trials=trials, newest=newest_info, activity=activity, now=now,
-        tz=local.tzinfo, app_url=app_url,
+        tz=local.tzinfo, app_url=app_url, owed=owed, books=books,
     )
 
 

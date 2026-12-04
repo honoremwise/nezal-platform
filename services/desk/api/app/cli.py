@@ -17,6 +17,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("seed-demo", help="desks, agents, articles and three weeks of tickets for the demo companies")
     worker = commands.add_parser("worker", help="check deadlines, escalate and close resolved tickets, forever")
     worker.add_argument("--once", action="store_true", help="run once and stop")
+    commands.add_parser("events", help="send this application's events and handle the ones it listens to (runs until stopped)")
     args = parser.parse_args(argv)
     if args.command == "seed-demo":
         domain = get_settings().base_domain
@@ -36,6 +37,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{w.run_once()} emails queued")
         else:
             w.forever()
+    if args.command == "events":
+        from . import events
+
+        logging.basicConfig(level=logging.INFO)
+        events.run("desk.events")
     return 0
 
 

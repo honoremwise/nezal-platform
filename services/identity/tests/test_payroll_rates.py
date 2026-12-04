@@ -60,11 +60,12 @@ def test_demo_seed_is_repeatable(db):
     assert again == "demo-password-456"
     assert db.scalar(select(User).where(User.email == demo.SUPER_ADMIN[0])).is_platform_admin
     orgs = {o.slug: o for o in db.scalars(select(Organization))}
-    assert len(orgs) == 9 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
+    assert len(orgs) == 10 and orgs["inzozi-restaurant"].id == demo.org_id("inzozi-restaurant")
     assert orgs["kigali-university"].business_type == "university"
     assert sorted(orgs["kigali-university"].current_applications()) == ["campus", "hr", "servicedesk"]
     assert sorted(orgs["simba-market"].current_applications()) == ["hr", "pos"]
     assert orgs["umuco-consulting"].current_applications() == ["hr"]
+    assert "finance" in orgs["nezal"].current_applications() and orgs["kasha-pharmacy"].tin  # Nezal's own books; profiles shared
     assert [s.name for s in db.scalars(select(SalaryScale))] == [demo.DEMO_SCALE]  # once, however often it runs
 
     def member(role, slug):

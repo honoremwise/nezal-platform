@@ -17,7 +17,7 @@ from ..service import clean, counts_of, me as me_email, problem, task_out, visib
 router = APIRouter(prefix="/api")
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects", "finance")
 
 
 def tenant_db(person: Person = Depends(current_person)) -> Iterator[Session]:
@@ -59,7 +59,7 @@ def me(person: Person = Depends(current_person), db: Session = Depends(tenant_db
 @router.get("/people")
 def people(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
     """Everyone who has opened Projects in this business: who tasks can be given to."""
-    rows = db.scalars(select(Member).where(Member.org_id == person.org_id).order_by(Member.name))
+    rows = db.scalars(select(Member).where(Member.org_id == person.org_id, Member.is_active.is_(True)).order_by(Member.name))
     return [{"email": m.email, "name": m.name} for m in rows]
 
 

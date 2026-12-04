@@ -74,7 +74,7 @@ export class Tickets implements OnInit {
   readonly data = signal<Queue | null>(null);
   readonly desks = signal<Desk[]>([]);
   readonly error = signal('');
-  readonly statuses = ['open', 'approval', 'new', 'waiting', 'resolved', 'closed', 'declined', 'all'];
+  readonly statuses = ['open', 'approval', 'changes', 'new', 'waiting', 'resolved', 'closed', 'declined', 'all'];
   readonly priorities = PRIORITIES;
   q = '';
   deskId = '';
@@ -113,11 +113,11 @@ export class Tickets implements OnInit {
   }
 
   openCount(d: Queue): number {
-    return ['approval', 'new', 'open', 'waiting'].reduce((n, s) => n + (d.counts[s] || 0), 0);
+    return ['approval', 'changes', 'new', 'open', 'waiting'].reduce((n, s) => n + (d.counts[s] || 0), 0);
   }
 
   dl(t: TicketRow) {
-    return ['resolved', 'closed', 'declined', 'approval'].includes(t.status) ? null : deadline(t.clock, this.i18n);
+    return ['resolved', 'closed', 'declined', 'approval', 'changes'].includes(t.status) ? null : deadline(t.clock, this.i18n);
   }
 
   when(iso: string): string {

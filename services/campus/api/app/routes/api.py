@@ -12,7 +12,7 @@ from ..db import session_for
 router = APIRouter(prefix="/api")
 
 # Applications with a web address of their own; the others are not open yet.
-WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects")
+WEB_APPLICATIONS = ("pos", "hr", "servicedesk", "campus", "tasks", "projects", "finance")
 
 
 class Problem(HTTPException):

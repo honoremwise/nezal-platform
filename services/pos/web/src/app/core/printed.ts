@@ -115,6 +115,7 @@ import { I18n } from './i18n';
             }
           }
         }
+        @if (sale.business?.show_tagline !== false) { <p class="d-tagline">{{ i18n.t('brand.tagline') }}</p> }
       </article>
     }
   `,

@@ -23,6 +23,17 @@ from .api import problem, tenant_db
 router = APIRouter(prefix="/api/reports")
 
 
+def footer(writer, person: Person, db: Session) -> None:
+    """The "Nezal POS" line, last, after an empty row (unless the company pays and hid it)."""
+    from ..brand import tagline
+    from ..models import Business
+
+    b = db.get(Business, person.org_id)
+    if b is None or b.show_tagline:
+        writer.writerow([])
+        writer.writerow([tagline(person.locale)])
+
+
 def _range(start: date | None, end: date | None) -> tuple[date, date, datetime, datetime]:
     start = start or today()
     end = end or start
@@ -41,12 +52,13 @@ def _sales_filter(query, person: Person, since: datetime, until: datetime, branc
     return query
 
 
-def _csv(name: str, start: date, end: date, header: list[str], rows: list[list]) -> Response:
+def _csv(name: str, start: date, end: date, header: list[str], rows: list[list], person: Person, db: Session) -> Response:
     out = io.StringIO()
     out.write("﻿")  # lets Excel read accents (é, ï) correctly
     writer = csv.writer(out)
     writer.writerow(header)
     writer.writerows(rows)
+    footer(writer, person, db)
     filename = f"nezal-{name}-{start.isoformat()}-to-{end.isoformat()}.csv"
     return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
@@ -84,7 +96,7 @@ def daily(
     keys = ["day", "branch", "cashier", "receipts", "subtotal", "discount", "delivery", "total", "refunds", "vat", "net"]
     totals = {k: sum(r[k] for r in rows) for k in keys[3:]}
     if format == "csv":
-        return _csv("sales-by-day", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL", "", ""] + [totals[k] for k in keys[3:]]])
+        return _csv("sales-by-day", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL", "", ""] + [totals[k] for k in keys[3:]]], person, db)
     return {"from": start, "to": end, "rows": rows, "totals": totals}
 
 
@@ -136,7 +148,7 @@ def payments(
     keys = ["method", "payments", "received", "change", "refunds", "debt_payments", "net"]
     totals = {k: sum(r[k] for r in rows) for k in keys[1:]}
     if format == "csv":
-        return _csv("payments", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL"] + [totals[k] for k in keys[1:]]])
+        return _csv("payments", start, end, keys, [[r[k] for k in keys] for r in rows] + [["TOTAL"] + [totals[k] for k in keys[1:]]], person, db)
     return {"from": start, "to": end, "rows": rows, "totals": totals}
 
 
@@ -181,7 +193,7 @@ def products(
     totals = {k: sum(r[k] for r in rows) for k in ["sales", "vat", "net", "cost", "profit"]}
     if format == "csv":
         return _csv("products", start, end, keys + ["cost_known"],
-                    [[r[k] for k in keys] + ["yes" if r["cost_known"] else "no"] for r in rows])
+                    [[r[k] for k in keys] + ["yes" if r["cost_known"] else "no"] for r in rows], person, db)
     return {"from": start, "to": end, "rows": rows, "totals": totals}
 
 

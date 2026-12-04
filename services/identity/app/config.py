@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     sales_email: str = "sales@nezal.localhost"
     # Time zone for greetings, "today" and due dates (a due date ends at midnight here).
     admin_timezone: str = "Africa/Kigali"
+    # Nezal's own company on the platform: its Nezal Finance keeps the books of the subscriptions it bills.
+    platform_slug: str = "nezal"
+    # The status page (/status, /status.json for an uptime monitor): each application's health address inside the
+    # platform, "Name=url" separated by commas.
+    status_targets: str = ("Nezal POS=http://pos-api:8000/api/health,Nezal HR=http://hr-api:8000/api/health,"
+                           "Nezal Service Desk=http://desk-api:8000/api/health,Nezal Campus=http://campus-api:8000/api/health,"
+                           "Nezal Tasks=http://tasks-api:8000/api/health,Nezal Projects=http://projects-api:8000/api/health,"
+                           "Nezal Finance=http://finance-api:8000/api/health")
 
     # Billing: the invoice is emailed this many days before payment is due; after the due date
     # the company keeps access for the grace period, then it is locked until payment is confirmed.

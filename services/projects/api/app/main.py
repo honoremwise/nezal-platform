@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import api, files, goals, notices, portfolios, projects, signin, tasks
+from .routes import api, files, goals, notices, portfolios, projects, reports, signin, tasks, theme
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("projects-api", "PROJECTS_")
@@ -33,10 +33,12 @@ async def csrf(request: Request, call_next):
 
 
 app.include_router(signin.router)
+app.include_router(theme.router)
 app.include_router(api.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
 app.include_router(portfolios.router)
 app.include_router(goals.router)
+app.include_router(reports.router)
 app.include_router(files.router)
 app.include_router(notices.router)

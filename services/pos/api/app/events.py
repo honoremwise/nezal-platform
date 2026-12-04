@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Callable
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -47,7 +47,7 @@ def _plain(value):
     return value
 
 
-def record(db: Session, kind: str, org_id, **data) -> None:
+def record(db: Session, kind: str, org_id, /, **data) -> None:
     """Saves an event with the change being made (sent when the transaction is committed)."""
     db.add(OutboxEvent(kind=kind, org_id=org_id, payload=_plain(data)))
 
@@ -155,11 +155,33 @@ def session_for_event(org_id: str | None) -> Session:
     return tenant_session(org_id or "")
 
 
+def shift_money(db: Session, shift) -> dict:
+    """The shift's takings, as the books need them: sales with and without VAT, how they were paid (cash after change,
+    mobile money, card, on account or by an insurer: to be received), the cost of what was sold, and the cash counted
+    against what was expected."""
+    from .models import Sale, SaleLine, SalePayment
+
+    sales = db.scalars(select(Sale).where(Sale.shift_id == shift.id)).all()
+    ids = [x.id for x in sales]
+    by_method: dict[str, int] = {}
+    for method, amount in db.execute(select(SalePayment.method, func.sum(SalePayment.amount))
+                                     .where(SalePayment.sale_id.in_(ids or [uuid.uuid4()])).group_by(SalePayment.method)):
+        by_method[method] = int(amount or 0)
+    change = sum(x.change or 0 for x in sales)
+    cost = db.scalar(select(func.coalesce(func.sum(SaleLine.unit_cost * SaleLine.quantity), 0))
+                     .where(SaleLine.sale_id.in_(ids or [uuid.uuid4()]), SaleLine.unit_cost.is_not(None))) or 0
+    total = sum(x.total for x in sales)
+    return {"sales": len(sales), "total": total, "vat": sum(x.vat for x in sales), "cash": by_method.get("cash", 0) - change,
+            "momo": by_method.get("momo", 0), "card": by_method.get("card", 0), "cost": int(cost),
+            "expected_cash": shift.expected_cash, "counted_cash": shift.counted_cash}
+
+
 def tell_shift_closed(db: Session, shift) -> None:
-    """For Nezal HR: the cashier worked from opening to closing (attendance)."""
+    """For Nezal HR: the cashier worked from opening to closing (attendance). For Nezal Finance: the shift's takings."""
     record(db, "pos.shift.closed", shift.org_id, shift_id=shift.id, user_id=shift.user_id,
            email=(shift.user_email or "").lower() or None, name=shift.user_name,
-           branch=shift.branch.name if shift.branch else None, opened_at=shift.opened_at, closed_at=shift.closed_at)
+           branch=shift.branch.name if shift.branch else None, opened_at=shift.opened_at, closed_at=shift.closed_at,
+           money=shift_money(db, shift))
 
 
 @handles("identity.access.changed")
@@ -180,3 +202,64 @@ def _access_changed(event: dict, db: Session) -> None:
     from .auth import forget_revoked
 
     forget_revoked(org_id, user_id)
+
+
+@handles("identity.company.changed")
+def _company(event: dict, db: Session) -> None:
+    """The company profile, kept in the Nezal account: the name, TIN, address and phone on receipts."""
+    from .models import Business
+
+    b = db.get(Business, uuid.UUID(event["org_id"]))
+    if b is None:
+        return
+    d = event["data"]
+    b.name = (d.get("name") or b.name)[:160]
+    for key, most in (("tin", 20), ("address", 200), ("phone", 32)):
+        if key in d:
+            setattr(b, key, str(d[key])[:most] if d[key] else None)
+
+
+# ---------- shared data: customers and products ----------
+# Customers and products kept here are the customers and items of Nezal Finance (no typing them twice).
+
+CUSTOMER_FIELDS = ("name", "phone", "tin", "address", "is_active")
+PRODUCT_FIELDS = ("name", "sku", "price", "price_includes_vat", "vat_class", "unit", "is_active")
+
+
+def _watch(db: Session, _context, _instances) -> None:
+    from .models import VAT_RATES, Customer, Product
+
+    for obj in list(db.new) + list(db.dirty):
+        if isinstance(obj, Customer) and _changed(db, obj, CUSTOMER_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            record(db, "pos.customer.changed", obj.org_id, customer_id=obj.id, name=obj.name, phone=obj.phone, tin=obj.tin,
+                   address=obj.address, active=obj.is_active is not False)
+        elif isinstance(obj, Product) and _changed(db, obj, PRODUCT_FIELDS):
+            obj.id = obj.id or uuid.uuid4()
+            rate = VAT_RATES.get(obj.vat_class or "B", 0)  # the column defaults are not filled in before the first save
+            price = obj.price or 0
+            net = round(price * 100 / (100 + rate)) if obj.price_includes_vat is not False else price
+            record(db, "pos.product.changed", obj.org_id, product_id=obj.id, name=obj.name, sku=obj.sku, unit=obj.unit or "piece",
+                   price=net, vat=rate, active=obj.is_active is not False)
+
+
+def _changed(db: Session, obj, fields: tuple[str, ...]) -> bool:
+    """New, or one of these fields changed in this save."""
+    from sqlalchemy import inspect
+
+    if obj in db.new:
+        return True
+    state = inspect(obj)
+    return any(state.attrs[f].history.has_changes() for f in fields)
+
+
+def watch() -> None:
+    from sqlalchemy import event as sa_event
+
+    from .db import SessionLocal
+
+    if not sa_event.contains(SessionLocal, "before_flush", _watch):
+        sa_event.listen(SessionLocal, "before_flush", _watch)
+
+
+watch()

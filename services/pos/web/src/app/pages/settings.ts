@@ -30,6 +30,17 @@ import { Session } from '../core/session';
         <p class="muted small">{{ i18n.t('print.open_hint') }}</p>
         <div class="actions"><a class="btn ghost" routerLink="/settings/print">{{ i18n.t('print.open') }}</a></div>
       </section>
+      <section class="panel" data-test="tagline">
+        <h2>{{ i18n.t('brand.title') }}</h2>
+        <p class="muted small">{{ i18n.t('brand.lead') }}</p>
+        <p class="tagline-sample">{{ i18n.t('brand.tagline') }}</p>
+        @if (f.plan_paid) {
+          <label class="check"><input type="checkbox" [ngModel]="f.hide_tagline" (ngModelChange)="tagline($event)" [disabled]="!owner()" data-field="hide-tagline">
+            <span>{{ i18n.t('brand.hide') }}<small class="muted">{{ i18n.t(owner() ? 'brand.hide_hint' : 'brand.owners_only') }}</small></span></label>
+        } @else {
+          <p class="small"><span class="status" data-status="trial">{{ i18n.t('brand.trial') }}</span> {{ i18n.t('brand.paid_only') }}</p>
+        }
+      </section>
       <section class="panel">
         <h2>{{ i18n.t('modules.title') }}</h2>
         <p class="muted small">{{ i18n.t('modules.lead') }}</p>
@@ -64,6 +75,18 @@ export class Settings implements OnInit {
 
   ngOnInit(): void {
     this.api.business().subscribe((b) => this.form.set(b));
+  }
+
+  /** Owners and administrators choose whether the "Nezal POS" line shows (once the company pays). */
+  owner(): boolean {
+    return ['owner', 'admin'].includes(this.session.me()?.role ?? '');
+  }
+
+  tagline(hidden: boolean): void {
+    this.api.setTagline(hidden).subscribe({
+      next: (b) => { this.form.set(b); this.error.set(''); this.notice.set(this.i18n.t('common.saved')); },
+      error: (e) => { this.error.set(this.i18n.t('error.' + problemCode(e).code)); this.api.business().subscribe((b) => this.form.set(b)); },
+    });
   }
 
   save(f: BusinessProfile): void {

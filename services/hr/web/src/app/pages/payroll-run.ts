@@ -20,8 +20,8 @@ import { I18n } from '../core/i18n';
             <button type="button" class="btn ghost" (click)="refresh(r)">{{ i18n.t('payroll.refresh') }}</button>
             <button type="button" class="btn ghost danger" (click)="remove(r)">{{ i18n.t('common.delete') }}</button>
             @if (r.can_approve) {
-              <button type="button" class="btn ghost" (click)="sendingBack = !sendingBack">{{ i18n.t('approval.send_back') }}</button>
-              <button type="button" class="btn" (click)="approve(r)">{{ i18n.t('approval.approve_as', { step: i18n.t('approval.step.' + r.waiting_for) }) }}</button>
+              @if (r.can_send_back) { <button type="button" class="btn ghost" (click)="sendingBack = !sendingBack">{{ i18n.t('approval.send_back') }}</button> }
+              <button type="button" class="btn" (click)="approve(r)">{{ r.waiting_for === 'initiate' ? i18n.t('approval.submit') : i18n.t('approval.approve_as', { step: stepLabel(r, r.waiting_for!) }) }}</button>
             }
           }
           @if (r.status !== 'draft') { <button type="button" class="btn ghost" (click)="emailSlips(r)">{{ i18n.t('payroll.email_payslips') }}</button> }
@@ -54,16 +54,16 @@ import { I18n } from '../core/i18n';
               <small class="muted">{{ r.user_name }}</small></span></li>
             @for (s of steps; track s; let i = $index) {
               @if (r.approvals?.[i]; as a) {
-                <li class="done"><span class="mark">✓</span><span><strong>{{ i18n.t('approval.step.' + s) }}</strong>
+                <li class="done"><span class="mark">✓</span><span><strong>{{ stepLabel(r, s) }}</strong>
                   <small class="muted">{{ a.name }} · {{ show(a.at.slice(0, 10)) }}</small></span></li>
               } @else {
-                <li [class.now]="r.waiting_for === s"><span class="mark">{{ i + 1 }}</span><span><strong>{{ i18n.t('approval.step.' + s) }}</strong>
+                <li [class.now]="r.waiting_for === s"><span class="mark">{{ i + 1 }}</span><span><strong>{{ stepLabel(r, s) }}</strong>
                   <small class="muted">{{ r.waiting_for === s ? i18n.t('approval.waiting') : i18n.t('approval.later') }}</small></span></li>
               }
             }
           </ol>
           @if (r.status === 'draft' && r.prepared_by_me) { <p class="muted small">{{ i18n.t('approval.not_yours') }}</p> }
-          @if (sendingBack && r.can_approve) {
+          @if (sendingBack && r.can_send_back) {
             <div class="row"><input class="grow" [(ngModel)]="backNote" maxlength="500" [placeholder]="i18n.t('approval.why')">
               <button type="button" class="btn danger small" [disabled]="!backNote.trim()" (click)="sendBack(r)">{{ i18n.t('approval.send_back') }}</button></div>
           }
@@ -160,6 +160,9 @@ import { I18n } from '../core/i18n';
         <section class="panel">
           <h2>{{ i18n.t('reports.downloads') }}</h2>
           <ul class="list">
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payroll.xlsx'" data-test="payroll-xlsx">{{ i18n.t('payroll.register_excel') }}</a><small class="muted">Excel</small></li>
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payroll.pdf'" target="_blank" rel="noopener">{{ i18n.t('payroll.register_pdf') }}</a><small class="muted">PDF</small></li>
+            <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payslips.pdf'" target="_blank" rel="noopener">{{ i18n.t('payroll.all_payslips') }}</a><small class="muted">PDF</small></li>
             <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/declaration.csv'">{{ i18n.t(r.pay_group.country === 'US' ? 'payroll.declaration_csv_us' : 'payroll.declaration_csv') }}</a><small class="muted">CSV</small></li>
             @if (r.status !== 'draft') {
               <li><a class="grow" [href]="'/api/payroll/runs/' + r.id + '/payment-file.csv'">{{ i18n.t('payroll.payment_file') }}</a><small class="muted">CSV</small></li>
@@ -308,6 +311,11 @@ export class PayrollRunPage implements OnInit {
 
   sendingBack = false;
   backNote = '';
+
+  /** A step's name: the company's own (named approvers) or the role's. */
+  stepLabel(r: PayrollRun, s: string): string {
+    return r.step_names?.[s] ?? this.i18n.t('approval.step.' + s);
+  }
 
   sendBack(r: PayrollRun): void {
     this.api.rejectPayroll(r.id, this.backNote.trim()).subscribe({

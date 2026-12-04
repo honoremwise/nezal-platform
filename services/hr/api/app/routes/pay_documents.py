@@ -96,6 +96,11 @@ def year_to_date(db: Session, s: Payslip) -> dict:
 
 
 def payslip_pdf(db: Session, s: Payslip, business: Business | None = None) -> bytes:
+    return pdf.build([payslip_page(db, s, business)], f"Payslip {period_label(s.run)} - {s.employee_name}")
+
+
+def payslip_page(db: Session, s: Payslip, business: Business | None = None) -> pdf.Page:
+    """One payslip, as a page (also used for all of a payroll's payslips in one file)."""
     run, g, e = s.run, s.run.pay_group, s.employee
     business = business or db.get(Business, s.org_id)
     design = business.payslip_design or {}
@@ -220,7 +225,7 @@ def payslip_pdf(db: Session, s: Payslip, business: Business | None = None) -> by
         p.color(*GREY).paragraph(left, min(y, 780), design["footer"][:300], 8, max_width=right - left, align="center")
     mark = f"payslip {str(s.id)[:8].upper()} · {'approved' if run.status != 'draft' else 'DRAFT, not final'}"
     p.color(*GREY).text(mid, 808, mark if design.get("hide_brand") else f"Made with Nezal HR · {mark}", 7, align="center")
-    return pdf.build([p], f"Payslip {period_label(run)} - {s.employee_name}")
+    return p
 
 
 # ---------- how the company's payslips look ----------
@@ -253,7 +258,18 @@ def set_payslip_design(data: PayslipDesignIn, person: Person = Depends(manager),
     if not person.can("settings"):
         raise problem(403, "forbidden")
     b = db.get(Business, person.org_id)
-    b.payslip_design = {k: (clean(v) if isinstance(v, str) and k != "color" else v) for k, v in data.model_dump().items()}
+    design = {k: (clean(v) if isinstance(v, str) and k != "color" else v) for k, v in data.model_dump().items()}
+    # The company's address, TIN, phone and email are shared by every Nezal application: changed here by an owner
+    # or administrator only, and sent to the Nezal account, which passes them on.
+    old = b.payslip_design or {}
+    changed = {k: design.get(k) for k in ("address", "tin", "phone", "email") if design.get(k) != old.get(k)}
+    if changed:
+        if person.role not in ("owner", "admin"):
+            raise problem(403, "company_owners_only")
+        from ..events import record
+
+        record(db, "hr.company.changed", b.id, by=person.email, **changed)
+    b.payslip_design = design
     db.commit()
     return design_out(b)
 

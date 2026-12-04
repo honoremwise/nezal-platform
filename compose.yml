@@ -360,6 +360,20 @@ services:
       desk-api:
         condition: service_healthy
 
+  # Sends desk's events to the other applications and handles the ones it listens to. Same image as desk-api.
+  desk-events:
+    build: ./services/desk/api
+    environment:
+      <<: *desk-env
+      DESK_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      desk-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   desk-web:
     build: ./services/desk/web
 
@@ -402,7 +416,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 40s
-    environment:
+    environment: &campus-env
       CAMPUS_DATABASE_URL: postgresql+psycopg://campus:${CAMPUS_DB_PASSWORD:-change-me}@campus-db:5432/campus
       CAMPUS_SECRET_KEY: ${CAMPUS_SECRET_KEY}
       CAMPUS_SENTRY_DSN: ${CAMPUS_SENTRY_DSN:-}
@@ -415,6 +429,20 @@ services:
       campus-db:
         condition: service_healthy
       identity:
+        condition: service_started
+
+  # Sends campus's events to the other applications and handles the ones it listens to. Same image as campus-api.
+  campus-events:
+    build: ./services/campus/api
+    environment:
+      <<: *campus-env
+      CAMPUS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      campus-api:
+        condition: service_healthy
+      broker:
         condition: service_started
 
   campus-web:
@@ -475,6 +503,19 @@ services:
         condition: service_started
 
   # Reminds the people on a card 2 days before its due date, and when it is late. Same image as tasks-api.
+  tasks-events:
+    build: ./services/tasks/api
+    environment:
+      <<: *tasks-env
+      TASKS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      tasks-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   tasks-worker:
     build: ./services/tasks/api
     environment: *tasks-env
@@ -543,6 +584,19 @@ services:
         condition: service_started
 
   # Reminds an assignee 2 days before a task is due, and when it is late. Same image as projects-api.
+  projects-events:
+    build: ./services/projects/api
+    environment:
+      <<: *projects-env
+      PROJECTS_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      projects-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
   projects-worker:
     build: ./services/projects/api
     environment: *projects-env
@@ -584,6 +638,75 @@ services:
     depends_on:
       projects-db:
         condition: service_healthy
+  finance-api:
+    build: ./services/finance/api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    environment: &finance-env
+      FINANCE_DATABASE_URL: postgresql+psycopg://finance:${FINANCE_DB_PASSWORD:-change-me}@finance-db:5432/finance
+      FINANCE_SECRET_KEY: ${FINANCE_SECRET_KEY}
+      FINANCE_SENTRY_DSN: ${FINANCE_SENTRY_DSN:-}
+      FINANCE_ENVIRONMENT: ${NEZAL_ENVIRONMENT:-local}
+      FINANCE_BASE_DOMAIN: ${NEZAL_DOMAIN}
+      FINANCE_IDENTITY_PUBLIC_URL: http://account.${NEZAL_DOMAIN}
+      FINANCE_IDENTITY_INTERNAL_URL: http://identity:8000
+      FINANCE_INTERNAL_KEY: ${NEZAL_INTERNAL_KEY:-}
+    depends_on:
+      finance-db:
+        condition: service_healthy
+      identity:
+        condition: service_started
+
+  # Sends finance's events to the other applications and handles the ones it listens to. Same image as finance-api.
+  finance-events:
+    build: ./services/finance/api
+    environment:
+      <<: *finance-env
+      FINANCE_RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@broker:5672/
+    command: ["python", "-m", "app.cli", "events"]
+    restart: unless-stopped
+    depends_on:
+      finance-api:
+        condition: service_healthy
+      broker:
+        condition: service_started
+
+  finance-web:
+    build: ./services/finance/web
+
+  finance-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: finance
+      POSTGRES_USER: finance
+      POSTGRES_PASSWORD: ${FINANCE_DB_PASSWORD:-change-me}
+    volumes:
+      - finance-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finance -d finance"]
+      interval: 5s
+      retries: 10
+
+  # Runs the Finance API tests against PostgreSQL, in a separate finance_test database:
+  #   docker compose run --rm finance-tests
+  finance-tests:
+    profiles: ["test"]
+    image: python:3.12-slim
+    working_dir: /srv
+    volumes:
+      - ./services/finance/api:/srv
+      - pip-cache:/root/.cache/pip
+    environment:
+      FINANCE_TEST_DATABASE_URL: postgresql+psycopg://finance:${FINANCE_DB_PASSWORD:-change-me}@finance-db:5432/finance_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    command: sh -c "pip install -q --root-user-action=ignore --default-timeout=120 --retries 10 -r requirements-dev.txt && pytest -q"
+    depends_on:
+      finance-db:
+        condition: service_healthy
   # Backups of the databases, once a day, each one test-restored right after (deploy/backup.sh and
   # deploy/restore-test.sh). Dumps go to ./backups (BACKUP_DIR); copy that folder to another machine too.
   backup:
@@ -596,6 +719,7 @@ services:
       CAMPUS_DB_PASSWORD: ${CAMPUS_DB_PASSWORD:-change-me}
       TASKS_DB_PASSWORD: ${TASKS_DB_PASSWORD:-change-me}
       PROJECTS_DB_PASSWORD: ${PROJECTS_DB_PASSWORD:-change-me}
+      FINANCE_DB_PASSWORD: ${FINANCE_DB_PASSWORD:-change-me}
       BACKUP_DIR: /backups
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
@@ -616,6 +740,8 @@ services:
       tasks-db:
         condition: service_healthy
       projects-db:
+        condition: service_healthy
+      finance-db:
         condition: service_healthy
 
   # Catches every email locally (codes, reset links): mail.<domain>
@@ -646,5 +772,6 @@ volumes:
   campus-db:
   tasks-db:
   projects-db:
+  finance-db:
   broker:
   pip-cache:

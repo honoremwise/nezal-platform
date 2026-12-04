@@ -17,7 +17,7 @@ from sqlalchemy import select, text
 from . import notify
 from .config import get_settings
 from .db import owner_engine, tenant_session
-from .models import Business, Project, Task, utcnow
+from .models import Business, Project, ProjectMember, Task, utcnow
 
 log = logging.getLogger("tasks.worker")
 
@@ -56,6 +56,26 @@ def run_for(org_id: str, today: date | None = None) -> int:
                 continue
             sent += notify.tell(db, t.org_id, t.assignee_email, subject, f"{body}\n\n{notify.link(b.slug, f'/tasks/{t.id}')}", kind,
                                 f"{kind}:{t.id}:{t.due_date}", task_id=t.id, project_id=t.project_id)
+        # Projects close to their due date, or late: their owner and members hear it (once per due date).
+        for p in db.scalars(select(Project).where(Project.org_id == b.id, Project.is_archived.is_(False),
+                                                  Project.due_date.is_not(None))).all():
+            if p.status == "complete":
+                continue
+            left = (p.due_date - today).days
+            if 0 <= left <= settings.due_warning_days:
+                when = {0: "today", 1: "tomorrow"}.get(left, f"in {left} days")
+                kind, subject = "project_due_soon", f"Project due {when}: {p.name}"
+                body = f"The project {p.name} is due {when} ({p.due_date:%d %b %Y})."
+            elif left < 0:
+                kind, subject = "project_overdue", f"Project late: {p.name}"
+                body = f"The project {p.name} was due on {p.due_date:%d %b %Y} and is not complete yet."
+            else:
+                continue
+            people = {m.email for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == p.id))}
+            people |= {p.owner_email} if p.owner_email else set()
+            for email in people:
+                sent += notify.tell(db, p.org_id, email, subject, f"{body}\n\n{notify.link(b.slug, f'/projects/{p.id}/overview')}",
+                                    kind, f"{kind}:{p.id}:{p.due_date}", project_id=p.id)
         db.commit()
     return sent
 

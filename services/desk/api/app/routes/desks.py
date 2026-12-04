@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from ..auth import Person, current_person, manager
 from ..config import get_settings
 from ..models import PRIORITIES, Agent, Business, Category, Desk, RequestType, Ticket
-from ..service import EMAIL, check_approvers, check_fields, clean, targets_of
-from .api import my_desks, problem, tenant_db
+from ..service import EMAIL, audit, check_approvers, check_fields, clean, targets_of
+from .api import my_desks, problem, tenant_db, who
 
 router = APIRouter(prefix="/api")
 
@@ -40,7 +40,7 @@ def desk_out(db: Session, d: Desk, full: bool = False) -> dict:
                    types=[type_out(t) for t in db.scalars(select(RequestType).where(RequestType.desk_id == d.id)
                                                            .order_by(RequestType.position, RequestType.name))],
                    open_tickets=db.scalar(select(func.count()).select_from(Ticket).where(
-                       Ticket.desk_id == d.id, Ticket.status.in_(("approval", "new", "open", "waiting")))) or 0)
+                       Ticket.desk_id == d.id, Ticket.status.in_(("approval", "changes", "new", "open", "waiting")))) or 0)
     return out
 
 
@@ -243,7 +243,7 @@ class TypeIn(BaseModel):
     category_id: uuid.UUID | None = None
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
     fields: list[dict] = Field(default_factory=list, max_length=30)
-    approvers: list[dict] = Field(default_factory=list, max_length=5)
+    approvers: list[dict] = Field(default_factory=list, max_length=10)
     is_active: bool = True
     position: int = Field(default=0, ge=0, le=1000)
 
@@ -261,8 +261,13 @@ def _apply_type(db: Session, person: Person, t: RequestType, data: TypeIn) -> No
                                                                     Category.desk_id == t.desk_id)):
         raise problem(422, "invalid", "category_id")
     t.name, t.description, t.category_id, t.priority = name, clean(data.description), data.category_id, data.priority
-    t.fields, t.approvers = check_fields(data.fields), check_approvers(data.approvers)
+    before = [a["email"] for a in t.approvers or []]
+    t.fields = check_fields(data.fields)
+    t.approvers = check_approvers(data.approvers, t.fields)
     t.is_active, t.position = data.is_active, data.position
+    after = [a["email"] for a in t.approvers]
+    audit(db, person.org_id, person.email, who(person), "type.saved", name,
+          **({"approvers": after, "approvers_before": before} if after != before else {}))
 
 
 @router.post("/desks/{desk_id}/types", status_code=201)
