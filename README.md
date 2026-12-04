@@ -203,19 +203,31 @@ Accounting for small businesses at `finance.<business>.<domain>`, double-entry u
   receivables and payables, VAT; printable and downloadable as CSV. **Budgets** per account and month, against
   what was booked. Every change in the history. **Trends** month by month or by quarter (profit, margins, cash and
   how long it lasts, last year, where money comes from, customers and suppliers), also as Excel. **Group reports**
-  for companies an owner puts in a group (in the Nezal account), side by side and added up.
+  for companies an owner puts in a group (in the Nezal account), side by side and added up, with what the companies
+  sold to and owe each other taken out (eliminations).
 - **Stock and orders**: products whose stock is kept here (not those of a Nezal POS till), at average cost; quotes
   made into sales orders or invoices; purchase orders approved, received into stock, then billed; counts and opening
-  stock; the Stock account always equals the products' value.
+  stock; the Stock account always equals the products' value. Orders in other currencies (goods received at the
+  order's rate).
+- **Warehouses**: locations (a warehouse, a shop, a van) and their bins; stock per location and bin; goods received
+  into, sold from and counted at a location; transfers between them; a planning list of what to buy or make.
+- **Manufacturing**: bills of materials (components with scrap, labour and overhead per batch) and production orders:
+  planned, released, finished (components out at average cost, the product in at that cost plus labour and overhead,
+  in one journal), or taken back.
+- **Service**: customers' equipment with its warranty; service contracts invoiced each period (as drafts) and covering
+  labour and/or parts; service orders (priority, technician, labour and parts) finished (parts out of stock) and
+  invoiced (what the warranty or contract does not cover).
 - **Approvals**: rules for bills, purchase orders, bill payments and expenses from an amount up, step by step (a
-  role or a named person); the one who asks never approves; sent back with a reason.
+  role or a named person, each emailed when it is their turn); the one who asks never approves; sent back with a
+  reason; the number waiting shown beside Approvals.
 - **Fixed assets** depreciated each month (straight line or declining), sold or thrown away with the gain or loss;
   **accruals** that reverse by themselves; **month-end**: a checklist, then the month closed.
 - **Currencies**: invoices, bills and payments in USD, EUR and others at the day's rate, exchange gains and losses,
   month-end revaluation.
 - **Moving in and connecting**: imports from QuickBooks or any spreadsheet (accounts, customers and vendors, products
   with stock, the opening trial balance, open invoices and bills), previewed first; API keys for other programs
-  (described at `/api/docs`); **feeds** that bring bank and MoMo lines by themselves (pushed lines, MTN MoMo
+  (described at `/api/docs`); signed **webhooks** telling other systems about changes as they happen (retried, with
+  a delivery log); **feeds** that bring bank and MoMo lines by themselves (pushed lines, MTN MoMo
   callbacks, statement emails); the whole books exported as CSV files.
 
 Owners, administrators and people made manager of Finance keep the books; others who may open it read them.
