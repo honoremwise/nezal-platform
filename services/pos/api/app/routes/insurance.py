@@ -253,6 +253,9 @@ def get_claim(claim_id: uuid.UUID, format: str = "json", person: Person = Depend
                              l["quantity"], l["total"], l["coverage"], l["insurer_share"], l["prescription_number"],
                              l["prescriber"]])
     writer.writerow(["TOTAL", "", "", "", "", "", "", "", claim["total"], "", ""])
+    from .reports import footer
+
+    footer(writer, person, db)
     name = f"nezal-claim-{claim['number']}-{claim['insurer']}.csv".replace(" ", "-")
     return Response(out.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

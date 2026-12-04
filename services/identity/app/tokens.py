@@ -92,6 +92,8 @@ def access_token(*, user, organization, role: str, application_code: str, client
         "apps": organization.current_applications(now),
         # The applications this person may open in this business: the application switcher shows these.
         "my_apps": my_apps if my_apps is not None else [application_code],
+        # Whether the company pays for this application (not on a trial, not behind on payment).
+        "paid": organization.paid_for(application_code, now),
         "name": user.full_name,
         "email": user.email,
         "locale": user.locale,

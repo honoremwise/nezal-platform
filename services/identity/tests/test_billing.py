@@ -185,3 +185,19 @@ def test_each_application_is_priced_for_the_people_who_may_open_it(client, db):
     enter_code(client)
     page = client.get("/team").text
     assert "Expected monthly cost" in page and "34,000 RWF" in page and "data-people-search" in page
+
+
+def test_paid_for_means_active_and_past_any_free_trial(client, db):
+    from datetime import timedelta
+
+    from app.models import utcnow
+
+    org = billed_company(db)
+    sub = org.subscriptions[0]
+    assert not org.paid_for("pos")  # trial
+    sub.status = "active"
+    assert org.paid_for("pos")
+    sub.free_until = utcnow() + timedelta(days=3)  # an owner's free trial not over yet
+    assert not org.paid_for("pos")
+    sub.free_until, sub.status = None, "past_due"
+    assert not org.paid_for("pos") and not org.paid_for("hr")

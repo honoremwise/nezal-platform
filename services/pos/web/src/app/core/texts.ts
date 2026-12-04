@@ -11,6 +11,16 @@ export const LANGUAGES: { code: Lang; label: string }[] = [
 
 export const TEXTS: Record<Lang, Record<string, string>> = {
   en: {
+    "brand.tagline": "Nezal POS: sell, track stock and stay compliant, even offline.",
+    "brand.title": "Nezal POS line on documents",
+    "brand.lead": "This line is printed at the very bottom of receipts, invoices and reports, and in report downloads.",
+    "brand.hide": "Hide it",
+    "brand.hide_hint": "Your company pays for Nezal POS, so you may hide it.",
+    "brand.owners_only": "Only owners and administrators can change this.",
+    "brand.trial": "Trial",
+    "brand.paid_only": "Companies that pay for Nezal POS (not on a trial) can hide it. Sign out and back in after paying.",
+    "reports.print": "Print",
+    "error.tagline_needs_paid_plan": "Only companies that pay for Nezal POS (not on a trial) can hide this line.",
     "error.company_owners_only": "Only an owner or administrator can change the company details (they are shared by every Nezal application).",
     "search.none": "Nothing found",
     "search.people": "Search people (name, job or department)",
@@ -899,6 +909,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Get help"
   },
   rw: {
+    "brand.tagline": "Nezal POS: gurisha, ukurikirane ububiko kandi wubahirize amategeko, n'iyo nta interineti.",
+    "brand.title": "Umurongo wa Nezal POS ku nyandiko",
+    "brand.lead": "Uyu murongo ucapwa munsi cyane kuri resi, fagitire na raporo, no muri raporo zikururwa.",
+    "brand.hide": "Uwuhishe",
+    "brand.hide_hint": "Ikigo cyanyu cyishyura Nezal POS, ushobora kuwuhisha.",
+    "brand.owners_only": "Ba nyiri ikigo n'abayobozi ni bo bonyine bashobora kubihindura.",
+    "brand.trial": "Igerageza",
+    "brand.paid_only": "Ibigo byishyura Nezal POS (bitari mu igerageza) bishobora kuwuhisha. Nyuma yo kwishyura, sohoka wongere winjire.",
+    "reports.print": "Capa",
+    "error.tagline_needs_paid_plan": "Ibigo byishyura Nezal POS gusa (bitari mu igerageza) ni byo bishobora guhisha uyu murongo.",
     "error.company_owners_only": "Nyirayo cyangwa umuyobozi ni bo bahindura amakuru y'ikigo (asangiwe na porogaramu zose za Nezal).",
     "search.none": "Nta cyabonetse",
     "search.people": "Shakisha abantu (izina, akazi cyangwa ishami)",
@@ -1787,6 +1807,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Saba ubufasha"
   },
   fr: {
+    "brand.tagline": "Nezal POS : vendez, suivez votre stock et restez en règle, même hors ligne.",
+    "brand.title": "Mention Nezal POS sur les documents",
+    "brand.lead": "Cette ligne est imprimée tout en bas des reçus, factures et rapports, et dans les rapports téléchargés.",
+    "brand.hide": "La masquer",
+    "brand.hide_hint": "Votre société paie Nezal POS : vous pouvez la masquer.",
+    "brand.owners_only": "Seuls les propriétaires et administrateurs peuvent changer cela.",
+    "brand.trial": "Essai",
+    "brand.paid_only": "Les sociétés qui paient Nezal POS (hors essai) peuvent la masquer. Après le paiement, déconnectez-vous puis reconnectez-vous.",
+    "reports.print": "Imprimer",
+    "error.tagline_needs_paid_plan": "Seules les sociétés qui paient Nezal POS (hors essai) peuvent masquer cette ligne.",
     "error.company_owners_only": "Seul un propriétaire ou un administrateur peut modifier les informations de l'entreprise (partagées par toutes les applications Nezal).",
     "search.none": "Aucun résultat",
     "search.people": "Rechercher des personnes (nom, poste ou service)",
@@ -2675,6 +2705,16 @@ export const TEXTS: Record<Lang, Record<string, string>> = {
     "nav.get_help": "Obtenir de l'aide"
   },
   sw: {
+    "brand.tagline": "Nezal POS: uza, fuatilia akiba na ubaki ndani ya sheria, hata bila mtandao.",
+    "brand.title": "Mstari wa Nezal POS kwenye nyaraka",
+    "brand.lead": "Mstari huu huchapishwa chini kabisa kwenye risiti, ankara na ripoti, na kwenye ripoti zinazopakuliwa.",
+    "brand.hide": "Ificha",
+    "brand.hide_hint": "Kampuni yako inalipia Nezal POS, unaweza kuuficha.",
+    "brand.owners_only": "Wamiliki na wasimamizi pekee wanaweza kubadilisha hili.",
+    "brand.trial": "Jaribio",
+    "brand.paid_only": "Kampuni zinazolipia Nezal POS (si kwa jaribio) zinaweza kuuficha. Baada ya kulipa, toka kisha ingia tena.",
+    "reports.print": "Chapisha",
+    "error.tagline_needs_paid_plan": "Kampuni zinazolipia Nezal POS pekee (si kwa jaribio) zinaweza kuficha mstari huu.",
     "error.company_owners_only": "Mmiliki au msimamizi tu ndiye anaweza kubadilisha taarifa za kampuni (zinashirikiwa na programu zote za Nezal).",
     "search.none": "Hakuna kilichopatikana",
     "search.people": "Tafuta watu (jina, kazi au idara)",

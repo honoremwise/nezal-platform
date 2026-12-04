@@ -22,7 +22,8 @@ def business_out(b: Business) -> dict:
             "receipt_header": b.receipt_header, "receipt_footer": b.receipt_footer,
             "insurance_enabled": b.insurance_enabled, "restaurant_enabled": b.restaurant_enabled,
             "scale_enabled": b.scale_enabled, "scale_prefix": b.scale_prefix, "scale_mode": b.scale_mode,
-            "designs": designs.all_of(b), "logo_url": f"/api/business/logo?v={b.logo_version}" if b.logo_type else None}
+            "designs": designs.all_of(b), "logo_url": f"/api/business/logo?v={b.logo_version}" if b.logo_type else None,
+            "plan_paid": b.plan_paid, "hide_tagline": b.hide_tagline, "show_tagline": b.show_tagline}
 
 
 @router.get("")
@@ -70,6 +71,27 @@ def update_business(data: BusinessIn, person: Person = Depends(manager), db: Ses
     business.receipt_header, business.receipt_footer = _clean(data.receipt_header), _clean(data.receipt_footer)
     business.insurance_enabled, business.restaurant_enabled = data.insurance_enabled, data.restaurant_enabled
     business.scale_enabled, business.scale_prefix, business.scale_mode = data.scale_enabled, data.scale_prefix, data.scale_mode
+    db.commit()
+    return business_out(business)
+
+
+class TaglineIn(BaseModel):
+    hidden: bool
+
+
+@router.put("/tagline")
+def set_tagline(data: TaglineIn, person: Person = Depends(manager), db: Session = Depends(tenant_db)):
+    """Hide (or show again) the "Nezal POS" line at the bottom of documents: owners and administrators of a company
+    that pays for Nezal POS (a company on a trial always shows it)."""
+    business = db.get(Business, person.org_id)
+    if business is None:
+        raise problem(404, "not_found")
+    if person.role not in ("owner", "admin"):
+        raise problem(403, "company_owners_only")
+    business.plan_paid = person.paid  # as the Nezal account says now
+    if data.hidden and not business.plan_paid:
+        raise problem(409, "tagline_needs_paid_plan")
+    business.hide_tagline = data.hidden
     db.commit()
     return business_out(business)
 

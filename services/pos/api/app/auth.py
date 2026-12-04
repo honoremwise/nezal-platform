@@ -44,6 +44,7 @@ class Person:
     app_role: str = "staff"  # "manager": staff made manager of this application only
     # The Nezal applications this person may open in this business (for the application switcher).
     my_apps: list[str] = field(default_factory=list)
+    paid: bool = False  # the company pays for Nezal POS (not on a trial, not behind on payment)
 
     @property
     def can_manage(self) -> bool:
@@ -137,6 +138,7 @@ def person_from_claims(claims: dict) -> Person:
         name=claims.get("name") or "", email=claims.get("email") or "", locale=claims.get("locale") or "en",
         expires=int(claims["exp"]), app_role=claims.get("app_role") or "staff",
         my_apps=[str(code) for code in claims.get("my_apps") or [get_settings().application_code]][:20],
+        paid=bool(claims.get("paid")),
     )
 
 

@@ -529,3 +529,12 @@ input.bad { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(1
 
 /* A page's sections (alerts, cards, KPI rows, panels) keep the same space between them as the page itself. */
 main > :not(router-outlet) { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+/* The "Nezal POS" line at the very bottom of receipts, invoices and printed reports (4 Dec 2026). */
+.doc .d-tagline { margin: 10px 0 0; padding-top: 6px; border-top: 1px dashed var(--line); text-align: center; font-size: 10px; color: var(--muted); }
+.doc.wide .d-tagline { border-top-style: solid; font-size: 10px; }
+.print-tagline { display: none; }
+.tagline-sample { padding: 10px 14px; border-radius: 10px; background: var(--card-2, rgba(0,0,0,.04)); font-size: 14px; }
+@media print {
+  .print-tagline { display: block; margin: 16px 0 0; text-align: center; font-size: 10px; color: #555; }
+}

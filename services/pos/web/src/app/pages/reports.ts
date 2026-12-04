@@ -28,7 +28,8 @@ function iso(d: Date): string {
   imports: [FormsModule],
   template: `
     <div class="page-head"><div><h1>{{ i18n.t('reports.title') }}</h1></div>
-      <a class="btn ghost" [href]="csvUrl()" download>{{ i18n.t('reports.download') }}</a></div>
+      <div class="row no-print"><button type="button" class="btn ghost" (click)="print()">{{ i18n.t('reports.print') }}</button>
+        <a class="btn ghost" [href]="csvUrl()" download>{{ i18n.t('reports.download') }}</a></div></div>
     <nav class="tabs">
       @for (k of kinds; track k) {
         <button type="button" [attr.aria-pressed]="k === kind()" (click)="show(k)">{{ i18n.t('reports.' + k) }}</button>
@@ -81,6 +82,7 @@ function iso(d: Date): string {
         </table>
       </div>
     </section>
+    @if (tagline()) { <p class="print-tagline">{{ i18n.t('brand.tagline') }}</p> }
   `,
 })
 export class Reports implements OnInit {
@@ -98,7 +100,15 @@ export class Reports implements OnInit {
   to = iso(new Date());
   branchId = '';
 
+  /** The "Nezal POS" line printed at the very bottom (unless the company pays and hid it). */
+  readonly tagline = signal(true);
+
+  print(): void {
+    window.print();
+  }
+
   ngOnInit(): void {
+    this.api.business().subscribe({ next: (b) => this.tagline.set(b.show_tagline !== false), error: () => undefined });
     this.api.branches().subscribe((rows) => this.branches.set(rows));
     this.load();
   }

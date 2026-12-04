@@ -150,6 +150,13 @@ class Organization(Base):
             return []
         return sorted(s.application_code for s in self.subscriptions if s.is_current(now))
 
+    def paid_for(self, application_code: str, now: datetime | None = None) -> bool:
+        """Whether the company pays for this application: subscribed, past any free trial, and not behind on payment.
+        (POS lets paying customers hide the "Nezal POS" line at the bottom of their documents.)"""
+        now = now or utcnow()
+        return any(s.application_code == application_code and s.status == "active"
+                   and (s.free_until is None or s.free_until <= now) for s in self.subscriptions)
+
 
 class Application(Base):
     """A Nezal application a business can subscribe to (pos, hr, ...)."""
