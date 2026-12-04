@@ -1373,7 +1373,7 @@ T = {
     "svc.saved": ["Saved.", "Byabitswe.", "Enregistré.", "Imehifadhiwa."],
     "svc.contracts": ["Service contracts", "Amasezerano ya serivisi", "Contrats de service", "Mikataba ya huduma"],
     "svc.invoice_due": ["Invoice what is due ({n})", "Andika fagitire z'ibigeze ({n})", "Facturer l'échu ({n})", "Toa ankara zinazostahili ({n})"],
-    "svc.invoices_made": ["{n} draft invoices made, to check and approve:", "Fagitire {n} zateguwe:", "{n} factures brouillon créées, à vérifier :", "Ankara {n} za rasimu zimetengenezwa:"],
+    "svc.invoices_made": ["Draft invoices made, to check and approve:", "Fagitire zateguwe, zo kugenzura no kwemeza:", "Factures brouillon créées, à vérifier et approuver :", "Ankara za rasimu zimetengenezwa, za kukagua na kuidhinisha:"],
     "svc.what": ["What it covers", "Ibyo arinda", "Objet", "Inachofunika"],
     "svc.what_hint": ["Monthly generator maintenance", "Gusana moteri buri kwezi", "Maintenance mensuelle du groupe", "Matengenezo ya kila mwezi"],
     "svc.price": ["Price", "Igiciro", "Prix", "Bei"],
