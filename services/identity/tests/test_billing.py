@@ -169,7 +169,7 @@ def test_each_application_is_priced_for_the_people_who_may_open_it(client, db):
     price(db, "hr", (1, None, 1000))
     org = billed_company(db, apps=("pos", "hr"))
     for email, apps in (("cashier@umucyo.rw", "pos"), ("nurse@umucyo.rw", ""), ("clerk@umucyo.rw", "pos:manager")):
-        user = User(email=email, full_name=email.split("@")[0].title())
+        user = User(email=email, full_name=email.split("@")[0].title(), password_hash="x")
         db.add(user)
         db.flush()
         db.add(Membership(user_id=user.id, organization_id=org.id, role="member", applications=apps))
