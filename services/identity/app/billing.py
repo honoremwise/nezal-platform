@@ -81,10 +81,16 @@ def plan_for(db: Session, subscription) -> PricePlan | None:
     return plans[0] if plans else None
 
 
+def accounts_for(org: Organization, code: str) -> int:
+    """How many of the company's people may open this application: owners open every one, everyone opens the
+    self-service ones (Nezal HR, for their own information). Students are never billed."""
+    return sum(1 for m in org.staff if m.allows(code))
+
+
 def charges_for(db: Session, org: Organization, start: datetime | None = None) -> list[Charge]:
-    """One line per application the company has, priced for its number of people, for the month starting at start
-    (the company's due date). Unpriced apps, and apps still in the free trial an owner started, are left out."""
-    users = max(len(org.staff), 1)  # students are never billed
+    """One line per application the company has, priced for the number of people who may open it, for the month
+    starting at start (the company's due date). Unpriced apps, and apps still in the free trial an owner started, are
+    left out."""
     start = start or org.billing_due_at
     result = []
     for sub in sorted(org.subscriptions, key=lambda s: s.application_code):
@@ -95,6 +101,7 @@ def charges_for(db: Session, org: Organization, start: datetime | None = None) -
         plan = plan_for(db, sub)
         if plan is None:
             continue
+        users = max(accounts_for(org, sub.application_code), 1)
         amount = plan.price_for(users)
         if amount is None:
             continue
@@ -104,6 +111,32 @@ def charges_for(db: Session, org: Organization, start: datetime | None = None) -
         result.append(Charge(sub.application_code, f"{sub.application.name} · {plan.name} · {users} users{note}",
                              users, amount, plan.currency))
     return result
+
+
+def estimate(db: Session, org: Organization) -> dict:
+    """What the company can expect to pay each month, application by application, for the people who may open each
+    one today (the team page shows it). Trials started by an owner are free until they end; unpriced apps are free."""
+    rows, totals = [], {}
+    for sub in sorted(org.subscriptions, key=lambda s: s.application.name if s.application else s.application_code):
+        if sub.status not in LIVE:
+            continue
+        users = accounts_for(org, sub.application_code)
+        plan = plan_for(db, sub)
+        amount = plan.price_for(max(users, 1)) if plan is not None else None
+        yearly = plan is not None and plan.period == "year" and amount is not None
+        if yearly:
+            amount = round(amount / 12)
+        free_until = sub.free_until if sub.free_until is not None and sub.free_until > utcnow() else None
+        row = {"code": sub.application_code, "name": sub.application.name if sub.application else sub.application_code,
+               "users": users, "amount": amount, "currency": plan.currency if plan is not None else None,
+               "plan": plan.name if plan is not None else None, "per_business": plan is not None and plan.model == "per_business",
+               "yearly": yearly, "free_until": show_date(free_until) if free_until else None,
+               "per_user": round(amount / max(users, 1)) if amount and plan is not None and plan.model != "per_business" else None}
+        rows.append(row)
+        if amount and not free_until:
+            totals[row["currency"]] = totals.get(row["currency"], 0) + amount
+    return {"rows": rows, "totals": [{"currency": c, "amount": a, "text": money(a, c)} for c, a in sorted(totals.items())],
+            "people": len(org.staff)}
 
 
 # ---------- who hears about it ----------

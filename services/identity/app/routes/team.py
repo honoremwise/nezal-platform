@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import events, i18n
+from .. import billing, events, i18n
 from ..db import get_db
 from .. import catalog
 from ..models import ROLES, Invitation, Membership, User, UserSession, utcnow
@@ -74,7 +74,7 @@ def _page(request: Request, db: Session, me: Membership, status_code: int = 200,
                   group_children=children,
                   invitations=invitations, notice=notice if notice in NOTICES else None, error=error,
                   owners=_owners(db, me.organization_id), form=form, applications=_applications(me.organization),
-                  zones=_zones())
+                  zones=_zones(), pricing=billing.estimate(db, me.organization))
 
 
 def _zones() -> list[str]:

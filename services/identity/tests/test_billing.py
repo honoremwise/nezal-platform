@@ -159,3 +159,29 @@ def test_billing_emails_exist_in_every_language():
                      invoice_line="E")
             assert "NZ-1" in body or key == "paid" and "1 RWF" in body
             assert "\n\nE\n\n" in body  # the link to view or print the invoice
+
+
+def test_each_application_is_priced_for_the_people_who_may_open_it(client, db):
+    """Owners count for every application; others for those they were given; everyone for HR (self-service)."""
+    from app.models import Membership, User
+
+    price(db, "pos", (1, None, 10000))
+    price(db, "hr", (1, None, 1000))
+    org = billed_company(db, apps=("pos", "hr"))
+    for email, apps in (("cashier@umucyo.rw", "pos"), ("nurse@umucyo.rw", ""), ("clerk@umucyo.rw", "pos:manager")):
+        user = User(email=email, full_name=email.split("@")[0].title())
+        db.add(user)
+        db.flush()
+        db.add(Membership(user_id=user.id, organization_id=org.id, role="member", applications=apps))
+    db.commit()
+    db.refresh(org)
+    assert (billing.accounts_for(org, "pos"), billing.accounts_for(org, "hr")) == (3, 4)
+    charges = {c.application_code: (c.users, c.amount) for c in billing.charges_for(db, org)}
+    assert charges == {"pos": (3, 30000), "hr": (4, 4000)}
+    estimate = billing.estimate(db, org)
+    assert [(r["code"], r["users"], r["amount"]) for r in estimate["rows"]] == [("hr", 4, 4000), ("pos", 3, 30000)]
+    assert estimate["totals"] == [{"currency": "RWF", "amount": 34000, "text": "34,000 RWF"}]
+    sign_in(client)
+    enter_code(client)
+    page = client.get("/team").text
+    assert "Expected monthly cost" in page and "34,000 RWF" in page and "data-people-search" in page

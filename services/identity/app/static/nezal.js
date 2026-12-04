@@ -123,3 +123,48 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
       body: JSON.stringify({ theme: next }) }).catch(function () {});
   });
 })();
+
+// Team page: search people by name or email, filter by role or application, sort. Without this script the list
+// shows everyone, in the order they joined.
+(function () {
+  var tools = document.querySelector("[data-people-tools]");
+  var list = document.querySelector("[data-people-list]");
+  if (!tools || !list) return;
+  tools.hidden = false;
+  var search = tools.querySelector("[data-people-search]");
+  var role = tools.querySelector("[data-people-role]");
+  var app = tools.querySelector("[data-people-app]");
+  var sort = tools.querySelector("[data-people-sort]");
+  var count = tools.querySelector("[data-people-count]");
+  var none = document.querySelector("[data-people-none]");
+  var people = Array.prototype.slice.call(list.querySelectorAll(":scope > .person"));
+  var rank = { owner: 0, admin: 1, member: 2 };
+  var key = "nezal.team.sort";
+  try { var saved = localStorage.getItem(key); if (saved) sort.value = saved; } catch (e) { /* storage may be off */ }
+  var byName = function (a, b) { return (a.dataset.name || a.dataset.email).localeCompare(b.dataset.name || b.dataset.email); };
+  var orders = {
+    "name": byName,
+    "name-desc": function (a, b) { return byName(b, a); },
+    "role": function (a, b) { return (rank[a.dataset.role] - rank[b.dataset.role]) || byName(a, b); },
+    "apps": function (a, b) { return (Number(b.dataset.count) - Number(a.dataset.count)) || byName(a, b); },
+    "newest": function (a, b) { return b.dataset.joined.localeCompare(a.dataset.joined); },
+    "oldest": function (a, b) { return a.dataset.joined.localeCompare(b.dataset.joined); }
+  };
+  var apply = function () {
+    var q = search.value.trim().toLowerCase();
+    var shown = 0;
+    people.slice().sort(orders[sort.value] || byName).forEach(function (p) {
+      var ok = (!q || p.dataset.name.indexOf(q) >= 0 || p.dataset.email.indexOf(q) >= 0)
+        && (!role.value || p.dataset.role === role.value)
+        && (!app.value || (" " + p.dataset.apps + " ").indexOf(" " + app.value + " ") >= 0);
+      p.hidden = !ok;
+      if (ok) shown += 1;
+      list.appendChild(p);
+    });
+    count.textContent = count.dataset.template.replace("{shown}", shown).replace("{total}", people.length);
+    none.hidden = shown > 0;
+  };
+  [search, role, app].forEach(function (el) { el.addEventListener("input", apply); });
+  sort.addEventListener("change", function () { try { localStorage.setItem(key, sort.value); } catch (e) { /* ignore */ } apply(); });
+  apply();
+})();

@@ -156,6 +156,29 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); bord
 .apps-form { display: flex; flex-direction: column; gap: 10px; }
 .apps-save { display: flex; justify-content: flex-end; }
 
+/* Search, filters and sorting */
+.people-tools { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(140px, 1fr)) auto; gap: 8px; align-items: center; }
+.people-tools input, .people-tools select { height: 40px; }
+.people-tools input[type="search"] { width: 100%; padding: 0 14px; border: 1px solid var(--field); border-radius: 10px; background: var(--surface); color: var(--ink); font: 400 14px Inter, system-ui, sans-serif; }
+.people-tools input[type="search"]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.people-count { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.person[hidden] { display: none; }
+
+/* Expected monthly cost */
+.pricing-head { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.pricing-total { display: flex; flex-direction: column; align-items: flex-end; padding: 10px 16px; border-radius: 12px; background: var(--accent-soft); }
+.pricing-total strong { font-size: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pricing-total span { font-size: 12px; color: var(--muted); }
+.pricing-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pricing-table th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--line); }
+.pricing-table td { padding: 10px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.pricing-table .app-cell { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 500; }
+.pricing-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pricing-table .muted { color: var(--muted); }
+.pricing-table .free { color: var(--green); font-weight: 600; font-size: 13px; }
+.pricing-note { margin: 0; color: var(--muted); font-size: 12px; }
+.tile-icon.small { width: 24px; height: 24px; flex-basis: 24px; font-size: 12px; border-radius: 7px; }
+
 /* Application tiles: the switch gives access; "manager" appears once it is on. */
 .tiles-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
 .app-tile { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color .15s, background .15s; }
@@ -215,6 +238,9 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--field); bord
   .invite-fields, .settings-form, .roles-help { grid-template-columns: minmax(0, 1fr); }
   .settings-form .span-2 { grid-column: auto; }
   .team-stats > div { min-width: 0; flex: 1; }
+  .people-tools { grid-template-columns: 1fr 1fr; }
+  .people-tools input { grid-column: 1 / -1; }
+  .pricing-total { align-items: flex-start; }
 }
 form.inline { display: inline-flex; flex-direction: row; gap: 6px; margin: 0; }
 .btn.link-btn.danger-link { color: var(--danger); }

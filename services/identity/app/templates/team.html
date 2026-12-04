@@ -45,6 +45,7 @@
   </header>
   <nav class="team-nav" aria-label="{{ t('team.title') }}">
     <a href="#people">{{ t("team.people") }}</a>
+    {% if pricing.rows %}<a href="#pricing">{{ t("team.pricing") }}</a>{% endif %}
     <a href="#invite">{{ t("team.invite") }}</a>
     {% if invitations %}<a href="#waiting">{{ t("team.waiting") }}</a>{% endif %}
     {% if me.role == "owner" %}<a href="#company">{{ t("team.company") }}</a>
@@ -54,11 +55,57 @@
   {% if notice %}<div class="alert ok" role="status">{{ t("team.notice." + notice) }}</div>{% endif %}
   {% if error %}<div class="alert error" role="alert">{{ t(error) }}</div>{% endif %}
 
+  {% if pricing.rows %}
+  <section class="card wide-card pricing-card" id="pricing">
+    <div class="section-head pricing-head">
+      <div><h2>{{ t("team.pricing") }}</h2><p class="hint">{{ t("team.pricing_hint") }}</p></div>
+      <div class="pricing-total" data-test="pricing-total">
+        {% if pricing.totals %}{% for x in pricing.totals %}<strong>{{ x.text }}</strong>{% endfor %}<span>{{ t("team.pricing_per_month") }}</span>
+        {% else %}<strong>0</strong><span>{{ t("team.pricing_nothing") }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="table-scroll"><table class="pricing-table">
+      <thead><tr><th>{{ t("team.applications") }}</th><th class="num">{{ t("team.pricing_accounts") }}</th><th>{{ t("team.pricing_plan") }}</th><th class="num">{{ t("team.pricing_month") }}</th></tr></thead>
+      <tbody>
+      {% for r in pricing.rows %}
+      <tr>
+        <td><span class="app-cell"><span class="tile-icon small" data-app="{{ r.code }}">{{ r.name.replace("Nezal ", "")[:1] }}</span> {{ r.name }}</span></td>
+        <td class="num">{{ r.users }}</td>
+        <td class="muted">{% if r.plan %}{{ r.plan }}{% if r.per_business %} · {{ t("team.pricing_flat") }}{% elif r.per_user %} · {{ t("team.pricing_each", amount="{:,}".format(r.per_user), currency=r.currency) }}{% endif %}{% if r.yearly %} · {{ t("team.pricing_yearly") }}{% endif %}{% else %}{{ t("team.pricing_unpriced") }}{% endif %}</td>
+        <td class="num">{% if r.free_until %}<span class="free">{{ t("team.pricing_free_until", date=r.free_until) }}</span>
+          {% elif r.amount is none %}–{% else %}<strong>{{ "{:,}".format(r.amount) }}</strong> <small>{{ r.currency }}</small>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="hint pricing-note">{{ t("team.pricing_note") }}{% if invitations %} {{ t("team.pricing_invites", n=invitations|length) }}{% endif %}</p>
+  </section>
+  {% endif %}
+
   <section class="card wide-card" id="people">
     <div class="section-head"><h2>{{ t("team.people") }}</h2><p class="hint">{{ t("team.applications_hint") }}</p></div>
-    <ul class="people">
+    <div class="people-tools" data-people-tools hidden>
+      <input type="search" data-people-search placeholder="{{ t('team.search') }}" aria-label="{{ t('team.search') }}">
+      <select data-people-role aria-label="{{ t('team.role') }}">
+        <option value="">{{ t("team.filter_all_roles") }}</option>
+        {% for r in ["owner", "admin", "member"] %}<option value="{{ r }}">{{ t("role." + r) }}</option>{% endfor %}
+      </select>
+      <select data-people-app aria-label="{{ t('team.applications') }}">
+        <option value="">{{ t("team.filter_all_apps") }}</option>
+        {% for a in applications %}<option value="{{ a.code }}">{{ a.name }}</option>{% endfor %}
+      </select>
+      <select data-people-sort aria-label="{{ t('team.sort') }}">
+        {% for k, v in [("name", "sort_name"), ("name-desc", "sort_name_desc"), ("role", "sort_role"), ("apps", "sort_apps"), ("newest", "sort_newest"), ("oldest", "sort_oldest")] %}
+        <option value="{{ k }}">{{ t("team.sort") }}: {{ t("team." + v) }}</option>{% endfor %}
+      </select>
+      <span class="people-count" data-people-count data-template="{{ t('team.showing', shown='{shown}', total='{total}') }}"></span>
+    </div>
+    <p class="hint" data-people-none hidden>{{ t("team.no_match") }}</p>
+    <ul class="people" data-people-list>
       {% for m in members %}
-      <li class="person">
+      {% set opens = [] %}{% for a in applications %}{% if m.allows(a.code) %}{% set _ = opens.append(a.code) %}{% endif %}{% endfor %}
+      <li class="person" data-name="{{ (m.user.full_name or '')|lower }}" data-email="{{ m.user.email|lower }}" data-role="{{ m.role }}"
+          data-apps="{{ opens|join(' ') }}" data-count="{{ opens|length }}" data-joined="{{ m.created_at.isoformat() if m.created_at else '' }}">
         <div class="person-id">
           {% set initials = (m.user.full_name or m.user.email).split()|map("first")|join("")|upper %}
           <span class="avatar" aria-hidden="true" data-role="{{ m.role }}">{{ initials[:2] }}</span>
