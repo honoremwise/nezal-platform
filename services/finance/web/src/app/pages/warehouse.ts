@@ -89,10 +89,10 @@ type Tab = 'locations' | 'transfer' | 'plan' | 'moves';
             @for (i of items(); track i.id) { <option [value]="i.id">{{ i.name }} ({{ i.on_hand }})</option> }</select></label>
           <label>{{ i18n.t('doc.date') }}<input type="date" [(ngModel)]="t.date"></label>
           <label>{{ i18n.t('doc.qty') }} *<input type="number" min="0" step="any" [(ngModel)]="t.quantity" data-field="transfer-qty"></label>
-          <label>{{ i18n.t('wh.from') }} *<select [(ngModel)]="t.from" data-field="transfer-from"><option value="">–</option>
+          <label>{{ i18n.t('wh.from') }} *<select [(ngModel)]="t.from" (ngModelChange)="t.fromBin = firstBin($event)" data-field="transfer-from"><option value="">–</option>
             @for (l of active(); track l.id) { <option [value]="l.id">{{ l.code }} · {{ l.name }}</option> }</select></label>
-          @if (bins(t.from).length) { <label>{{ i18n.t('wh.bin') }}<select [(ngModel)]="t.fromBin"><option [ngValue]="null">–</option>@for (b of bins(t.from); track b) { <option [value]="b">{{ b }}</option> }</select></label> }
-          <label>{{ i18n.t('wh.to') }} *<select [(ngModel)]="t.to" data-field="transfer-to"><option value="">–</option>
+          @if (bins(t.from).length) { <label>{{ i18n.t('wh.bin') }}<select [(ngModel)]="t.fromBin" data-field="transfer-from-bin"><option [ngValue]="null">–</option>@for (b of bins(t.from); track b) { <option [value]="b">{{ b }}</option> }</select></label> }
+          <label>{{ i18n.t('wh.to') }} *<select [(ngModel)]="t.to" (ngModelChange)="t.toBin = null" data-field="transfer-to"><option value="">–</option>
             @for (l of active(); track l.id) { <option [value]="l.id">{{ l.code }} · {{ l.name }}</option> }</select></label>
           @if (bins(t.to).length) { <label>{{ i18n.t('wh.bin') }}<select [(ngModel)]="t.toBin" data-field="transfer-to-bin"><option [ngValue]="null">–</option>@for (b of bins(t.to); track b) { <option [value]="b">{{ b }}</option> }</select></label> }
           <label class="wide-2">{{ i18n.t('ord.note') }}<input [(ngModel)]="t.note" maxlength="300"></label>
@@ -191,6 +191,11 @@ export class WarehousesPage implements OnInit {
   bins(id: string): string[] {
     const l = this.locations().find((x) => x.id === id);
     return l?.uses_bins ? l.bins.filter((b) => b.is_active).map((b) => b.code) : [];
+  }
+
+  /** Where the product is in that location (the bin holding it), when the location uses bins. */
+  firstBin(locationId: string): string | null {
+    return this.where().find((w) => w.location_id === locationId)?.bin ?? null;
   }
 
   show(l: Location): void {
