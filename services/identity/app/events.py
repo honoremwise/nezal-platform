@@ -164,7 +164,8 @@ def tell_access(db: Session, membership, removed: bool = False) -> None:
 
     user = membership.user or db.get(User, membership.user_id)
     record(db, "identity.access.changed", membership.organization_id, user_id=membership.user_id, applications=apps,
-           email=user.email if user else None, name=user.full_name if user else None)
+           email=user.email if user else None, name=user.full_name if user else None, role=None if removed else membership.role,
+           managed=[] if removed else sorted(membership.managed_codes()))
 
 
 def tell_company(db: Session, org) -> None:

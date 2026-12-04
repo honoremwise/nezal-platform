@@ -57,7 +57,7 @@ DETAILS = {
 }
 CONTACT_KINDS = ("customer", "vendor", "both")
 DOC_STATUSES = ("draft", "open", "paid", "void")
-SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "stock", "asset", "void")
+SOURCES = ("manual", "opening", "invoice", "bill", "payment", "expense", "payroll", "pos", "desk", "campus", "stock", "asset", "production", "service", "void")
 
 
 class UTCDateTime(TypeDecorator):
@@ -107,6 +107,9 @@ class Business(Base):
     quote_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     sales_order_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     purchase_order_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    production_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    service_order_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    service_contract_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     journal_seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -171,6 +174,9 @@ class Contact(Base):
     currency: Mapped[str | None] = mapped_column(String(3))  # invoices and bills in this currency by default
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     linked: Mapped[str | None] = mapped_column(String(60), index=True)  # shared from another application (desk:, pos:)
+    # Another company of the same group (its Nezal business id): what is sold to it or bought from it is removed from
+    # the group's reports. Also found by TIN.
+    group_company_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
@@ -285,6 +291,7 @@ class Invoice(_Document, Base):
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
     sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))  # goods leave from
 
     contact: Mapped[Contact] = relationship()
     lines: Mapped[list["InvoiceLine"]] = relationship(order_by="InvoiceLine.position", cascade="all, delete-orphan")
@@ -299,6 +306,7 @@ class Bill(_Document, Base):
 
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
     contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))  # goods arrive at
 
     contact: Mapped[Contact] = relationship()
     lines: Mapped[list["BillLine"]] = relationship(order_by="BillLine.position", cascade="all, delete-orphan")
@@ -430,6 +438,10 @@ class Order(Base):
     tax: Mapped[int] = mapped_column(BigInteger, default=0)
     total: Mapped[int] = mapped_column(BigInteger, default=0)
     source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)  # the quote a sales order came from
+    # In another currency: prices in it; the books (goods received) at this rate (business currency for 1 unit).
+    currency: Mapped[str | None] = mapped_column(String(3))
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 6), default=1, server_default="1")
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))  # goods to or from
     created_by: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
@@ -455,7 +467,8 @@ class OrderLine(_Line, Base):
 class StockMove(Base):
     """Stock in or out of a product: quantity and value (cost) signed, in when positive. kind: opening, receipt (goods
     received for a purchase order), bill (bought without an order, or a price difference on the bill), sale (an invoice),
-    adjust (a count), undo (a voided document)."""
+    adjust (a count), undo (a voided document), transfer (between locations or bins), consume and produce (production),
+service (parts used on a service order)."""
 
     __tablename__ = "stock_moves"
     __table_args__ = (Index("ix_stock_moves_item_date", "item_id", "date"),)
@@ -468,6 +481,8 @@ class StockMove(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
     value: Mapped[int] = mapped_column(BigInteger)
     source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)  # the order, invoice or bill
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))
+    bin: Mapped[str | None] = mapped_column(String(20))
     journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     note: Mapped[str | None] = mapped_column(String(300))
     created_by: Mapped[str] = mapped_column(String(120))
@@ -641,6 +656,265 @@ class FundBudget(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class Member(Base):
+    """Someone of the business who uses Nezal Finance (kept when they sign in, and when their access changes in their
+    Nezal account): approvals named by role are emailed to them."""
+
+    __tablename__ = "members"
+    __table_args__ = (UniqueConstraint("org_id", "email", name="uq_members_org_email"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(254))
+    name: Mapped[str | None] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(20), default="member")
+    app_role: Mapped[str] = mapped_column(String(10), default="staff")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    seen_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+# ---------- warehouses ----------
+
+class Location(Base):
+    """A place stock is kept: a warehouse, a shop's back room, a van. One is the default (where goods go when no
+    location is named). uses_bins: its stock is kept by bin (shelf, rack)."""
+
+    __tablename__ = "locations"
+    __table_args__ = (UniqueConstraint("org_id", "code", name="uq_locations_org_code"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(80))
+    address: Mapped[str | None] = mapped_column(String(300))
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    uses_bins: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Bin(Base):
+    """A shelf or rack in a location."""
+
+    __tablename__ = "bins"
+    __table_args__ = (UniqueConstraint("location_id", "code", name="uq_bins_location_code"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    location_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("locations.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ItemStock(Base):
+    """How many of a product are at a location (and bin: empty when the location does not use bins). The product's
+    on_hand is the sum of these; its value and average cost are the product's, wherever it is."""
+
+    __tablename__ = "item_stock"
+    __table_args__ = (UniqueConstraint("item_id", "location_id", "bin", name="uq_item_stock_item_location_bin"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    location_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("locations.id", ondelete="CASCADE"), index=True)
+    bin: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, server_default="0")
+
+
+# ---------- manufacturing ----------
+
+class Bom(Base):
+    """A bill of materials: what it takes to make output_quantity of a product (its components, and the labour and
+    overhead of one batch)."""
+
+    __tablename__ = "boms"
+    __table_args__ = (UniqueConstraint("org_id", "item_id", name="uq_boms_org_item"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"))
+    output_quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=1)
+    labour_cost: Mapped[int] = mapped_column(BigInteger, default=0)
+    overhead_cost: Mapped[int] = mapped_column(BigInteger, default=0)
+    notes: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    lines: Mapped[list["BomLine"]] = relationship(order_by="BomLine.position", cascade="all, delete-orphan")
+
+
+class BomLine(Base):
+    __tablename__ = "bom_lines"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    bom_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("boms.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("items.id", ondelete="RESTRICT"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    scrap_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=0)
+
+
+class ProductionOrder(Base):
+    """Making a product: planned, released (to the floor), finished (components out of stock at their average cost,
+    the product in at that cost plus labour and overhead), or cancelled. components: what it takes, copied from the
+    bill of materials when it was planned ([{item_id, name, quantity}])."""
+
+    __tablename__ = "production_orders"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_production_orders_org_number"),
+                      CheckConstraint("status IN ('planned', 'released', 'finished', 'cancelled')", name="status_known"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("items.id", ondelete="RESTRICT"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3))
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    finished_on: Mapped[date | None] = mapped_column(Date)
+    date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(10), default="planned")
+    components: Mapped[list] = mapped_column(JSONB, default=list)
+    labour_cost: Mapped[int] = mapped_column(BigInteger, default=0)
+    overhead_cost: Mapped[int] = mapped_column(BigInteger, default=0)
+    produced: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0)
+    consumed_value: Mapped[int] = mapped_column(BigInteger, default=0)
+    output_value: Mapped[int] = mapped_column(BigInteger, default=0)
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    notes: Mapped[str | None] = mapped_column(String(500))
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+# ---------- service management ----------
+
+class ServiceItem(Base):
+    """Something of a customer's that the business services (a generator, a vehicle, a printer), with its warranty."""
+
+    __tablename__ = "service_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(160))
+    serial: Mapped[str | None] = mapped_column(String(80))
+    warranty_until: Mapped[date | None] = mapped_column(Date)
+    place: Mapped[str | None] = mapped_column(String(200))
+    notes: Mapped[str | None] = mapped_column(String(500))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    contact: Mapped[Contact] = relationship()
+
+
+class ServiceContract(Base):
+    """A service contract with a customer: a price each period (invoiced when due), covering labour and/or parts for
+    its service items (all the customer's when none are named)."""
+
+    __tablename__ = "service_contracts"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_service_contracts_org_number"),
+                      CheckConstraint("status IN ('active', 'ended', 'cancelled')", name="status_known"),
+                      CheckConstraint("period IN ('monthly', 'quarterly', 'yearly')", name="period_known"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    description: Mapped[str] = mapped_column(String(300))
+    starts: Mapped[date] = mapped_column(Date)
+    ends: Mapped[date | None] = mapped_column(Date)
+    period: Mapped[str] = mapped_column(String(9), default="monthly")
+    price: Mapped[int] = mapped_column(BigInteger)
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    next_invoice: Mapped[date | None] = mapped_column(Date)
+    covers_labour: Mapped[bool] = mapped_column(Boolean, default=True)
+    covers_parts: Mapped[bool] = mapped_column(Boolean, default=False)
+    item_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(9), default="active")
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    contact: Mapped[Contact] = relationship()
+
+
+class ServiceOrder(Base):
+    """A repair or visit: open, in progress, finished (parts out of stock), invoiced, or cancelled. covered: by a
+    warranty or a contract (what they cover is not billed)."""
+
+    __tablename__ = "service_orders"
+    __table_args__ = (UniqueConstraint("org_id", "number", name="uq_service_orders_org_number"),
+                      CheckConstraint("status IN ('open', 'in_progress', 'finished', 'invoiced', 'cancelled')", name="status_known"),
+                      CheckConstraint("priority IN ('low', 'normal', 'high', 'urgent')", name="priority_known"))
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    contact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    service_item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("service_items.id", ondelete="SET NULL"))
+    contract_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("service_contracts.id", ondelete="SET NULL"))
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id", ondelete="SET NULL"))
+    due_date: Mapped[date | None] = mapped_column(Date)
+    date: Mapped[date] = mapped_column(Date)
+    problem: Mapped[str] = mapped_column(String(1000))
+    resolution: Mapped[str | None] = mapped_column(String(1000))
+    priority: Mapped[str] = mapped_column(String(6), default="normal")
+    status: Mapped[str] = mapped_column(String(11), default="open")
+    assigned_to: Mapped[str | None] = mapped_column(String(254))
+    covered: Mapped[str | None] = mapped_column(String(8))
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    contact: Mapped[Contact] = relationship()
+    lines: Mapped[list["ServiceOrderLine"]] = relationship(order_by="ServiceOrderLine.position", cascade="all, delete-orphan")
+
+
+class ServiceOrderLine(_Line, Base):
+    """labour, part (a product: out of stock when the order is finished) or other; billable: on the invoice."""
+
+    __tablename__ = "service_order_lines"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("service_orders.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(6), default="labour")
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+    tax_rate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    billable: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+# ---------- webhooks ----------
+
+WEBHOOK_EVENTS = (
+    "invoice.approved", "invoice.voided", "invoice.sent", "payment.received", "bill.approved", "bill.voided", "payment.made",
+    "payment.undone", "quote.sent", "quote.accepted", "quote.declined", "sales_order.saved", "purchase_order.open",
+    "purchase_order.received", "stock.low", "stock.adjusted", "stock.transferred", "production.finished",
+    "service_order.finished", "service_order.invoiced", "approval.asked", "approval.approved", "approval.sent_back",
+    "contact.saved", "books.closed", "journal.added",
+)
+
+
+class Webhook(Base):
+    """An address told about changes as they happen (a signed POST): the events it wants, or all."""
+
+    __tablename__ = "webhooks"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(500))
+    secret: Mapped[str] = mapped_column(String(64))
+    events: Mapped[list] = mapped_column(JSONB, default=list)  # empty: every event
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)  # in a row
+    last_status: Mapped[int | None] = mapped_column(Integer)
+    last_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_by: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class AuditEntry(Base):
     """Who did what, when: documents posted, paid and voided, journals, accounts and settings changed."""
 
@@ -686,6 +960,27 @@ class OutboxEvent(Base):
     kind: Mapped[str] = mapped_column(String(60))
     org_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class WebhookDelivery(Base):
+    """One event for one webhook: pending (tried again later after a failure), sent, or failed (gave up). Like the
+    outbox, the sender reads every business's (not limited by row-level security)."""
+
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (_Index("ix_webhook_deliveries_pending", "next_try_at", postgresql_where=_sql_text("status = 'pending'")),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    webhook_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("webhooks.id", ondelete="CASCADE"), index=True)
+    event: Mapped[str] = mapped_column(String(60))
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(8), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_try_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    response_code: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 

@@ -88,7 +88,7 @@ def add_journal(data: JournalIn, person: Person = Depends(bookkeeper), db: Sessi
             raise problem(422, "reverse_after_date", "reverse_on")
         reverse(db, j, data.reverse_on, who(person), f"Reversal of accrual: {j.memo}"[:300])
     audit(db, person.org_id, person.email, who(person), "journal.added", f"Journal {j.number} · {j.memo}", total=sum(x.debit for x in j.lines),
-          **({"reverse_on": data.reverse_on.isoformat()} if data.reverse_on else {}))
+          ref=f"/api/journals/{j.id}", id=str(j.id), **({"reverse_on": data.reverse_on.isoformat()} if data.reverse_on else {}))
     db.commit()
     return journal_out(j)
 

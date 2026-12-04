@@ -244,3 +244,80 @@ test('ERP: stock, a purchase order received and billed (waits for approval), a q
   const tb = await api(page, 'GET', '/api/reports/trial-balance');
   expect(tb.body.debit).toBe(tb.body.credit);
 });
+
+async function pick(page: Page, field: string, text: string): Promise<void> {
+  const select = page.locator(`[data-field=${field}]`);
+  const value = await select.locator('option', { hasText: text }).first().getAttribute('value');
+  await select.selectOption(value ?? '');
+}
+
+test('operations: warehouses and bins, a transfer, production from a bill of materials, a service order invoiced, contracts, webhooks', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await signIn(page, who('owner'));
+
+  // Warehouses: the main store and a warehouse with bins.
+  await page.goto(fin('/locations'));
+  await expect(page.locator('[data-test=location-MAIN]')).toBeVisible();
+  await page.locator('[data-test=location-WH2]').click();
+  await expect(page.locator('[data-test=location-stock]')).toContainText('A-01');
+  await shot(page, 'ops-warehouses', true);
+
+  // Five bags moved from the main store to bin A-02.
+  await page.locator('[data-test=wh-tab-transfer]').click();
+  await pick(page, 'transfer-item', 'Rice 25 kg bag');
+  await pick(page, 'transfer-from', 'MAIN');
+  await pick(page, 'transfer-to', 'WH2');
+  await pick(page, 'transfer-to-bin', 'A-02');
+  await page.locator('[data-field=transfer-qty]').fill('5');
+  await page.locator('[data-test=save-transfer]').click();
+  await expect(page.locator('.alert.ok')).toBeVisible();
+  await expect(page.locator('[data-test=transfer-form]')).toContainText('WH2/A-02');
+  await shot(page, 'ops-transfer', true);
+  await page.locator('[data-test=wh-tab-plan]').click();
+  await expect(page.locator('[data-test=plan]')).toBeVisible();
+
+  // Production: the planned order finished: components out, the pack in at their cost plus labour and overhead.
+  await page.goto(fin('/production'));
+  await page.locator('[data-test=production-1]').click();
+  await expect(page.locator('[data-test=production-detail]')).toContainText('Family food pack');
+  await page.locator('[data-test=finish-production]').click();
+  await page.locator('[data-test=save-finish]').click();
+  await expect(page.locator('[data-test=production-status]')).toHaveText(/Finished/);
+  await expect(page.locator('[data-test=production-value]')).not.toHaveText('0');
+  await shot(page, 'ops-production', true);
+  await page.locator('[data-test=prd-tab-boms]').click();
+  await expect(page.locator('[data-test=bom-table]')).toContainText('Family food pack');
+  await shot(page, 'ops-bom', true);
+
+  // Service: the repair finished (the part leaves stock) and invoiced; labour is covered by the contract.
+  await page.goto(fin('/service'));
+  await expect(page.locator('[data-test=service-table]')).toContainText('Will not start');
+  await shot(page, 'ops-service', true);
+  await page.locator('[data-test=service-1]').click();
+  await page.waitForURL(/\/service\/orders\//);
+  await page.locator('[data-test=finish-service]').click();
+  await page.locator('[data-field=resolution]').fill('Replaced the fuel pump; tested for an hour');
+  await page.locator('[data-test=save-finish-service]').click();
+  await expect(page.locator('[data-test=service-status]')).toHaveText(/Finished/);
+  await page.locator('[data-test=invoice-service]').click();
+  await expect(page.locator('[data-test=service-status]')).toHaveText(/Invoiced/);
+  await shot(page, 'ops-service-order', true);
+
+  await page.goto(fin('/service'));
+  await page.locator('[data-test=svc-tab-contracts]').click();
+  await page.locator('[data-test=invoice-due]').click();
+  await expect(page.locator('.alert.ok')).toBeVisible();
+  await shot(page, 'ops-contracts', true);
+
+  // A webhook: the secret is shown once.
+  await page.goto(fin('/settings'));
+  await page.locator('[data-field=hook-url]').fill('https://hooks.example.com/nezal');
+  await page.locator('[data-test=add-hook]').click();
+  await expect(page.locator('[data-test=webhook-secret]')).toContainText('whsec_');
+  await page.locator('[data-test=webhooks]').scrollIntoViewIfNeeded();
+  await shot(page, 'ops-webhooks', false);
+
+  const tb = await api(page, 'GET', '/api/reports/trial-balance');
+  expect(tb.body.debit).toBe(tb.body.credit);
+});

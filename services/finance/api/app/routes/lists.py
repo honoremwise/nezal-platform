@@ -170,6 +170,7 @@ class ContactIn(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
     is_active: bool = True
     currency: str | None = Field(default=None, min_length=3, max_length=3)  # their invoices and bills in this currency
+    group_company_id: uuid.UUID | None = None  # another company of the group (left as it is when not sent)
 
 
 def owed(db: Session, org_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int, int]]:
@@ -190,7 +191,7 @@ def contact_out(c: Contact, money: tuple[int, int, int] | None = None) -> dict:
     receivable, payable, late = money or (0, 0, 0)
     return {"id": str(c.id), "kind": c.kind, "name": c.name, "email": c.email, "phone": c.phone, "tin": c.tin,
             "address": c.address, "terms_days": c.terms_days, "notes": c.notes, "is_active": c.is_active, "currency": c.currency,
-            "receivable": receivable, "payable": payable, "overdue": late}
+            "group_company_id": str(c.group_company_id) if c.group_company_id else None, "receivable": receivable, "payable": payable, "overdue": late}
 
 
 @router.get("/contacts")
@@ -223,6 +224,10 @@ def _apply_contact(db: Session, person: Person, c: Contact, data: ContactIn) -> 
     if currency and currency not in CURRENCIES:
         raise problem(422, "invalid", "currency")
     c.currency = None if currency == db.get(Business, person.org_id).currency else currency
+    if "group_company_id" in data.model_fields_set:
+        if data.group_company_id == person.org_id:
+            raise problem(422, "invalid", "group_company_id")
+        c.group_company_id = data.group_company_id
 
 
 @router.post("/contacts", status_code=201)
@@ -230,6 +235,8 @@ def add_contact(data: ContactIn, person: Person = Depends(bookkeeper), db: Sessi
     c = Contact(org_id=person.org_id)
     _apply_contact(db, person, c, data)
     db.add(c)
+    db.flush()
+    audit(db, person.org_id, person.email, who(person), "contact.saved", c.name, kind=c.kind, ref=f"/api/contacts/{c.id}", id=str(c.id))
     db.commit()
     return contact_out(c)
 
@@ -240,6 +247,7 @@ def edit_contact(contact_id: uuid.UUID, data: ContactIn, person: Person = Depend
     if c is None or c.org_id != person.org_id:
         raise problem(404, "not_found")
     _apply_contact(db, person, c, data)
+    audit(db, person.org_id, person.email, who(person), "contact.saved", c.name, kind=c.kind, ref=f"/api/contacts/{c.id}", id=str(c.id))
     db.commit()
     return contact_out(c, owed(db, person.org_id).get(c.id))
 

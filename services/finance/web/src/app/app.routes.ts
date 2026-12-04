@@ -19,6 +19,9 @@ import { CurrenciesPage } from './pages/currencies';
 import { GroupPage } from './pages/group';
 import { ImportsPage } from './pages/imports';
 import { SettingsPage } from './pages/settings';
+import { WarehousesPage } from './pages/warehouse';
+import { ProductionPage } from './pages/production';
+import { ServiceOrderPage, ServicePage } from './pages/service';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: DashboardPage },
@@ -39,6 +42,10 @@ export const routes: Routes = [
   { path: 'purchase-orders/:id', component: OrderPage, data: { kind: 'purchase_order' } },
   { path: 'stock', component: StockPage },
   { path: 'approvals', component: ApprovalsPage },
+  { path: 'locations', component: WarehousesPage },
+  { path: 'production', component: ProductionPage },
+  { path: 'service', component: ServicePage },
+  { path: 'service/orders/:id', component: ServiceOrderPage },
   { path: 'assets', component: AssetsPage },
   { path: 'month-end', component: ClosePage },
   { path: 'currencies', component: CurrenciesPage },

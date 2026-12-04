@@ -55,6 +55,7 @@ def doc_row(d: Invoice | Bill) -> dict:
             "subtotal": d.subtotal, "tax": d.tax, "total": d.total, "paid": d.paid, "due": d.total - d.paid if d.status == "open" else 0,
             "overdue": d.status == "open" and d.due_date < now, "days_late": max(0, (now - d.due_date).days) if d.status == "open" else 0,
             "sent_at": d.sent_at.isoformat() if isinstance(d, Invoice) and d.sent_at else None,
+            "location_id": str(d.location_id) if d.location_id else None,
             "currency": d.currency, "rate": float(d.rate or 1), "base_total": base_total(d)}
 
 
@@ -144,6 +145,7 @@ class DocIn(BaseModel):
     lines: list[LineIn] = Field(min_length=1, max_length=MAX_LINES)
     currency: str | None = Field(default=None, min_length=3, max_length=3)  # empty: the contact's, else the business's
     rate: float | None = Field(default=None, gt=0, le=10**9)  # empty: the rate of its date
+    location_id: uuid.UUID | None = None  # stock leaves from (invoices) or arrives at (bills); empty: the default
 
 
 def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocIn) -> None:
@@ -168,6 +170,7 @@ def _fill(db: Session, person: Person, kind: Kind, d: Invoice | Bill, data: DocI
             raise problem(422, "invalid", "currency")
         d.currency = currency
         d.rate = Decimal(str(data.rate)).quantize(Decimal("0.000001")) if data.rate else rate_on(db, person.org_id, currency, data.date)
+    d.location_id = stock.location_of(db, person.org_id, data.location_id).id if data.location_id else None
     d.lines.clear()
     db.flush()
     for i, x in enumerate(data.lines):
@@ -257,12 +260,15 @@ def _stock_lines(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> 
     Order lines count what is invoiced or billed."""
     me, extra = who(person), []
     touched: dict[uuid.UUID, object] = {}
+    from ..models import Location
+
+    loc = db.get(Location, d.location_id) if d.location_id else None
     for x in d.lines:
         ordered = db.get(OrderLine, x.order_line_id) if x.order_line_id else None
         item = stock.tracked(db, x.item_id)
         if kind == "invoices":
             if item is not None:
-                cost = stock.take_out(db, item, Decimal(x.quantity), d.date, "sale", me, d.id, f"Invoice {d.number}")
+                cost = stock.take_out(db, item, Decimal(x.quantity), d.date, "sale", me, d.id, f"Invoice {d.number}", loc)
                 extra += [{"account": stock.cogs_account(db, d.org_id), "debit": cost, "description": f"Cost of {x.description}"[:300]},
                           {"account": stock.stock_account(db, d.org_id), "credit": cost, "description": x.description}]
         elif item is not None:
@@ -270,7 +276,8 @@ def _stock_lines(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> 
             x.account_id = (stock.grni_account(db, d.org_id) if received else stock.stock_account(db, d.org_id)).id
             in_books = conv(x.amount, d.rate or 1)  # stock is valued in the business's currency
             if received:
-                at_order = stock.money(Decimal(x.quantity) * Decimal(ordered.unit_price))
+                rate = db.get(Order, ordered.order_id).rate or 1
+                at_order = stock.money(Decimal(x.quantity) * Decimal(ordered.unit_price) * Decimal(rate))
                 diff = in_books - at_order  # the bill's price against the order's: the goods' value changes by it
                 if diff:
                     stock.move(db, item, d.date, "bill", Decimal(0), diff, me, d.id, f"Bill {d.number}: price differs from the order")
@@ -278,7 +285,7 @@ def _stock_lines(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> 
                     extra += ([{"account": s_acc, "debit": diff}, {"account": g_acc, "credit": diff}] if diff > 0
                               else [{"account": g_acc, "debit": -diff}, {"account": s_acc, "credit": -diff}])
             else:
-                stock.move(db, item, d.date, "bill", Decimal(x.quantity), in_books, me, d.id, f"Bill {d.number}")
+                stock.move(db, item, d.date, "bill", Decimal(x.quantity), in_books, me, d.id, f"Bill {d.number}", loc)
         if ordered is not None:
             ordered.invoiced = Decimal(ordered.invoiced) + Decimal(x.quantity)
             touched[ordered.order_id] = True
@@ -299,8 +306,10 @@ def _approve(db: Session, person: Person, kind: Kind, d: Invoice | Bill) -> bool
     d.status = "open"
     extra = _stock_lines(db, person, kind, d)
     (post_invoice if kind == "invoices" else post_bill)(db, d, who(person), extra)
+    if d.journal_id:
+        stock.link(db, d.journal_id)
     audit(db, person.org_id, person.email, who(person), f"{kind[:-1]}.approved", f"{kind[:-1].title()} {d.number} · {d.contact.name}",
-          total=d.total)
+          total=d.total, currency=d.currency, ref=f"/api/{kind}/{d.id}", id=str(d.id), number=d.number)
     return True
 
 
@@ -345,7 +354,7 @@ def void(kind: Kind, doc_id: uuid.UUID, data: VoidIn, person: Person = Depends(b
         stock.order_status(db.get(Order, order_id))
     d.status, d.paid, d.base_paid = "void", 0, 0
     audit(db, person.org_id, person.email, who(person), f"{kind[:-1]}.voided", f"{kind[:-1].title()} {d.number} · {d.contact.name}",
-          total=d.total, reason=data.reason)
+          total=d.total, reason=data.reason, ref=f"/api/{kind}/{d.id}", id=str(d.id), number=d.number)
     db.commit()
     return doc_out(db, d)
 
@@ -415,7 +424,7 @@ def pay(kind: Kind, doc_id: uuid.UUID, data: PayIn, person: Person = Depends(boo
     d.base_paid = (d.base_paid or 0) + cleared
     settle(d)
     audit(db, person.org_id, person.email, who(person), "payment.received" if selling else "payment.made", label, amount=p.amount,
-          reference=p.reference)
+          reference=p.reference, ref=f"/api/{kind}/{d.id}", id=str(d.id), number=d.number, payment_id=str(p.id), still_owed=d.total - d.paid)
     db.commit()
     return doc_out(db, d)
 
@@ -437,7 +446,8 @@ def undo_payment(kind: Kind, doc_id: uuid.UUID, payment_id: uuid.UUID, person: P
     if d.status == "paid":
         d.status = "open"
     settle(d)
-    audit(db, person.org_id, person.email, who(person), "payment.undone", f"{kind[:-1].title()} {d.number}", amount=p.amount)
+    audit(db, person.org_id, person.email, who(person), "payment.undone", f"{kind[:-1].title()} {d.number}", amount=p.amount,
+          ref=f"/api/{kind}/{d.id}", id=str(d.id))
     db.commit()
     return doc_out(db, d)
 
@@ -465,7 +475,7 @@ def send_invoice(doc_id: uuid.UUID, person: Person = Depends(bookkeeper), db: Se
                  f"invoice:{d.id}:{utcnow().timestamp():.0f}", attachments=[(f"invoice-{d.number}.pdf", invoice_pdf(b, d), "application/pdf")],
                  reply_to=b.email)
     d.sent_at = utcnow()
-    audit(db, person.org_id, person.email, who(person), "invoice.sent", f"Invoice {d.number} · {d.contact.name}", to=d.contact.email)
+    audit(db, person.org_id, person.email, who(person), "invoice.sent", f"Invoice {d.number} · {d.contact.name}", to=d.contact.email, ref=f"/api/invoices/{d.id}", id=str(d.id))
     db.commit()
     return doc_out(db, d)
 

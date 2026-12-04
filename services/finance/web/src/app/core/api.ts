@@ -33,7 +33,7 @@ export interface Tax { id: string; name: string; rate: number; is_active: boolea
 export interface Contact {
   id: string; kind: 'customer' | 'vendor' | 'both'; name: string; email: string | null; phone: string | null; tin: string | null;
   address: string | null; terms_days: number; notes: string | null; is_active: boolean; receivable: number; payable: number; overdue: number;
-  currency?: string | null;
+  currency?: string | null; group_company_id?: string | null;
 }
 export type ContactInput = Omit<Contact, 'id' | 'receivable' | 'payable' | 'overdue'>;
 export interface Item {
@@ -45,7 +45,7 @@ export type ItemInput = Omit<Item, 'id' | 'on_hand' | 'stock_value' | 'linked'>;
 export interface DocRow {
   id: string; number: number; date: string; due_date: string; status: DocStatus; contact_id: string; contact: string; reference: string | null;
   subtotal: number; tax: number; total: number; paid: number; due: number; overdue: boolean; days_late: number; sent_at: string | null;
-  currency?: string | null; rate?: number; base_total?: number;
+  currency?: string | null; rate?: number; base_total?: number; location_id?: string | null;
 }
 export interface DocLine {
   id?: string; item_id: string | null; description: string; quantity: number; unit_price: number; account_id: string | null;
@@ -84,9 +84,10 @@ export interface CloseCheck {
 export const CURRENCIES = ['RWF', 'USD', 'EUR', 'GBP', 'KES', 'UGX', 'TZS', 'BIF', 'CDF', 'ZAR', 'AED', 'CNY', 'INR', 'XAF', 'XOF', 'ETB', 'NGN', 'GHS'];
 export interface GroupReport {
   report: string; since: string; until: string; currency: string;
-  companies: { id: string; name: string; currency: string | null; rate: number | null; included: boolean; note: string | null }[];
-  rows: { group: string; code: string; name: string; values: number[]; total: number }[];
-  totals: Record<string, { values: number[]; total: number }>; net_profit?: { values: number[]; total: number }; balanced?: boolean;
+  companies: { id: string; name: string; currency: string | null; rate: number | null; included: boolean; note: string | null; within_group?: Record<string, number> }[];
+  rows: { group: string; code: string; name: string; values: number[]; elimination?: number; total: number }[];
+  totals: Record<string, { values: number[]; elimination?: number; total: number }>; net_profit?: { values: number[]; elimination?: number; total: number };
+  balanced?: boolean; elimination_difference?: number;
 }
 export interface ImportResult {
   what: string; rows: number; created: number; existing: number; saved: boolean; columns: string[];
@@ -105,19 +106,65 @@ export interface OrderLine {
 }
 export interface OrderRow {
   id: string; kind: OrderKind; number: number; date: string; due_date: string | null; status: string; contact_id: string; contact: string;
-  reference: string | null; subtotal: number; tax: number; total: number;
+  reference: string | null; subtotal: number; tax: number; total: number; currency?: string | null; rate?: number; location_id?: string | null;
 }
 export interface Order extends OrderRow {
   notes: string | null; created_by: string; source_id: string | null; contact_email: string | null; lines: OrderLine[];
   made: { kind: string; id: string; number: number; status: string; total: number }[]; approval?: Approval | null;
 }
-export interface OrderInput { kind: OrderKind; contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: OrderLine[] }
+export interface OrderInput { kind: OrderKind; contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: OrderLine[];
+  currency?: string | null; rate?: number | null; location_id?: string | null }
 export interface StockRow {
   id: string; name: string; sku: string | null; on_hand: number; value: number; avg_cost: number; reorder_level: number | null; low: boolean;
-  sale_price: number | null; purchase_price: number | null; on_order?: number;
+  sale_price: number | null; purchase_price: number | null; on_order?: number; here?: number;
 }
+export interface Bin { id: string; code: string; note: string | null; is_active: boolean }
+export interface Location {
+  id: string; code: string; name: string; address: string | null; is_default: boolean; uses_bins: boolean; is_active: boolean;
+  units: number; products: number; bins: Bin[];
+}
+export interface WhereRow { location_id: string; location: string; code: string; bin: string | null; quantity: number }
+export interface PlanRow {
+  item_id: string; name: string; sku: string | null; on_hand: number; reorder_level: number; coming: number; suggest: 'buy' | 'make';
+  quantity: number; unit_cost: number; short: { item_id: string; name: string; need: number; on_hand: number }[];
+}
+export interface MoveRow { id: string; date: string; item: string; item_id: string; kind: string; quantity: number; value: number; location: string | null; bin: string | null; note: string | null; who: string }
+export interface BomLine { id?: string; item_id: string; name?: string; sku?: string | null; quantity: number; scrap_percent: number; unit_cost?: number; on_hand?: number }
+export interface Bom {
+  id: string; item_id: string; name: string; sku: string | null; output_quantity: number; labour_cost: number; overhead_cost: number;
+  notes: string | null; is_active: boolean; lines: BomLine[]; materials_cost: number; batch_cost: number; unit_cost: number; can_make: number; on_hand: number;
+}
+export interface ProductionOrder {
+  id: string; number: number; item_id: string; item: string; quantity: number; date: string; due_date: string | null; status: string;
+  location_id: string | null; location: string | null; produced: number; output_value: number; consumed_value: number; labour_cost: number;
+  overhead_cost: number; notes: string | null; created_by: string; finished_on: string | null; journal_id: string | null;
+  components?: { item_id: string; name: string; quantity: number; unit_cost: number; available: number | null; short: boolean }[]; estimated_cost?: number;
+}
+export interface ServiceItem {
+  id: string; contact_id: string; contact: string; item_id: string | null; name: string; serial: string | null; warranty_until: string | null;
+  place: string | null; notes: string | null; is_active: boolean; covered: string | null; contract: { id: string; number: number } | null;
+}
+export interface ServiceContract {
+  id: string; number: number; contact_id: string; contact: string; description: string; starts: string; ends: string | null; period: string;
+  price: number; tax_rate_id: string | null; next_invoice: string | null; covers_labour: boolean; covers_parts: boolean; item_ids: string[]; status: string;
+}
+export interface ServiceLine { id?: string; kind: string; item_id: string | null; description: string; quantity: number; unit_price: number | null; tax_rate_id: string | null; billable: boolean | null; amount?: number; tax?: number }
+export interface ServiceOrderRow {
+  id: string; number: number; contact_id: string; contact: string; service_item_id: string | null; date: string; due_date: string | null;
+  problem: string; priority: string; status: string; assigned_to: string | null; covered: string | null; billable: number; late: boolean;
+}
+export interface ServiceOrder extends ServiceOrderRow {
+  resolution: string | null; location_id: string | null; location: string | null; contract_id: string | null; service_item: string | null;
+  serial: string | null; created_by: string; finished_at: string | null; invoice: { id: string; number: number; status: string; total: number } | null;
+  lines: ServiceLine[]; total: number;
+}
+export interface Webhook {
+  id: string; url: string; events: string[]; is_active: boolean; failures: number; last_status: number | null; last_sent_at: string | null;
+  created_by: string; created_at: string; secret?: string; secret_hint?: string;
+}
+export interface Delivery { id: string; event: string; status: string; attempts: number; response_code: number | null; error: string | null; summary: string | null; created_at: string; next_try_at: string | null; sent_at: string | null }
 export interface StockMove { id: string; date: string; kind: string; quantity: number; value: number; note: string | null; who: string }
-export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[];
+export interface DocInput { contact_id: string; date: string; due_date: string | null; reference: string | null; notes: string | null; lines: DocLine[]; location_id?: string | null;
   currency?: string | null; rate?: number | null }
 export interface DocList { documents: DocRow[]; summary: { draft: number; open: number; overdue: number; paid: number } }
 export interface JournalLine { account_id: string; account?: string; debit: number; credit: number; description: string | null }
@@ -186,11 +233,11 @@ export interface Budgets {
 export interface AuditEntry { at: string; who: string; email: string; action: string; target: string; detail: Record<string, unknown> }
 export interface Found { kind: 'contact' | 'invoice' | 'bill'; id: string; title: string; sub: string }
 
-export function problemCode(err: unknown): { code: string; field?: string } {
+export function problemCode(err: unknown): { code: string; field?: string; [more: string]: unknown } {
   if (err instanceof HttpErrorResponse) {
     const detail = err.error?.detail;
     if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string') {
-      return { code: detail.code, field: detail.field };
+      return { ...detail, code: detail.code, field: detail.field };
     }
     if (err.status === 422) return { code: 'invalid' };
   }
@@ -381,4 +428,73 @@ export class Api {
   fundBudgets(): Observable<FundBudget[]> { return this.http.get<FundBudget[]>('/api/reports/fund-budgets'); }
   saveFundBudget(id: string, b: { budget: number | null; year: number | null; account_id?: string }): Observable<FundBudget & { moved?: number; kept?: number }> { return this.http.put<FundBudget & { moved?: number; kept?: number }>(`/api/reports/fund-budgets/${id}`, b); }
   removeBudget(id: string): Observable<Budgets> { return this.http.delete<Budgets>(`/api/reports/budgets/${id}`); }
+
+  approvalsCount(): Observable<{ mine: number; waiting: number }> { return this.http.get<{ mine: number; waiting: number }>('/api/approvals/count'); }
+  // warehouses
+  locations(): Observable<Location[]> { return this.http.get<Location[]>('/api/locations'); }
+  addLocation(l: Partial<Location>): Observable<Location> { return this.http.post<Location>('/api/locations', l); }
+  editLocation(id: string, l: Partial<Location>): Observable<Location> { return this.http.put<Location>(`/api/locations/${id}`, l); }
+  addBins(id: string, bins: { code: string; note?: string | null }[]): Observable<Location> { return this.http.post<Location>(`/api/locations/${id}/bins`, bins); }
+  removeBin(id: string, binId: string): Observable<void> { return this.http.delete<void>(`/api/locations/${id}/bins/${binId}`); }
+  locationStock(id: string): Observable<{ location: Location; rows: { item_id: string; name: string; sku: string | null; bin: string | null; quantity: number; value: number }[]; value: number }> {
+    return this.http.get<{ location: Location; rows: { item_id: string; name: string; sku: string | null; bin: string | null; quantity: number; value: number }[]; value: number }>(`/api/locations/${id}/stock`);
+  }
+  stockAt(locationId: string | null): Observable<{ items: StockRow[]; total: number; books: number }> {
+    return this.http.get<{ items: StockRow[]; total: number; books: number }>('/api/stock', { params: params({ location_id: locationId }) });
+  }
+  where(itemId: string): Observable<WhereRow[]> { return this.http.get<WhereRow[]>(`/api/stock/${itemId}/where`); }
+  transfer(t: { item_id: string; quantity: number; date: string; from_location_id: string; from_bin: string | null; to_location_id: string; to_bin: string | null; note: string | null }): Observable<WhereRow[]> {
+    return this.http.post<WhereRow[]>('/api/stock/transfer', t);
+  }
+  countAt(body: { item_id: string; date: string; counted: number; unit_cost: number | null; opening: boolean; reason: string; location_id: string | null; bin: string | null }): Observable<StockRow> {
+    return this.http.post<StockRow>('/api/stock/adjust', body);
+  }
+  plan(): Observable<PlanRow[]> { return this.http.get<PlanRow[]>('/api/stock/plan'); }
+  allMoves(locationId: string | null): Observable<MoveRow[]> { return this.http.get<MoveRow[]>('/api/stock/moves', { params: params({ location_id: locationId }) }); }
+  receiveAt(id: string, body: { date: string; lines: { line_id: string; quantity: number }[]; location_id: string | null; bin: string | null; note: string | null }): Observable<Order> {
+    return this.http.post<Order>(`/api/orders/${id}/receive`, body);
+  }
+  // manufacturing
+  boms(): Observable<Bom[]> { return this.http.get<Bom[]>('/api/boms'); }
+  saveBom(itemId: string, b: { output_quantity: number; labour_cost: number; overhead_cost: number; notes: string | null; is_active: boolean; lines: BomLine[] }): Observable<Bom> {
+    return this.http.put<Bom>(`/api/boms/${itemId}`, b);
+  }
+  removeBom(itemId: string): Observable<void> { return this.http.delete<void>(`/api/boms/${itemId}`); }
+  production(status = 'active'): Observable<ProductionOrder[]> { return this.http.get<ProductionOrder[]>('/api/production', { params: params({ status }) }); }
+  productionOrder(id: string): Observable<ProductionOrder> { return this.http.get<ProductionOrder>(`/api/production/${id}`); }
+  addProduction(p: { item_id: string; quantity: number; date: string; due_date: string | null; location_id: string | null; notes: string | null }): Observable<ProductionOrder> {
+    return this.http.post<ProductionOrder>('/api/production', p);
+  }
+  productionStatus(id: string, status: string): Observable<ProductionOrder> { return this.http.post<ProductionOrder>(`/api/production/${id}/status`, { status }); }
+  finishProduction(id: string, body: { date: string; produced: number | null; used?: { item_id: string; quantity: number }[] | null }): Observable<ProductionOrder> {
+    return this.http.post<ProductionOrder>(`/api/production/${id}/finish`, body);
+  }
+  undoProduction(id: string): Observable<ProductionOrder> { return this.http.post<ProductionOrder>(`/api/production/${id}/undo`, {}); }
+  // service
+  serviceItems(contactId: string | null = null, q = ''): Observable<ServiceItem[]> { return this.http.get<ServiceItem[]>('/api/service/items', { params: params({ contact_id: contactId, q }) }); }
+  serviceItem(id: string): Observable<ServiceItem & { orders: ServiceOrderRow[] }> { return this.http.get<ServiceItem & { orders: ServiceOrderRow[] }>(`/api/service/items/${id}`); }
+  addServiceItem(s: Record<string, unknown>): Observable<ServiceItem> { return this.http.post<ServiceItem>('/api/service/items', s); }
+  editServiceItem(id: string, s: Record<string, unknown>): Observable<ServiceItem> { return this.http.put<ServiceItem>(`/api/service/items/${id}`, s); }
+  contracts(status = 'active'): Observable<{ contracts: ServiceContract[]; due: number }> { return this.http.get<{ contracts: ServiceContract[]; due: number }>('/api/service/contracts', { params: params({ status }) }); }
+  addContract(c: Record<string, unknown>): Observable<ServiceContract> { return this.http.post<ServiceContract>('/api/service/contracts', c); }
+  contractStatus(id: string, status: string): Observable<ServiceContract> { return this.http.post<ServiceContract>(`/api/service/contracts/${id}/status`, { status }); }
+  invoiceDue(until: string | null): Observable<{ invoices: { contract: number; invoice_id: string; number: number; date: string; total: number }[] }> {
+    return this.http.post<{ invoices: { contract: number; invoice_id: string; number: number; date: string; total: number }[] }>('/api/service/contracts/invoice-due', { until });
+  }
+  serviceOrders(status = 'active', mine = false): Observable<ServiceOrderRow[]> { return this.http.get<ServiceOrderRow[]>('/api/service/orders', { params: params({ status, mine: mine ? 'true' : '' }) }); }
+  serviceOrder(id: string): Observable<ServiceOrder> { return this.http.get<ServiceOrder>(`/api/service/orders/${id}`); }
+  addServiceOrder(o: Record<string, unknown>): Observable<ServiceOrder> { return this.http.post<ServiceOrder>('/api/service/orders', o); }
+  editServiceOrder(id: string, o: Record<string, unknown>): Observable<ServiceOrder> { return this.http.put<ServiceOrder>(`/api/service/orders/${id}`, o); }
+  serviceStatus(id: string, status: string): Observable<ServiceOrder> { return this.http.post<ServiceOrder>(`/api/service/orders/${id}/status`, { status }); }
+  finishService(id: string, date: string, resolution: string): Observable<ServiceOrder> { return this.http.post<ServiceOrder>(`/api/service/orders/${id}/finish`, { date, resolution }); }
+  invoiceService(id: string): Observable<ServiceOrder> { return this.http.post<ServiceOrder>(`/api/service/orders/${id}/invoice`, {}); }
+  // webhooks
+  webhooks(): Observable<{ webhooks: Webhook[]; events: string[] }> { return this.http.get<{ webhooks: Webhook[]; events: string[] }>('/api/webhooks'); }
+  addWebhook(url: string, events: string[]): Observable<Webhook> { return this.http.post<Webhook>('/api/webhooks', { url, events }); }
+  editWebhook(id: string, w: { url: string; events: string[]; is_active: boolean }): Observable<Webhook> { return this.http.put<Webhook>(`/api/webhooks/${id}`, w); }
+  removeWebhook(id: string): Observable<void> { return this.http.delete<void>(`/api/webhooks/${id}`); }
+  testWebhook(id: string): Observable<unknown> { return this.http.post(`/api/webhooks/${id}/test`, {}); }
+  webhookSecret(id: string): Observable<Webhook> { return this.http.post<Webhook>(`/api/webhooks/${id}/secret`, {}); }
+  deliveries(id: string): Observable<Delivery[]> { return this.http.get<Delivery[]>(`/api/webhooks/${id}/deliveries`); }
+  resend(id: string, deliveryId: string): Observable<Delivery> { return this.http.post<Delivery>(`/api/webhooks/${id}/deliveries/${deliveryId}/resend`, {}); }
 }

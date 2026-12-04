@@ -93,6 +93,7 @@ def seed() -> list[tuple[str, int]]:
             # payroll shared before this ran, do not count.)
             if db.scalar(select(Journal.id).where(Journal.org_id == oid, Journal.source == "opening").limit(1)) is not None:
                 extras(db, oid)
+                operations(db, oid)
                 results.append((name, 0))
                 db.commit()
                 continue
@@ -165,6 +166,7 @@ def seed() -> list[tuple[str, int]]:
                 db.add(Budget(org_id=oid, year=year, account_id=acc[code].id, amounts=[monthly] * 12))
             db.flush()
             extras(db, oid)
+            operations(db, oid)
             db.commit()
             results.append((name, made))
     return results
@@ -263,3 +265,81 @@ def extras(db, oid: uuid.UUID) -> None:
         db.flush()
         post(db, oid, bought, "Opening: fixed asset Delivery van", [{"account": vehicles, "debit": 18_000_000},
                                                                      {"account": opening, "credit": 18_000_000}], WHO, "asset", van.id)
+
+
+def operations(db, oid: uuid.UUID) -> None:
+    """A second warehouse with bins, a product made from two others, equipment under a service contract and a
+    service order: once per company."""
+    from . import stock
+    from .models import Bin, Bom, BomLine, Location, ProductionOrder, ServiceContract, ServiceItem, ServiceOrder, ServiceOrderLine
+
+    if db.scalar(select(Bom.id).where(Bom.org_id == oid).limit(1)) is not None:
+        return
+    now = today()
+    b = db.scalar(select(Business).where(Business.id == oid).with_for_update())
+    telecom = b.slug == "imena-telecom"
+    items = {i.name: i for i in db.scalars(select(Item).where(Item.org_id == oid, Item.track_stock.is_(True)))}
+    first, second = (items.get("4G router"), items.get("Fibre modem")) if telecom else (items.get("Rice 25 kg bag"), items.get("Cooking oil 20 L"))
+    if first is None or second is None:
+        return
+    main = stock.default_location(db, oid)
+    main.name = "Main store"
+    wh = Location(org_id=oid, code="WH2", name="Gikondo warehouse", address="KK 15 Rd, Gikondo, Kigali", is_default=False,
+                  uses_bins=True, is_active=True)
+    db.add(wh)
+    db.flush()
+    for code in ("A-01", "A-02", "B-01", "B-02"):
+        db.add(Bin(org_id=oid, location_id=wh.id, code=code, is_active=True))
+    db.flush()
+    # 10 of the first product kept at the warehouse.
+    value = stock.take_out(db, first, Decimal(10), now - timedelta(days=4), "transfer", WHO, uuid.uuid4(), "MAIN → WH2/A-01", main)
+    stock.move(db, first, now - timedelta(days=4), "transfer", Decimal(10), value, WHO, None, "MAIN → WH2/A-01", wh, "A-01")
+    db.info.pop("stock_moves", None)
+
+    # A product made of the two: its bill of materials, and a production order planned.
+    kit_name = "Home internet kit" if telecom else "Family food pack"
+    kit = Item(org_id=oid, name=kit_name, kind="product", sale_price=95_000 if telecom else 100_000, purchase_price=None,
+               income_account_id=by_key(db, oid, "sales").id, is_active=True, track_stock=True, on_hand=0, stock_value=0,
+               reorder_level=Decimal(5), sku="KIT")
+    db.add(kit)
+    db.flush()
+    bom = Bom(org_id=oid, item_id=kit.id, output_quantity=Decimal(1), labour_cost=2_000, overhead_cost=1_000, is_active=True,
+              notes="Packed at the main store")
+    bom.lines.append(BomLine(org_id=oid, position=0, item_id=first.id, quantity=Decimal(1), scrap_percent=Decimal(0)))
+    bom.lines.append(BomLine(org_id=oid, position=1, item_id=second.id, quantity=Decimal(1), scrap_percent=Decimal(0)))
+    db.add(bom)
+    b.production_seq += 1
+    db.add(ProductionOrder(org_id=oid, number=b.production_seq, item_id=kit.id, quantity=Decimal(6), location_id=main.id, date=now,
+                           due_date=now + timedelta(days=3), status="planned", labour_cost=12_000, overhead_cost=6_000, produced=0,
+                           consumed_value=0, output_value=0, created_by=WHO,
+                           components=[{"item_id": str(first.id), "name": first.name, "quantity": 6.0},
+                                       {"item_id": str(second.id), "name": second.name, "quantity": 6.0}]))
+
+    # A customer's equipment under a monthly service contract, and a repair under way.
+    customer = db.scalar(select(Contact).where(Contact.org_id == oid, Contact.kind.in_(("customer", "both")),
+                                               Contact.currency.is_(None)).order_by(Contact.name).limit(1))
+    if customer is None:
+        return
+    gear = ServiceItem(org_id=oid, contact_id=customer.id, contact=customer, is_active=True,
+                       name="Fibre line, head office" if telecom else "Generator 20 kVA", serial="FL-2231" if telecom else "GEN-7781",
+                       warranty_until=now - timedelta(days=30), place="Kacyiru, Kigali")
+    db.add(gear)
+    db.flush()
+    b.service_contract_seq += 1
+    start = date(now.year, now.month, 1)
+    contract = ServiceContract(org_id=oid, number=b.service_contract_seq, contact_id=customer.id, contact=customer,
+                               description="Monthly maintenance", starts=start, period="monthly", price=150_000, next_invoice=start,
+                               covers_labour=True, covers_parts=False, item_ids=[str(gear.id)], status="active", created_by=WHO)
+    db.add(contract)
+    db.flush()
+    b.service_order_seq += 1
+    so = ServiceOrder(org_id=oid, number=b.service_order_seq, contact_id=customer.id, contact=customer, service_item_id=gear.id,
+                      contract_id=contract.id, date=now, due_date=now + timedelta(days=1), status="in_progress", priority="urgent",
+                      problem="No signal since this morning" if telecom else "Will not start", assigned_to=f"tech@{b.slug}.demo.rw",
+                      covered="contract", created_by=WHO)
+    so.lines.append(ServiceOrderLine(org_id=oid, position=0, kind="labour", description="Technician, 2 hours", quantity=Decimal(2),
+                                     unit_price=15_000, amount=30_000, tax=0, billable=False))
+    so.lines.append(ServiceOrderLine(org_id=oid, position=1, kind="part", item_id=second.id, description=second.name, quantity=Decimal(1),
+                                     unit_price=second.sale_price or 0, amount=second.sale_price or 0, tax=0, billable=True))
+    db.add(so)
+    db.flush()

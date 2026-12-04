@@ -1,11 +1,11 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Tax, isWaiting, money, problemCode, showDate, todayIso, CURRENCIES } from '../core/api';
+import { Account, Api, Contact, Doc, DocKind, DocLine, Item, Location, Tax, isWaiting, money, problemCode, showDate, todayIso, CURRENCIES } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
-interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: DocLine[]; currency: string | null; rate: number | null }
+interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: DocLine[]; currency: string | null; rate: number | null; location_id?: string | null }
 
 /** An invoice or a bill: written as a draft (lines from products and services, VAT worked out), approved into the
  *  books, paid in one or more payments, sent to the customer, printed, or voided. */
@@ -97,6 +97,10 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           <label>{{ i18n.t('cur.currency') }}<select [(ngModel)]="f.currency" data-field="currency"><option [ngValue]="null">{{ session.currency() }}</option>
             @for (c of currencyList(); track c) { <option [value]="c">{{ c }}</option> }</select></label>
           @if (f.currency) { <label>{{ i18n.t('cur.rate', { cur: f.currency, base: session.currency() }) }}<input type="number" min="0" step="any" [(ngModel)]="f.rate" [placeholder]="i18n.t('cur.rate_of_day')" data-field="rate"></label> }
+          @if (locations().length > 1 && hasStock()) {
+            <label>{{ i18n.t(kind === 'invoices' ? 'wh.ship_from' : 'wh.deliver_to') }}<select [(ngModel)]="f.location_id" data-field="location"><option [ngValue]="null">{{ i18n.t('wh.default') }}</option>
+              @for (l of locations(); track l.id) { <option [value]="l.id">{{ l.code }} · {{ l.name }}</option> }</select></label>
+          }
         </div>
         <div class="table-wrap"><table class="doc-lines">
           <thead><tr><th>{{ i18n.t('doc.item') }}</th><th>{{ i18n.t('doc.description') }}</th><th class="num">{{ i18n.t('doc.qty') }}</th>
@@ -213,6 +217,11 @@ export class DocumentPage implements OnChanges {
   f: Draft = this.blank();
   pay = { date: todayIso(), amount: 0, account_id: '', method: 'bank', reference: '', rate: null as number | null };
   readonly currencyList = () => CURRENCIES.filter((c) => c !== this.session.currency());
+  readonly locations = signal<Location[]>([]);
+  /** Whether a line is a product whose stock is kept here (then where it leaves from, or arrives at, matters). */
+  hasStock(): boolean {
+    return this.f.lines.some((l) => !!l.item_id && !!this.items().find((i) => i.id === l.item_id)?.track_stock);
+  }
   voidReason = '';
   newName = '';
   newEmail = '';
@@ -223,6 +232,7 @@ export class DocumentPage implements OnChanges {
     this.api.contacts(this.kind === 'invoices' ? 'customer' : 'vendor').subscribe((c) => this.contacts.set(c.filter((x) => x.is_active)));
     this.api.items().subscribe((i) => this.items.set(i.filter((x) => x.is_active)));
     this.api.taxes().subscribe((t) => this.taxes.set(t.filter((x) => x.is_active)));
+    this.api.locations().subscribe({ next: (l) => this.locations.set(l.filter((x) => x.is_active)), error: () => this.locations.set([]) });
     this.api.accounts().subscribe((a) => {
       this.accounts.set(a);
       if (!this.pay.account_id) this.pay.account_id = this.moneyAccounts()[0]?.id ?? '';
@@ -246,7 +256,7 @@ export class DocumentPage implements OnChanges {
   private use(d: Doc): void {
     this.doc.set(d);
     this.f = { contact_id: d.contact_id, date: d.date, due_date: d.due_date, reference: d.reference ?? '', notes: d.notes ?? '',
-               currency: d.currency ?? null, rate: d.currency ? d.rate ?? null : null, lines: d.lines.map((l) => ({ ...l })) };
+               currency: d.currency ?? null, rate: d.currency ? d.rate ?? null : null, location_id: d.location_id ?? null, lines: d.lines.map((l) => ({ ...l })) };
     this.pay.amount = d.due;
     this.paying.set(false);
     this.voiding.set(false);
@@ -309,7 +319,8 @@ export class DocumentPage implements OnChanges {
                    notes: this.f.notes.trim() || null, lines: this.f.lines.map((l) => ({ item_id: l.item_id || null, description: l.description,
                    quantity: Number(l.quantity) || 1, unit_price: Math.round(Number(l.unit_price) || 0), account_id: l.account_id || null,
                    tax_rate_id: l.tax_rate_id || null, order_line_id: l.order_line_id || null })),
-                   currency: this.f.currency || null, rate: this.f.currency && Number(this.f.rate) > 0 ? Number(this.f.rate) : null };
+                   currency: this.f.currency || null, rate: this.f.currency && Number(this.f.rate) > 0 ? Number(this.f.rate) : null,
+                   location_id: this.f.location_id || null };
     if (!body.contact_id) { this.error.set(this.i18n.t('error.contact_required')); return; }
     this.busy.set(true);
     const d = this.doc();

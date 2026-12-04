@@ -6,7 +6,8 @@ from fastapi.responses import JSONResponse
 
 from . import auth, monitoring
 from .config import get_settings
-from .routes import account_data, api, approvals, assets, banking, currencies, feeds, group, imports, documents, journals, lists, orders, reports, signin, theme, trends
+from .routes import (account_data, api, approvals, assets, banking, currencies, documents, feeds, group, hooks, imports, journals, lists,
+                     orders, production, reports, service, signin, theme, trends, warehouse)
 
 get_settings()  # refuse to start without a proper secret key
 monitoring.start("finance-api", "FINANCE_")
@@ -42,7 +43,11 @@ app.include_router(banking.router)
 app.include_router(reports.router)
 app.include_router(trends.router)
 app.include_router(group.router)
+app.include_router(warehouse.router)
 app.include_router(orders.router)
+app.include_router(production.router)
+app.include_router(service.router)
+app.include_router(hooks.router)
 app.include_router(approvals.router)
 app.include_router(assets.router)
 app.include_router(currencies.router)

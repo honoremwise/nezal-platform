@@ -46,6 +46,10 @@ def clean(value: str | None) -> str | None:
 
 
 def audit(db: Session, org_id: uuid.UUID, email: str, name: str, action: str, target: str, **detail) -> None:
+    from . import webhooks
+
+    webhooks.from_audit(db, org_id, action, target, {**detail, "by": name or email})
+    detail.pop("ref", None)
     db.add(AuditEntry(org_id=org_id, who_email=(email or "").lower()[:254], who_name=(name or email or "Nezal")[:120],
                       action=action[:60], target=target[:200], detail=detail))
 

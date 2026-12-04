@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Account, Api, ApiKeyRow, ApprovalRule, AuditEntry, Company, Item, ItemInput, Tax, money, problemCode } from '../core/api';
+import { Account, Api, ApiKeyRow, ApprovalRule, AuditEntry, Company, Delivery, Item, ItemInput, Tax, Webhook, money, problemCode } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -66,6 +66,41 @@ import { Session } from '../core/session';
         <div class="row"><input [(ngModel)]="nk.name" maxlength="80" [placeholder]="i18n.t('key.name')" data-field="key-name">
           <select [(ngModel)]="nk.scope"><option value="read">{{ i18n.t('key.scope_read') }}</option><option value="write">{{ i18n.t('key.scope_write') }}</option></select>
           <button type="button" class="btn small" [disabled]="nk.name.trim().length < 2" (click)="addKey()" data-test="add-key">{{ i18n.t('key.add') }}</button></div>
+      </section>
+    }
+
+    @if (canRule()) {
+      <section class="panel" id="webhooks" data-test="webhooks">
+        <h2>{{ i18n.t('hook.title') }}</h2>
+        <p class="muted small">{{ i18n.t('hook.hint') }}</p>
+        @if (newSecret()) { <div class="alert warn"><strong>{{ i18n.t('hook.copy') }}</strong><div class="secret-once" data-test="webhook-secret">{{ newSecret() }}</div></div> }
+        @for (h of hooks(); track h.id) {
+          <div class="hook-row">
+            <div class="row"><strong class="grow">{{ h.url }}</strong>
+              <span class="status" [attr.data-status]="h.is_active ? 'active' : 'ended'">{{ i18n.t(h.is_active ? 'common.active' : 'common.inactive') }}</span></div>
+            <p class="muted small">{{ h.events.length ? h.events.join(', ') : i18n.t('hook.all_events') }}
+              @if (h.last_status !== null || h.last_sent_at) { · {{ i18n.t('hook.last', { code: h.last_status ?? '–' }) }} }
+              @if (h.failures) { · <span class="late">{{ i18n.t('hook.failures', { n: h.failures }) }}</span> }</p>
+            <div class="row">
+              <button type="button" class="link small" (click)="testHook(h.id)" [attr.data-test]="'test-hook-' + $index">{{ i18n.t('hook.test') }}</button>
+              <button type="button" class="link small" (click)="showDeliveries(h.id)">{{ i18n.t('hook.deliveries') }}</button>
+              <button type="button" class="link small" (click)="toggleHook(h)">{{ i18n.t(h.is_active ? 'hook.pause' : 'hook.resume') }}</button>
+              <button type="button" class="link small" (click)="rotateSecret(h.id)">{{ i18n.t('hook.new_secret') }}</button>
+              <button type="button" class="link small danger" (click)="removeHook(h.id)">{{ i18n.t('common.remove') }}</button></div>
+            @if (deliveriesOf() === h.id) {
+              <table class="data small"><thead><tr><th>{{ i18n.t('hook.event') }}</th><th>{{ i18n.t('doc.status') }}</th><th>{{ i18n.t('hook.answer') }}</th><th>{{ i18n.t('hook.when') }}</th><th></th></tr></thead>
+                <tbody>@for (d of deliveries(); track d.id) {
+                  <tr><td>{{ d.event }}<small class="muted"> {{ d.summary }}</small></td><td>{{ i18n.t('hook.s_' + d.status) }}@if (d.attempts > 1) { ({{ d.attempts }}) }</td>
+                    <td>{{ d.response_code ?? (d.error ?? '–') }}</td><td class="small">{{ (d.sent_at ?? d.created_at).slice(0, 16).replace('T', ' ') }}</td>
+                    <td>@if (d.status !== 'pending') { <button type="button" class="link small" (click)="resend(h.id, d.id)">{{ i18n.t('hook.resend') }}</button> }</td></tr> }
+                  @empty { <tr><td colspan="5" class="muted">{{ i18n.t('hook.no_deliveries') }}</td></tr> }</tbody></table>
+            }
+          </div>
+        }
+        <div class="grid"><label class="wide-3">{{ i18n.t('hook.url') }}<input type="url" [(ngModel)]="nh.url" maxlength="500" placeholder="https://" data-field="hook-url"></label></div>
+        <p class="small muted">{{ i18n.t('hook.events_hint') }}</p>
+        <div class="events-grid">@for (e of hookEvents(); track e) { <label class="check"><input type="checkbox" [checked]="nh.events.includes(e)" (change)="pickEvent(e)"> {{ e }}</label> }</div>
+        <div class="actions"><button type="button" class="btn small" [disabled]="nh.url.trim().length < 10" (click)="addHook()" data-test="add-hook">{{ i18n.t('hook.add') }}</button></div>
       </section>
     }
 
@@ -173,6 +208,7 @@ export class SettingsPage implements OnInit {
     this.api.items().subscribe((i) => this.items.set(i));
     this.loadRules();
     this.loadKeys();
+    this.loadHooks();
     this.api.accounts().subscribe((a) => this.accounts.set(a));
     this.api.audit(80).subscribe((h) => this.history.set(h));
   }
@@ -202,6 +238,51 @@ export class SettingsPage implements OnInit {
   addKey(): void {
     this.api.addApiKey(this.nk.name.trim(), this.nk.scope).subscribe({
       next: (k) => { this.newKey.set(k.key ?? ''); this.nk = { name: '', scope: 'read' }; this.loadKeys(); }, error: (e) => this.fail(e) });
+  }
+
+  readonly hooks = signal<Webhook[]>([]);
+  readonly hookEvents = signal<string[]>([]);
+  readonly newSecret = signal('');
+  readonly deliveriesOf = signal('');
+  readonly deliveries = signal<Delivery[]>([]);
+  nh = { url: '', events: [] as string[] };
+
+  loadHooks(): void {
+    if (this.canRule()) this.api.webhooks().subscribe((w) => { this.hooks.set(w.webhooks); this.hookEvents.set(w.events); });
+  }
+
+  pickEvent(e: string): void {
+    this.nh.events = this.nh.events.includes(e) ? this.nh.events.filter((x) => x !== e) : [...this.nh.events, e];
+  }
+
+  addHook(): void {
+    this.api.addWebhook(this.nh.url.trim(), this.nh.events).subscribe({
+      next: (h) => { this.newSecret.set(h.secret ?? ''); this.nh = { url: '', events: [] }; this.loadHooks(); }, error: (e) => this.fail(e) });
+  }
+
+  testHook(id: string): void {
+    this.api.testWebhook(id).subscribe({ next: () => { this.say(); setTimeout(() => this.showDeliveries(id), 6000); }, error: (e) => this.fail(e) });
+  }
+
+  toggleHook(h: Webhook): void {
+    this.api.editWebhook(h.id, { url: h.url, events: h.events, is_active: !h.is_active }).subscribe({ next: () => this.loadHooks(), error: (e) => this.fail(e) });
+  }
+
+  rotateSecret(id: string): void {
+    this.api.webhookSecret(id).subscribe({ next: (h) => this.newSecret.set(h.secret ?? ''), error: (e) => this.fail(e) });
+  }
+
+  removeHook(id: string): void {
+    this.api.removeWebhook(id).subscribe({ next: () => this.loadHooks(), error: (e) => this.fail(e) });
+  }
+
+  showDeliveries(id: string): void {
+    this.deliveriesOf.set(id);
+    this.api.deliveries(id).subscribe((d) => this.deliveries.set(d));
+  }
+
+  resend(id: string, deliveryId: string): void {
+    this.api.resend(id, deliveryId).subscribe({ next: () => this.showDeliveries(id), error: (e) => this.fail(e) });
   }
 
   revokeKey(id: string): void {

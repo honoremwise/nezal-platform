@@ -1,10 +1,10 @@
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api } from './core/api';
 import { I18n } from './core/i18n';
 import { GetApp, InstallTip, Installer } from './core/install';
 import { Session } from './core/session';
-import { Observable, map } from 'rxjs';
+import { Observable, filter, map } from 'rxjs';
 import { Theme } from './core/theme';
 import { Found, TopSearch } from './core/top-search';
 import { Sync } from './core/sync';
@@ -58,8 +58,18 @@ import { SyncStatus } from './core/sync-panel';
           <a routerLink="/stock" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span>{{ i18n.t('nav.stock') }}
           </a>
+          <a routerLink="/locations" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21V9l9-6 9 6v12"/><path d="M7 21v-8h10v8M7 17h10"/></svg></span>{{ i18n.t('nav.warehouses') }}
+          </a>
+          <a routerLink="/production" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 21V11l5 3V11l5 3V7l8 4v10Z"/><path d="M7 18h2M12 18h2M17 18h2"/></svg></span>{{ i18n.t('nav.production') }}
+          </a>
+          <a routerLink="/service" routerLinkActive="on">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/></svg></span>{{ i18n.t('nav.service') }}
+          </a>
           <a routerLink="/approvals" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg></span>{{ i18n.t('nav.approvals') }}
+            @if (waiting() > 0) { <span class="count" data-test="approvals-count" [attr.aria-label]="i18n.t('appr.count', { n: waiting() })">{{ waiting() > 99 ? '99+' : waiting() }}</span> }
           </a>
           <a routerLink="/banking" routerLinkActive="on">
             <span class="ico"><svg viewBox="0 0 24 24"><path d="M3 9 12 4l9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>{{ i18n.t('nav.banking') }}
@@ -167,6 +177,9 @@ export class App implements OnInit {
 
   readonly sync = inject(Sync);
   private api = inject(Api);
+  private router = inject(Router);
+  /** How many approvals wait for this person (beside Approvals in the menu); checked on each page change and every minute. */
+  readonly waiting = signal(0);
   readonly photoFailed = signal(false);
   /** The person's photo from Nezal HR, when the company uses it (initials otherwise). */
   readonly photo = computed(() => {
@@ -176,8 +189,12 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     // Keep the main pages on this device, so they open without internet.
-    setTimeout(() => void this.sync.warm([this.api.me(), this.api.dashboard(), this.api.docs('invoices'), this.api.docs('bills'), this.api.stock(), this.api.approvals(), this.api.orders('purchase_order', 'active'), this.api.orders('quote', 'active')]), 3000);
+    setTimeout(() => void this.sync.warm([this.api.me(), this.api.dashboard(), this.api.docs('invoices'), this.api.docs('bills'), this.api.stock(), this.api.approvals(), this.api.orders('purchase_order', 'active'), this.api.orders('quote', 'active'), this.api.locations(), this.api.production(), this.api.serviceOrders(), this.api.approvalsCount()]), 3000);
     this.session.load();
+    const check = () => this.api.approvalsCount().subscribe({ next: (c) => this.waiting.set(c.mine), error: () => undefined });
+    setTimeout(check, 1500);
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => check());
+    setInterval(check, 60000);
   }
 
   /** Help: a request to the company's Service Desk about this page, when the company has it. */

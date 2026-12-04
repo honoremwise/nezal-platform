@@ -60,7 +60,29 @@ def remember_business(person: auth.Person) -> None:
         else:
             business.slug, business.name = person.org_slug, person.org_name
         starter(db, person.org_id)
+        remember_member(db, person.org_id, person.email, person.name, person.role, person.app_role, True)
         db.commit()
+
+
+def remember_member(db, org_id, email: str | None, name: str | None, role: str | None, app_role: str | None, active: bool) -> None:
+    """Who uses Nezal Finance in this business (approvals named by role are emailed to them)."""
+    from sqlalchemy import select
+
+    from ..models import Member, utcnow
+
+    email = (email or "").strip().lower()
+    if not email or email.endswith(".api"):
+        return
+    m = db.scalar(select(Member).where(Member.org_id == org_id, Member.email == email))
+    if m is None:
+        if not active:
+            return
+        m = Member(org_id=org_id, email=email[:254])
+        db.add(m)
+    m.name = (name or m.name or email)[:120]
+    m.role = (role or m.role or "member")[:20]
+    m.app_role = (app_role or m.app_role or "staff")[:10]
+    m.is_active, m.seen_at = active, utcnow()
 
 
 @router.get("/callback")

@@ -37,7 +37,8 @@ def _q(x) -> float:
 def order_row(o: Order) -> dict:
     return {"id": str(o.id), "kind": o.kind, "number": o.number, "date": o.date.isoformat(),
             "due_date": o.due_date.isoformat() if o.due_date else None, "status": o.status, "contact_id": str(o.contact_id),
-            "contact": o.contact.name, "reference": o.reference, "subtotal": o.subtotal, "tax": o.tax, "total": o.total}
+            "contact": o.contact.name, "reference": o.reference, "subtotal": o.subtotal, "tax": o.tax, "total": o.total,
+            "currency": o.currency, "rate": float(o.rate or 1), "location_id": str(o.location_id) if o.location_id else None}
 
 
 def order_out(db: Session, o: Order) -> dict:
@@ -121,6 +122,9 @@ class OrderIn(BaseModel):
     reference: str | None = Field(default=None, max_length=80)
     notes: str | None = Field(default=None, max_length=1000)
     lines: list[OrderLineIn] = Field(min_length=1, max_length=100)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)  # empty: the contact's, else the business's
+    rate: float | None = Field(default=None, gt=0, le=10**9)  # empty: the rate of its date
+    location_id: uuid.UUID | None = None  # where goods arrive (purchase) or leave from (sales); empty: the default
 
 
 def _fill(db: Session, person: Person, o: Order, data: OrderIn) -> None:
@@ -131,7 +135,19 @@ def _fill(db: Session, person: Person, o: Order, data: OrderIn) -> None:
     if o.due_date and o.due_date < o.date:
         raise problem(422, "due_before_date", "due_date")
     o.reference, o.notes = clean(data.reference), clean(data.notes)
-    vat = db.get(Business, person.org_id).vat_registered
+    business = db.get(Business, person.org_id)
+    vat = business.vat_registered
+    currency = (data.currency or contact.currency or business.currency).upper()
+    if currency == business.currency:
+        o.currency, o.rate = None, Decimal(1)
+    else:
+        from ..currency import CURRENCIES, rate_on
+
+        if currency not in CURRENCIES:
+            raise problem(422, "invalid", "currency")
+        o.currency = currency
+        o.rate = Decimal(str(data.rate)).quantize(Decimal("0.000001")) if data.rate else rate_on(db, person.org_id, currency, data.date)
+    o.location_id = stock.location_of(db, person.org_id, data.location_id).id if data.location_id else None
     o.lines.clear()
     db.flush()
     for i, x in enumerate(data.lines):
@@ -179,7 +195,8 @@ def _new_order(db: Session, person: Person, kind: str) -> Order:
 def add_order(data: OrderIn, person: Person = Depends(bookkeeper), db: Session = Depends(tenant_db)):
     o = _new_order(db, person, data.kind)
     _fill(db, person, o, data)
-    audit(db, person.org_id, person.email, who(person), f"{data.kind}.saved", f"{NAME[data.kind]} {o.number} · {o.contact.name}", total=o.total)
+    audit(db, person.org_id, person.email, who(person), f"{data.kind}.saved", f"{NAME[data.kind]} {o.number} · {o.contact.name}", total=o.total,
+          ref=f"/api/orders/{o.id}", id=str(o.id), number=o.number)
     db.commit()
     return order_out(db, o)
 
@@ -241,7 +258,8 @@ def set_status(db: Session, person: Person, o: Order, status: str) -> None:
         if not check_and_record(db, person, "purchase_order", o.id, o.total, f"{NAME[o.kind]} {o.number} · {o.contact.name}"):
             return  # waiting for the next approver
     o.status = status
-    audit(db, person.org_id, person.email, who(person), f"{o.kind}.{status}", f"{NAME[o.kind]} {o.number} · {o.contact.name}", total=o.total)
+    audit(db, person.org_id, person.email, who(person), f"{o.kind}.{status}", f"{NAME[o.kind]} {o.number} · {o.contact.name}", total=o.total,
+          ref=f"/api/orders/{o.id}", id=str(o.id), number=o.number)
 
 
 @router.post("/orders/{order_id}/status")
@@ -264,6 +282,8 @@ class ReceiveIn(BaseModel):
     date: date
     lines: list[ReceiveLineIn] = Field(min_length=1, max_length=100)
     note: str | None = Field(default=None, max_length=300)
+    location_id: uuid.UUID | None = None  # empty: the order's (or the default)
+    bin: str | None = Field(default=None, max_length=20)
 
 
 @router.post("/orders/{order_id}/receive")
@@ -274,7 +294,9 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
     if o.kind != "purchase_order" or o.status not in ("open", "partial", "received"):
         raise problem(409, "not_open")
     lines = {x.id: x for x in o.lines}
-    me, posting, moved = who(person), [], []
+    me, posting = who(person), []
+    loc = stock.location_of(db, person.org_id, data.location_id or o.location_id)
+    bin_code = stock.check_bin(db, loc, data.bin)
     for i, r in enumerate(data.lines):
         x = lines.get(r.line_id)
         if x is None:
@@ -286,8 +308,8 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
         x.received = Decimal(x.received) + qty
         item = stock.tracked(db, x.item_id)
         if item is not None:
-            value = stock.money(qty * Decimal(x.unit_price))
-            moved.append(stock.move(db, item, data.date, "receipt", qty, value, me, o.id, data.note or f"Purchase order {o.number}"))
+            value = stock.money(qty * Decimal(x.unit_price) * Decimal(o.rate or 1))  # in the business's currency
+            stock.move(db, item, data.date, "receipt", qty, value, me, o.id, data.note or f"Purchase order {o.number}", loc, bin_code)
             posting.append((x.description, value))
     if posting:
         total = sum(v for _, v in posting)
@@ -295,11 +317,10 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
         lines_out.append({"account": stock.grni_account(db, o.org_id), "credit": total, "description": f"Purchase order {o.number}"})
         j = post(db, o.org_id, data.date, f"Goods received · purchase order {o.number} · {o.contact.name}", lines_out, me, "stock",
                  o.id, o.contact_id)
-        for m in moved:
-            m.journal_id = j.id
+        stock.link(db, j.id)
     stock.order_status(o)
     audit(db, person.org_id, person.email, who(person), "purchase_order.received", f"{NAME[o.kind]} {o.number} · {o.contact.name}",
-          lines=len(data.lines))
+          lines=len(data.lines, ref=f"/api/orders/{o.id}", id=str(o.id), number=o.number))
     db.commit()
     return order_out(db, o)
 
@@ -326,6 +347,7 @@ def convert(order_id: uuid.UUID, data: ConvertIn, person: Person = Depends(bookk
     if data.to == "sales_order":
         so = _new_order(db, person, "sales_order")
         _fill(db, person, so, OrderIn(kind="sales_order", contact_id=o.contact_id, date=day, reference=o.reference, notes=o.notes,
+                                      currency=o.currency or db.get(Business, person.org_id).currency, location_id=o.location_id,
                                       lines=[OrderLineIn(item_id=x.item_id, description=x.description, quantity=_q(x.quantity),
                                                          unit_price=x.unit_price, account_id=x.account_id,
                                                          tax_rate_id=x.tax_rate_id) for x in o.lines]))
@@ -349,7 +371,8 @@ def convert(order_id: uuid.UUID, data: ConvertIn, person: Person = Depends(bookk
     if o.kind == "quote":
         o.status = "done"
     doc = add_document(kind, DocIn(contact_id=o.contact_id, date=day, reference=o.reference if kind == "invoices" else None,
-                                   notes=f"{NAME[o.kind]} {o.number}", lines=lines), False, person, db)
+                                   notes=f"{NAME[o.kind]} {o.number}", lines=lines, location_id=o.location_id,
+                                   currency=o.currency or db.get(Business, person.org_id).currency), False, person, db)
     return {"kind": kind, "id": doc["id"], "number": doc["number"]}
 
 
@@ -374,9 +397,18 @@ def stock_row(i: Item) -> dict:
 
 
 @router.get("/stock")
-def stock_list(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
-    """Products whose stock is kept here: quantity, average cost and value; the total against the Stock account."""
+def stock_list(location_id: uuid.UUID | None = None, person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """Products whose stock is kept here: quantity, average cost and value; the total against the Stock account.
+    location_id: the quantity at that location ("here")."""
     items = db.scalars(select(Item).where(Item.org_id == person.org_id, Item.track_stock.is_(True)).order_by(Item.name)).all()
+    here: dict = {}
+    if location_id:
+        for i in items:
+            stock.settle_slots(db, i)
+        db.commit()
+        here = dict(db.execute(select(stock.ItemStock.item_id, func.sum(stock.ItemStock.quantity))
+                               .where(stock.ItemStock.org_id == person.org_id, stock.ItemStock.location_id == location_id)
+                               .group_by(stock.ItemStock.item_id)).all())
     acc = stock.stock_account(db, person.org_id)
     d, c = balances(db, person.org_id, accounts=[acc.id]).get(acc.id, (0, 0))
     on_order = dict(db.execute(
@@ -384,7 +416,8 @@ def stock_list(person: Person = Depends(current_person), db: Session = Depends(t
         .join(Order, Order.id == OrderLine.order_id)
         .where(Order.org_id == person.org_id, Order.kind == "purchase_order", Order.status.in_(("open", "partial")))
         .group_by(OrderLine.item_id)).all())
-    rows = [{**stock_row(i), "on_order": float(on_order.get(i.id) or 0)} for i in items]
+    rows = [{**stock_row(i), "on_order": float(on_order.get(i.id) or 0),
+             **({"here": float(here.get(i.id) or 0)} if location_id else {})} for i in items]
     return {"items": rows, "total": sum(i.stock_value for i in items), "books": natural(acc, d, c)}
 
 
@@ -406,6 +439,8 @@ class AdjustIn(BaseModel):
     unit_cost: int | None = Field(default=None, ge=0, le=10**13)  # for stock found or opening stock; empty: the average cost
     opening: bool = False  # stock the business had before it used Nezal Finance (against opening balances)
     reason: str = Field(min_length=2, max_length=300)
+    location_id: uuid.UUID | None = None  # counted here: the quantity at this location (and bin) becomes "counted"
+    bin: str | None = Field(default=None, max_length=20)
 
 
 @router.post("/stock/adjust")
@@ -416,7 +451,17 @@ def adjust(data: AdjustIn, person: Person = Depends(bookkeeper), db: Session = D
     if i is None or i.org_id != person.org_id or not i.track_stock:
         raise problem(422, "invalid", "item_id")
     counted = Decimal(str(data.counted or 0)).quantize(stock.Q)
-    diff = counted - Decimal(i.on_hand)
+    loc = bin_code = None
+    if data.location_id:
+        loc = stock.location_of(db, person.org_id, data.location_id)
+        bin_code = stock.check_bin(db, loc, data.bin)
+        stock.settle_slots(db, i)
+        q = select(func.coalesce(func.sum(stock.ItemStock.quantity), 0)).where(stock.ItemStock.item_id == i.id,
+                                                                              stock.ItemStock.location_id == loc.id)
+        here = Decimal(db.scalar(q.where(stock.ItemStock.bin == bin_code) if bin_code else q) or 0)
+        diff = counted - here
+    else:
+        diff = counted - Decimal(i.on_hand)
     if diff == 0:
         raise problem(422, "no_change", "counted")
     me = who(person)
@@ -425,10 +470,9 @@ def adjust(data: AdjustIn, person: Person = Depends(bookkeeper), db: Session = D
         if unit <= 0 and data.unit_cost is None:
             unit = Decimal(i.purchase_price or 0)
         value = stock.money(unit * diff)
-        moved = stock.move(db, i, data.date, "opening" if data.opening else "adjust", diff, value, me, None, data.reason)
+        stock.move(db, i, data.date, "opening" if data.opening else "adjust", diff, value, me, None, data.reason, loc, bin_code)
     else:
-        value = -stock.take_out(db, i, -diff, data.date, "adjust", me, None, data.reason)
-        moved = db.info.get("last_stock_move")
+        value = -stock.take_out(db, i, -diff, data.date, "adjust", me, None, data.reason, loc, bin_code or None)
     other = (db.scalar(select(stock.Account).where(stock.Account.org_id == person.org_id, stock.Account.key == "opening"))
              if data.opening else None) or stock.adjust_account(db, person.org_id)
     s_acc = stock.stock_account(db, person.org_id)
@@ -436,8 +480,8 @@ def adjust(data: AdjustIn, person: Person = Depends(bookkeeper), db: Session = D
         lines = ([{"account": s_acc, "debit": value}, {"account": other, "credit": value}] if value > 0
                  else [{"account": other, "debit": -value}, {"account": s_acc, "credit": -value}])
         j = post(db, person.org_id, data.date, f"Stock count · {i.name}: {data.reason}"[:300], lines, me, "stock", i.id)
-        if moved is not None:
-            moved.journal_id = j.id
-    audit(db, person.org_id, person.email, me, "stock.adjusted", i.name, counted=float(counted), value=value, reason=data.reason)
+        stock.link(db, j.id)
+    audit(db, person.org_id, person.email, me, "stock.adjusted", i.name, counted=float(counted), value=value, reason=data.reason,
+          ref=f"/api/stock/{i.id}/moves", item_id=str(i.id))
     db.commit()
     return stock_row(i)

@@ -22,6 +22,7 @@ from ..auth import Person, current_person
 from ..models import (
     Account, ApprovalRule, Approval, AuditEntry, BankFeed, BankLine, Bill, BillLine, Budget, Business, Contact, ExchangeRate,
     FixedAsset, Invoice, InvoiceLine, Item, Journal, JournalLine, Order, OrderLine, Payment, StockMove, TaxRate,
+    Bin, Bom, BomLine, ItemStock, Location, ProductionOrder, ServiceContract, ServiceItem, ServiceOrder, ServiceOrderLine, Webhook,
 )
 from ..service import audit, problem, today
 from .api import tenant_db, who
@@ -31,8 +32,11 @@ TABLES = [("accounts", Account), ("tax_rates", TaxRate), ("contacts", Contact), 
           ("invoice_lines", InvoiceLine), ("bills", Bill), ("bill_lines", BillLine), ("payments", Payment), ("journals", Journal),
           ("journal_lines", JournalLine), ("bank_lines", BankLine), ("orders", Order), ("order_lines", OrderLine),
           ("stock_moves", StockMove), ("fixed_assets", FixedAsset), ("budgets", Budget), ("exchange_rates", ExchangeRate),
-          ("approval_rules", ApprovalRule), ("approvals", Approval), ("history", AuditEntry)]
-SECRET = {"secret_hash"}  # never exported
+          ("approval_rules", ApprovalRule), ("approvals", Approval), ("locations", Location), ("bins", Bin), ("item_stock", ItemStock),
+          ("boms", Bom), ("bom_lines", BomLine), ("production_orders", ProductionOrder), ("service_items", ServiceItem),
+          ("service_contracts", ServiceContract), ("service_orders", ServiceOrder), ("service_order_lines", ServiceOrderLine),
+          ("webhooks", Webhook), ("history", AuditEntry)]
+SECRET = {"secret_hash", "secret"}  # never exported
 
 
 def _cell(v) -> str:

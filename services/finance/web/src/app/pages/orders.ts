@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { Account, Api, Contact, Item, Order, OrderKind, OrderLine, OrderRow, Tax, money, problemCode, showDate, todayIso } from '../core/api';
+import { Account, Api, CURRENCIES, Contact, Item, Location, Order, OrderKind, OrderLine, OrderRow, Tax, money, problemCode, showDate, todayIso } from '../core/api';
 import { I18n } from '../core/i18n';
 import { Session } from '../core/session';
 
@@ -36,7 +36,7 @@ const ACTIVE = ['draft', 'sent', 'accepted', 'open', 'partial', 'received'];
               <tr class="clickable" (click)="open(o.id)">
                 <td><a [routerLink]="['/' + path(), o.id]" (click)="$event.stopPropagation()"><strong>{{ o.number }}</strong></a>@if (o.reference) { <small class="muted">{{ o.reference }}</small> }</td>
                 <td>{{ o.contact }}</td><td>{{ date(o.date) }}</td><td>{{ o.due_date ? date(o.due_date) : '–' }}</td>
-                <td class="num">{{ m(o.total) }}</td>
+                <td class="num">{{ m(o.total) }}@if (o.currency) { <small class="muted"> {{ o.currency }}</small> }</td>
                 <td><span class="status" [attr.data-status]="o.status">{{ i18n.t('ost.' + o.status) }}</span></td>
               </tr>
             }
@@ -83,7 +83,7 @@ export class OrdersPage implements OnChanges {
   }
 }
 
-interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: OrderLine[] }
+interface Draft { contact_id: string; date: string; due_date: string; reference: string; notes: string; lines: OrderLine[]; currency: string | null; rate: number | null; location_id: string | null }
 
 /** One quote, sales order or purchase order: written, sent, accepted or approved; goods received; made into a sales
  * order, an invoice or a bill; printed. */
@@ -138,7 +138,15 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
         <h2>{{ i18n.t('ord.receive') }}</h2>
         <p class="muted small">{{ i18n.t('ord.receive_hint') }}</p>
         <div class="grid"><label>{{ i18n.t('doc.date') }}<input type="date" [(ngModel)]="rDate"></label>
-          <label class="wide-2">{{ i18n.t('ord.note') }}<input [(ngModel)]="rNote" maxlength="300" [placeholder]="i18n.t('ord.note_hint')"></label></div>
+          <label class="wide-2">{{ i18n.t('ord.note') }}<input [(ngModel)]="rNote" maxlength="300" [placeholder]="i18n.t('ord.note_hint')"></label>
+          @if (locations().length > 1 || binsOf(rLoc).length) {
+            <label>{{ i18n.t('wh.location') }}<select [(ngModel)]="rLoc" data-field="receive-location"><option [ngValue]="null">{{ i18n.t('wh.default') }}</option>
+              @for (l of locations(); track l.id) { <option [value]="l.id">{{ l.code }} · {{ l.name }}</option> }</select></label>
+            @if (binsOf(rLoc).length) {
+              <label>{{ i18n.t('wh.bin') }}<select [(ngModel)]="rBin" data-field="receive-bin"><option [ngValue]="null">–</option>
+                @for (b of binsOf(rLoc); track b.id) { <option [value]="b.code">{{ b.code }}</option> }</select></label>
+            }
+          }</div>
         <table class="data">
           <thead><tr><th>{{ i18n.t('doc.description') }}</th><th class="num">{{ i18n.t('ord.ordered') }}</th><th class="num">{{ i18n.t('ord.received') }}</th><th class="num">{{ i18n.t('ord.now') }}</th></tr></thead>
           <tbody>
@@ -157,11 +165,18 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
       <section class="panel doc-form">
         <div class="grid">
           <label class="wide-2">{{ i18n.t(kind === 'purchase_order' ? 'doc.vendor' : 'doc.customer') }} *
-            <select [(ngModel)]="f.contact_id" data-field="contact"><option value="">–</option>
+            <select [(ngModel)]="f.contact_id" (ngModelChange)="contactChanged()" data-field="contact"><option value="">–</option>
               @for (c of contacts(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</select></label>
           <label>{{ i18n.t('doc.date') }}<input type="date" [(ngModel)]="f.date"></label>
           <label>{{ i18n.t(kind === 'quote' ? 'ord.valid_until' : 'ord.expected') }}<input type="date" [(ngModel)]="f.due_date" [min]="f.date"></label>
           <label>{{ i18n.t('doc.reference') }}<input [(ngModel)]="f.reference" maxlength="80"></label>
+          <label>{{ i18n.t('cur.currency') }}<select [(ngModel)]="f.currency" data-field="currency"><option [ngValue]="null">{{ session.currency() }}</option>
+            @for (c of currencyList(); track c) { <option [value]="c">{{ c }}</option> }</select></label>
+          @if (f.currency) { <label>{{ i18n.t('cur.rate', { cur: f.currency, base: session.currency() }) }}<input type="number" min="0" step="any" [(ngModel)]="f.rate" [placeholder]="i18n.t('cur.rate_of_day')" data-field="rate"></label> }
+          @if (locations().length > 1) {
+            <label>{{ i18n.t(kind === 'purchase_order' ? 'wh.deliver_to' : 'wh.ship_from') }}<select [(ngModel)]="f.location_id" data-field="location"><option [ngValue]="null">{{ i18n.t('wh.default') }}</option>
+              @for (l of locations(); track l.id) { <option [value]="l.id">{{ l.code }} · {{ l.name }}</option> }</select></label>
+          }
         </div>
         <div class="table-wrap"><table class="doc-lines">
           <thead><tr><th>{{ i18n.t('doc.item') }}</th><th>{{ i18n.t('doc.description') }}</th><th class="num">{{ i18n.t('doc.qty') }}</th>
@@ -186,7 +201,7 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
         <div class="doc-bottom">
           <label class="notes">{{ i18n.t('doc.notes') }}<textarea rows="3" [(ngModel)]="f.notes" maxlength="1000"></textarea></label>
           <dl class="doc-totals"><dt>{{ i18n.t('doc.subtotal') }}</dt><dd>{{ m(totals().subtotal) }}</dd><dt>{{ i18n.t('doc.vat') }}</dt><dd>{{ m(totals().tax) }}</dd>
-            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="order-total">{{ m(totals().total) }} <small>{{ session.currency() }}</small></dd></dl>
+            <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total" data-test="order-total">{{ m(totals().total) }} <small>{{ f.currency || session.currency() }}</small></dd></dl>
         </div>
         @if (session.isAdmin()) {
           <div class="actions"><button type="button" class="btn" [disabled]="busy()" (click)="save()" data-test="save-order">{{ i18n.t('common.save') }}</button>
@@ -208,7 +223,8 @@ interface Draft { contact_id: string; date: string; due_date: string; reference:
           </tbody>
         </table></div>
         <dl class="doc-totals"><dt>{{ i18n.t('doc.subtotal') }}</dt><dd>{{ m(d.subtotal) }}</dd><dt>{{ i18n.t('doc.vat') }}</dt><dd>{{ m(d.tax) }}</dd>
-          <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total">{{ m(d.total) }}</dd></dl>
+          <dt class="total">{{ i18n.t('doc.total') }}</dt><dd class="total">{{ m(d.total) }} <small>{{ d.currency || session.currency() }}</small></dd>
+          @if (d.currency) { <dt>{{ i18n.t('cur.in_books') }}</dt><dd><small>1 {{ d.currency }} = {{ d.rate }} {{ session.currency() }}</small></dd> }</dl>
         @if (d.notes) { <p class="muted">{{ d.notes }}</p> }
       </section>
       @if (d.made.length) {
@@ -233,6 +249,8 @@ export class OrderPage implements OnChanges {
   readonly items = signal<Item[]>([]);
   readonly taxes = signal<Tax[]>([]);
   readonly accounts = signal<Account[]>([]);
+  readonly locations = signal<Location[]>([]);
+  readonly currencyList = () => CURRENCIES.filter((c) => c !== this.session.currency());
   readonly error = signal('');
   readonly notice = signal('');
   readonly busy = signal(false);
@@ -252,6 +270,8 @@ export class OrderPage implements OnChanges {
   f: Draft = this.blank();
   rDate = todayIso();
   rNote = '';
+  rLoc: string | null = null;
+  rBin: string | null = null;
   rQty: Record<string, number> = {};
 
   ngOnChanges(): void {
@@ -262,6 +282,7 @@ export class OrderPage implements OnChanges {
     this.api.items().subscribe((i) => this.items.set(i.filter((x) => x.is_active)));
     this.api.taxes().subscribe((t) => { this.taxes.set(t.filter((x) => x.is_active)); if (!this.id) this.f = this.blank(); });
     this.api.accounts().subscribe((a) => this.accounts.set(a));
+    this.api.locations().subscribe({ next: (l) => this.locations.set(l.filter((x) => x.is_active)), error: () => this.locations.set([]) });
     if (this.id) this.api.order(this.id).subscribe({ next: (d) => this.use(d), error: (e) => this.fail(e) });
     else this.f = this.blank();
   }
@@ -272,13 +293,14 @@ export class OrderPage implements OnChanges {
 
   private blank(): Draft {
     const vat = this.taxes().find((t) => t.rate === 18)?.id ?? null;
-    return { contact_id: '', date: todayIso(), due_date: '', reference: '', notes: '',
+    return { contact_id: '', date: todayIso(), due_date: '', reference: '', notes: '', currency: null, rate: null, location_id: null,
              lines: [{ item_id: null, description: '', quantity: 1, unit_price: 0, account_id: null, tax_rate_id: vat }] };
   }
 
   private use(d: Order): void {
     this.o.set(d);
     this.f = { contact_id: d.contact_id, date: d.date, due_date: d.due_date ?? '', reference: d.reference ?? '', notes: d.notes ?? '',
+               currency: d.currency ?? null, rate: d.currency ? d.rate ?? null : null, location_id: d.location_id ?? null,
                lines: d.lines.map((l) => ({ ...l })) };
   }
 
@@ -321,7 +343,9 @@ export class OrderPage implements OnChanges {
                    reference: this.f.reference.trim() || null, notes: this.f.notes.trim() || null,
                    lines: this.f.lines.map((l) => ({ item_id: l.item_id || null, description: l.description, quantity: Number(l.quantity) || 1,
                                                      unit_price: Math.round(Number(l.unit_price) || 0), account_id: l.account_id || null,
-                                                     tax_rate_id: l.tax_rate_id || null })) };
+                                                     tax_rate_id: l.tax_rate_id || null })),
+                   currency: this.f.currency || null, rate: this.f.currency && Number(this.f.rate) > 0 ? Number(this.f.rate) : null,
+                   location_id: this.f.location_id || null };
     this.busy.set(true);
     const d = this.o();
     (d ? this.api.editOrder(d.id, body) : this.api.addOrder(body)).subscribe({
@@ -344,6 +368,8 @@ export class OrderPage implements OnChanges {
 
   startReceiving(): void {
     this.rQty = {};
+    this.rLoc = this.o()?.location_id ?? null;
+    this.rBin = null;
     for (const l of this.receivable()) this.rQty[l.id!] = this.left(l);
     this.receiving.set(true);
   }
@@ -354,9 +380,20 @@ export class OrderPage implements OnChanges {
     const lines = Object.entries(this.rQty).filter(([, q]) => Number(q) > 0).map(([line_id, q]) => ({ line_id, quantity: Number(q) }));
     if (!lines.length) return;
     this.busy.set(true);
-    this.api.receive(d.id, { date: this.rDate, lines, note: this.rNote.trim() || null }).subscribe({
+    this.api.receiveAt(d.id, { date: this.rDate, lines, location_id: this.rLoc || null, bin: this.rBin || null, note: this.rNote.trim() || null }).subscribe({
       next: (x) => { this.busy.set(false); this.receiving.set(false); this.use(x); this.say('ord.received_saved'); },
       error: (e) => this.fail(e) });
+  }
+
+  binsOf(locationId: string | null): { id: string; code: string }[] {
+    const l = this.locations().find((x) => x.id === locationId) ?? this.locations().find((x) => x.is_default);
+    return l?.uses_bins ? l.bins.filter((b) => b.is_active) : [];
+  }
+
+  /** The customer's or vendor's own currency, for a new order. */
+  contactChanged(): void {
+    const c = this.contacts().find((x) => x.id === this.f.contact_id);
+    if (c && !this.o()) this.f.currency = c.currency ?? null;
   }
 
   convert(to: string): void {

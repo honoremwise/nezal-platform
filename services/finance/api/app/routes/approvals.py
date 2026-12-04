@@ -61,17 +61,35 @@ def current(db: Session, org_id: uuid.UUID, kind: str, doc_id: uuid.UUID) -> App
                      .order_by(Approval.created_at.desc()).limit(1))
 
 
+def approvers(db: Session, org_id: uuid.UUID, step: dict) -> list[str]:
+    """The emails of who may approve a step: the person named, or everyone of the business using Nezal Finance with
+    that role."""
+    from ..models import Member
+
+    if step.get("email"):
+        return [str(step["email"]).lower()]
+    role = step.get("role")
+    q = select(Member).where(Member.org_id == org_id, Member.is_active.is_(True))
+    people = db.scalars(q).all()
+    if role == "owner":
+        return [m.email for m in people if m.role == "owner"]
+    if role == "admin":
+        return [m.email for m in people if m.role in ("owner", "admin")]
+    return [m.email for m in people if m.role in ("owner", "admin") or m.app_role == "manager"]
+
+
 def _notify(db: Session, person: Person, a: Approval) -> None:
-    """Named approvers of the next step get an email (roles see it in Approvals)."""
+    """Who may approve the next step gets an email (the person who asked never does)."""
     from .. import notify
 
     if a.status != "waiting" or a.step >= len(a.steps):
         return
-    email = a.steps[a.step].get("email")
-    if email:
+    for email in approvers(db, a.org_id, a.steps[a.step]):
+        if email == a.requested_by:
+            continue
         notify.queue(db, a.org_id, email, f"To approve: {a.label}",
                      f"{a.requested_name} asks for your approval: {a.label} ({a.amount:,}).\nOpen Nezal Finance, Approvals, to approve it "
-                     "or send it back.", "approval", f"approval:{a.id}:{a.step}")
+                     "or send it back.", "approval", f"approval:{a.id}:{a.step}:{email}"[:160])
 
 
 def _take(db: Session, person: Person, a: Approval) -> bool:
@@ -85,6 +103,8 @@ def _take(db: Session, person: Person, a: Approval) -> bool:
     a.step += 1
     if a.step >= len(a.steps):
         a.status = "approved"
+        audit(db, person.org_id, person.email, who(person), "approval.approved", a.label, amount=a.amount, kind=a.kind,
+              ref="/api/approvals?show=all", id=str(a.id), doc_id=str(a.doc_id) if a.doc_id else None)
         return True
     _notify(db, person, a)
     return False
@@ -108,7 +128,8 @@ def check_and_record(db: Session, person: Person, kind: str, doc_id: uuid.UUID |
                      requested_name=who(person)[:120], history=[])
         db.add(a)
         db.flush()
-        audit(db, person.org_id, person.email, who(person), "approval.asked", label, amount=amount)
+        audit(db, person.org_id, person.email, who(person), "approval.asked", label, amount=amount, kind=kind,
+              ref="/api/approvals?show=waiting", id=str(a.id), waiting_for=step_name(a.steps[0]))
         _notify(db, person, a)
         return False
     return _take(db, person, a)
@@ -130,6 +151,13 @@ def approvals(show: Literal["mine", "waiting", "all"] = "mine", person: Person =
     if show == "mine":
         rows = [r for r in rows if r["can_approve"]]
     return rows
+
+
+@router.get("/approvals/count")
+def approvals_count(person: Person = Depends(current_person), db: Session = Depends(tenant_db)):
+    """How many wait for this person's approval (the number beside Approvals in the menu)."""
+    rows = db.scalars(select(Approval).where(Approval.org_id == person.org_id, Approval.status == "waiting").limit(500)).all()
+    return {"mine": sum(1 for a in rows if approval_out(a, person)["can_approve"]), "waiting": len(rows)}
 
 
 def _approval(db: Session, person: Person, approval_id: uuid.UUID) -> Approval:
@@ -189,7 +217,8 @@ def send_back(approval_id: uuid.UUID, data: SendBackIn, person: Person = Depends
     a.status = "sent_back"
     a.history = [*a.history, {"step": a.step, "by": who(person), "email": person.email, "at": utcnow().isoformat(),
                               "action": "sent_back", "reason": data.reason.strip()}]
-    audit(db, person.org_id, person.email, who(person), "approval.sent_back", a.label, reason=data.reason.strip())
+    audit(db, person.org_id, person.email, who(person), "approval.sent_back", a.label, reason=data.reason.strip(),
+          id=str(a.id), kind=a.kind)
     db.commit()
     return approval_out(a, person)
 

@@ -108,9 +108,10 @@ def run(queue: str) -> None:
 
     url = get_settings().rabbitmq_url
     if not url:
-        log.warning("events are off: no RabbitMQ address set; saved events wait in the outbox")
+        log.warning("events are off: no RabbitMQ address set; saved events wait in the outbox (webhooks are still sent)")
         while True:
-            time.sleep(3600)
+            _webhooks()
+            time.sleep(5)
     while True:
         try:
             connection = pika.BlockingConnection(pika.URLParameters(url))
@@ -135,10 +136,21 @@ def run(queue: str) -> None:
             log.info("events worker connected")
             while True:
                 publish_pending(channel)
+                _webhooks()
                 connection.process_data_events(time_limit=2)
         except Exception:
             log.exception("events worker lost the connection; trying again in 5 seconds")
             time.sleep(5)
+
+
+def _webhooks() -> None:
+    """Webhooks due are sent by the same worker (an address that does not answer never stops the events)."""
+    try:
+        from . import webhooks
+
+        webhooks.deliver_pending()
+    except Exception:
+        log.exception("could not send webhooks")
 
 
 # ---------- this application ----------
@@ -396,6 +408,19 @@ def _fee_adjusted(event: dict, db: Session) -> None:
 
 
 # ---------- shared data ----------
+
+@handles("identity.access.changed")
+def _access(event: dict, db: Session) -> None:
+    """Someone's applications or role changed in their Nezal account: who is emailed for approvals follows."""
+    from .routes.signin import remember_member
+
+    b, data = _business(db, event), event["data"]
+    if b is None or not data.get("email"):
+        return
+    uses = "finance" in (data.get("applications") or [])
+    remember_member(db, b.id, data["email"], data.get("name"), data.get("role"),
+                    "manager" if "finance" in (data.get("managed") or []) else "staff", uses)
+
 
 @handles("identity.company.changed")
 def _company(event: dict, db: Session) -> None:

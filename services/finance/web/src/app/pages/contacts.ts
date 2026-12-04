@@ -31,6 +31,10 @@ const EMPTY: ContactInput = { kind: 'customer', name: '', email: null, phone: nu
           <label>{{ i18n.t('contacts.terms') }}<input type="number" min="0" max="365" [(ngModel)]="f.data.terms_days"></label>
           <label>{{ i18n.t('cur.contact_currency') }}<select [(ngModel)]="f.data.currency" data-field="contact-currency"><option [ngValue]="null">{{ session.currency() }}</option>
             @for (c of currencyList(); track c) { <option [value]="c">{{ c }}</option> }</select></label>
+          @if (group().length) {
+            <label>{{ i18n.t('grp.is_group_company') }}<select [(ngModel)]="f.data.group_company_id" data-field="contact-group"><option [ngValue]="null">{{ i18n.t('grp.not_group') }}</option>
+              @for (g of group(); track g.id) { <option [value]="g.id">{{ g.name }}</option> }</select></label>
+          }
           <label class="wide">{{ i18n.t('contacts.address') }}<input [(ngModel)]="f.data.address" maxlength="300"></label>
           <label class="wide">{{ i18n.t('contacts.notes') }}<input [(ngModel)]="f.data.notes" maxlength="500"></label>
           <label class="check"><input type="checkbox" [(ngModel)]="f.data.is_active"> {{ i18n.t('common.active') }}</label>
@@ -69,6 +73,8 @@ export class ContactsPage implements OnChanges {
   readonly currencyList = () => CURRENCIES.filter((c) => c !== this.session.currency());
   private api = inject(Api);
   readonly list = signal<Contact[]>([]);
+  /** The other companies of the group (sales to them and purchases from them leave the group's reports). */
+  readonly group = signal<{ id: string; name: string }[]>([]);
   readonly form = signal<{ id: string; data: ContactInput } | null>(null);
   readonly error = signal('');
   readonly query = signal('');
@@ -83,6 +89,7 @@ export class ContactsPage implements OnChanges {
   ngOnChanges(): void {
     this.form.set(null);
     this.load();
+    this.api.groupMembers().subscribe({ next: (g) => this.group.set(g), error: () => this.group.set([]) });
   }
 
   load(): void {
@@ -91,7 +98,8 @@ export class ContactsPage implements OnChanges {
 
   edit(c: Contact | null): void {
     this.form.set(c ? { id: c.id, data: { kind: c.kind, name: c.name, email: c.email, phone: c.phone, tin: c.tin, address: c.address,
-                                          terms_days: c.terms_days, notes: c.notes, is_active: c.is_active, currency: c.currency ?? null } }
+                                          terms_days: c.terms_days, notes: c.notes, is_active: c.is_active, currency: c.currency ?? null,
+                                          group_company_id: c.group_company_id ?? null } }
                     : { id: '', data: { ...EMPTY, kind: this.kind === 'customers' ? 'customer' : 'vendor' } });
   }
 

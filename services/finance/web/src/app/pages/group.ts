@@ -32,23 +32,25 @@ const ORDER: Record<string, string[]> = {
           <thead><tr><th>{{ i18n.t('doc.account') }} ({{ g.currency }})</th>
             @for (c of g.companies; track c.id) { <th class="num">{{ c.name }}@if (c.currency && c.currency !== g.currency) { <small>1 {{ c.currency }} = {{ c.rate }}</small> }
               @if (!c.included) { <small class="late">{{ i18n.t('grp.' + c.note) }}</small> }</th> }
-            <th class="num">{{ i18n.t('grp.group') }}</th></tr></thead>
+            <th class="num elim">{{ i18n.t('grp.eliminations') }}</th><th class="num">{{ i18n.t('grp.group') }}</th></tr></thead>
           <tbody>
             @for (sec of sections(); track sec) {
               @for (r of rowsOf(sec); track r.code + r.name) {
-                <tr><td>{{ r.code }} {{ r.name }}</td>@for (v of r.values; track $index) { <td class="num">{{ m(v) }}</td> }<td class="num">{{ m(r.total) }}</td></tr>
+                <tr><td>{{ r.code }} {{ r.name }}</td>@for (v of r.values; track $index) { <td class="num">{{ m(v) }}</td> }<td class="num elim">{{ r.elimination ? m(r.elimination) : '' }}</td><td class="num">{{ m(r.total) }}</td></tr>
               }
               @if (g.totals[sec]; as t) {
                 <tr class="subtotal"><td>{{ i18n.t(report === 'profit-and-loss' ? 'pnl.total_' + sec : 'grp.total_' + sec) }}</td>
-                  @for (v of t.values; track $index) { <td class="num">{{ m(v) }}</td> }<td class="num">{{ m(t.total) }}</td></tr>
+                  @for (v of t.values; track $index) { <td class="num">{{ m(v) }}</td> }<td class="num elim">{{ t.elimination ? m(t.elimination) : '' }}</td><td class="num">{{ m(t.total) }}</td></tr>
               }
             }
             @if (g.net_profit; as n) {
               <tr class="total"><td>{{ i18n.t('pnl.net') }}</td>@for (v of n.values; track $index) { <td class="num" [class.neg]="v < 0">{{ m(v) }}</td> }
+                <td class="num elim" data-test="group-elim">{{ n.elimination ? m(n.elimination) : '' }}</td>
                 <td class="num" [class.neg]="n.total < 0" data-test="group-net">{{ m(n.total) }}</td></tr>
             }
           </tbody>
         </table></div>
+        @if (g.elimination_difference) { <div class="alert warn">{{ i18n.t('grp.difference', { amount: m(g.elimination_difference) }) }}</div> }
         <p class="muted small">{{ i18n.t('grp.note') }}</p>
       </section>
     }
