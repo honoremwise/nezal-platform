@@ -99,7 +99,7 @@ type Tab = 'locations' | 'transfer' | 'plan' | 'moves';
         </div>
         @if (where().length) {
           <p class="small muted">{{ i18n.t('wh.now_at') }}
-            @for (w of where(); track w.location_id + (w.bin ?? '')) { <span class="chip">{{ w.code }}@if (w.bin) { /{{ w.bin }} }: <strong>{{ w.quantity }}</strong></span> }</p>
+            @for (w of where(); track w.location_id + (w.bin ?? '')) { <span class="chip">{{ w.code }}{{ w.bin ? '/' + w.bin : '' }}: <strong>{{ w.quantity }}</strong></span> }</p>
         }
         <div class="actions"><button type="button" class="btn" [disabled]="!t.item_id || !t.from || !t.to || !(t.quantity > 0) || busy()" (click)="transfer()" data-test="save-transfer">{{ i18n.t('wh.move') }}</button></div>
       </section>
@@ -135,7 +135,7 @@ type Tab = 'locations' | 'transfer' | 'plan' | 'moves';
           <thead><tr><th>{{ i18n.t('doc.date') }}</th><th>{{ i18n.t('stk.product') }}</th><th>{{ i18n.t('stk.move') }}</th><th>{{ i18n.t('wh.location') }}</th>
             <th class="num">{{ i18n.t('doc.qty') }}</th><th class="num">{{ i18n.t('stk.value') }}</th><th>{{ i18n.t('ord.note') }}</th></tr></thead>
           <tbody>@for (x of moves(); track x.id) {
-            <tr><td>{{ date(x.date) }}</td><td>{{ x.item }}</td><td>{{ i18n.t('mv.' + x.kind) }}</td><td>{{ x.location ?? '–' }}@if (x.bin) { /{{ x.bin }} }</td>
+            <tr><td>{{ date(x.date) }}</td><td>{{ x.item }}</td><td>{{ i18n.t('mv.' + x.kind) }}</td><td>{{ x.location ?? '–' }}{{ x.bin ? '/' + x.bin : '' }}</td>
               <td class="num" [class.neg]="x.quantity < 0">{{ x.quantity }}</td><td class="num" [class.neg]="x.value < 0">{{ m(x.value) }}</td>
               <td class="muted small">{{ x.note }} · {{ x.who }}</td></tr> }</tbody>
         </table></div>

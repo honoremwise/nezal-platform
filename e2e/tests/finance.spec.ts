@@ -272,7 +272,7 @@ test('operations: warehouses and bins, a transfer, production from a bill of mat
   await page.locator('[data-field=transfer-qty]').fill('5');
   await page.locator('[data-test=save-transfer]').click();
   await expect(page.locator('.alert.ok')).toBeVisible();
-  await expect(page.locator('[data-test=transfer-form]')).toContainText('WH2/A-02');
+  await expect(page.locator('[data-test=transfer-form]')).toContainText('WH2/A-02: 5');
   await shot(page, 'ops-transfer', true);
   await page.locator('[data-test=wh-tab-plan]').click();
   await expect(page.locator('[data-test=plan]')).toBeVisible();
