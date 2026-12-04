@@ -22,7 +22,11 @@ def signed_in(business, role="owner", paid=False) -> TestClient:
 
 
 def last_line(client) -> str:
-    return client.get("/api/reports/daily?format=csv").text.strip().splitlines()[-1]
+    import csv
+    import io
+
+    rows = list(csv.reader(io.StringIO(client.get("/api/reports/daily?format=csv").text.lstrip("\ufeff"))))
+    return rows[-1][0]
 
 
 def test_a_company_on_a_trial_always_shows_the_line(kasha):
