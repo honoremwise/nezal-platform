@@ -241,7 +241,7 @@ export class WarehousesPage implements OnInit {
 
   transfer(): void {
     this.busy.set(true);
-    this.api.transfer({ item_id: this.t.item_id, quantity: Number(this.t.quantity), date: this.t.date, from_location_id: this.t.from, from_bin: this.t.fromBin || null,
+    this.api.transferStock({ item_id: this.t.item_id, quantity: Number(this.t.quantity), date: this.t.date, from_location_id: this.t.from, from_bin: this.t.fromBin || null,
                         to_location_id: this.t.to, to_bin: this.t.toBin || null, note: this.t.note.trim() || null }).subscribe({
       next: (w) => { this.busy.set(false); this.where.set(w); this.t.quantity = 0; this.load(); this.say('wh.moved'); },
       error: (e) => { this.busy.set(false); this.fail(e); } });

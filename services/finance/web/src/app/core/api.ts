@@ -443,7 +443,7 @@ export class Api {
     return this.http.get<{ items: StockRow[]; total: number; books: number }>('/api/stock', { params: params({ location_id: locationId }) });
   }
   where(itemId: string): Observable<WhereRow[]> { return this.http.get<WhereRow[]>(`/api/stock/${itemId}/where`); }
-  transfer(t: { item_id: string; quantity: number; date: string; from_location_id: string; from_bin: string | null; to_location_id: string; to_bin: string | null; note: string | null }): Observable<WhereRow[]> {
+  transferStock(t: { item_id: string; quantity: number; date: string; from_location_id: string; from_bin: string | null; to_location_id: string; to_bin: string | null; note: string | null }): Observable<WhereRow[]> {
     return this.http.post<WhereRow[]>('/api/stock/transfer', t);
   }
   countAt(body: { item_id: string; date: string; counted: number; unit_cost: number | null; opening: boolean; reason: string; location_id: string | null; bin: string | null }): Observable<StockRow> {

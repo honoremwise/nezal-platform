@@ -320,7 +320,7 @@ def receive(order_id: uuid.UUID, data: ReceiveIn, person: Person = Depends(bookk
         stock.link(db, j.id)
     stock.order_status(o)
     audit(db, person.org_id, person.email, who(person), "purchase_order.received", f"{NAME[o.kind]} {o.number} · {o.contact.name}",
-          lines=len(data.lines, ref=f"/api/orders/{o.id}", id=str(o.id), number=o.number))
+          lines=len(data.lines), ref=f"/api/orders/{o.id}", id=str(o.id), number=o.number)
     db.commit()
     return order_out(db, o)
 
